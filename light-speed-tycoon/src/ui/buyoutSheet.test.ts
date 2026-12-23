@@ -27,13 +27,13 @@ describe('the three steps', () => {
   it('start with everything to do', () => {
     const rows = buyoutSteps(newGame(1));
     expect(rows.map((r) => [r.id, r.ok, r.share])).toEqual([['lit', false, 0], ['revenue', false, 0], ['cashFlow', false, 0]]);
-    expect(rows[0]!.figure).toBe('0% of 95%');
+    expect(rows[0]!.figure).toBe('0% of 80%');
   });
 
-  it('count the homes left to light, and round down so 94.9% is not called 95%', () => {
-    const state = town(0.9495, []);
+  it('count the homes left to light, and round down so 79.9% is not called 80%', () => {
+    const state = town(0.7995, []);
     const [lit] = buyoutSteps(state);
-    expect(lit).toMatchObject({ ok: false, figure: '94% of 95%' });
+    expect(lit).toMatchObject({ ok: false, figure: '79% of 80%' });
     expect(lit!.note).toMatch(/^[12] more homes? to light$/);
   });
 

@@ -53,7 +53,7 @@ export function buyoutSteps(state: GameState): GoalRow[] {
   });
 }
 
-/** A share as whole percent, rounded down: 94.9% is not yet 95%. */
+/** A share as whole percent, rounded down: 79.9% is not yet 80%. */
 const percentDown = (share: number): string => `${Math.floor(share * 100 + 1e-9)}%`;
 
 /** How much of its costs the business covers, from the last close's revenue and the shortfall. */

@@ -29,7 +29,7 @@ test('the goal is at the top of Milestones, with its three steps', async ({ page
   const goal = page.getByRole('region', { name: 'The goal: sell your company' });
   await expect(goal.locator('[data-goal]')).toHaveCount(3);
   await expect(goal).toContainText('Light the town');
-  await expect(goal).toContainText('0% of 95%');
+  await expect(goal).toContainText('0% of 80%');
   await expect(goal.getByRole('button', { name: 'See the offer' })).toHaveCount(0);
 });
 

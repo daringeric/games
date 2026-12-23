@@ -1319,12 +1319,13 @@ export const HAPPINESS_SLOW_INTERNET = 2;
 export const INTERNET_PACE_MONTHS = 3;
 
 // Selling the company (buyout.ts) ------------------------------------------------------
-// The way to win. A strong player lights about 60% of a town in five years and
-// 95% in eleven to fourteen; the last homes stand alone on long streets and
-// take years more, so they raise the price instead of holding up the offer.
+// The way to win. Building everything lights 80% of a town in about nine
+// years; only building what pays stops around 65-77%. The last homes stand
+// alone on long streets and take five years more, so they raise the price
+// instead of holding up the offer.
 
 /** Share of the homes that exist today on lit streets for the town to count as lit. */
-export const BUYOUT_LIT_SHARE = 0.95;
+export const BUYOUT_LIT_SHARE = 0.8;
 /** Month closes the business must pay for itself over (loan payments included, builds not). */
 export const BUYOUT_FLOW_MONTHS = 3;
 /** Years of earnings (operating cash flow of the last twelve closes) a buyer pays ... */
