@@ -419,6 +419,10 @@ test.describe('on a phone', () => {
     await borrow.scrollIntoViewIfNeeded();
     await borrow.tap();
     await expect.poll(toasts).toContainEqual(toast('ok', `Borrowed ${money(third)} over 7 years`));
+    // The toast is behind the sheet: the Bank itself shows the money came, wherever it is scrolled to, then puts it away.
+    await expect(bank.getByTestId('bank-done')).toHaveText(`+${money(third)}`);
+    await expect(bank.getByTestId('bank-done')).toBeInViewport({ ratio: 1 });
+    await expect(bank.getByTestId('bank-done')).toBeHidden({ timeout: 8_000 });
     let now = await state(page);
     expect(now.debt.loans).toHaveLength(1);
     const loan = now.debt.loans[0]!;
@@ -546,6 +550,35 @@ test.describe('on a phone', () => {
     await short.locator('> summary').tap();
     const trouble = await visibleWords(bank);
     expect(trouble.length, trouble.join(' ')).toBeLessThanOrEqual(45);
+    expect(errors).toEqual([]);
+  });
+
+  test('milestones are a shelf of trophies: at most 25 words, what each takes one tap away', async ({ page }) => {
+    const errors = watchErrors(page);
+    await open(page, '/?seed=12345');
+    // Test-only: one earned, five on the way.
+    await page.evaluate(() => {
+      window.__lst!.getState().milestones = [{ id: 'firstLight', day: 31 }];
+    });
+    await page.getByRole('button', { name: 'Milestones' }).tap();
+    const dialog = page.getByRole('dialog', { name: 'Milestones' });
+    const words = await visibleWords(dialog);
+    expect(words.length, words.join(' ')).toBeLessThanOrEqual(25);
+    await expect(dialog.locator('.trophy')).toHaveCount(6);
+    await expect(dialog.locator('.trophy.is-earned')).toHaveCount(1);
+    expect(await dialog.locator('.sheet-body').evaluate((body) => body.scrollWidth - body.clientWidth)).toBeLessThanOrEqual(0);
+    // A tap says what it takes and how far there is to go; another tap puts it away.
+    const hundred = dialog.locator('[data-milestone="subscribers100"] button');
+    const detail = dialog.locator('.milestone-detail');
+    await expect(detail).toBeHidden();
+    await hundred.tap();
+    await expect(hundred).toHaveAttribute('aria-pressed', 'true');
+    await expect(detail).toContainText('Close a month with 100 subscribers.');
+    await expect(detail).toContainText('0 / 100 subscribers');
+    await hundred.tap();
+    await expect(detail).toBeHidden();
+    // Screen readers have it without a tap.
+    await expect(page.getByRole('button', { name: /First light.*Pass your first home/ })).toBeVisible();
     expect(errors).toEqual([]);
   });
 });

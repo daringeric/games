@@ -100,7 +100,6 @@ import {
   problemFlag,
   rateRows,
   recoveringLine,
-  refusalNews,
   repayOutcome,
   repayPresets,
   repayPreview,
@@ -117,6 +116,7 @@ import { GAUGE_STEPS, gaugePoint, healthPoint, pointAfter } from './bankGlance';
 import { formatBpsDelta, formatMoney, plural } from './format';
 import type { Flag } from './glance';
 import { CALLED_WORD, HEALTH_WORD, stepBackText } from './health';
+import { refusalNews } from './tapFlag';
 
 /** Words that may appear only inside a disclosure, next to their plain meaning. */
 const JARGON = /leverage|covenant|DSCR|ARR|OCF|bps|×|debt service|term loan|credit line/i;
@@ -1006,10 +1006,10 @@ describe('a few words for every sentence', () => {
 
   it('tells a refusal in at most five words, through Sterling', () => {
     for (const reason of ['Not enough cash: need $5,000, have $1,200', 'The bank has frozen your credit until you pass the covenant tests again.']) {
-      const news = refusalNews(reason);
+      const news = refusalNews(reason, 'banker');
       expect(news.who).toBe('banker');
       expect(wordCount(news.text)).toBeLessThanOrEqual(5);
     }
-    expect(refusalNews('Not enough cash: need $5,000, have $1,200').text).toBe(`${formatMoney(3_800)} short`);
+    expect(refusalNews('Not enough cash: need $5,000, have $1,200', 'banker').text).toBe(`${formatMoney(3_800)} short`);
   });
 });

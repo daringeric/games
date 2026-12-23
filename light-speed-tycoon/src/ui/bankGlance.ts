@@ -1,19 +1,19 @@
 // The Bank's own glances, on top of the shared kit (glance.ts): the health
 // gauge (a fuel gauge of the five steps from Good to No more borrowing, with a
-// pointer and, for a preview, where the pointer was), a flag that opens to
-// its whole sentence with a tap, and the before-and-after of a payment or a
-// loan. The models are plain data (bank.test.ts); the classes draw them once
+// pointer and, for a preview, where the pointer was) and the before-and-after
+// of a payment or a loan. The models are plain data (bank.test.ts); the classes draw them once
 // and update in place, because the clock runs behind the Bank.
 
 import { BANK_WATCH_HEADROOM, COVENANT_MAX_LEVERAGE, COVENANT_MIN_COVERAGE } from '../sim/balance';
 import { healthLevel, stageAfterClose } from '../sim/debt';
 import type { BankHealth, BankHealthLevel, CovenantMetrics, CovenantStage } from '../sim/types';
 import type { Mood } from './cast';
-import { el, setText } from './dom';
+import { el } from './dom';
 import { formatMoney } from './format';
 import { factEl, pic } from './glance';
-import type { Fact, Flag, GlanceTone } from './glance';
+import type { Fact, Flag } from './glance';
 import { HEALTH_WORD } from './health';
+import { FLAG_TONES, TapFlag } from './tapFlag';
 
 // ---------------------------------------------------------------------------
 // Pictures only the Bank needs, drawn like pictures.ts
@@ -135,43 +135,6 @@ export class HealthGauge {
 }
 
 // ---------------------------------------------------------------------------
-// A flag that opens
-// ---------------------------------------------------------------------------
-
-const TONES: readonly GlanceTone[] = ['good', 'warn', 'bad'];
-
-/** A picture and a few words; a tap opens the whole sentence under them. Keeps its open state while its words change. */
-export class TapFlag {
-  readonly root: HTMLDetailsElement;
-  /** The sentence, for more to go under it. */
-  readonly body: HTMLElement;
-  private readonly mark = el('span', { class: 'tap-mark' });
-  private readonly words = el('span', { class: 'tap-words' });
-  private readonly detail = el('p');
-  private pic: string | null = null;
-
-  constructor(testid: string, cls = '') {
-    this.body = el('div', { class: 'tap-body' }, [this.detail]);
-    this.root = el('details', { class: `tap-flag ${cls}`.trim(), attrs: { 'data-testid': testid, hidden: '' } }, [
-      el('summary', {}, [this.mark, this.words, el('span', { class: 'tap-more', text: '?', attrs: { 'aria-hidden': 'true' } })]),
-      this.body,
-    ]);
-  }
-
-  set(flag: Flag | null, picture?: HTMLElement): void {
-    if (this.root.hidden !== (flag === null)) this.root.hidden = flag === null;
-    if (!flag) return;
-    if (flag.pic !== this.pic) {
-      this.pic = flag.pic;
-      this.mark.replaceChildren(picture ?? pic(flag.pic));
-    }
-    setText(this.words, flag.text);
-    setText(this.detail, flag.detail ?? flag.text);
-    for (const t of TONES) this.root.classList.toggle(`is-${t}`, flag.tone === t);
-  }
-}
-
-// ---------------------------------------------------------------------------
 // Before and after
 // ---------------------------------------------------------------------------
 
@@ -214,7 +177,7 @@ export class OutcomeCard {
     if (this.root.hidden !== (view === null)) this.root.hidden = view === null;
     if (!view) return;
     this.flag.set(view.flag);
-    for (const t of TONES) this.root.classList.toggle(`is-${t}`, view.flag.tone === t);
+    for (const t of FLAG_TONES) this.root.classList.toggle(`is-${t}`, view.flag.tone === t);
     const { change } = view;
     this.gauge.root.hidden = change === null;
     this.figures.hidden = change === null;

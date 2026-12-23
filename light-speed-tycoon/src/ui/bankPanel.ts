@@ -94,7 +94,7 @@ import type {
   TermLoanQuote,
   TermYears,
 } from '../sim/types';
-import { HEALTH_MOOD, HealthGauge, OutcomeCard, TapFlag, cashChangeEl, healthPoint, letterPic, pencilPic, pointAfter, ringPic } from './bankGlance';
+import { HEALTH_MOOD, HealthGauge, OutcomeCard, cashChangeEl, healthPoint, letterPic, pencilPic, pointAfter, ringPic } from './bankGlance';
 import type { Outcome } from './bankGlance';
 import { faceEl } from './cast';
 import type { Mood } from './cast';
@@ -103,13 +103,15 @@ import type { Sheet } from './confirm';
 import { el, setText } from './dom';
 import type { News } from './events';
 import { formatBpsDelta, formatMoney, formatNumber, formatPercent, formatPercentFine, formatRatio, plural } from './format';
-import { factEl, pic, shortProblem } from './glance';
+import { factEl, pic } from './glance';
 import type { Fact, Flag, GlanceTone } from './glance';
 import { CALLED_WORD, HEALTH_ICON, HEALTH_TONE, HEALTH_WORD, healthSentence, healthTitleOf, healthWordOf, stepBackText } from './health';
 import type { HealthTone } from './health';
 import { noticeTone } from './overlays';
+import { revealWhenOpened } from './mapPanel';
 import type { Toasts, ToastTone } from './overlays';
 import type { PictureId } from './pictures';
+import { TapFlag, refusalNews } from './tapFlag';
 import { parseNumberField } from './pricingPanel';
 import type { GameSession } from './session';
 
@@ -1359,17 +1361,13 @@ export function slipGlance(key: SlipStep['key']): { pic: PictureId; short: strin
 /** "The bank" speaks through Sterling in the news pills. */
 const sterling = (mood: Mood, pic: PictureId, text: string): News => ({ who: 'banker', mood, pic, text });
 
-/** A refusal as news: what was wrong in a few words (the toast's message keeps the whole sentence). */
-export function refusalNews(reason: string): News {
-  const short = shortProblem(reason);
-  return sterling('worried', short.text === reason ? 'stop' : short.pic, short.text === reason ? 'Not possible now' : short.text);
-}
-
 // ---------------------------------------------------------------------------
 // The panel
 // ---------------------------------------------------------------------------
 
 const ENTER_AMOUNT = 'Enter an amount in whole dollars';
+/** How long the sheet shows what was just done. */
+const DONE_MS = 4_000;
 
 /** The status icons (trusted markup): shape and color, never color alone. */
 const HEALTH_SVG: Readonly<Record<HealthView['icon'], string>> = {
@@ -1582,6 +1580,9 @@ class BankView {
    * figures refresh every game day and would chatter if they were live.
    */
   private readonly live: HTMLElement;
+  /** What was just borrowed or paid: the toast is behind the sheet, so the Bank says it too. */
+  private readonly done = el('div', { class: 'bank-done', attrs: { 'data-testid': 'bank-done', 'aria-hidden': 'true', hidden: '' } });
+  private doneTimer = 0;
   // Health: Sterling, the word, the gauge.
   private readonly healthBox: HTMLElement;
   private readonly face: HTMLElement;
@@ -1959,6 +1960,7 @@ class BankView {
     this.messages.hidden = true;
 
     sheet.body.append(
+      this.done,
       this.live,
       this.healthBox,
       this.cureBox,
@@ -1969,6 +1971,8 @@ class BankView {
       this.paybackPane,
       el('div', { class: 'bank-mores' }, [checks, this.slip, this.messages]),
     );
+
+    for (const more of [checks, this.slip, this.messages]) revealWhenOpened(more, sheet.body);
 
     // Typing updates the previews at once; an Enter acts like the form's button.
     this.termInput.addEventListener('input', () => {
@@ -2007,7 +2011,17 @@ class BankView {
   private showError(node: HTMLElement, message: string, reason: string): void {
     setText(node, message);
     node.hidden = false;
-    this.toasts.show(message, 'err', undefined, reason === ENTER_AMOUNT ? sterling('thinking', 'coin', 'Whole dollars only') : refusalNews(reason));
+    this.toasts.show(message, 'err', undefined, reason === ENTER_AMOUNT ? sterling('thinking', 'coin', 'Whole dollars only') : refusalNews(reason, 'banker'));
+  }
+
+  /** Good news: a toast, and the same in the sheet while it is open. */
+  private tell(message: string, news: News): void {
+    this.toasts.show(message, 'ok', undefined, news);
+    this.done.replaceChildren(pic('check'), el('b', { class: 'num', text: news.text }));
+    this.done.hidden = false;
+    window.clearTimeout(this.doneTimer);
+    this.doneTimer = window.setTimeout(() => (this.done.hidden = true), DONE_MS);
+    this.announce(message);
   }
 
   private announce(text: string): void {
@@ -2583,7 +2597,7 @@ class BankView {
     for (const cmd of action.commands) {
       const result = this.session.dispatch(cmd);
       if (!result.ok) {
-        this.toasts.show(`Nothing paid back: ${result.reason}`, 'err', undefined, refusalNews(result.reason));
+        this.toasts.show(`Nothing paid back: ${result.reason}`, 'err', undefined, refusalNews(result.reason, 'banker'));
         this.refresh(true);
         return;
       }
@@ -2593,7 +2607,7 @@ class BankView {
 
   /** News of a payment made. */
   private paid(message: string, cost: number): void {
-    this.toasts.show(message, 'ok', undefined, sterling('delighted', 'check', `Paid back ${formatMoney(cost)}`));
+    this.tell(message, sterling('delighted', 'check', `Paid back ${formatMoney(cost)}`));
     this.refresh(true);
   }
 
@@ -2612,7 +2626,7 @@ class BankView {
     this.hideError(this.termError);
     const loan = this.session.state.debt.loans.at(-1);
     const terms = loan ? ` at ${plainRate(loan.rateBps)}: ${formatMoney(loan.payment)} a month` : '';
-    this.toasts.show(`Borrowed ${formatMoney(amount)} over ${years} years${terms}`, 'ok', undefined, sterling('delighted', 'cash', `+${formatMoney(amount)}`));
+    this.tell(`Borrowed ${formatMoney(amount)} over ${years} years${terms}`, sterling('delighted', 'cash', `+${formatMoney(amount)}`));
     this.termDirty = false;
     this.otherMode = false;
     this.termDefaultKey = '';
@@ -2632,7 +2646,7 @@ class BankView {
     }
     this.hideError(this.drawError);
     this.drawInput.value = '';
-    this.toasts.show(`Took ${formatMoney(amount)} of emergency cash`, 'ok', undefined, sterling('friendly', 'cash', `+${formatMoney(amount)}`));
+    this.tell(`Took ${formatMoney(amount)} of emergency cash`, sterling('friendly', 'cash', `+${formatMoney(amount)}`));
     this.refresh(true);
   }
 
@@ -2671,7 +2685,7 @@ class BankView {
     dom.form.hidden = true;
     setAttr(dom.toggle, 'aria-expanded', 'false');
     if (quote.paysOff) {
-      this.toasts.show(`Loan ${id} paid off for ${formatMoney(result.cost)}`, 'ok', undefined, sterling('delighted', 'check', `Loan ${id} paid off`));
+      this.tell(`Loan ${id} paid off for ${formatMoney(result.cost)}`, sterling('delighted', 'check', `Loan ${id} paid off`));
       this.refresh(true);
     } else {
       this.paid(`Paid ${formatMoney(amount)} off loan ${id} (${formatMoney(result.cost)} with interest)`, result.cost);
