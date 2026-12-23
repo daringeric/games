@@ -226,6 +226,7 @@ describe('referral credits', () => {
 // ---------------------------------------------------------------------------
 
 describe('the marketing forecast', () => {
+  // Marketing mix: `realized` is the mean of EXPERIMENT_REPLICATES replays (was one). Months are now rolled and the forecast is their expected value; the tolerance and the share of checks are unchanged.
   it(
     'is within about 20% of the signups the sim then makes over CUSTOMER_QUOTE_MONTHS',
     () => {

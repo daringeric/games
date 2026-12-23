@@ -736,11 +736,11 @@ const news = (mood: News['mood'], picture: PictureId, text: string): News => ({ 
 
 /**
  * Round 4c/4d: where the pricing panel links to (main.ts wires it): the
- * Customers dashboard's marketing lever (spec I.5: Pricing keeps prices,
- * tiers and the promo, and links to the marketing lever there).
+ * Marketing window (spec I.5: Pricing keeps prices,
+ * tiers and the promo).
  */
 export interface PricingLinks {
-  /** Open the Customers dashboard at its marketing lever. */
+  /** Open the Marketing window. */
   marketing?: () => void;
 }
 

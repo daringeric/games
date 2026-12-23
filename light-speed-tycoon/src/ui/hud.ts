@@ -267,6 +267,8 @@ export interface HudActions {
   bank(): void;
   /** Round 4c/4d: open the Customers dashboard (the Customers button). */
   customers(): void;
+  /** Open the Marketing panel (the megaphone). */
+  marketing(): void;
   /** Watch the next job being built (the "in progress" chip). */
   crews(): void;
 }
@@ -286,6 +288,7 @@ export class Hud {
   readonly pricingButton: HTMLButtonElement;
   /** Round 4c/4d: opens the Customers dashboard (data-testid hud-customers). */
   readonly customersButton: HTMLButtonElement;
+  readonly marketingButton: HTMLButtonElement;
   readonly milestonesButton: HTMLButtonElement;
   readonly bankButton: HTMLButtonElement;
   private readonly speedButtons = new Map<Speed, HTMLButtonElement>();
@@ -373,8 +376,10 @@ export class Hud {
         on: { click: run },
       }, [toy(object), el('span', { class: 'hud-name', text: label, attrs: { 'aria-hidden': 'true' } })]);
     this.pricingButton = action('Pricing', 'Pricing: plans and prices', 'tag', actions.pricing);
-    this.customersButton = action('Customers', 'Customers: growth, happiness and marketing', 'customers', actions.customers);
+    this.customersButton = action('Customers', 'Customers: growth and happiness', 'customers', actions.customers);
     this.customersButton.setAttribute('data-testid', 'hud-customers');
+    this.marketingButton = action('Marketing', 'Marketing: what works in this town', 'megaphone', actions.marketing);
+    this.marketingButton.setAttribute('data-testid', 'hud-marketing');
     this.milestonesButton = action('Milestones', 'Milestones', 'trophy', actions.milestones);
     this.bankButton = action('Bank', 'Bank: credit line and loans', 'bank', actions.bank);
     this.menuButton = el('button', {
@@ -444,7 +449,7 @@ export class Hud {
       this.when,
       el('span', { class: 'hud-money' }, [this.cash, el('small', { class: 'cap', text: 'cash', attrs: { 'aria-hidden': 'true' } })]),
       this.alert,
-      el('div', { class: 'hud-actions' }, [this.pricingButton, this.customersButton, this.milestonesButton, this.bankButton]),
+      el('div', { class: 'hud-actions' }, [this.pricingButton, this.customersButton, this.marketingButton, this.milestonesButton, this.bankButton]),
       this.menuButton,
       stats,
     ]);

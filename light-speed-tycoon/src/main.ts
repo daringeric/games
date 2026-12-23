@@ -28,6 +28,7 @@ import './ui/hud.css';
 import './ui/mapView.css';
 // The pictures, gauges and flags cards, bubbles and panels are made of.
 import './ui/glance.css';
+import './ui/marketing.css';
 import { buildBriefing } from './sim/advisor';
 import { MONTH_ABBR, dateOf, formatDate } from './sim/calendar';
 import { newGame } from './sim/game';
@@ -62,6 +63,7 @@ import { Hud } from './ui/hud';
 import { Guide, guideSeen, showsFirstGuide } from './ui/guide';
 import { IdeasPanel } from './ui/ideasPanel';
 import { MapControls } from './ui/mapControls';
+import { MarketingPanel } from './ui/marketingPanel';
 import { Menu } from './ui/menu';
 import { MilestonesPanel } from './ui/milestonesPanel';
 import { Toasts, noticeTone } from './ui/overlays';
@@ -198,8 +200,9 @@ async function boot(): Promise<void> {
   const pointing = () => ({ touch: window.matchMedia('(pointer: coarse)').matches, narrow: window.innerWidth <= 880 });
   const guide = new Guide({ pointing, onOpen: () => session.interrupt(), onClose: () => session.resume() });
   const hint = new NextStepCard({ guide: (page) => guide.open(page) });
-  // Round 4c/4d: the pricing panel links to the Customers dashboard's marketing lever (customers is built below; the link runs later).
+  // Pricing links to Marketing (openMarketing is set below; the link runs later).
   const pricing = new PricingPanel(session, toasts, { marketing: () => openMarketing() });
+  const marketing = new MarketingPanel(session, toasts);
   const bank = new BankPanel(session, toasts);
   const milestones = new MilestonesPanel(() => session.state);
   const rateCard = new RateCard();
@@ -210,6 +213,7 @@ async function boot(): Promise<void> {
     milestones: () => milestones.open(),
     bank: () => bank.open(),
     customers: () => customers.open(),
+    marketing: () => marketing.open(),
     crews: () => watch.watchNext(),
   });
   // The report panel's links: the Customers dashboard, the Bank, and the full books for its month (customers and openBooks are set up below; the links run later).
@@ -440,6 +444,7 @@ async function boot(): Promise<void> {
     pricing.close();
     bank.close();
     customers.close();
+    marketing.close();
     milestones.close();
     rateCard.close();
     guide.close();
@@ -494,6 +499,7 @@ async function boot(): Promise<void> {
       if (action.panel === 'pricing') pricing.open();
       else if (action.panel === 'bank') bank.open();
       else if (action.panel === 'customers') customers.open();
+      else if (action.panel === 'marketing') marketing.open();
       else controls.olt.open(session.state);
       return;
     }
@@ -530,7 +536,7 @@ async function boot(): Promise<void> {
   };
   // Round 4c/4d: the Customers dashboard. Its "Show me" glides the map like an advice's (the game stays as it is).
   /** The Marketing panel, at an area's campaign when one is given. */
-  const openMarketing = (_cabinet?: CabinetId) => toasts.show('The Marketing panel is on its way.', 'warn', 'marketing', { who: 'care', mood: 'explaining', pic: 'megaphone', text: 'Marketing opens soon' });
+  const openMarketing = (cabinet?: CabinetId) => marketing.open(cabinet);
   const customers = new CustomersPanel(session, toasts, { showMe: (action) => showMe(action), marketing: openMarketing });
   const briefing = new BriefingSheet({
     preference: briefingPref,
@@ -622,6 +628,7 @@ async function boot(): Promise<void> {
     pricing.close();
     bank.close();
     customers.close();
+    marketing.close();
     milestones.close();
     scene.sync(session.state);
     fitCamera();
@@ -716,6 +723,7 @@ async function boot(): Promise<void> {
     panel.update(state);
     bank.update(session);
     customers.update(session);
+    marketing.update(session);
     tray.update(session);
     updateNextStep();
     ideas.update();

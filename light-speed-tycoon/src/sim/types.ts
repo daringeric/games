@@ -57,6 +57,11 @@
 //       history; absent on reports from earlier builds). A v4 save written
 //       before them gets customers.newCustomers() and ops.overhead = null on
 //       load (save.ts upgradeEarlyV4); older saves get them from migrateV3toV4.
+//       The marketing mix extends v4 in place once more (this build is live, so
+//       every v4 save must still load): GameState.marketing, rng.marketing,
+//       StreetAwareness.organic and NeighborhoodCampaign.outcome. A v4 save
+//       written before them gets marketing.newMarketing at its budget, organic =
+//       awareness and 'solid' campaigns on load (save.ts upgradeEarlyV4).
 
 export type NodeId = number;
 export type SegmentId = number;
@@ -1119,6 +1124,75 @@ export interface RngStreams {
   sales: number;
   /** Round 4: uint32 state for storms, dig-ins and outage lengths (weather.ts only), deriveSeed(seed, 'weather'). */
   weather: number;
+  /** Marketing mix: uint32 state for the channels' monthly results, the town taste's drift and campaign results (marketing.ts, customers.runCampaign), deriveSeed(seed, 'marketing'). */
+  marketing: number;
+}
+
+// ---------------------------------------------------------------------------
+// Marketing mix (marketing.ts)
+// ---------------------------------------------------------------------------
+
+/** The kinds of marketing money can go to (balance.MARKETING_CHANNELS, in this order everywhere). */
+export type ChannelId = 'hangers' | 'doorTeam' | 'mail' | 'social' | 'radio' | 'events';
+
+/** How a month of a channel (or a neighborhood campaign) turned out, worst first. */
+export type MarketingOutcome = 'flop' | 'weak' | 'solid' | 'hit';
+
+/** Whole dollars a month per channel, >= 0 (every channel present). */
+export type MarketingMix = Record<ChannelId, number>;
+
+/** One funded channel in a closed month (MarketingMonthRecord.channels). */
+export interface MarketingChannelMonth {
+  channel: ChannelId;
+  /** Whole dollars; a month's channels sum exactly to what its close posted as marketing. */
+  spend: number;
+  /** Signups credited to it, x 1000 (marketing.creditSignups). */
+  signupsMilli: number;
+  outcome: MarketingOutcome;
+  /**
+   * What a dollar did here against the channel's published average, percent
+   * (100: as published), its month's luck included: what quotes learn from
+   * (marketing.learnedWorth). Null when too little was spent to tell.
+   */
+  worth: number | null;
+}
+
+/** A closed month's marketing (MarketingState.history). */
+export interface MarketingMonthRecord {
+  year: number;
+  /** 1-12. */
+  month: number;
+  /** Channels that got money, in channel order (none: no marketing that month). */
+  channels: MarketingChannelMonth[];
+}
+
+/** The open month's marketing figures. */
+export interface MarketingMonth {
+  /** Each channel's budget summed over the days accrued (they sum to Sales.month.marketingDollarDays). */
+  dollarDays: Record<ChannelId, number>;
+  /** Signups credited to each channel so far, x 1000. Hidden until the close: it gives the month's results away. */
+  signupsMilli: Record<ChannelId, number>;
+  /** Hidden until the close: this month's result per channel, rolled on its first daily step (null before). */
+  outcomes: Record<ChannelId, MarketingOutcome> | null;
+}
+
+/** Marketing's saved state (GameState.marketing; marketing.newMarketing for a new game). */
+export interface MarketingState {
+  /**
+   * Dollars a month per channel. Its sum is Sales.marketingPerMonth, the
+   * budget everything else reads; read it through marketing.currentMix,
+   * which rescales it if the two were ever set apart.
+   */
+  mix: MarketingMix;
+  /** HIDDEN from the player: what this town makes of each channel, x 1000 (1000: as published). Never read by a quote or a suggestion. */
+  taste: Record<ChannelId, number>;
+  /** How worn out each channel is, ppm (0 fresh .. 1,000,000). */
+  fatigue: Record<ChannelId, number>;
+  /** How well known months of marketing have made the company, ppm: lifts the take-rate target a little (marketing.marketingTargetFactor). */
+  brand: number;
+  month: MarketingMonth;
+  /** The newest MARKETING_HISTORY_MONTHS closed months, oldest first. */
+  history: MarketingMonthRecord[];
 }
 
 /**
@@ -1197,6 +1271,8 @@ export interface StreetAwareness {
   litDay: number;
   /** Share of the street's households that know you, in parts per million: 0..customers.AWARENESS_PPM (1,000,000). */
   awareness: number;
+  /** What `awareness` would be had the monthly marketing never run, ppm (<= awareness): the part above it is credited to the channels. */
+  organic: number;
 }
 
 /**
@@ -1218,6 +1294,8 @@ export interface NeighborhoodCampaign {
   cost: number;
   /** Lit units not signed up in the area when bought (what it was sized on), >= 0. */
   units: number;
+  /** How it turned out, rolled when bought (balance.CAMPAIGN_ODDS): scales its strength (CAMPAIGN_RESULT_STRENGTH). */
+  outcome: MarketingOutcome;
 }
 
 /**
@@ -1294,6 +1372,8 @@ export interface GameState {
   sales: Sales;
   /** Round 4c/4d: support level, referral credits, awareness, campaigns and happiness memory (customers.newCustomers() for a new game). */
   customers: CustomersState;
+  /** The marketing mix, its results and the town's hidden taste (marketing.newMarketing(seed) for a new game). */
+  marketing: MarketingState;
   /** Round 4: storms and the month's outage totals (weather.newWeather() for a new game). */
   weather: Weather;
   /** Round 4b: snoozed and recently shown suggestions (advisor.newAdvisorState() for a new game). */
@@ -1346,8 +1426,10 @@ export type Command =
   | { type: 'setPromo'; promo: IntroPromo | null }
   /** Round 4: rebuild a live aerial span underground (permit, then construction; the aerial cable serves until it is live). Cost = quoteConvert(...).cost. */
   | { type: 'convertSpan'; span: SpanId }
-  /** Set the monthly marketing budget (whole dollars). Free; spend accrues daily. */
+  /** Set the monthly marketing budget (whole dollars), keeping the mix's proportions (the default mix from $0). Free; spend accrues daily. */
   | { type: 'setMarketing'; perMonth: number }
+  /** Set each channel's whole dollars a month (every channel given); the budget becomes their sum. Free. See marketing.setMarketingMix. */
+  | { type: 'setMarketingMix'; mix: MarketingMix }
   /** Draw whole dollars (>= 1, <= available) from the credit line. Cost = -amount (cash in). */
   | { type: 'drawCredit'; amount: number }
   /** Repay whole dollars (>= 1, <= balance, <= cash) of the credit line. Cost = amount. */
@@ -2095,8 +2177,8 @@ export type AdviceId =
 
 export type AdviceSeverity = 'urgent' | 'important' | 'tip';
 
-/** A panel the UI can open for an advice (round 4c/4d: 'customers', the Customers dashboard). */
-export type AdvicePanel = 'pricing' | 'bank' | 'olt' | 'customers';
+/** A panel the UI can open for an advice ('customers': the Customers dashboard; 'marketing': the channel mix). */
+export type AdvicePanel = 'pricing' | 'bank' | 'olt' | 'customers' | 'marketing';
 
 /** What "Show me" does: move the camera to a place (and highlight it), or open a panel. */
 export type AdviceAction =
@@ -2505,6 +2587,72 @@ export interface MarketingQuote {
   costPerCustomer: number | null;
 }
 
+/** One channel's part of a MarketingMixQuote. */
+export interface ChannelQuote {
+  channel: ChannelId;
+  /** Dollars a month. */
+  spend: number;
+  /** Its share of the mix's extraPerMonth, not rounded (the channels sum to it). */
+  extraPerMonth: number;
+  /** spend / extraPerMonth, whole dollars; null when it brings about nobody. */
+  costPerCustomer: number | null;
+}
+
+/**
+ * What a marketing mix would do (customers.quoteMarketingMix): a
+ * MarketingQuote for its total, and each channel's part. An honest estimate:
+ * the published average result, today's wear and what the closed months have
+ * shown; never the hidden taste or this month's roll.
+ */
+export interface MarketingMixQuote extends MarketingQuote {
+  mix: MarketingMix;
+  /** Every channel, in channel order. */
+  channels: ChannelQuote[];
+}
+
+/** How a channel is paying off for you (marketing.costVerdict of its dollars per customer; `poor`: more than a customer brings in a year): `new` until enough closed months have shown something. */
+export type MarketingVerdict = 'new' | 'great' | 'good' | 'fair' | 'poor';
+
+/** What marketing money brought in a closed month (or a trailing average of months). */
+export interface MarketingResult {
+  /** Whole dollars. */
+  spend: number;
+  /** Signups credited: homes that would not have joined soon without it (sales.stepSales). May be fractional. */
+  signups: number;
+  /** spend / signups, whole dollars; null when it brought about nobody. */
+  costPerCustomer: number | null;
+}
+
+/** One channel in the marketing report (marketing.marketingReport). */
+export interface ChannelReport {
+  channel: ChannelId;
+  /** Dollars a month it gets now. */
+  spend: number;
+  /** Last closed month's result, or null when it got no money then. */
+  last: (MarketingResult & { outcome: MarketingOutcome }) | null;
+  /** A month's average over the months it got money among the last MARKETING_AVERAGE_MONTHS closed (`months` of them), or null. */
+  average: (MarketingResult & { months: number }) | null;
+  /** How worn out it is, 0 (fresh) .. 1. */
+  fatigue: number;
+  /** How well it suits your network today, about 0.5 (poorly) .. 1.5 (just right), 1 as published: from what the player can see. */
+  fit: number;
+  verdict: MarketingVerdict;
+}
+
+/** Marketing at a glance (marketing.marketingReport). */
+export interface MarketingReport {
+  /** Every channel, in channel order. */
+  channels: ChannelReport[];
+  total: {
+    /** The budget, dollars a month. */
+    spend: number;
+    /** The last closed month over all channels, or null when none closed. */
+    last: (MarketingResult & { year: number; month: number }) | null;
+    /** A month's average over the last MARKETING_AVERAGE_MONTHS closed months, or null. */
+    average: (MarketingResult & { months: number }) | null;
+  };
+}
+
 /** Round 4c/4d: what a neighborhood campaign would do (customers.quoteCampaign). Estimates over CUSTOMER_QUOTE_MONTHS. */
 export interface CampaignQuote {
   /** runCampaign would accept it now. */
@@ -2524,7 +2672,7 @@ export interface CampaignQuote {
   costPerCustomer: number | null;
   /** Margin the extra signups bring within the horizon (their bills less per-customer costs; installs left out), dollars. */
   valueGained: number;
-  /** valueGained > cost + splitterCost. */
+  /** costPerCustomer is at most what a customer brings over those months (marketing.customerWorth): at least a `fair` marketing verdict. */
   pays: boolean;
   /** When the area's cooldown ends (no campaign before it), or null when none holds it back. */
   availableDay: number | null;

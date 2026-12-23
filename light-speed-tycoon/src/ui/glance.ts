@@ -279,7 +279,7 @@ export function addExplain(sheet: { readonly dialog: HTMLElement }): void {
   }
   const button = el('button', { class: 'btn icon-btn explain-button', text: '?', attrs: { type: 'button', 'aria-label': 'Explain in words', title: 'Explain in words' } });
   const show = () => {
-    sheet.dialog.classList.toggle('explain', on);
+    sheet.dialog.classList.toggle('with-words', on);
     button.setAttribute('aria-pressed', String(on));
   };
   button.addEventListener('click', () => {

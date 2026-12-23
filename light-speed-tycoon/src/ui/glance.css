@@ -959,7 +959,7 @@
 
 /* Panels: pictures first, the sentences behind the "?" --------------------------- */
 
-.sheet:not(.explain) .words {
+.sheet:not(.with-words) .words {
   position: absolute !important;
   width: 1px;
   height: 1px;
@@ -971,7 +971,9 @@
 }
 
 .icon-btn.explain-button { flex: none; width: var(--touch); height: var(--touch); background: var(--chip); font: 700 19px / 1 var(--font-display); }
-.icon-btn.explain-button[aria-pressed='true'] { background: var(--tone-info); color: #fff; }
+.icon-btn.explain-button:hover { background: var(--hover); }
+.icon-btn.explain-button[aria-pressed='true'],
+.icon-btn.explain-button[aria-pressed='true']:hover { background: var(--text-2); color: var(--card); box-shadow: none; }
 
 /* Phones and narrow tablets: the clock, the five doors across the whole width, then the figures in a row: cash first, each over its name. */
 @media (max-width: 680px), (max-width: 880px) and (min-height: 501px) {

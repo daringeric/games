@@ -28,6 +28,8 @@
 //        x the intro promo's boost (sales.promoSignupFactor) on a young
 //          street (lit within PROMO_BOOST_YOUNG_MONTHS) or where the
 //          incumbent runs a promo (a contested area), else 1
+//        x marketing's speed-up (marketing.marketingSwitchFactor, by the
+//          pull of the channel mix on that street and its awareness)
 //    (stepSales keeps one rng draw per street for the fraction). dealFactor
 //    = clamp(1 + SWITCH_PER_ADVANTAGE x (dealAdvantage - the default
 //    lineup's dealAdvantage against cable's standard price),
@@ -42,20 +44,25 @@
 //    price cut speeds switching from the next day; a lineup ~15-20% below the
 //    defaults reaches the ceiling sooner, an overpriced one grows clearly
 //    slower. The round-4b ramp (a fixed share of the gap a day x (1 +
-//    marketing boost)) is retired: marketing works through awareness (the
-//    ramp's constants and sales.marketingBoost are gone).
+//    marketing boost)) is retired (its constants and sales.marketingBoost
+//    are gone): the marketing mix (marketing.ts) raises awareness, speeds up
+//    switching and, over months, lifts the target a little
+//    (marketing.marketingTargetFactor).
 // 2. Awareness (CustomersState.streets, ppm). stepCustomers adds a street the
 //    day it is lit at AWARENESS_ON_LIT (a street that already has customers
 //    starts where time alone would have taken it since its first customer)
 //    and drops it the day it is not lit. A save from before round 4c/4d has
 //    its lit streets seeded as it loads (seedStreets: from the day its plant
 //    lit each one, network.litSinceDays, or its first customer's if earlier). Each later day a += (1 - a) x g, g = AWARENESS_BASE_PER_DAY +
-//    marketingAwarenessPerDay (AWARENESS_MARKETING_*: diminishing in dollars
-//    per passing) + CAMPAIGN_AWARENESS_PER_DAY x the area's campaign strength
+//    marketingAwarenessPerDay (AWARENESS_MARKETING_*: diminishing in the
+//    channel mix's pull on the street, marketing.streetPull, effective
+//    dollars per passing) + CAMPAIGN_AWARENESS_PER_DAY x the area's campaign strength
 //    (streets lit when it was bought only) + AWARENESS_WOM_PER_DAY x the
 //    street's happy share (x
 //    REFERRAL_WOM_MULTIPLIER with credits on). Integer ppm, rounded once per
-//    day, never above AWARENESS_PPM.
+//    day, never above AWARENESS_PPM. StreetAwareness.organic is the same
+//    without marketing's part, so the month's credit knows what marketing
+//    did (sales.stepSales).
 // 3. Why homes haven't switched (whyNotSwitched): per lit street, its
 //    unsigned units split into exactly one reason each: tooExpensive (the
 //    households of each demand segment that no offered tier suits, by
@@ -100,7 +107,9 @@
 //    and the happiness factor only in the months after. One draw per unit.
 //    Happy customers bring neighbors: word of mouth (awareness and speed
 //    above) uses each street's happy share.
-// 5. Levers: marketing (exists: setMarketing), campaigns (runCampaign),
+// 5. Levers: marketing (setMarketingMix, setMarketing: marketing.ts),
+//    campaigns (runCampaign; each gets a result when bought, balance
+//    CAMPAIGN_ODDS, that scales its strength, 1 on average),
 //    support (setSupport: its cost is in overhead's per-customer line,
 //    overhead.ts reads the level), referral credits (setReferrals: a
 //    signup's referral share is the part of its street's switching that
@@ -108,7 +117,7 @@
 //    round(share x 1000) in month.referralMilli; the close posts
 //    round(referralMilli / 1000) x 2 x REFERRAL_CREDIT as 'marketing',
 //    "Referral credits for Mar 2027: 9 referrals").
-// 6. Quotes (quoteMarketing, quoteCampaign, quoteSupport, quoteReferrals,
+// 6. Quotes (quoteMarketing, quoteMarketingMix, quoteCampaign, quoteSupport, quoteReferrals,
 //    and sales.quotePromo): pure, no rng, playing the model forward over
 //    CUSTOMER_QUOTE_MONTHS from today's state (forecastCustomers: awareness,
 //    switching, word of mouth, churn by happiness, free ports, a week at a
@@ -132,6 +141,7 @@ import {
   CAMPAIGN_COST_PER_UNIT,
   CAMPAIGN_DAYS,
   CAMPAIGN_FADE_DAYS,
+  CAMPAIGN_RESULT_STRENGTH,
   CAMPAIGN_SWITCH_BOOST,
   CHURN_MONTHLY_BASE,
   CHURN_MONTHLY_MAX,
@@ -176,6 +186,34 @@ import {
 } from './balance';
 import { DAYS_PER_YEAR, dateOf, formatMonth } from './calendar';
 import { formatMoney, groupThousands, postEntry, postEntryOn } from './finance';
+import {
+  actualPulls,
+  brandAfter,
+  brandFactor,
+  campaignResultFactor,
+  CHANNEL_IDS,
+  type ChannelOutlook,
+  currentMix,
+  customerWorth,
+  doorFit,
+  eventsFit,
+  expectedPulls,
+  hangerFit,
+  homesByStreet,
+  MARKETING_PPM,
+  marketingOutlook,
+  marketingSwitchFactor,
+  marketingTargetFactor,
+  mixProblem,
+  mixTotal,
+  pullShares,
+  rollCampaign,
+  scaleMix,
+  streetPull,
+  type StreetFit,
+  wearAfter,
+  wearFactor,
+} from './marketing';
 import { getService, litSinceDays, ponPortsUsed } from './network';
 import { perCustomerCost } from './overhead';
 import {
@@ -203,6 +241,7 @@ import type {
   AreaSnapshot,
   CabinetId,
   CampaignQuote,
+  ChannelId,
   CommandResult,
   CustomerArea,
   CustomerMemory,
@@ -215,6 +254,9 @@ import type {
   HappinessReport,
   HappinessReasonCount,
   IntroPromo,
+  MarketingMix,
+  MarketingMixQuote,
+  MarketingOutcome,
   MarketingQuote,
   NeighborhoodCampaign,
   NodeId,
@@ -277,6 +319,17 @@ function powInt(x: number, n: number): number {
     k = Math.floor(k / 2);
   }
   return result;
+}
+
+/**
+ * Share of a street's waiting homes that a daily switching rate signs up
+ * within half of CUSTOMER_QUOTE_MONTHS, the time a signup has left on
+ * average in a quote's months: what marketing cannot claim it brought
+ * (stepSales), so its credit adds up to about what quoteMarketingMix calls
+ * extra.
+ */
+export function joinAnyway(rate: number): number {
+  return 1 - powInt(1 - clamp(rate, 0, 1), Math.round((CUSTOMER_QUOTE_MONTHS * DAYS_PER_MONTH) / 2));
 }
 
 /** The open month's customer figures of a new month. */
@@ -355,9 +408,10 @@ export function campaignFor(state: GameState, cabinet: CabinetId): NeighborhoodC
 }
 
 /**
- * How strong a campaign is on `day`, 0..1: 0 before startDay and from
- * endDay on; 1 for CAMPAIGN_DAYS from startDay; then falling linearly to 0
- * at endDay (over CAMPAIGN_FADE_DAYS at purchase).
+ * How strong a campaign is on `day` by its age, 0..1: 0 before startDay and
+ * from endDay on; 1 for CAMPAIGN_DAYS from startDay; then falling linearly to
+ * 0 at endDay (over CAMPAIGN_FADE_DAYS at purchase). Its result
+ * (marketing.campaignResultFactor) multiplies this wherever it is applied.
  */
 export function campaignStrength(campaign: Pick<NeighborhoodCampaign, 'startDay' | 'endDay'>, day: number): number {
   if (day < campaign.startDay || day >= campaign.endDay) return 0;
@@ -381,7 +435,7 @@ export function unsignedUnitsIn(state: GameState, cabinet: CabinetId): number {
  * campaign at Elm St & 3rd Ave"), adds cost to month.campaignSpend, and
  * records { cabinet, startDay: day, endDay: day + CAMPAIGN_DAYS +
  * CAMPAIGN_FADE_DAYS, cooldownUntil: endDay + CAMPAIGN_COOLDOWN_DAYS, cost,
- * units } in place of the area's old record (ascending cabinet). Returns
+ * units, outcome: rolled now at CAMPAIGN_ODDS (marketing stream) } in place of the area's old record (ascending cabinet). Returns
  * { ok: true, cost }. The awareness burst and the switching boost start
  * with the next daily step (stepCustomers, stepSales), on the streets lit
  * today (what it is priced on: campaignStrengthOn), not on those its
@@ -396,17 +450,17 @@ export function runCampaign(state: GameState, cabinet: CabinetId): CommandResult
   state.customers.month.campaignSpend += quote.cost;
   // The streets it is priced on are the ones lit now: each gets its entry (lit today if it had none) so the boost knows them.
   trackLitStreets(state);
-  const record = campaignRecord(cabinet, state.day, quote.cost, quote.unsignedUnits);
+  const record = campaignRecord(cabinet, state.day, quote.cost, quote.unsignedUnits, rollCampaign(state));
   state.customers.campaigns = [...state.customers.campaigns.filter((c) => c.cabinet !== cabinet), record].sort((a, b) => a.cabinet - b.cabinet);
   return { ok: true, cost: quote.cost };
 }
 
-function campaignRecord(cabinet: CabinetId, day: number, cost: number, units: number): NeighborhoodCampaign {
+function campaignRecord(cabinet: CabinetId, day: number, cost: number, units: number, outcome: MarketingOutcome): NeighborhoodCampaign {
   const endDay = day + CAMPAIGN_DAYS + CAMPAIGN_FADE_DAYS;
-  return { cabinet, startDay: day, endDay, cooldownUntil: endDay + CAMPAIGN_COOLDOWN_DAYS, cost, units };
+  return { cabinet, startDay: day, endDay, cooldownUntil: endDay + CAMPAIGN_COOLDOWN_DAYS, cost, units, outcome };
 }
 
-/** A cabinet's running campaign on a day: its strength and the day it was bought. */
+/** A cabinet's running campaign on a day: its strength (its result included) and the day it was bought. */
 interface CampaignOn {
   strength: number;
   startDay: number;
@@ -416,7 +470,7 @@ interface CampaignOn {
 function campaignStrengths(campaigns: readonly NeighborhoodCampaign[], day: number): Map<CabinetId, CampaignOn> {
   const out = new Map<CabinetId, CampaignOn>();
   for (const c of campaigns) {
-    const s = campaignStrength(c, day);
+    const s = campaignStrength(c, day) * campaignResultFactor(c.outcome);
     if (s > 0) out.set(c.cabinet, { strength: s, startDay: c.startDay });
   }
   return out;
@@ -505,9 +559,12 @@ export function referralShareOf(happyShare: number, referrals: boolean): number 
   return wom > 0 ? (wom - 1) / wom : 0;
 }
 
-/** A campaign's speed-up of switching in its area: 1 + CAMPAIGN_SWITCH_BOOST x strength. */
+/** Most a campaign's strength can be: a hit's. */
+const CAMPAIGN_STRENGTH_MAX = Math.max(1000, ...Object.values(CAMPAIGN_RESULT_STRENGTH)) / 1000;
+
+/** A campaign's speed-up of switching in its area: 1 + CAMPAIGN_SWITCH_BOOST x strength (above 1 for a hit). */
 export function campaignSwitchFactor(strength: number): number {
-  return 1 + CAMPAIGN_SWITCH_BOOST * clamp(strength, 0, 1);
+  return 1 + CAMPAIGN_SWITCH_BOOST * clamp(strength, 0, CAMPAIGN_STRENGTH_MAX);
 }
 
 /** A street lit since `litDay` is young on `day` (the intro promo's boost applies): lit fewer than PROMO_BOOST_YOUNG_DAYS days. */
@@ -531,15 +588,17 @@ export function promoApplies(promo: IntroPromo | null, young: boolean, contested
   return promo !== null && (young || contested);
 }
 
-/** Share of a street's gap that switches in a day: awareness x SWITCH_BASE_PER_DAY x the factors (at most 1). */
-export function switchRate(awareness: number, deal: number, wom: number, campaign: number, boost: number): number {
-  return Math.min(1, Math.max(0, awareness * SWITCH_BASE_PER_DAY * deal * wom * campaign * boost));
+/** Share of a street's gap that switches in a day: awareness x SWITCH_BASE_PER_DAY x the factors (at most 1; `marketing`: marketing.marketingSwitchFactor). */
+export function switchRate(awareness: number, deal: number, wom: number, campaign: number, boost: number, marketing = 1): number {
+  return Math.min(1, Math.max(0, awareness * SWITCH_BASE_PER_DAY * deal * wom * campaign * boost * marketing));
 }
 
 /**
- * Marketing's daily awareness gain on every lit street, with diminishing
- * returns: AWARENESS_MARKETING_MAX_PER_DAY x m / (m +
- * AWARENESS_MARKETING_HALF_SAT_PER_PASSING x max(1, passings)); 0 for $0.
+ * Marketing's daily awareness gain with diminishing returns:
+ * AWARENESS_MARKETING_MAX_PER_DAY x m / (m +
+ * AWARENESS_MARKETING_HALF_SAT_PER_PASSING x max(1, passings)); 0 for $0. m
+ * counts effective dollars: a street's gain is this of its pull
+ * (marketing.streetPull, dollars per home, so passings 1).
  */
 export function marketingAwarenessPerDay(perMonth: number, passings: number): number {
   const m = perMonth;
@@ -549,7 +608,7 @@ export function marketingAwarenessPerDay(perMonth: number, passings: number): nu
 
 /** A street's daily awareness gain g (a += (1 - a) x g): base + marketing + campaign + word of mouth (model 2). */
 export function awarenessGainPerDay(marketing: number, campaign: number, happyShare: number, referrals: boolean): number {
-  return AWARENESS_BASE_PER_DAY + marketing + CAMPAIGN_AWARENESS_PER_DAY * clamp(campaign, 0, 1) + AWARENESS_WOM_PER_DAY * clamp(happyShare, 0, 1) * womMultiplier(referrals);
+  return AWARENESS_BASE_PER_DAY + marketing + CAMPAIGN_AWARENESS_PER_DAY * clamp(campaign, 0, CAMPAIGN_STRENGTH_MAX) + AWARENESS_WOM_PER_DAY * clamp(happyShare, 0, 1) * womMultiplier(referrals);
 }
 
 /** One day of awareness growth in ppm: ppm + round((AWARENESS_PPM - ppm) x min(1, gain)), at most AWARENESS_PPM. */
@@ -577,6 +636,12 @@ export function awarenessOf(state: GameState, segment: SegmentId): number {
   return entry ? entry.awareness / AWARENESS_PPM : AWARENESS_ON_LIT;
 }
 
+/** What a channel's fit depends on for a street lit `age` days ago with `homes` homes and these customers (streetHappiness). */
+function streetFit(age: number, customers: { happy: number; units: number } | undefined, homes: number): StreetFit {
+  const units = customers?.units ?? 0;
+  return { age, take: homes > 0 ? units / homes : 0, happyShare: customers && units > 0 ? customers.happy / units : 0 };
+}
+
 /** What stepSales needs per lit street beyond the deal (switchingDay). */
 export interface StreetSwitching {
   /** Share of the gap switching today before the deal factor: awareness x SWITCH_BASE_PER_DAY x word of mouth x campaign x the promo's boost. */
@@ -585,6 +650,10 @@ export interface StreetSwitching {
   referral: number;
   /** Round 4c/4d fix: the intro promo is valued there (promoApplies: set, and the street young or contested). */
   promoApplies: boolean;
+  /** Of `rate`, the share that would switch without the monthly marketing (its organic awareness, no speed-up). */
+  organic: number;
+  /** How that marketing's credit splits over the channels (marketing.pullShares; worked out when asked). */
+  shares: () => Record<ChannelId, number>;
 }
 
 /**
@@ -599,18 +668,25 @@ export function switchingDay(state: GameState): (segment: SegmentId, cabinet: Ca
   const strengths = campaignStrengths(customers.campaigns, day);
   const promo = state.sales.promo;
   const referrals = customers.referrals;
+  const pulls = actualPulls(state);
+  const homes = homesByStreet(state);
   return (segment, cabinet, contested) => {
     const entry = streetIndex(customers.streets, segment);
     const awareness = entry ? entry.awareness / AWARENESS_PPM : AWARENESS_ON_LIT;
+    const unmarketed = entry ? entry.organic / AWARENESS_PPM : AWARENESS_ON_LIT;
     const young = entry ? isYoungStreet(entry.litDay, day) : true;
     const h = happy.get(segment);
     const share = h && h.units > 0 ? h.happy / h.units : 0;
     const strength = campaignStrengthOn(strengths.get(cabinet), entry ? entry.litDay : day);
     const wom = womSwitchFactor(share, referrals);
+    const street = streetFit(entry ? day - entry.litDay : 0, h, homes.get(segment) ?? 0);
+    const push = marketingSwitchFactor(streetPull(pulls, street), awareness);
     return {
-      rate: switchRate(awareness, 1, wom, campaignSwitchFactor(strength), promoBoost(promo, young, contested)),
+      rate: switchRate(awareness, 1, wom, campaignSwitchFactor(strength), promoBoost(promo, young, contested), push),
       referral: referralShareOf(share, referrals),
       promoApplies: promoApplies(promo, young, contested),
+      organic: awareness > 0 ? Math.min(1, unmarketed / (awareness * push)) : 1,
+      shares: () => pullShares(pulls, street),
     };
   };
 }
@@ -1005,10 +1081,11 @@ export function noteInstallWaits(state: GameState, parcels: Iterable<ParcelId>):
  */
 function newStreet(segment: SegmentId, day: number, since: number | undefined): StreetAwareness {
   const start = Math.round(AWARENESS_ON_LIT * AWARENESS_PPM);
-  if (since === undefined || since >= day) return { segment, litDay: day, awareness: start };
+  if (since === undefined || since >= day) return { segment, litDay: day, awareness: start, organic: start };
   const litDay = Math.max(0, since);
   const keep = powInt(1 - clamp(AWARENESS_BASE_PER_DAY, 0, 1), day - litDay);
-  return { segment, litDay, awareness: Math.min(AWARENESS_PPM, Math.round(AWARENESS_PPM - (AWARENESS_PPM - start) * keep)) };
+  const awareness = Math.min(AWARENESS_PPM, Math.round(AWARENESS_PPM - (AWARENESS_PPM - start) * keep));
+  return { segment, litDay, awareness, organic: awareness };
 }
 
 /**
@@ -1070,10 +1147,11 @@ export function seedStreets(state: GameState): void {
  *    is added (newStreet: AWARENESS_ON_LIT, litDay today); segments no
  *    longer lit are dropped.
  * 2. Awareness: every street that already had an entry grows by
- *    awarenessGainPerDay (marketing at today's budget over today's
- *    passings, its area's campaign strength today when the street was lit
+ *    awarenessGainPerDay (marketingAwarenessPerDay of the channels' pull
+ *    there today, its area's campaign strength today when the street was lit
  *    by the campaign's purchase day, its happy share today, referral
- *    credits), nextAwareness.
+ *    credits), nextAwareness; its organic awareness by the same without
+ *    marketing.
  * 3. Waits: each cabinet in Sales.fullCabinets (the list as yesterday's
  *    step left it) gets today; records older than INSTALL_WAIT_WINDOW_DAYS
  *    or of cabinets gone are dropped. pausedDay = today while installs are
@@ -1090,7 +1168,8 @@ export function stepCustomers(state: GameState): void {
   let firstCustomer: Map<SegmentId, number> | null = null;
   const happy = streetHappiness(state);
   const strengths = campaignStrengths(customers.campaigns, day);
-  const marketing = marketingAwarenessPerDay(state.sales.marketingPerMonth, service.passings);
+  const pulls = actualPulls(state);
+  const homes = homesByStreet(state, service);
   const streets: StreetAwareness[] = [];
   let i = 0;
   for (const segment of lit) {
@@ -1105,8 +1184,10 @@ export function stepCustomers(state: GameState): void {
     const share = h && h.units > 0 ? h.happy / h.units : 0;
     const cabinet = service.servingCabinet.get(segment);
     const strength = cabinet === undefined ? 0 : campaignStrengthOn(strengths.get(cabinet), prev.litDay);
-    const gain = awarenessGainPerDay(marketing, strength, share, customers.referrals);
-    streets.push({ segment, litDay: prev.litDay, awareness: nextAwareness(prev.awareness, gain) });
+    const marketing = marketingAwarenessPerDay(streetPull(pulls, streetFit(day - prev.litDay, h, homes.get(segment) ?? 0)), 1);
+    const awareness = nextAwareness(prev.awareness, awarenessGainPerDay(marketing, strength, share, customers.referrals));
+    const organic = Math.min(awareness, nextAwareness(prev.organic, awarenessGainPerDay(0, strength, share, customers.referrals)));
+    streets.push({ segment, litDay: prev.litDay, awareness, organic });
   }
   customers.streets = streets;
 
@@ -1292,6 +1373,7 @@ function reasonsIn(state: GameState, only?: CabinetId): SwitchReasons {
   for (const account of state.sales.accounts) subscribed.set(account.parcel, accountUnits(account));
   const full = new Set(state.sales.fullCabinets);
   const paused = state.sales.installsPaused;
+  const lift = marketingTargetFactor(state);
   const cable = cablePricesOn(state, state.day);
   const models = new Map<number, { take: Record<ParcelKind, number>; expensive: Record<ParcelKind, number> }>();
   // Round 4c/4d fix: the intro promo valued only where it applies (promoApplies: young or contested streets).
@@ -1335,7 +1417,7 @@ function reasonsIn(state: GameState, only?: CabinetId): SwitchReasons {
   for (const segment of [...streets.keys()].sort((a, b) => a - b)) {
     const row = streets.get(segment)!;
     const unsigned = Math.max(0, row.units - row.subscribed);
-    const target = Math.max(0, Math.ceil(row.target - segmentOffset(state.seed, segment)));
+    const target = Math.max(0, Math.ceil(row.target * lift - segmentOffset(state.seed, segment)));
     const gap = Math.min(unsigned, Math.max(0, target - row.subscribed));
     const beyond = unsigned - gap;
     const awareness = awarenessOf(state, segment);
@@ -1409,7 +1491,10 @@ export function customerAreas(state: GameState): CustomerArea[] {
 
 /** What to change in a forecast (forecastCustomers); omitted: as the game stands. */
 export interface ForecastOptions {
+  /** A budget spread as today's mix is (marketing.scaleMix). */
   marketingPerMonth?: number;
+  /** A marketing mix (instead of marketingPerMonth). */
+  marketingMix?: MarketingMix;
   supportLevel?: SupportLevel;
   referrals?: boolean;
   /** A campaign bought today in this cabinet's area (replacing its record). */
@@ -1563,6 +1648,8 @@ export interface CustomerForecast {
   /** Round 4c/4d fix: subscribed units at the horizon's end, and the units still waiting then (the streets' open gaps), on the streets counted. */
   unitsEnd: number;
   gapEnd: number;
+  /** Each marketing channel's part of the signups' marketing pull (they sum to `signups` while there is any): how quotes split what a mix brings. */
+  channels: Record<ChannelId, number>;
 }
 
 /** forecastCustomers advances this many days at a time, compounding the daily rules over each step (a week: within a few percent of day by day). */
@@ -1580,6 +1667,9 @@ interface ForecastStreet {
   dealAfter: number;
   /** Whole units its target falls by when the intro promo stops applying there (round 4c/4d fix; 0 when it never applies). */
   lift: number;
+  /** Its target before rounding and marketing's lift, and its homes. */
+  raw: number;
+  homes: number;
   litDay: number;
   contestedUntil: number;
   /** Happy share of today's customers there, and of new signups (on the list price, and while on the intro promo's discount). */
@@ -1629,7 +1719,10 @@ function exposed(score: number, e: OutageExposure): { happy: number; churn: numb
  * are added as a cabinet fills, as SMART, CASUAL and the advisor do;
  * `splitters` counts those needed beyond today's); `installs` is the
  * signups' install capex; with `outages`, each street's own cable's expected
- * outages (streetOutageExposure). Future streets, parcels, cash and
+ * outages (streetOutageExposure). Marketing plays forward at its expected
+ * pull (marketing.marketingOutlook: published averages, the wear and brand
+ * it goes on to build, what closed months have shown; never the hidden taste
+ * or this month's results). Future streets, parcels, cash and
  * incumbent promos are not foreseen (nor outages without `outages`).
  */
 export function forecastCustomers(state: GameState, opts: ForecastOptions = {}): CustomerForecast {
@@ -1637,7 +1730,10 @@ export function forecastCustomers(state: GameState, opts: ForecastOptions = {}):
   const day0 = state.day;
   const months = opts.months ?? CUSTOMER_QUOTE_MONTHS;
   const days = Math.max(0, Math.round(months * DAYS_PER_MONTH));
-  const marketing = marketingAwarenessPerDay(opts.marketingPerMonth ?? state.sales.marketingPerMonth, service.passings);
+  const mix = opts.marketingMix ?? (opts.marketingPerMonth === undefined ? currentMix(state) : scaleMix(currentMix(state), opts.marketingPerMonth));
+  const outlook = marketingOutlook(state, mix);
+  const brand0 = state.marketing.brand / MARKETING_PPM;
+  const lift0 = brandFactor(brand0);
   const level = opts.supportLevel ?? state.customers.supportLevel;
   const referrals = opts.referrals ?? state.customers.referrals;
   const promo = opts.promo === undefined ? state.sales.promo : opts.promo;
@@ -1783,8 +1879,9 @@ export function forecastCustomers(state: GameState, opts: ForecastOptions = {}):
 
   const strengthOf = new Map<CabinetId, NeighborhoodCampaign>();
   for (const c of state.customers.campaigns) strengthOf.set(c.cabinet, c);
-  if (opts.campaignAt !== undefined) strengthOf.set(opts.campaignAt, campaignRecord(opts.campaignAt, day0, 0, 0));
+  if (opts.campaignAt !== undefined) strengthOf.set(opts.campaignAt, campaignRecord(opts.campaignAt, day0, 0, 0, 'solid'));
 
+  const pullsNow = expectedPulls(state, mix);
   const streets: ForecastStreet[] = [];
   let gapTotal = 0;
   let units = 0;
@@ -1800,8 +1897,8 @@ export function forecastCustomers(state: GameState, opts: ForecastOptions = {}):
   for (const segment of [...rows.keys()].sort((a, b) => a - b)) {
     const row = rows.get(segment)!;
     const offset = segmentOffset(state.seed, segment);
-    const targetOff = Math.max(0, Math.ceil(row.rawOff - offset));
-    const targetOn = row.valued ? Math.max(0, Math.ceil(row.rawOn - offset)) : targetOff;
+    const targetOff = Math.max(0, Math.ceil(row.rawOff * lift0 - offset));
+    const targetOn = row.valued ? Math.max(0, Math.ceil(row.rawOn * lift0 - offset)) : targetOff;
     const target = row.valued ? targetOn : targetOff;
     const entry = streetIndex(state.customers.streets, segment);
     const price = cable.get(row.cabinet) ?? INCUMBENT_PRICE;
@@ -1829,6 +1926,8 @@ export function forecastCustomers(state: GameState, opts: ForecastOptions = {}):
       deal: row.valued ? (row.rawOn > 0 ? row.dealOn / row.rawOn : SWITCH_DEAL_MIN) : dealOff,
       dealAfter: dealOff,
       lift: targetOn - targetOff,
+      raw: row.valued ? row.rawOn : row.rawOff,
+      homes: row.sub + row.open,
       litDay: entry ? entry.litDay : day0,
       contestedUntil: contested.get(row.cabinet) ?? -1,
       happyOld: row.sub > 0 ? row.happy / row.sub : 0,
@@ -1852,9 +1951,10 @@ export function forecastCustomers(state: GameState, opts: ForecastOptions = {}):
     // Today's rate there (the first forecast day's, before awareness grows).
     const h = row.sub > 0 ? row.happy / row.sub : 0;
     const record = strengthOf.get(row.cabinet);
-    const strength = record && street.litDay <= record.startDay ? campaignStrength(record, day0 + 1) : 0;
+    const strength = record && street.litDay <= record.startDay ? campaignStrength(record, day0 + 1) * campaignResultFactor(record.outcome) : 0;
     const young = isYoungStreet(street.litDay, day0 + 1);
-    const rate = switchRate(street.awareness, street.deal, womSwitchFactor(h, referrals), campaignSwitchFactor(strength), young || day0 + 1 < street.contestedUntil ? boost : 1);
+    const push = marketingSwitchFactor(streetPull(pullsNow, { age: day0 - street.litDay, take: street.homes > 0 ? row.sub / street.homes : 0, happyShare: h }), street.awareness);
+    const rate = switchRate(street.awareness, street.deal, womSwitchFactor(h, referrals), campaignSwitchFactor(strength), young || day0 + 1 < street.contestedUntil ? boost : 1, push);
     rateNum += street.gap * rate;
     rateDen += street.gap;
     rateUnitsNum += (row.sub + row.open) * rate;
@@ -1891,6 +1991,9 @@ export function forecastCustomers(state: GameState, opts: ForecastOptions = {}):
   const awareness = new Float64Array(n);
   const deal = new Float64Array(n);
   const lift = new Float64Array(n);
+  const rawTarget = new Float64Array(n);
+  const perHome = new Float64Array(n);
+  const litOn = new Float64Array(n);
   const boostUntil = new Float64Array(n);
   const happyOld = new Float64Array(n);
   const happyNew = new Float64Array(n);
@@ -1910,6 +2013,9 @@ export function forecastCustomers(state: GameState, opts: ForecastOptions = {}):
     awareness[i] = street.awareness;
     deal[i] = street.deal;
     lift[i] = street.lift;
+    rawTarget[i] = street.raw;
+    perHome[i] = street.homes > 0 ? 1 / street.homes : 0;
+    litOn[i] = street.litDay;
     boostUntil[i] = Math.max(street.litDay + PROMO_BOOST_YOUNG_DAYS, street.contestedUntil);
     happyOld[i] = street.happyOld;
     happyNew[i] = street.happyNew;
@@ -1932,7 +2038,12 @@ export function forecastCustomers(state: GameState, opts: ForecastOptions = {}):
   let locked = 0;
   const womAwareness = AWARENESS_WOM_PER_DAY * mult;
   const womSwitch = SWITCH_WOM_BOOST * mult;
-  const baseGain = AWARENESS_BASE_PER_DAY + marketing;
+  const marketed = outlook.some((c) => c.pull > 0);
+  const wear = outlook.map((c) => c.fatigue);
+  const pullOf = { hangers: 0, doorTeam: 0, mail: 0, social: 0, radio: 0, events: 0 };
+  const channels = { hangers: 0, doorTeam: 0, mail: 0, social: 0, radio: 0, events: 0 };
+  let brand = brand0;
+  let happyShare = units > 0 ? streets.reduce((t, s) => t + s.happyOld * (s.inTarget + s.surplus), 0) / units : 0;
   let signups = 0;
   let referred = 0;
   let cancellations = 0;
@@ -1944,7 +2055,7 @@ export function forecastCustomers(state: GameState, opts: ForecastOptions = {}):
     const span = Math.min(FORECAST_STEP_DAYS, days - t);
     const first = day0 + 1 + t;
     const mid = first + Math.floor(span / 2);
-    for (const c of campaigns) strengthToday[c.at] = campaignStrength(c.record, mid);
+    for (const c of campaigns) strengthToday[c.at] = campaignStrength(c.record, mid) * campaignResultFactor(c.record.outcome);
     // Cohorts whose promo locks have ended by now take their step churn: those households cancel and reopen the gap.
     if (promo) {
       while (cohortsEnded < cohorts.length && (cohorts[cohortsEnded] as { day: number }).day + promoDays <= first) {
@@ -1969,7 +2080,26 @@ export function forecastCustomers(state: GameState, opts: ForecastOptions = {}):
       }
     }
     const lockedShare = promo && signups > 0 ? Math.min(1, Math.max(0, locked / signups)) : 0;
+    // Marketing over the step: each channel's pull at its wear, and the brand's lift of the targets.
+    for (let c = 0; c < outlook.length; c++) {
+      const channel = outlook[c] as ChannelOutlook;
+      const worn = wear[c] as number;
+      const next = wearAfter(channel.channel, worn, channel.wearGoal, span);
+      pullOf[channel.channel] = channel.pull * wearFactor(channel.channel, (worn + next) / 2);
+      wear[c] = next;
+    }
+    const evenPull = pullOf.mail + pullOf.social + pullOf.radio;
+    const grown = brandAfter(brand, evenPull + pullOf.hangers + pullOf.doorTeam + pullOf.events, happyShare, span);
+    const lifted = brandFactor(grown) - brandFactor(brand);
+    brand = grown;
+    // Signups per effective dollar on their street, plain and times each fit: the channels' parts of the step's signups.
+    let even = 0;
+    let byHangers = 0;
+    let byDoors = 0;
+    let byEvents = 0;
     let today = 0;
+    let happyUnits = 0;
+    let allUnits = 0;
     for (let i = 0; i < n; i++) {
       // The intro promo no longer applies here (the street aged out, cable's promo ended): its target and deal fall back.
       if ((lift[i] as number) !== 0 && mid >= (boostUntil[i] as number)) {
@@ -1981,11 +2111,26 @@ export function forecastCustomers(state: GameState, opts: ForecastOptions = {}):
       const fresh = added[i] as number;
       const total = old + fresh;
       const hNew = lockedShare > 0 ? lockedShare * (happyPromo[i] as number) + (1 - lockedShare) * (happyNew[i] as number) : (happyNew[i] as number);
-      const h = total > 0 ? ((happyOld[i] as number) * old + hNew * fresh) / total : 0;
+      const happy = total > 0 ? ((happyOld[i] as number) * old + hNew * fresh) / total : 0;
+      happyUnits += happy * total;
+      // Word of mouth needs a customer on the street: a fraction of an expected signup is a chance of one, 1 less the chance of none (e^-fresh, by its series).
+      const h = old >= 1 ? happy : happy * (1 - (1 - old) / (1 + fresh * (1 + (fresh / 2) * (1 + fresh / 3))));
+      allUnits += total;
       const at = cab[i] as number;
       const strength = campaigns.length > 0 && at >= 0 && inCampaign[i] === 1 ? (strengthToday[at] as number) : 0;
+      let pull = 0;
+      let fitHangers = 0;
+      let fitDoors = 0;
+      let fitEvents = 0;
+      if (marketed) {
+        fitHangers = hangerFit(mid - (litOn[i] as number));
+        fitDoors = doorFit(total * (perHome[i] as number));
+        fitEvents = eventsFit(h);
+        pull = evenPull + pullOf.hangers * fitHangers + pullOf.doorTeam * fitDoors + pullOf.events * fitEvents;
+      }
+      if (lifted !== 0) gap[i] = (gap[i] as number) + lifted * (rawTarget[i] as number);
       // Model 2 over the step: a_k = 1 - (1 - a) x q^k with q = 1 - g; switching sees their mean.
-      let gain = baseGain + CAMPAIGN_AWARENESS_PER_DAY * strength + womAwareness * h;
+      let gain = AWARENESS_BASE_PER_DAY + marketingAwarenessPerDay(pull, 1) + CAMPAIGN_AWARENESS_PER_DAY * strength + womAwareness * h;
       if (gain > 1) gain = 1;
       const a0 = awareness[i] as number;
       const q = 1 - gain;
@@ -1994,7 +2139,7 @@ export function forecastCustomers(state: GameState, opts: ForecastOptions = {}):
       awareness[i] = 1 - (1 - a0) * qSpan;
       // Model 1 at that mean awareness, compounded over the step.
       const wom = 1 + womSwitch * h;
-      let rate = meanA * SWITCH_BASE_PER_DAY * (deal[i] as number) * wom * (1 + CAMPAIGN_SWITCH_BOOST * strength) * (mid < (boostUntil[i] as number) ? boost : 1);
+      let rate = meanA * SWITCH_BASE_PER_DAY * (deal[i] as number) * wom * (1 + CAMPAIGN_SWITCH_BOOST * strength) * (mid < (boostUntil[i] as number) ? boost : 1) * marketingSwitchFactor(pull, meanA);
       if (rate > 1) rate = 1;
       const open = gap[i] as number;
       let x = open > 0 ? open * (1 - powInt(1 - rate, span)) : 0;
@@ -2011,6 +2156,13 @@ export function forecastCustomers(state: GameState, opts: ForecastOptions = {}):
       added[i] = fresh + x;
       signups += x;
       today += x;
+      if (pull > 0) {
+        const each = x / pull;
+        even += each;
+        byHangers += each * fitHangers;
+        byDoors += each * fitDoors;
+        byEvents += each * fitEvents;
+      }
       installs += x * (installPerUnit[i] as number);
       if (referrals) referred += x * ((wom - 1) / wom);
       if (promo) promoUnitDays += x * Math.min(promoDays, days - t - span / 2);
@@ -2029,6 +2181,14 @@ export function forecastCustomers(state: GameState, opts: ForecastOptions = {}):
       const endUnits = (inTarget[i] as number) + (surplus[i] as number) + (added[i] as number);
       unitDays += ((startUnits + endUnits) / 2) * span;
     }
+    // The brand's next step follows this one's happy customers.
+    happyShare = allUnits > 0 ? happyUnits / allUnits : 0;
+    channels.hangers += pullOf.hangers * byHangers;
+    channels.doorTeam += pullOf.doorTeam * byDoors;
+    channels.mail += pullOf.mail * even;
+    channels.social += pullOf.social * even;
+    channels.radio += pullOf.radio * even;
+    channels.events += pullOf.events * byEvents;
     if (promo) {
       cohorts.push({ day: first, signups: today });
       locked += today;
@@ -2064,6 +2224,7 @@ export function forecastCustomers(state: GameState, opts: ForecastOptions = {}):
     installs,
     unitsEnd,
     gapEnd,
+    channels,
   };
 }
 
@@ -2116,12 +2277,10 @@ function marginOf(price: number, perCustomer: number): number {
 }
 
 /**
- * What a marketing budget of `perMonth` would do (see MarketingQuote).
- * Pure. ok/reasons as setMarketing decides (and false once the game is
- * over). Figures: forecastCustomers at this budget and at $0 over
- * CUSTOMER_QUOTE_MONTHS: signups a month, the extra ones the budget brings,
- * the splitters they need (splitterCost) and (the budget over the horizon
- * plus splitterCost) per extra customer.
+ * What a marketing budget of `perMonth` would do, spread as today's mix is
+ * (the default mix from $0; see MarketingQuote). Pure. ok/reasons as
+ * setMarketing decides (and false once the game is over). Figures as
+ * quoteMarketingMix's.
  */
 export function quoteMarketing(state: GameState, perMonth: number): MarketingQuote {
   const reasons: string[] = [];
@@ -2129,17 +2288,43 @@ export function quoteMarketing(state: GameState, perMonth: number): MarketingQuo
   if (typeof perMonth !== 'number' || !Number.isInteger(perMonth) || perMonth < 0 || perMonth > MARKETING_MAX_PER_MONTH) {
     reasons.push(`The marketing budget is a whole number of dollars from $0 to ${formatMoney(MARKETING_MAX_PER_MONTH)} a month`);
   }
-  const quote: MarketingQuote = { ok: reasons.length === 0, reasons, perMonth, months: CUSTOMER_QUOTE_MONTHS, signupsPerMonth: 0, extraPerMonth: 0, splitterCost: 0, costPerCustomer: null };
+  if (reasons.length > 0) return { ok: false, reasons, perMonth, months: CUSTOMER_QUOTE_MONTHS, signupsPerMonth: 0, extraPerMonth: 0, splitterCost: 0, costPerCustomer: null };
+  const { mix: _mix, channels: _channels, ...quote } = quoteMarketingMix(state, scaleMix(currentMix(state), perMonth));
+  return quote;
+}
+
+/**
+ * What a marketing mix would do (see MarketingMixQuote). Pure. ok/reasons as
+ * setMarketingMix decides (and false once the game is over). Figures:
+ * forecastCustomers at this mix and with no marketing over
+ * CUSTOMER_QUOTE_MONTHS: signups a month, the extra ones the mix brings, the
+ * splitters they need (splitterCost) and (the budget over the horizon plus
+ * splitterCost) per extra customer; each channel gets the part of the extra
+ * ones its pull earned (CustomerForecast.channels). An expected value: what
+ * the odds, wear and the closed months say (marketing.marketingOutlook),
+ * never the hidden taste or this month's results.
+ */
+export function quoteMarketingMix(state: GameState, mix: MarketingMix): MarketingMixQuote {
+  const reasons: string[] = [];
+  if (state.gameOver) reasons.push(`Game over: ${state.gameOver.message}`);
+  const problem = mixProblem(mix);
+  if (problem !== null) reasons.push(problem);
+  const perMonth = problem === null ? mixTotal(mix) : 0;
+  const quote: MarketingMixQuote = { ok: reasons.length === 0, reasons, perMonth, months: CUSTOMER_QUOTE_MONTHS, signupsPerMonth: 0, extraPerMonth: 0, splitterCost: 0, costPerCustomer: null, mix, channels: [] };
   if (!quote.ok) return quote;
-  const withBudget = forecastCustomers(state, { marketingPerMonth: perMonth });
-  const without = perMonth === 0 ? withBudget : forecastCustomers(state, { marketingPerMonth: 0 });
-  const at = withBudget.signups / CUSTOMER_QUOTE_MONTHS;
-  const none = without.signups / CUSTOMER_QUOTE_MONTHS;
-  quote.signupsPerMonth = Math.max(0, at);
-  quote.extraPerMonth = Math.max(0, at - none);
-  quote.splitterCost = extraSplittersCost(state, withBudget, without);
-  quote.costPerCustomer =
-    perMonth > 0 && quote.extraPerMonth >= 0.01 ? Math.round((perMonth * CUSTOMER_QUOTE_MONTHS + quote.splitterCost) / (quote.extraPerMonth * CUSTOMER_QUOTE_MONTHS)) : null;
+  const withIt = forecastCustomers(state, { marketingMix: mix });
+  const without = perMonth === 0 ? withIt : forecastCustomers(state, { marketingPerMonth: 0 });
+  const extra = Math.max(0, withIt.signups - without.signups);
+  const pulled = mixTotal(withIt.channels);
+  const costOf = (dollars: number, customers: number): number | null => (dollars > 0 && customers >= 0.01 * CUSTOMER_QUOTE_MONTHS ? Math.round(dollars / customers) : null);
+  quote.signupsPerMonth = Math.max(0, withIt.signups / CUSTOMER_QUOTE_MONTHS);
+  quote.extraPerMonth = extra / CUSTOMER_QUOTE_MONTHS;
+  quote.splitterCost = extraSplittersCost(state, withIt, without);
+  quote.costPerCustomer = costOf(perMonth > 0 ? perMonth * CUSTOMER_QUOTE_MONTHS + quote.splitterCost : 0, extra);
+  quote.channels = CHANNEL_IDS.map((channel) => {
+    const brought = pulled > 0 ? (extra * withIt.channels[channel]) / pulled : 0;
+    return { channel, spend: mix[channel], extraPerMonth: brought / CUSTOMER_QUOTE_MONTHS, costPerCustomer: costOf(mix[channel] * CUSTOMER_QUOTE_MONTHS, brought) };
+  });
   return quote;
 }
 
@@ -2154,8 +2339,9 @@ export function quoteMarketing(state: GameState, perMonth: number): MarketingQuo
  * area's streets with a campaign bought today and without:
  * extraSignups, the splitters they need (splitterCost), (cost +
  * splitterCost) / extra, valueGained = the extra subscriber-months x (what
- * a unit pays there less overhead.perCustomerCost), pays = valueGained >
- * cost + splitterCost.
+ * a unit pays there less overhead.perCustomerCost). pays: a new customer
+ * costs no more than they bring over the same months
+ * (marketing.customerWorth), the line marketing's channels are judged by too.
  */
 export function quoteCampaign(state: GameState, cabinet: CabinetId): CampaignQuote {
   const reasons: string[] = [];
@@ -2205,7 +2391,7 @@ export function quoteCampaign(state: GameState, cabinet: CabinetId): CampaignQuo
     quote.splitterCost = extraSplittersCost(state, withIt, without);
     quote.costPerCustomer = extra >= 0.01 ? Math.round((quote.cost + quote.splitterCost) / extra) : null;
     quote.valueGained = Math.max(0, Math.round(((withIt.unitDays - without.unitDays) / DAYS_PER_MONTH) * margin));
-    quote.pays = quote.valueGained > quote.cost + quote.splitterCost;
+    quote.pays = quote.costPerCustomer !== null && quote.costPerCustomer <= customerWorth(state);
   }
   return quote;
 }

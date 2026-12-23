@@ -109,7 +109,7 @@ test('the figures read the game, and support level and referral credits change i
     return { units, joined: last.grossAdds, left: last.churned + last.lostService };
   });
   expect(state.units).toBeGreaterThan(0);
-  await expect(dialog.locator('.customers-headline')).toHaveText(`${state.units.toLocaleString('en-US')} customers`);
+  await expect(dialog.locator('.customers-headline')).toHaveText(`${state.units.toLocaleString('en-US')} ${state.units === 1 ? 'customer' : 'customers'}`);
   await expect(dialog.locator('.customers-change')).toHaveText(new RegExp(`^\\+${state.joined} joined, -${state.left} left in [A-Z][a-z]+ \\d{4}$`));
   await expect(dialog.locator('.customers-share')).toHaveText(/^\d+% of the homes you can sell to are customers\.$/);
   await expect(dialog.locator('.customers-chart-svg')).toHaveCount(2);
@@ -167,7 +167,7 @@ test('the figures read the game, and support level and referral credits change i
   await expect
     .poll(async () => {
       const units = await page.evaluate(() => window.__lst!.getState().sales.accounts.reduce((n, a) => n + a.tierUnits.fiber500 + a.tierUnits.fiber1g + a.tierUnits.fiber2g, 0));
-      return (await dialog.locator('.customers-headline').textContent()) === `${units.toLocaleString('en-US')} customers`;
+      return (await dialog.locator('.customers-headline').textContent()) === `${units.toLocaleString('en-US')} ${units === 1 ? 'customer' : 'customers'}`;
     })
     .toBe(true);
   expect(errors).toEqual([]);

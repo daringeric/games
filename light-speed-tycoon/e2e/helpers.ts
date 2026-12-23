@@ -41,7 +41,7 @@ export async function open(page: Page, url: string): Promise<void> {
   await page.waitForFunction(() => window.__lst !== undefined);
 }
 
-/** A briefing setting for a debug page: '1' (the stored preference, every month by default), a frequency, or 'off'. */
+/** A briefing setting for a debug page: '1' (the stored preference, only real trouble by default), a frequency, or 'off'. */
 export type BriefingParam = '1' | 'monthly' | 'quarterly' | 'attention' | 'off';
 
 /** `url` with briefing=<setting> added (see src/ui/briefing.ts startingBriefingSetting). */

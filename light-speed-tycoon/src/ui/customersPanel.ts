@@ -58,6 +58,7 @@ import type { Sheet } from './confirm';
 import { el, setText } from './dom';
 import { formatMoney, formatNumber, formatPercent, plural } from './format';
 import { addExplain, capEl as captionEl, factEl, pic, ringEl } from './glance';
+import { campaignToast } from './marketingPanel';
 import type { Toasts } from './overlays';
 import type { PictureId } from './pictures';
 import type { GameSession } from './session';
@@ -1300,7 +1301,8 @@ export class CustomersPanel {
       this.toasts.show(`No campaign: ${result.reason}`, false, 'campaign', { who: 'care', mood: 'worried', pic: 'stop', text: 'No campaign' });
       return;
     }
-    this.toasts.show(`Campaign started at ${row.place.textContent} for ${formatMoney(result.cost)}`, true, 'campaign', { who: 'care', mood: 'delighted', pic: 'megaphone', text: `Campaign on: ${formatMoney(result.cost)}` });
+    const outcome = customerAreas(this.session.state).find((a) => a.cabinet === cabinet)?.campaign?.outcome ?? 'solid';
+    campaignToast(this.toasts, row.place.textContent ?? '', result.cost, outcome);
     this.refresh(true);
   }
 

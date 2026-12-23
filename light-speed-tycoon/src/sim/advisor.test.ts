@@ -125,7 +125,8 @@ import { incumbentPromoPrice } from './incumbent';
 import { cppBand, REPAIR_TRAILING_MONTHS } from './metrics';
 import { getService, outageImpact, outageService, ponPortsUsed, quoteConvert } from './network';
 import { churnProbability, closeDayAfter, segmentDemand, stateTakeRate, subscriberUnits, unitsByTier } from './sales';
-import { dealFactor, forecastCustomers, happinessReport, MARKETING_STEP, quoteCampaign, quoteSupport } from './customers';
+import { dealFactor, forecastCustomers, happinessReport, MARKETING_STEP, quoteCampaign, quoteMarketingMix, quoteSupport } from './customers';
+import { currentMix, marketingReport, mixTotal } from './marketing';
 import { deserialize, hashState, serialize } from './save';
 import { cornerName } from './streets';
 import { fixedCostsPerMonth, perCustomerCost } from './overhead';
@@ -251,7 +252,7 @@ const KEY_PATTERN: Record<AdviceId, RegExp> = {
   // Round 4c/4d (contract): the new rules' keys (sim-advisor may narrow them).
   lineup: /^lineup:(fiber500|fiber1g|fiber2g)$/,
   support: /^support:(good|great)$/,
-  growCustomers: /^growCustomers:(marketing|referrals|hint|campaign:\d+)$/,
+  growCustomers: /^growCustomers:(marketing|referrals|mix|hint|campaign:\d+)$/,
   redCpp: /^redCpp$/,
   firstBuild: /^firstBuild(:node:\d+)?$/,
   expand: /^expand:node:\d+$/,
@@ -306,7 +307,7 @@ function expectWellFormed(advice: Advice): void {
   expect(advice.priority).toBeGreaterThanOrEqual(lo);
   expect(advice.priority).toBeLessThanOrEqual(hi);
   const label =
-    advice.action.kind === 'openPanel' ? { pricing: 'Open Pricing', bank: 'Open Bank', olt: 'Open OLT', customers: 'Open Customers' }[advice.action.panel] : 'Show me';
+    advice.action.kind === 'openPanel' ? { pricing: 'Open Pricing', bank: 'Open Bank', olt: 'Open OLT', customers: 'Open Customers', marketing: 'Open Marketing' }[advice.action.panel] : 'Show me';
   expect(advice.actionLabel).toBe(label);
   expect(advice.title.length).toBeGreaterThan(0);
   expect(advice.why.length).toBeGreaterThan(0);
@@ -1772,8 +1773,10 @@ describe('firstBuild (round 4c/4d, spec B)', () => {
     expect(offered, "levers weighed while in debt").toBeGreaterThan(0);
   }, 120_000);
 
-  it('where no area the starting purse covers pays its way whole, still gives a concrete build that cuts the monthly loss (Shoestring seed 12345)', () => {
-    const state = newGame(12345, { difficulty: 'shoestring' });
+  // Marketing mix: was seed 12345 with the whole Shoestring purse; steady marketing now lifts what an area signs up in the end enough that its best area pays, so a smaller purse shows the case.
+  it('where no area the starting purse covers pays its way whole, still gives a concrete build that cuts the monthly loss (seed 1, $150,000)', () => {
+    const state = newGame(1, { difficulty: 'shoestring' });
+    state.finance.cash = 150_000;
     const p = plan(state, 'firstBuild');
     expect(advise(state)[0]?.key).toBe(p.advice.key);
     const node = (p.advice.action as { node: number }).node;
@@ -1967,6 +1970,59 @@ describe('growthOptions and growCustomers (round 4c/4d, spec I.6)', () => {
     expect(text(p.advice)).toContain(`Your lit streets are ${pct(signed)} signed up`);
   });
 
+  describe('moving marketing money to what works', () => {
+    /** A 256-home grid lit three months ago, $1,000 a month on postcards and $300 on a door team, with half a year of results: postcards poor, the door team great. */
+    function mixedTown(): GameState {
+      const state = makeTestState(makeGridCity({ cols: 8, rows: 8, coAt: [4, 4] }));
+      addLivePlant(state, { splitters: 16 });
+      runDays(state, 90);
+      expect(applyCommand(state, { type: 'setMarketingMix', mix: { hangers: 0, doorTeam: 300, mail: 1_000, social: 0, radio: 0, events: 0 } }).ok).toBe(true);
+      state.marketing.history = Array.from({ length: 6 }, (_, i) => ({
+        year: 2027,
+        month: i + 4,
+        channels: [
+          { channel: 'doorTeam', spend: 300, signupsMilli: 3_000, outcome: 'solid', worth: 140 },
+          { channel: 'mail', spend: 1_000, signupsMilli: 500, outcome: 'solid', worth: 80 },
+        ],
+      }));
+      return state;
+    }
+
+    it('names the poor channel and the good one, and its command moves the money without changing the total', () => {
+      const state = mixedTown();
+      expect(marketingReport(state).channels.map((c) => c.verdict)).toEqual(['new', 'great', 'poor', 'new', 'new', 'new']);
+      const p = plan(state, 'growCustomers');
+      expect(p.advice).toMatchObject({ key: ADVICE_KEYS.growCustomers('mix'), severity: 'tip', priority: ADVICE_PRIORITY.growCustomers, action: { kind: 'openPanel', panel: 'marketing' }, cost: null });
+      expect(p.advice.title).toMatch(/^(Move \$[\d,]+ from postcards to door-to-door team|Put more into door-to-door team)$/);
+      expect(p.advice.why).toBe('A customer costs $2,000 by postcards, $100 by door-to-door team.');
+      const [command] = p.commands;
+      if (command?.type !== 'setMarketingMix') throw new Error('expected setMarketingMix');
+      expect(mixTotal(command.mix)).toBe(1_300);
+      expect(command.mix.mail).toBeLessThan(1_000);
+      expect(command.mix.doorTeam).toBe(1_300 - command.mix.mail);
+      // The quote it rests on agrees, and the player can do it for nothing.
+      const more = (quoteMarketingMix(state, command.mix).signupsPerMonth - quoteMarketingMix(state, currentMix(state)).signupsPerMonth) * CUSTOMER_QUOTE_MONTHS;
+      expect(more).toBeGreaterThanOrEqual(GROW_MIN_CUSTOMERS);
+      expect(applyCommand(state, command)).toEqual({ ok: true, cost: 0 });
+      expect(state.sales.marketingPerMonth).toBe(1_300);
+    });
+
+    it('says nothing without a clearly poor and a clearly good channel, or when snoozed', () => {
+      const key = ADVICE_KEYS.growCustomers('mix');
+      const keyOf = (state: GameState) => planFor(state, 'growCustomers')?.advice.key;
+      const fair = mixedTown();
+      for (const month of fair.marketing.history) for (const c of month.channels) c.signupsMilli = c.spend * 4;
+      expect(marketingReport(fair).channels[2]!.verdict).not.toBe('poor');
+      expect(keyOf(fair)).not.toBe(key);
+      const early = mixedTown();
+      early.marketing.history = early.marketing.history.slice(0, 1);
+      expect(keyOf(early)).not.toBe(key);
+      const snoozed = mixedTown();
+      expect(applyCommand(snoozed, { type: 'snoozeAdvice', key }).ok).toBe(true);
+      expect(advicePlans(snoozed).map((p) => p.advice.key)).not.toContain(key);
+    });
+  });
+
   it('cuts marketing that no longer brings customers for what it costs', () => {
     const state = freshTown(400);
     // Referral credits already on: with happy customers they would otherwise be the cheaper lever offered first.
@@ -2122,6 +2178,8 @@ describe('suggestions shown together (round 4c/4d)', () => {
   it('a growth lever, support and a build in one call stay safe together, each counting what the others spend', () => {
     const state = makeTestState(makeGridCity({ cols: 8, rows: 4, parcelKinds: (p) => (p.id % 8 === 0 ? { kind: 'mdu', units: 24 } : undefined) }));
     addLivePlant(state, { segments: [0, 1, 8, 9], splitters: 2 });
+    // No marketing: at the default budget these few streets fill up by themselves and no lever adds the two customers a suggestion needs.
+    applyCommand(state, { type: 'setMarketing', perMonth: 0 });
     runDays(state, 120);
     state.customers.memories = state.sales.accounts.map((a) => ({ parcel: a.parcel, outageDays: 6, outageDay: state.day - 7, priceStepDay: null, waitedDay: null }));
     const ids = expectAllSafe(state);

@@ -188,6 +188,7 @@ export function guidePages(by: { touch: boolean; narrow: boolean }): GuidePage[]
       items: [
         { look: { toy: 'tag' }, name: 'Pricing', text: 'Set your plans and prices. Cheaper brings more homes, and less from each.' },
         { look: { toy: 'customers' }, name: 'Customers', text: 'See who is happy, who left, and why others have not switched.' },
+        { look: { toy: 'megaphone' }, name: 'Marketing', text: 'Pay to reach more homes. Try a few kinds and see what works.' },
         { look: { toy: 'trophy' }, name: 'Milestones', text: 'Goals to aim for.' },
       ],
     },

@@ -966,9 +966,9 @@
 .customers-reason > .pic { flex: none; width: 24px; height: 24px; }
 .customers-reason-short { flex: 1; font-weight: 800; }
 .customers-reason-text { flex: 0 1 auto; }
-.explain .customers-reason { flex-wrap: wrap; }
-.explain .customers-reason-short { display: none; }
-.explain .customers-reason-text { flex: 1 1 200px; }
+.with-words .customers-reason { flex-wrap: wrap; }
+.with-words .customers-reason-short { display: none; }
+.with-words .customers-reason-text { flex: 1 1 200px; }
 
 /* Why not: a picture, two words, how many, and the way to change it. */
 .customers-switch-row {
@@ -999,7 +999,7 @@
 .customers-switch-links .btn { min-width: 92px; }
 .customers-switch-fix { grid-column: 1 / -1; }
 .customers-switch-row.is-none { opacity: 0.55; }
-.explain .customers-switch-short { display: none; }
+.with-words .customers-switch-short { display: none; }
 
 /* Areas: a cabinet, its share, and what to do there. */
 .customers-area {
