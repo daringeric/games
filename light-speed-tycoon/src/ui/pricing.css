@@ -411,3 +411,10 @@
   .plan-shelf { --pad: 10px; }
   .effect-facts .fact { gap: 3px; font-size: 16px; }
 }
+
+/* A landscape phone: less air round the edges, more of the plans. */
+@media (max-height: 500px) {
+  .pricing .sheet-head { padding: 6px 8px 0 16px; }
+  .pricing-impact { padding-block: 0; }
+  .pricing .sheet-actions { padding: 6px 14px 9px; }
+}

@@ -392,6 +392,11 @@
   }
 }
 
+/* Narrow phones: one house, so the town's name keeps to a line. */
+@media (max-width: 380px) {
+  .start-town-pic .pic + .pic { display: none; }
+}
+
 @media (max-width: 340px) {
   .start-cards {
     grid-template-columns: minmax(0, 1fr);
