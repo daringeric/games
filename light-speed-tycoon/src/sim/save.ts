@@ -44,6 +44,7 @@ import { dateOf, formatMonth } from './calendar';
 import { COMPANY_NAME_MAX, defaultCompanyName, normalizeCompanyName } from './company';
 import { AWARENESS_PPM, newCustomers, seedStreets } from './customers';
 import { formatMoney, groupThousands } from './finance';
+import { newBuyout } from './buyout';
 import { newInternet, seedCircuits, STRAIN_MAX } from './internet';
 import { MARKETING_PPM, newMarketing } from './marketing';
 import { getService } from './network';
@@ -226,6 +227,8 @@ export function deserialize(json: string): GameState {
  * - Before the internet circuits: internet = internet.newInternet() right
  *   after `marketing`, with a circuit that carries what the town already
  *   uses once the save checks out (internet.seedCircuits, in deserialize).
+ * - Before the company could be sold: buyout = buyout.newBuyout() right
+ *   after `internet`.
  */
 function upgradeEarlyV4(save: Json): void {
   const weather = save.weather;
@@ -264,6 +267,7 @@ function upgradeEarlyV4(save: Json): void {
   if (isRecord(save.rng) && !('marketing' in save.rng)) insertAfter(save.rng, 'weather', 'marketing', deriveSeed(seed, 'marketing'));
   if (!('marketing' in save) && isRecord(sales)) insertAfter(save, 'customers', 'marketing', spreadBudget(seed, sales));
   if (!('internet' in save)) insertAfter(save, 'marketing', 'internet', newInternet());
+  if (!('buyout' in save)) insertAfter(save, 'internet', 'buyout', newBuyout());
   const customers = save.customers;
   if (isRecord(customers)) {
     if (Array.isArray(customers.streets)) {
@@ -380,7 +384,7 @@ export type V3Account = Omit<Account, 'locks'>;
 /** A month's sales accruals as schemaVersion 2 and 3 saved them (no outage credits). */
 export type V3MonthAccrual = Omit<MonthAccrual, 'outageCreditDollarDays'>;
 /** A schemaVersion 3 game: the round-3 shape (no company, weather, locks, promos, frozen counters or advisor). */
-export type V3State = Omit<GameState, 'schemaVersion' | 'company' | 'rng' | 'network' | 'debt' | 'sales' | 'customers' | 'marketing' | 'internet' | 'weather' | 'advisor'> & {
+export type V3State = Omit<GameState, 'schemaVersion' | 'company' | 'rng' | 'network' | 'debt' | 'sales' | 'customers' | 'marketing' | 'internet' | 'buyout' | 'weather' | 'advisor'> & {
   schemaVersion: 3;
   rng: { events: number; sales: number };
   network: Omit<Network, 'spans'> & { spans: V3Span[] };
@@ -509,6 +513,7 @@ export function migrateV3toV4(v3: V3State): GameState {
     customers: newCustomers(),
     marketing: newMarketing(v3.seed, sales.marketingPerMonth, sales.month.marketingDollarDays),
     internet: newInternet(),
+    buyout: newBuyout(),
     weather: newWeather(),
     advisor: newAdvisorState(),
     milestones: v3.milestones,
@@ -767,6 +772,8 @@ const NOTICE_KINDS = members<NoticeKind>({
   storm: true,
   digIn: true,
   internetFull: true,
+  buyoutOffer: true,
+  buyoutLapsed: true,
   circuitLive: true,
   serviceRestored: true,
   gameOver: true,
@@ -784,6 +791,8 @@ const V4_NOTICE_KINDS: readonly NoticeKind[] = [
   'storm',
   'digIn',
   'internetFull',
+  'buyoutOffer',
+  'buyoutLapsed',
   'circuitLive',
   'serviceRestored',
 ];
@@ -862,7 +871,9 @@ const COVENANT_STAGES = members<CovenantStage>({ compliant: true, warning: true,
 const CHANNELS = members<ChannelId>({ hangers: true, doorTeam: true, mail: true, social: true, radio: true, events: true });
 const OUTCOMES = members<MarketingOutcome>({ flop: true, weak: true, solid: true, hit: true });
 const SUPPORT_LEVEL_IDS = members<SupportLevel>({ basic: true, good: true, great: true });
-const GAME_OVER_REASONS = members<GameOverReason>({ insolvent: true, default: true });
+const GAME_OVER_REASONS = members<GameOverReason>({ insolvent: true, default: true, sold: true });
+/** How a game could end before the company could be sold. */
+const V3_GAME_OVER_REASONS: readonly GameOverReason[] = ['insolvent', 'default'];
 const STATS_FIELDS = members<keyof MonthlyStats>({
   subscribers: true,
   accounts: true,
@@ -1008,6 +1019,7 @@ function checkState(save: Json, version: Version): void {
   if (version >= 4) checkCustomers(obj(save.customers, 'customers'), ctx);
   if (version >= 4) checkMarketing(obj(save.marketing, 'marketing'));
   if (version >= 4) checkInternet(obj(save.internet, 'internet'), ctx);
+  if (version >= 4) checkBuyout(obj(save.buyout, 'buyout'), ctx);
   checkProgress(save, ctx);
 }
 
@@ -1135,6 +1147,20 @@ function checkInternet(internet: Json, ctx: Context): void {
   int(internet.strain, 'internet.strain', 0, STRAIN_MAX);
   nullableInt(internet.slowSince, 'internet.slowSince', 0, ctx.day);
   int(obj(internet.month, 'internet.month').rentDollarDays, 'internet.month.rentDollarDays', 0, SANE_BUDGET_MAX * MONTH_DAYS_MAX);
+}
+
+/** The offer to buy the company (v4). */
+function checkBuyout(buyout: Json, ctx: Context): void {
+  if (buyout.offer !== null) {
+    const offer = obj(buyout.offer, 'buyout.offer');
+    const day = int(offer.day, 'buyout.offer.day', 0, ctx.day);
+    int(offer.untilDay, 'buyout.offer.untilDay', day);
+    int(offer.price, 'buyout.offer.price', 1);
+    int(offer.earnings, 'buyout.offer.earnings', 0);
+    int(offer.years, 'buyout.offer.years', 1, SANE_CLOSES_MAX);
+  }
+  int(buyout.declined, 'buyout.declined', 0);
+  int(buyout.nextDay, 'buyout.nextDay', 0);
 }
 
 /** The company (v4, round 4b): a name already in normalizeCompanyName's form, a known difficulty. */
@@ -1652,7 +1678,14 @@ function checkProgress(save: Json, ctx: Context): void {
   if (save.gameOver !== null) {
     const over = obj(save.gameOver, 'gameOver');
     int(over.day, 'gameOver.day', 0, ctx.day);
-    oneOf(over.reason, 'gameOver.reason', ctx.version >= 3 ? GAME_OVER_REASONS : (['insolvent'] as const));
+    const reason = oneOf(over.reason, 'gameOver.reason', ctx.version >= 4 ? GAME_OVER_REASONS : ctx.version >= 3 ? V3_GAME_OVER_REASONS : (['insolvent'] as const));
     str(over.message, 'gameOver.message');
+    if (reason === 'sold') {
+      const sale = obj(over.sale, 'gameOver.sale');
+      const price = int(sale.price, 'gameOver.sale.price', 1);
+      const debt = int(sale.debt, 'gameOver.sale.debt', 0);
+      const cash = int(sale.cash, 'gameOver.sale.cash', Number.MIN_SAFE_INTEGER);
+      if (sale.takeHome !== price + cash - debt) corrupt('gameOver.sale.takeHome', 'is not the price and the cash less the debt');
+    } else if ('sale' in over) corrupt('gameOver.sale', 'is only on a company that was sold');
   }
 }

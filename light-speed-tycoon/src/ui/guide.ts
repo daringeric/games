@@ -92,7 +92,7 @@ export function guidePages(by: { touch: boolean; narrow: boolean }): GuidePage[]
       name: 'How it works',
       title: 'Bring fast internet to a town',
       first: null,
-      text: 'You run a new fiber company. Light travels from your central office (the CO) to people’s homes, and homes that buy from you pay every month. Things have to happen in this order:',
+      text: 'You run a new fiber company. Light travels from your central office (the CO) to people’s homes, and homes that buy from you pay every month. Light the whole town, then sell the company: that’s how you win. It takes these, in this order:',
       chain: true,
       items: [
         { look: { pic: 'co' }, name: 'CO', text: 'Already built' },
@@ -192,7 +192,7 @@ export function guidePages(by: { touch: boolean; narrow: boolean }): GuidePage[]
         { look: { toy: 'tag' }, name: 'Pricing', text: 'Set plans and prices. Lower prices win more homes, earning less each.' },
         { look: { toy: 'customers' }, name: 'Customers', text: 'See who is happy, choose your support, and why others stay away.' },
         { look: { toy: 'megaphone' }, name: 'Marketing', text: 'Win customers faster: ads, referral credits, and a campaign for one area.' },
-        { look: { toy: 'trophy' }, name: 'Milestones', text: 'Goals to aim for.' },
+        { look: { toy: 'trophy' }, name: 'Milestones', text: 'How close you are to selling.' },
       ],
     },
     {
@@ -281,6 +281,8 @@ export class Guide {
   }
 
   close(): void {
+    // The sheet reports its closing a moment after it is gone: a reload in between must not bring the guide back.
+    if (this.isOpen) markSeen();
     this.sheet?.close();
   }
 

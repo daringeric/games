@@ -27,7 +27,7 @@ A fun-first city-builder/tycoon where you are a fiber builder and provider. The 
 | Tech tree | GPON → XGS-PON → 25/50G-PON; core waves 10G → 100G → 400G |
 | Buildings (M1) | Single-family homes, MDUs (fiber to demarc + building router), SMB |
 | Right-of-way | Aerial: pole attachment app, make-ready delay, pole rent. Underground: permit delay, higher $/ft, rock zones |
-| Goal | Sandbox with optional milestones; lose on insolvency (three month closes in a row below $0) or loan default (a payment missed while the credit line is frozen, after repeated covenant breaches or an earlier missed payment) |
+| Goal | Light the town and sell the company (see Selling the company), with milestones along the way; lose on insolvency (three month closes in a row below $0) or loan default (a payment missed while the credit line is frozen, after repeated covenant breaches or an earlier missed payment) |
 | Pacing | Real-time, 1 tick = 1 day, pause/1x/2x/4x, monthly close with P&L |
 | Platform | Browser, TypeScript + three.js (PixiJS until the map became 3D) |
 | Look | **Toy Town**: chunky, sunny 3D toy town seen from a bird's-eye angle, with candy-tube fiber and heat-map overlays (chosen over the Lightwave and Field Print directions; a flat top-down map until the 3D map, below) |
@@ -507,6 +507,17 @@ Owner decisions: bandwidth is the next thing to manage; the player buys a circui
 - **100 Gbps** is left out until there are several towns to fill it.
 
 **What it did to the balance.** On three towns played for five years, a player who buys in time orders at about months 15–18, 32–38 and 52–58, never has a slow evening, and ends with 482–557 customers, about a tenth fewer than before. A 5% higher price now keeps at least 85% of the value on every town, so that older target is met. Great support under many outages beats Good on 2 of the five tuning towns (1 before; the target is 4). One target newly fails and is kept as it is: a cheaper lineup should be worth more than the default on at least one of the five towns, and now is on none, because more customers need more circuits. It is not out of the running: over 14 towns it still wins on 2, and lower rents ($500 and $1,800) do not change the five.
+
+## Selling the company (settled for one town)
+
+Owner decisions: the game can be won. With the whole town lit, revenue coming in and the business cash flow positive, somebody offers to buy the company, and taking the offer ends the game. Later a company serves several towns at once, all running together from one bank account and one exchange, and the same goal covers the series.
+
+- **What a buyer wants to see**, judged at each month close (`src/sim/buyout.ts`, numbers in `balance.ts`): 95% of the homes that exist today on lit streets; revenue in the month; and operating cash flow above the scheduled loan payments, averaged over three closes. What is spent on building is not held against it.
+- **Why 95% and not every home.** Scripted players who build every street they can pay for light 82–91% of a town by year 10, 95% in years 11 to 13 and the last home in years 14 to 16: the last homes stand alone on long streets. So the last 5% raises the price instead of holding up the offer. A careful player who only builds what pays lights 66–76% by year 8.
+- **What it pays.** Ten years of earnings (operating cash flow of the last twelve closes), and one more year for each of: every home lit, 45% of the homes passed buying, 90% of customers happy over the year. The owner walks away with that plus the cash, less the loans. In the scripted towns the first offer is $3.8–4.6 million and one three years later $5.0–6.3 million.
+- **The offer** stands for 92 days. Turned down or left to run out, the buyer may be back after 180 days, for what the company is worth then.
+- **How the player sees it.** The goal is on top of Milestones from the first day: the three steps with how far along each is, and what the company is worth today. An offer opens by itself at the close that brings it (in place of that month's briefing) and holds the clock; closed without an answer, Sterling's face keeps it under the top bar. Selling asks once more, then shows the whole team, the sum and the company in figures. A sold company is never saved over the last save, so the player can go back and hold out for more.
+- **Old saves** load with no offer; one that already meets the three steps gets its offer at the next close.
 
 ## The 3D map (settled)
 

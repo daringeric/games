@@ -68,15 +68,21 @@ export class GameSession {
     this.lastNoticeId = latestNoticeId(state);
   }
 
-  /** True once the game has ended (insolvency): the clock stays stopped and the sim rejects every command. */
+  /** True once the game has ended (insolvency, default or a sale): the clock stays stopped and the sim rejects every command. */
   get isOver(): boolean {
     return this.state.gameOver !== null;
   }
 
   dispatch(cmd: Command): CommandResult {
+    const wasOver = this.isOver;
     const result = applyCommand(this.state, cmd);
     this.revision++;
     this.flushNotices();
+    // Selling the company is the one command that ends the game.
+    if (!wasOver && this.state.gameOver) {
+      this.halt();
+      for (const fn of this.gameOverListeners) fn(this.state.gameOver);
+    }
     return result;
   }
 
@@ -186,7 +192,7 @@ export class GameSession {
     this.noticeListeners.push(fn);
   }
 
-  /** The game in play just ended during a tick (the clock is already stopped). Not called for a game loaded already over. */
+  /** The game in play just ended, during a tick or by selling the company (the clock is already stopped). Not called for a game loaded already over. */
   onGameOver(fn: (over: GameOver) => void): void {
     this.gameOverListeners.push(fn);
   }

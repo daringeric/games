@@ -6,6 +6,8 @@
 // goes to it (alertTray.ts). Pure models, no DOM.
 
 import { INSOLVENCY_GRACE_MONTHS } from '../sim/balance';
+import { BUYER_NAME } from '../sim/buyout';
+import { formatDate } from '../sim/calendar';
 import { bankHealth } from '../sim/debt';
 import { getFeed } from '../sim/feed';
 import { MILESTONES } from '../sim/milestones';
@@ -93,19 +95,23 @@ export function newsOf(notice: Notice, state: GameState): News {
       return say('crew', 'delighted', 'wrench', 'Repairs finished');
     case 'milestone':
       return say('engineer', 'delighted', 'trophy', MILESTONES.find((m) => m.id === notice.milestone)?.title ?? 'Milestone');
+    case 'buyoutOffer':
+      return say('banker', 'delighted', 'cash', 'Offer for your company');
+    case 'buyoutLapsed':
+      return say('banker', 'thinking', 'cash', 'The offer ran out');
     case 'gameOver':
-      return say('accountant', 'alarmed', 'stop', 'Game over');
+      return state.gameOver?.reason === 'sold' ? say('banker', 'delighted', 'cash', 'Company sold') : say('accountant', 'alarmed', 'stop', 'Game over');
   }
 }
 
-export type AlertKey = 'cash' | 'outage' | 'dark' | 'cabinetFull' | 'coFull' | 'internet' | 'installs' | 'bank' | 'cableDeal';
+export type AlertKey = 'offer' | 'cash' | 'outage' | 'dark' | 'cabinetFull' | 'coFull' | 'internet' | 'installs' | 'bank' | 'cableDeal';
 
 export interface Alert {
   key: AlertKey;
   who: CastId;
   mood: Mood;
   pic: PictureId;
-  tone: 'warn' | 'danger';
+  tone: 'good' | 'warn' | 'danger';
   /** How many of them; 1 shows no number. */
   count: number;
   text: string;
@@ -120,6 +126,10 @@ export function alertsOf(state: GameState): Alert[] {
   if (state.gameOver) return [];
   const out: Alert[] = [];
   const add = (alert: Alert) => out.push(alert);
+  const { offer } = state.buyout;
+  if (offer) {
+    add({ key: 'offer', who: 'banker', mood: 'delighted', pic: 'cash', tone: 'good', count: 1, text: `Offer: ${formatMoney(offer.price)}`, detail: `${BUYER_NAME} wants to buy your company. The offer stands until ${formatDate(offer.untilDay)}.`, go: [{ kind: 'openPanel', panel: 'buyout' }] });
+  }
   if (state.finance.cash < 0) {
     add({ key: 'cash', who: 'accountant', mood: 'alarmed', pic: 'cash', tone: 'danger', count: 1, text: 'Cash is below $0', detail: 'Close too many months below $0 and the company folds.', go: [{ kind: 'openPanel', panel: 'bank' }] });
   }
@@ -211,6 +221,7 @@ export const NOTICE_ALERT: Partial<Record<Notice['kind'], AlertKey>> = {
   cabinetFull: 'cabinetFull',
   oltFull: 'coFull',
   internetFull: 'internet',
+  buyoutOffer: 'offer',
   installsPaused: 'installs',
   incumbentPromo: 'cableDeal',
 };

@@ -199,12 +199,13 @@ export function covenantStatus(state: GameState): CovenantStatus | null {
 const GAME_OVER_TEXT: Readonly<Record<GameOverReason, string>> = {
   insolvent: 'Game over: out of cash',
   default: 'Game over: loan default',
+  sold: 'You won: company sold',
 };
 
 export interface OverdraftStatus {
   /** "Overdrawn: 2 closes left" */
   text: string;
-  tone: 'warn' | 'danger';
+  tone: 'good' | 'warn' | 'danger';
   tip: string;
 }
 
@@ -218,7 +219,7 @@ export interface OverdraftStatus {
  */
 export function overdraftStatus(state: GameState): OverdraftStatus | null {
   const { cash, negativeMonths } = state.finance;
-  if (state.gameOver) return { text: GAME_OVER_TEXT[state.gameOver.reason] ?? GAME_OVER_TEXT.insolvent, tone: 'danger', tip: state.gameOver.message };
+  if (state.gameOver) return { text: GAME_OVER_TEXT[state.gameOver.reason] ?? GAME_OVER_TEXT.insolvent, tone: state.gameOver.reason === 'sold' ? 'good' : 'danger', tip: state.gameOver.message };
   if (cash >= 0 && negativeMonths <= 0) return null;
   const owed = totalDebt(state) > 0;
   if (owed && (state.debt.covenant.stage === 'frozen' || state.debt.acceleration !== null)) {
@@ -496,6 +497,7 @@ export class Hud {
       setParts(this.alertText, overdraft.text);
       this.alert.classList.toggle('chip-danger', overdraft.tone === 'danger');
       this.alert.classList.toggle('chip-warn', overdraft.tone === 'warn');
+      this.alert.classList.toggle('chip-good', overdraft.tone === 'good');
       if (this.alert.title !== overdraft.tip) this.alert.title = overdraft.tip;
     }
 

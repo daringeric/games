@@ -44,6 +44,7 @@ export function noticeTone(notice: Notice): ToastTone {
     case 'loanPaidOff':
     case 'serviceRestored':
     case 'circuitLive':
+    case 'buyoutOffer':
     case 'incumbentPromoEnded':
       return 'ok';
     case 'gameOver':
@@ -51,6 +52,7 @@ export function noticeTone(notice: Notice): ToastTone {
     case 'creditFrozen':
     case 'loansCalled':
       return 'err';
+    case 'buyoutLapsed':
     case 'debtSwept':
     case 'accelerationWarning':
     case 'tierRetired':

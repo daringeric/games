@@ -58,6 +58,7 @@ import { graphicsParam, installDebugHook, searchWithoutSeed, showsFirstLaunchSta
 import { el } from './ui/dom';
 import { NOTICE_ALERT, newsOf } from './ui/events';
 import { formatMoney } from './ui/format';
+import { BuyoutSheet } from './ui/buyoutSheet';
 import { GameOverDialog } from './ui/gameOverDialog';
 import { Hud } from './ui/hud';
 import { Guide, guideSeen, showsFirstGuide } from './ui/guide';
@@ -207,7 +208,8 @@ async function boot(): Promise<void> {
   const pricing = new PricingPanel(session, toasts, { marketing: () => openMarketing() });
   const marketing = new MarketingPanel(session, toasts, { showMe: (action) => showMe(action) });
   const bank = new BankPanel(session, toasts);
-  const milestones = new MilestonesPanel(() => session.state);
+  const buyout = new BuyoutSheet(session, toasts);
+  const milestones = new MilestonesPanel(() => session.state, () => buyout.open());
   const rateCard = new RateCard();
   const gameOver = new GameOverDialog();
   const startScreen = new StartScreen();
@@ -426,9 +428,14 @@ async function boot(): Promise<void> {
       });
     },
     save: () => {
-      // A bankrupt town would overwrite the save the game-over dialog offers to go back to.
+      // A finished town would overwrite the save the game-over dialog offers to go back to.
       if (session.isOver) {
-        const defaulted = session.state.gameOver?.reason === 'default';
+        const reason = session.state.gameOver?.reason;
+        if (reason === 'sold') {
+          toasts.show('You sold this company, so it was not saved over your last save. Export it to keep it.', 'warn', undefined, { who: 'banker', mood: 'thinking', pic: 'stop', text: 'Sold: not saved' });
+          return;
+        }
+        const defaulted = reason === 'default';
         toasts.show(
           defaulted
             ? 'This company defaulted on its loans, so it was not saved over your last save. Export it to keep it.'
@@ -485,11 +492,12 @@ async function boot(): Promise<void> {
     marketing.close();
     office.close();
     milestones.close();
+    buyout.close();
     rateCard.close();
     guide.close();
     briefing.dismiss();
     if (menu.isOpen) menu.close();
-    gameOver.show(over, session.state.company.name, {
+    gameOver.show(over, session.state, {
       loadLastSave: hasSave(SAVE_KEY)
         ? () => {
             const saved = readSave(SAVE_KEY);
@@ -499,7 +507,7 @@ async function boot(): Promise<void> {
         : undefined,
       startNewTown,
       exportGame: () => exportSave(session.state),
-    }, session.state.finance.cash);
+    });
   };
 
   const fitCamera = () => {
@@ -539,6 +547,8 @@ async function boot(): Promise<void> {
       else if (action.panel === 'bank') bank.open();
       else if (action.panel === 'customers') customers.open();
       else if (action.panel === 'marketing') marketing.open();
+      // The goal is in Milestones once the offer is gone.
+      else if (action.panel === 'buyout') (session.state.buyout.offer ? buyout : milestones).open();
       else office.open();
       return;
     }
@@ -647,6 +657,11 @@ async function boot(): Promise<void> {
   session.onMonthClosed((report) => {
     // Autosaves the close that ends a game too: reloading shows the game-over dialog again.
     autosave();
+    // An offer to buy the company comes first: the month's briefing is still in the menu.
+    if (session.state.buyout.offer?.day === session.state.day) {
+      buyout.open();
+      return;
+    }
     // A close that ends the game shows the game-over dialog instead (briefingAtClose is null).
     const due = briefingAtClose(session.state, report, briefingPref.current);
     if (due) {
@@ -659,6 +674,7 @@ async function boot(): Promise<void> {
   session.onNotice((notice) => {
     // The game-over dialog says it in full; a toast behind it would only repeat it.
     if (notice.kind === 'gameOver') return;
+    if (notice.kind === 'buyoutOffer' && buyout.isOpen) return;
     // The open briefing lists the close's notices; later ones toast as usual.
     if (briefing.isOpen && !briefing.booksOnly && notice.id <= briefingNotices) return;
     // A face at the edge of the map already says it: its count goes up instead.
@@ -666,7 +682,11 @@ async function boot(): Promise<void> {
     if (standing && tray.has(standing)) return;
     toasts.show(notice.message, noticeTone(notice), undefined, newsOf(notice, session.state));
   });
-  session.onGameOver(showGameOver);
+  session.onGameOver(() => {
+    // A sale comes between month closes: keep it too.
+    autosave();
+    showGameOver();
+  });
   session.onReplaced(() => {
     // The replace already paused the game: close the briefing without resuming.
     briefing.dismiss();
@@ -682,6 +702,7 @@ async function boot(): Promise<void> {
     marketing.close();
     office.close();
     milestones.close();
+    buyout.close();
     scene.sync(session.state);
     fitCamera();
     showGameOver();

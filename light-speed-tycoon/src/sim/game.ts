@@ -2,6 +2,7 @@
 
 import { DEFAULT_DIFFICULTY, OLT_START_CARDS, OLT_START_PON_PORTS } from './balance';
 import { newAdvisorState, noteAdviceShown, snoozeAdvice } from './advisor';
+import { acceptBuyout, declineBuyout, newBuyout } from './buyout';
 import { isFirstOfMonth } from './calendar';
 import { generateCity } from './citygen';
 import type { CityGenOptions } from './citygen';
@@ -96,6 +97,7 @@ export function newGame(seed: number, opts: NewGameOptions = {}): GameState {
     customers: newCustomers(),
     marketing: newMarketing(base),
     internet: newInternet(),
+    buyout: newBuyout(),
     weather: newWeather(),
     advisor: newAdvisorState(),
     milestones: [],
@@ -179,6 +181,10 @@ export function applyCommand(state: GameState, cmd: Command): CommandResult {
     case 'cancelCircuit':
       if (typeof fields.circuit !== 'number') return reject('cancelCircuit needs a circuit id');
       return cancelCircuit(state, fields.circuit);
+    case 'acceptBuyout':
+      return acceptBuyout(state);
+    case 'declineBuyout':
+      return declineBuyout(state);
     case 'setPricing': {
       const { tiers, smbMultiplier, grandfatherMonths } = fields;
       if (!Array.isArray(tiers) || !tiers.every(isTierSettingShape)) {

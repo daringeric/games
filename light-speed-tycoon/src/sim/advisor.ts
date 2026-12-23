@@ -967,7 +967,7 @@ function costs(amount: number): string {
   return `Costs ${money(amount)}.`;
 }
 
-const PANEL_LABEL: Record<AdvicePanel, string> = { pricing: 'Open Pricing', bank: 'Open Bank', olt: 'Open the CO', customers: 'Open Customers', marketing: 'Open Marketing' };
+const PANEL_LABEL: Record<AdvicePanel, string> = { pricing: 'Open Pricing', bank: 'Open Bank', olt: 'Open the CO', customers: 'Open Customers', marketing: 'Open Marketing', buyout: 'See the offer' };
 
 /** The severity of a priority's band. */
 export function severityOf(priority: number): AdviceSeverity {

@@ -23,6 +23,7 @@ import { closesUntilAcceleration, creditAvailable, newDebt, termCapacity, totalD
 import { applyCommand, newGame, runDays, tick } from './game';
 import { getService } from './network';
 import { deserialize, fnv1a, hashState, SaveError, serialize } from './save';
+import { newBuyout } from './buyout';
 import { newInternet } from './internet';
 import { CHANNEL_IDS, defaultMix, mixTotal, newMarketing } from './marketing';
 import { deriveSeed } from './rng';
@@ -541,7 +542,7 @@ describe('deserialize errors', () => {
     ['a missing notice milestone ref', (s) => delete s.notices[0].milestone, /notices\[0\]\.milestone should be one of/],
     ['zero nextNoticeId', (s) => (s.nextNoticeId = 0), /nextNoticeId should be an integer >= 1, got 0/],
     ['missing gameOver', (s) => delete s.gameOver, /gameOver should be an object, got nothing/],
-    ['gameOver for an unknown reason', (s) => (s.gameOver = { day: 1, reason: 'bored', message: 'x' }), /gameOver\.reason should be one of "insolvent", "default", got "bored"/],
+    ['gameOver for an unknown reason', (s) => (s.gameOver = { day: 1, reason: 'bored', message: 'x' }), /gameOver\.reason should be one of "insolvent", "default", "sold", got "bored"/],
     ['gameOver in the future', (s) => (s.gameOver = { day: s.day + 1, reason: 'insolvent', message: 'x' }), /gameOver\.day should be an integer in 0\.\.\d+/],
     ['gameOver without a message', (s) => (s.gameOver = { day: 1, reason: 'insolvent' }), /gameOver\.message should be a string, got nothing/],
     // Debt (schemaVersion 3)
@@ -1008,6 +1009,9 @@ function withoutCircuits(copy: Save): void {
   }
   expect({ ...copy.internet, circuits: [] }).toEqual(newInternet());
   delete copy.internet;
+  // Nor was there anybody to sell the company to.
+  expect(copy.buyout).toEqual(newBuyout());
+  delete copy.buyout;
 }
 
 /**

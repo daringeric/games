@@ -359,6 +359,9 @@
 .bubble.is-danger { box-shadow: 0 0 0 2px var(--danger), 0 4px 0 1px var(--shadow); }
 .bubble.is-danger .face { --ring: var(--danger); }
 .bubble.is-danger .bubble-words b { color: var(--danger); }
+.bubble.is-good { box-shadow: 0 0 0 2px var(--success), 0 4px 0 1px var(--shadow); }
+.bubble.is-good .face { --ring: var(--success); }
+.bubble.is-good .bubble-words b { color: var(--success); }
 .bubble:hover { background: var(--hover); }
 
 .bubble:focus-visible {
@@ -491,6 +494,7 @@
   }
 
   .bubble:hover,
+  .bubble.is-good,
   .bubble.is-danger { background: none; box-shadow: none; }
   .bubble .face::before { box-shadow: 0 3px 0 var(--shadow); }
 

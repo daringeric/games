@@ -1,6 +1,7 @@
 // Cash, ledger and monthly close.
 
 import { INSOLVENCY_GRACE_MONTHS, POLE_RENT_PER_POLE_PER_MONTH } from './balance';
+import { reviewBuyout } from './buyout';
 import { dateOf, formatMonth, MONTH_LENGTHS } from './calendar';
 import { closeCustomersMonth, referralCreditsDue } from './customers';
 import { closeDebtMonth, estimateNextDebtService, reviewDebt, totalDebt } from './debt';
@@ -242,6 +243,8 @@ export function monthOperatingCashFlow(state: GameState): number {
  *   7b. incumbent.reviewIncumbent: incumbent promos end and start (round 4;
  *      skipped once a default has ended the game);
  *   8. checkInsolvency(state) (nothing once a default has ended the game);
+ *   8b. buyout.reviewBuyout: an offer to buy the company comes or lapses
+ *      (nothing once the game is over);
  *   9. report.ops (round 4) with lastNoticeId = nextNoticeId - 1, after
  *      every notice of the close; round 4c/4d: ops.overhead, the month's
  *      overhead by line (base + perCustomer + perPlant = -totals.overhead).
@@ -320,6 +323,7 @@ export function closeMonth(state: GameState, passings: number, rng: Rng): Monthl
   reviewDebt(state, report, debtClose);
   if (!state.gameOver) reviewIncumbent(state);
   checkInsolvency(state);
+  reviewBuyout(state);
   report.ops = {
     lastNoticeId: state.nextNoticeId - 1,
     tierMoves: sales.tierMoves,

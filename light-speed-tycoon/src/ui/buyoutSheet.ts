@@ -1,0 +1,214 @@
+// Selling the company (sim/buyout.ts): the goal card in Milestones, with its
+// three steps and what the company is worth today, and the offer itself: what
+// the buyer pays, what is left after the loans, what would raise the next
+// offer, and the two answers. The game waits while an offer is open.
+
+import { BUYOUT_AGAIN_DAYS, BUYOUT_FLOW_MONTHS } from '../sim/balance';
+import { BUYER_NAME, buyoutChecks, companyValue, townHomes } from '../sim/buyout';
+import type { BuyoutCheckId, BuyoutExtraId } from '../sim/buyout';
+import { formatDate } from '../sim/calendar';
+import type { GameState } from '../sim/types';
+import { faceEl } from './cast';
+import { confirmDialog, openSheet } from './confirm';
+import type { Sheet } from './confirm';
+import { el } from './dom';
+import { formatMoney, formatNumber, formatPercent, formatSignedMoney } from './format';
+import { pic } from './glance';
+import type { Toasts } from './overlays';
+import type { PictureId } from './pictures';
+import type { GameSession } from './session';
+import './buyout.css';
+
+/** One line with a bar: a step to an offer, or something that raises it. */
+export interface GoalRow {
+  id: BuyoutCheckId | BuyoutExtraId;
+  pic: PictureId;
+  ok: boolean;
+  name: string;
+  /** Where it stands. */
+  figure: string;
+  /** What is left to do, or the rule. */
+  note?: string;
+  /** How far along, 0..1. */
+  share: number;
+}
+
+/** The three steps to an offer. */
+export function buyoutSteps(state: GameState): GoalRow[] {
+  const homes = townHomes(state);
+  const { reports } = state.finance;
+  return buyoutChecks(state).map(({ id, ok, value, goal }): GoalRow => {
+    switch (id) {
+      case 'lit': {
+        const left = Math.max(0, Math.ceil(goal * homes.total) - homes.lit);
+        return { id, pic: 'house', ok, name: 'Light the town', figure: ok ? percentDown(value) : `${percentDown(value)} of ${formatPercent(goal)}`, note: ok ? `${formatNumber(homes.lit)} of ${formatNumber(homes.total)} homes lit` : `${formatNumber(left)} more ${left === 1 ? 'home' : 'homes'} to light`, share: Math.min(1, value / goal) };
+      }
+      case 'revenue':
+        return { id, pic: 'people', ok, name: 'Bring in revenue', figure: `${formatMoney(value)}/mo`, note: ok ? 'Customers pay you every month' : 'Win your first customers', share: ok ? 1 : 0 };
+      case 'cashFlow': {
+        const short = reports.length < BUYOUT_FLOW_MONTHS;
+        return { id, pic: 'cash', ok, name: 'Be cash flow positive', figure: `${formatSignedMoney(value)}/mo`, note: 'After loan payments. Building doesn’t count.', share: ok ? 1 : short ? 0 : paidShare(state, value) };
+      }
+    }
+  });
+}
+
+/** A share as whole percent, rounded down: 94.9% is not yet 95%. */
+const percentDown = (share: number): string => `${Math.floor(share * 100 + 1e-9)}%`;
+
+/** How much of its costs the business covers, from the last close's revenue and the shortfall. */
+function paidShare(state: GameState, perMonth: number): number {
+  const revenue = state.finance.reports.at(-1)?.totals.revenue ?? 0;
+  return perMonth >= 0 ? 0.99 : revenue / Math.max(1, revenue - perMonth);
+}
+
+/** What raises the next offer: each done is worth another year of earnings. */
+export function buyoutExtras(state: GameState): GoalRow[] {
+  const about: Record<BuyoutExtraId, { pic: PictureId; name(goal: string): string; now: string }> = {
+    everyHome: { pic: 'house', name: () => 'Light every last home', now: 'lit' },
+    popular: { pic: 'people', name: (goal) => `Sign up ${goal} of homes`, now: 'now' },
+    happy: { pic: 'happy', name: (goal) => `Keep ${goal} of customers happy`, now: 'this year' },
+  };
+  return companyValue(state).extras.map(({ id, ok, value, goal }) => ({
+    id,
+    ok,
+    pic: about[id].pic,
+    name: about[id].name(formatPercent(goal)),
+    figure: `${percentDown(value)} ${about[id].now}`,
+    share: Math.min(1, value / goal),
+  }));
+}
+
+export interface SumLine {
+  name: string;
+  value: string;
+  total?: boolean;
+}
+
+/** From the price to what the owner walks away with. */
+export function saleSum(sale: { price: number; cash: number; debt: number }): SumLine[] {
+  return [
+    { name: `${BUYER_NAME} pays`, value: formatMoney(sale.price) },
+    { name: 'Your cash', value: formatSignedMoney(sale.cash) },
+    ...(sale.debt > 0 ? [{ name: 'Loans paid off', value: formatSignedMoney(-sale.debt) }] : []),
+    { name: 'You walk away with', value: formatMoney(sale.price + sale.cash - sale.debt), total: true },
+  ];
+}
+
+export function saleSumEl(lines: readonly SumLine[]): HTMLElement {
+  return el('dl', { class: 'sale-sum' }, lines.map((line) => el('div', { class: line.total ? 'is-total' : '' }, [el('dt', { text: line.name }), el('dd', { class: 'num', text: line.value })])));
+}
+
+export function goalRowEl(row: GoalRow): HTMLElement {
+  return el('li', { class: `goal-row${row.ok ? ' is-done' : ''}`, attrs: { 'data-goal': row.id } }, [
+    pic(row.ok ? 'check' : row.pic, 'goal-pic', row.ok ? 'Done' : undefined),
+    el('div', { class: 'goal-words' }, [el('b', { text: row.name }), row.note ? el('small', { text: row.note }) : null]),
+    el('b', { class: 'goal-figure num', text: row.figure }),
+    el('span', { class: 'goal-bar', attrs: { 'aria-hidden': 'true' } }, [el('i', { attrs: { style: `width:${(row.share * 100).toFixed(1)}%` } })]),
+  ]);
+}
+
+/** The goal of the game, for the top of Milestones; `seeOffer` opens the offer when there is one. */
+export function goalCard(state: GameState, seeOffer: () => void): HTMLElement {
+  const { offer, nextDay } = state.buyout;
+  const { price } = companyValue(state);
+  const waiting = !offer && state.day < nextDay;
+  const words = offer
+    ? `${BUYER_NAME} is offering ${formatMoney(offer.price)}.`
+    : waiting
+      ? `${BUYER_NAME} may make a new offer after ${formatDate(nextDay)}.`
+      : `Do these three and ${BUYER_NAME} makes an offer.`;
+  return el('section', { class: 'goal-card', attrs: { 'aria-label': 'The goal: sell your company' } }, [
+    el('div', { class: 'goal-head' }, [
+      faceEl('banker', offer ? 'delighted' : 'explaining', 'face-big'),
+      el('div', {}, [
+        el('h3', { text: 'The goal: sell your company' }),
+        el('p', {}, [words, price > 0 && !offer ? el('span', { class: 'goal-worth' }, [' Worth ', el('b', { class: 'num', text: formatMoney(price) }), ' today.']) : null]),
+      ]),
+    ]),
+    el('ol', { class: 'goal-rows' }, buyoutSteps(state).map(goalRowEl)),
+    offer ? el('button', { class: 'btn sheet-primary goal-offer', text: 'See the offer', attrs: { type: 'button' }, on: { click: seeOffer } }) : null,
+  ]);
+}
+
+export class BuyoutSheet {
+  private sheet: Sheet | null = null;
+
+  constructor(
+    private readonly session: GameSession,
+    private readonly toasts: Toasts,
+  ) {}
+
+  get isOpen(): boolean {
+    return this.sheet?.isOpen ?? false;
+  }
+
+  close(): void {
+    this.sheet?.close();
+  }
+
+  /** Show the open offer and hold the clock; nothing without one. */
+  open(): void {
+    const state = this.session.state;
+    const { offer } = state.buyout;
+    if (!offer || state.gameOver || this.isOpen) return;
+    this.session.interrupt();
+    const sheet = openSheet({
+      title: 'An offer for your company',
+      className: 'buyout',
+      // An answer this big is never a stray click; closing only puts it off.
+      backdropCloses: false,
+      onClose: () => {
+        if (this.sheet === sheet) this.sheet = null;
+        this.session.resume();
+      },
+    });
+    this.sheet = sheet;
+    const value = companyValue(state);
+    sheet.body.append(
+      el('div', { class: 'buyout-scene' }, [
+        faceEl('banker', 'delighted', 'face-big'),
+        el('div', {}, [
+          el('p', { class: 'buyout-who', text: `${BUYER_NAME} wants to buy ${state.company.name} for` }),
+          el('b', { class: 'buyout-price num', text: formatMoney(offer.price) }),
+          el('p', { class: 'buyout-why', text: `That is ${offer.years} times what the business earns in a year (${formatMoney(offer.earnings)}).` }),
+        ]),
+      ]),
+      saleSumEl(saleSum({ price: offer.price, cash: value.cash, debt: value.debt })),
+      el('section', { class: 'buyout-raise' }, [
+        el('h3', { text: 'Or hold out for more' }),
+        el('p', { text: `The next offer goes up as you earn more, and by a whole year of earnings (${formatMoney(value.earnings)}) for each of these:` }),
+        el('ul', { class: 'goal-rows' }, buyoutExtras(state).map(goalRowEl)),
+      ]),
+      el('p', { class: 'buyout-until' }, [pic('calendar', 'pic-small'), `Good until ${formatDate(offer.untilDay)}. Say no and they may be back in ${Math.round(BUYOUT_AGAIN_DAYS / 30)} months.`]),
+    );
+    const no = el('button', { class: 'btn sheet-secondary buyout-no', text: 'No, keep building', attrs: { type: 'button' }, on: { click: () => this.decline() } });
+    const yes = el('button', { class: 'btn sheet-primary buyout-yes', text: 'Sell the company', attrs: { type: 'button' }, on: { click: () => void this.accept(offer.price) } });
+    sheet.actions.append(no, yes);
+    // Start on the harmless close button: a Space meant for the clock must not answer.
+    sheet.dialog.querySelector<HTMLButtonElement>('.sheet-close')?.focus();
+  }
+
+  private decline(): void {
+    const result = this.session.dispatch({ type: 'declineBuyout' });
+    this.close();
+    if (result.ok) this.toasts.show(`You turned ${BUYER_NAME} down. They may be back after ${formatDate(this.session.state.buyout.nextDay)}.`, 'ok', undefined, { who: 'banker', mood: 'thinking', pic: 'cash', text: 'Offer turned down' });
+  }
+
+  private async accept(price: number): Promise<void> {
+    const { company } = this.session.state;
+    const yes = await confirmDialog({
+      title: `Sell ${company.name}?`,
+      detail: `${BUYER_NAME} takes over the company, and your game ends here as a win.`,
+      facts: [{ pic: 'cash', value: formatMoney(price), cap: 'sale price', label: 'sale price' }],
+      who: 'banker',
+      mood: 'delighted',
+      confirmLabel: 'Sell and finish',
+      cancelLabel: 'Not yet',
+    });
+    if (!yes) return;
+    this.close();
+    const result = this.session.dispatch({ type: 'acceptBuyout' });
+    if (!result.ok) this.toasts.show(result.reason, false, undefined, { who: 'banker', pic: 'stop', text: 'Not sold' });
+  }
+}

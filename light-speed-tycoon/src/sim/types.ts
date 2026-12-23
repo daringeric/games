@@ -1077,8 +1077,10 @@ export type NoticeKind =
   | 'digIn' // round 4: an excavator cut an underground span
   | 'internetFull' // the busiest hour uses more than the circuits carry: slow evenings
   | 'circuitLive' // a circuit on order went live
+  | 'buyoutOffer' // a buyer offers to buy the company
+  | 'buyoutLapsed' // an offer nobody answered ran out
   | 'serviceRestored' // round 4: repairs finished and interrupted streets have service again
-  | 'gameOver' // insolvency or default ended the game
+  | 'gameOver' // insolvency, default or a sale ended the game
   | 'milestone';
 
 /**
@@ -1104,16 +1106,41 @@ export interface Notice {
  * Why the game ended: 'insolvent' - INSOLVENCY_GRACE_MONTHS month closes in a
  * row ended with cash < 0 (finance.checkInsolvency); 'default' - a close could
  * not pay its debt service while the credit line was already frozen
- * (debt.reviewDebt).
+ * (debt.reviewDebt); 'sold' - the player sold the company, which wins the
+ * game (buyout.acceptBuyout).
  */
-export type GameOverReason = 'insolvent' | 'default';
+export type GameOverReason = 'insolvent' | 'default' | 'sold';
 
 export interface GameOver {
-  /** Day the game ended (a month-close day). */
+  /** Day the game ended (a month-close day, but for a sale). */
   day: number;
   reason: GameOverReason;
   /** Player-facing explanation. */
   message: string;
+  /** Only on a sale: the price, what paid off the loans, the cash kept, and price + cash - debt. */
+  sale?: { price: number; debt: number; cash: number; takeHome: number };
+}
+
+/** An offer to buy the company. */
+export interface BuyoutOffer {
+  /** The day it was made. */
+  day: number;
+  /** The last day it can be taken. */
+  untilDay: number;
+  /** Whole dollars. */
+  price: number;
+  /** The year's earnings it is worked out on, and how many years of them it pays. */
+  earnings: number;
+  years: number;
+}
+
+/** Selling the company (buyout.ts). */
+export interface BuyoutState {
+  offer: BuyoutOffer | null;
+  /** Offers turned down so far. */
+  declined: number;
+  /** No new offer before this day. */
+  nextDay: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -1403,6 +1430,8 @@ export interface GameState {
   marketing: MarketingState;
   /** The circuits to the exchange and how slow evenings have been (internet.newInternet() for a new game). */
   internet: InternetState;
+  /** The offer to buy the company, if there is one (buyout.newBuyout() for a new game). */
+  buyout: BuyoutState;
   /** Round 4: storms and the month's outage totals (weather.newWeather() for a new game). */
   weather: Weather;
   /** Round 4b: snoozed and recently shown suggestions (advisor.newAdvisorState() for a new game). */
@@ -1446,6 +1475,10 @@ export type Command =
   | { type: 'orderCircuit'; offer: CircuitOfferId }
   /** Give up a rented circuit, live or on order: gone at once, no money back. */
   | { type: 'cancelCircuit'; circuit: number }
+  /** Sell the company for the open offer: the game ends, won. */
+  | { type: 'acceptBuyout' }
+  /** Turn the open offer down and play on. Free. */
+  | { type: 'declineBuyout' }
   /**
    * Replace every tier's price and offered flag (each TierId exactly once) and
    * the SMB multiplier. Free. Round 4: a price rise reaches today's
@@ -2212,7 +2245,7 @@ export type AdviceId =
 export type AdviceSeverity = 'urgent' | 'important' | 'tip';
 
 /** A panel the UI can open for an advice ('customers': the Customers dashboard; 'marketing': the channel mix). */
-export type AdvicePanel = 'pricing' | 'bank' | 'olt' | 'customers' | 'marketing';
+export type AdvicePanel = 'pricing' | 'bank' | 'olt' | 'customers' | 'marketing' | 'buyout';
 
 /** What "Show me" does: move the camera to a place (and highlight it), or open a panel. */
 export type AdviceAction =

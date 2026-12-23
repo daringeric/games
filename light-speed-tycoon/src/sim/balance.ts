@@ -1317,3 +1317,25 @@ export const INTERNET_STRAIN_DAYS = 60;
 export const HAPPINESS_SLOW_INTERNET = 2;
 /** internet.internetForecast: customers joining are projected at the pace of this many closed months. */
 export const INTERNET_PACE_MONTHS = 3;
+
+// Selling the company (buyout.ts) ------------------------------------------------------
+// The way to win. A strong player lights about 60% of a town in five years and
+// 95% in eleven to fourteen; the last homes stand alone on long streets and
+// take years more, so they raise the price instead of holding up the offer.
+
+/** Share of the homes that exist today on lit streets for the town to count as lit. */
+export const BUYOUT_LIT_SHARE = 0.95;
+/** Month closes the business must pay for itself over (loan payments included, builds not). */
+export const BUYOUT_FLOW_MONTHS = 3;
+/** Years of earnings (operating cash flow of the last twelve closes) a buyer pays ... */
+export const BUYOUT_YEARS = 10;
+/** ... and this many more for each of: every home lit, */
+export const BUYOUT_BONUS_YEARS = 1;
+/** this share of the homes passed buying, */
+export const BUYOUT_TAKE_GOAL = 0.45;
+/** this share of the customers happy, over the year. */
+export const BUYOUT_HAPPY_GOAL = 0.9;
+/** Days an offer stands (three month closes). */
+export const BUYOUT_OPEN_DAYS = 92;
+/** Days until the next offer after one was turned down or ran out. */
+export const BUYOUT_AGAIN_DAYS = 180;
