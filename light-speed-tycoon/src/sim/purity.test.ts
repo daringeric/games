@@ -100,7 +100,7 @@ const FORBIDDEN: readonly [RegExp, string][] = [
   [/\bperformance\s*\./, 'performance timer'],
   [/\b(setTimeout|setInterval|requestAnimationFrame|queueMicrotask)\b/, 'timer'],
   [/\b(window|document|localStorage)\b/, 'DOM'],
-  [/from\s+['"]pixi/, 'Pixi'],
+  [/from\s+['"](pixi|three)/, 'a drawing library'],
 ];
 
 /** Every forbidden use in a source text, as "line: what". */

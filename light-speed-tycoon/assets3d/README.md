@@ -1,6 +1,6 @@
 # Toy Town 3D kit
 
-Every game object as a small 3D model, in the same palette as the map (`src/render/theme.ts`). The game does not use these yet: the map is still drawn flat with PixiJS.
+Every game object as a small 3D model, in the same palette as the map (`src/render/theme.ts`). The game's map is built from them: `src/render/kit.ts` loads the shelves and melts each model into one mesh.
 
 - `kit.js`: the modelling helpers and `createKit(THREE)`.
 - `shelves/*.js`: the objects, grouped: poles, ground, network, buildings, crews, street (which also holds events).
@@ -10,7 +10,7 @@ The models are code, not files: no textures, no text, a few hundred to about 9,0
 
 ```js
 // load kit.js, then every shelf, as plain scripts (or import them for their side effect)
-const kit = createKit(THREE);          // written against three 0.160
+const kit = createKit(THREE);          // works with three 0.160 (viewer) to 0.188 (game)
 const pole = kit.make('fiber-pole');   // a THREE.Group
 const home = kit.make('cottage', 'Customer', { base: false });
 kit.items;                             // id, name, what it tells the player, states, shelf

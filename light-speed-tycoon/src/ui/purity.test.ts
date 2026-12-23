@@ -2,16 +2,17 @@
 // frozen mid-game state: any direct write to GameState throws in strict mode.
 
 import { describe, expect, it } from 'vitest';
-import { Container } from 'pixi.js';
-import type { Application } from 'pixi.js';
+import * as THREE from 'three';
 import { applyCommand, newGame, runDays } from '../sim/game';
 import { getService } from '../sim/network';
 import { Rng } from '../sim/rng';
 import { shortestPath } from '../sim/streets';
 import type { Command, CommandResult, GameState } from '../sim/types';
+import { Camera } from '../render/camera';
 import { townBounds } from '../render/cityLayer';
 import { placeTrees } from '../render/decor';
-import { dropPoint, lotRect, parcelGrid, streetLattice } from '../render/geometry';
+import { buildingPlans } from '../render/buildings';
+import { lotRect, parcelGrid, streetLattice } from '../render/geometry';
 import { Scene } from '../render/scene';
 import { toyTown } from '../render/theme';
 import { spanPanelModel } from './spanPanel';
@@ -176,8 +177,17 @@ describe('UI purity', () => {
   it('draws the map from a frozen game without writing to it', () => {
     const state = midGame();
     deepFreeze(state);
-    const scene = new Scene({ stage: new Container() } as unknown as Application, toyTown);
+    const scene = new Scene(new THREE.Group(), toyTown);
     scene.sync(state);
+    const camera = new Camera();
+    camera.setViewport(1280, 720);
+    camera.setBounds(scene.bounds(state.city));
+    camera.fit({ top: 0, right: 0, bottom: 0, left: 0 }, scene.townBounds(state.city));
+    scene.applyCamera(camera);
+    camera.zoomAt(640, 360, 4);
+    scene.applyCamera(camera);
+    scene.standingAt(640, 360);
+    scene.pinAt(640, 360);
     scene.setRockEmphasis(true);
     scene.setCostOverlay('underground');
     scene.setCostOverlay('cheapest');
@@ -203,8 +213,8 @@ describe('UI purity', () => {
     const lattice = streetLattice(state.city);
     for (const p of state.city.parcels.slice(0, 200)) {
       lotRect(lattice, p, toyTown);
-      dropPoint(state.city, lattice, p, toyTown);
     }
+    expect(buildingPlans(state.city, toyTown).some((p) => p !== null)).toBe(true);
     expect(parcelGrid(state.city).length).toBe(state.city.width * state.city.height);
     expect(placeTrees(state.city, toyTown).length).toBeGreaterThan(0);
     expect(townBounds(state.city, toyTown).w).toBeGreaterThan(0);

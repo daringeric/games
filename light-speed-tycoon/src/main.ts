@@ -24,13 +24,15 @@ import './ui/startScreen.css';
 // Round 4c/4d: the Customers dashboard and the HUD additions.
 import './ui/customers.css';
 import './ui/hud.css';
-import { Application } from 'pixi.js';
+// The 3D map's own controls and the card for watching a job.
+import './ui/mapView.css';
 import { buildBriefing } from './sim/advisor';
 import { MONTH_ABBR, dateOf } from './sim/calendar';
 import { newGame } from './sim/game';
 import type { AdviceAction, Briefing, GameState } from './sim/types';
 import { Camera } from './render/camera';
 import type { Insets } from './render/camera';
+import { MapView, NoWebGLError } from './render/mapView';
 import { Scene } from './render/scene';
 import { toyTown } from './render/theme';
 import type { Theme } from './render/theme';
@@ -47,7 +49,7 @@ import {
 } from './ui/briefing';
 import { confirmDialog } from './ui/confirm';
 import { CustomersPanel } from './ui/customersPanel';
-import { installDebugHook, searchWithoutSeed, showsFirstLaunchStart } from './ui/debugHook';
+import { graphicsParam, installDebugHook, searchWithoutSeed, showsFirstLaunchStart } from './ui/debugHook';
 import { el } from './ui/dom';
 import { GameOverDialog } from './ui/gameOverDialog';
 import { Hud } from './ui/hud';
@@ -58,6 +60,7 @@ import { HintCard, Toasts, noticeTone } from './ui/overlays';
 import { ReportPanel, monthClosedMessage, monthClosedTone } from './ui/panel';
 import { PricingPanel } from './ui/pricingPanel';
 import { RateCard } from './ui/rateCard';
+import { JobWatch } from './ui/jobWatch';
 import { GameSession, describeGame, latestNoticeId, replaceTitle } from './ui/session';
 import { StartScreen } from './ui/startScreen';
 import type { StartChoice } from './ui/startScreen';
@@ -72,7 +75,9 @@ import {
   removeSave,
   writeSave,
 } from './ui/storage';
+import { StreetNames } from './ui/streetNames';
 import { applyThemeCss } from './ui/themeCss';
+import { ViewControls } from './ui/viewControls';
 
 const HINT = 'Lay fiber out from the CO, then drop a cabinet to light homes.';
 /**
@@ -149,7 +154,7 @@ function welcome(state: GameState): string {
 /** The autosave this boot resumed, so a failed boot can offer to discard it. */
 let resumedFrom: string | null = null;
 
-/** Let the web fonts arrive before Pixi rasterizes map text, but never block boot for long. */
+/** Let the web fonts arrive before the map draws its lettering, but never block boot for long. */
 async function waitForFonts(theme: Theme): Promise<void> {
   try {
     await Promise.race([
@@ -176,21 +181,12 @@ async function boot(): Promise<void> {
   const session = new GameSession(opening.state);
   await waitForFonts(theme);
 
-  const app = new Application();
-  await app.init({
-    resizeTo: window,
-    background: theme.board.background,
-    // Dense screens are smooth enough without MSAA, which is costly at 2x.
-    antialias: (window.devicePixelRatio || 1) < 2,
-    autoDensity: true,
-    resolution: Math.min(2, window.devicePixelRatio || 1),
-    preference: 'webgl',
-    autoStart: false,
-  });
-  app.canvas.setAttribute('aria-label', 'Town map');
-  root.append(app.canvas);
+  const view = new MapView(theme, 'Town map', graphicsParam(window.location.search));
+  const streetNames = new StreetNames();
+  root.append(view.canvas, streetNames.root);
 
-  const scene = new Scene(app, theme);
+  const scene = new Scene(view.stage, theme);
+  view.onRestored(() => scene.invalidate());
   const camera = new Camera();
   const toasts = new Toasts();
   const hint = new HintCard(HINT);
@@ -206,6 +202,7 @@ async function boot(): Promise<void> {
     milestones: () => milestones.open(),
     bank: () => bank.open(),
     customers: () => customers.open(),
+    crews: () => watch.watchNext(),
   });
   // The report panel's links: the Customers dashboard, the Bank, and the full books for its month (customers and openBooks are set up below; the links run later).
   const panel = new ReportPanel({
@@ -213,14 +210,31 @@ async function boot(): Promise<void> {
     bank: () => bank.open(),
     books: () => openBooks(),
   });
-  const controls = new MapControls({ canvas: app.canvas, camera, theme, scene, session, toasts, hint });
+  const controls = new MapControls({
+    canvas: view.canvas,
+    camera,
+    theme,
+    scene,
+    session,
+    toasts,
+    hint,
+    watch: (work) => watch.watch(work),
+    stopWatching: () => watch.stop(),
+  });
+  // Getting around the map, and following a crew (mapFocus and fitInsets are set up below; both run later).
+  const viewControls = new ViewControls({
+    camera,
+    focus: () => mapFocus(),
+    town: () => ({ bounds: scene.townBounds(session.state.city), insets: fitInsets() }),
+  });
+  const watch = new JobWatch({ camera, session, workAt: (work) => scene.workAt(work), focus: () => mapFocus() });
   const toolbar = controls.toolbar;
-  root.append(hud.root, toolbar.root, panel.root, hint.root, toasts.root, controls.card.root);
+  root.append(hud.root, toolbar.root, panel.root, hint.root, watch.root, viewControls.root, toasts.root, controls.card.root);
 
   /** A map point (grid units) in CSS client pixels. */
   const worldToClient = (x: number, y: number) => {
     const p = camera.worldToScreen(x * theme.cell, y * theme.cell);
-    const r = app.canvas.getBoundingClientRect();
+    const r = view.canvas.getBoundingClientRect();
     return { x: p.x + r.left, y: p.y + r.top };
   };
 
@@ -375,6 +389,7 @@ async function boot(): Promise<void> {
       return;
     }
     controls.reset();
+    watch.stop();
     pricing.close();
     bank.close();
     customers.close();
@@ -419,7 +434,7 @@ async function boot(): Promise<void> {
   /** The middle of the map area the HUD, toolbar and report leave free, in canvas pixels. */
   const mapFocus = () => {
     const insets = fitInsets();
-    const r = app.canvas.getBoundingClientRect();
+    const r = view.canvas.getBoundingClientRect();
     return {
       x: insets.left + Math.max(0, r.width - insets.left - insets.right) / 2,
       y: insets.top + Math.max(0, r.height - insets.top - insets.bottom) / 2,
@@ -529,6 +544,7 @@ async function boot(): Promise<void> {
     briefing.dismiss();
     highlight.clear();
     controls.reset();
+    watch.stop();
     pricing.close();
     bank.close();
     customers.close();
@@ -556,7 +572,7 @@ async function boot(): Promise<void> {
     setSpeed: (speed) => session.setSpeed(speed),
     worldToScreen: worldToClient,
     screenToWorld: (x, y) => {
-      const r = app.canvas.getBoundingClientRect();
+      const r = view.canvas.getBoundingClientRect();
       const p = camera.screenToWorld(x - r.left, y - r.top);
       return { x: p.x / theme.cell, y: p.y / theme.cell };
     },
@@ -568,6 +584,7 @@ async function boot(): Promise<void> {
     customersOpen: () => customers.isOpen,
   });
 
+  scene.setQuality(view.currentQuality);
   scene.sync(session.state);
   controls.pickTool('inspect');
   fitCamera();
@@ -607,24 +624,33 @@ async function boot(): Promise<void> {
   }
 
   let last = performance.now();
+  let quality = view.currentQuality;
   const frame = (now: number) => {
     session.update((now - last) / 1000);
     last = now;
     const state = session.state;
-    scene.sync(state);
+    scene.sync(state, session.dayFraction);
     controls.update(state);
     hud.update(session);
     panel.update(state);
     bank.update(session);
     customers.update(session);
+    watch.update(now);
     camera.step(now);
+    viewControls.update();
     scene.applyCamera(camera);
+    streetNames.update(state.city, camera, theme.cell, (x, y) => scene.standingAt(x, y) !== null);
     highlight.update();
-    scene.animate(now);
+    scene.animate(now, session.dayFraction);
     counters.frames++;
     if (scene.takeDirty()) {
       counters.renders++;
-      app.render();
+      view.render(camera, scene.takeShadowsDirty(), now);
+      if (view.currentQuality !== quality) {
+        // A slow device: fewer full models too.
+        quality = view.currentQuality;
+        scene.setQuality(quality);
+      }
     }
     window.requestAnimationFrame(frame);
   };
@@ -638,7 +664,9 @@ boot().catch((err: unknown) => {
   ]);
   // A saved town that breaks the game would break every visit: offer a way past it.
   const saved = resumedFrom;
-  if (saved !== null) {
+  if (err instanceof NoWebGLError) {
+    message.append(el('p', { class: 'boot-error-detail', text: 'Turn on graphics acceleration in the browser’s settings, or open the game in another browser. Your saved town is safe.' }));
+  } else if (saved !== null) {
     message.append(
       el('p', { class: 'boot-error-detail', text: 'If your saved town is the trouble, you can discard it and start over.' }),
       el('button', {

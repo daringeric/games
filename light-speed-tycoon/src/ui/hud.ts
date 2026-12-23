@@ -264,6 +264,8 @@ export interface HudActions {
   bank(): void;
   /** Round 4c/4d: open the Customers dashboard (the Customers button). */
   customers(): void;
+  /** Watch the next job being built (the "in progress" chip). */
+  crews(): void;
 }
 
 export class Hud {
@@ -300,7 +302,7 @@ export class Hud {
   private readonly pon: HTMLElement;
   private readonly ponChip: HTMLElement;
   private readonly building: HTMLElement;
-  private readonly buildingChip: HTMLElement;
+  private readonly buildingChip: HTMLButtonElement;
   private readonly cpp: HTMLElement;
   private readonly cppChip: HTMLElement;
   private readonly debt: HTMLElement;
@@ -384,7 +386,11 @@ export class Hud {
     ]);
     this.ponChip = el('span', { class: 'chip chip-pon' }, [icon(ICONS.chip), this.pon]);
     // Counts every order not yet live: permitting as well as crews on site (the tooltip splits them).
-    this.buildingChip = el('span', { class: 'chip chip-building' }, [icon(ICONS.crew), this.building, label(' in progress')]);
+    this.buildingChip = el('button', { class: 'chip chip-button chip-building', attrs: { type: 'button' }, on: { click: actions.crews } }, [
+      icon(ICONS.crew),
+      this.building,
+      label(' in progress'),
+    ]);
     // Debt and the covenant stage: buttons into the Bank, shown only while they matter.
     this.debt = el('span', { class: 'num' });
     this.debtChip = el(
@@ -520,8 +526,10 @@ export class Hud {
       else if (asset.stage === 'constructing') constructing++;
     }
     setText(this.building, formatNumber(permitting + constructing));
-    const tip = `${formatNumber(permitting)} permitting, ${formatNumber(constructing)} with crews on site`;
+    const busy = permitting + constructing > 0;
+    const tip = `${formatNumber(permitting)} permitting, ${formatNumber(constructing)} with crews on site${busy ? '. Click to watch' : ''}`;
     if (this.buildingChip.title !== tip) this.buildingChip.title = tip;
+    if (this.buildingChip.disabled === busy) this.buildingChip.disabled = !busy;
   }
 
   /**

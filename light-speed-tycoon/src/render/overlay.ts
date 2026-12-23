@@ -1,16 +1,26 @@
-// Tool feedback drawn over the map: cable run previews, the snapped node, a
-// ghost cabinet, hover highlights, the cabinet tool's coverage shading and the
-// building tells a planned route would serve. Described by a plain OverlaySpec
-// so tool logic stays free of Pixi; each part is redrawn only when its piece
-// of the spec changes (and nothing is compared when the spec object is the
-// same one as last frame, which the tools' memoized view guarantees).
+// Tool feedback drawn over the map: cable run previews on the very poles (or
+// along the very curb) they will use, the snapped node, a ghost cabinet, hover
+// highlights, the cabinet tool's coverage shading and the building tells a
+// planned route would serve. Described by a plain OverlaySpec so tool logic
+// stays free of three.js; each part is redrawn only when its piece of the spec
+// changes (and nothing is compared when the spec object is the same one as
+// last frame, which the tools' memoized view guarantees).
 
-import { Container, Graphics } from 'pixi.js';
+import * as THREE from 'three';
 import type { CableMethod, CabinetId, City, NodeId, ParcelId, SegmentId, StreetClass } from '../sim/types';
-import { dropPoint, lotRect, streetLattice } from './geometry';
+import { buildingPlans } from './buildings';
+import { CableSoup, cablePath } from './cables';
+import { LEVEL, segmentLine } from './cityLayer';
+import { coFootprint } from './coLayer';
+import { lotRect, streetLattice } from './geometry';
+import { kitGeometry } from './kit';
+import { cableMaterial, ink, inkOnTop } from './materials';
 import { cabinetCenter } from './networkLayer';
-import { highlightLine, segmentLine, strokeLines } from './shapes';
-import type { Line } from './shapes';
+import type { Pin } from './pins';
+import { PX_PER_M, polesAlong } from './plant';
+import { placement } from './pool';
+import { Soup, roundRectPoints } from './soup';
+import type { Line } from './soup';
 import type { Theme } from './theme';
 
 /** A street inside a planned cabinet's reach. */
@@ -57,33 +67,49 @@ export interface OverlaySpec {
   wrongSide?: readonly ParcelId[];
 }
 
-/** Distance bands the reach shading is batched into (one stroke per band and street class). */
+/** Distance bands the reach shading is batched into. */
 const REACH_BANDS = 4;
-const CLASSES: readonly StreetClass[] = ['local', 'collector', 'arterial'];
 
 /**
- * Two containers: `under` (coverage shading, route previews, street
- * highlights) sits below the central office so a planned run tucks in beneath
- * it like real cable; `over` (rings, ghost cabinet, lot outlines, drop points)
- * sits on top of everything.
+ * Three meshes: `context` (existing cabinets' coverage) and `lines` (street
+ * highlights, reach shading, route bands) lie on the ground, behind the
+ * buildings; `marks` (rings, lot outlines, drop points) show through
+ * everything. The planned cable itself is a tube like the real one.
  */
 export class OverlayLayer {
-  readonly under = new Container({ isRenderGroup: true });
-  readonly over = new Container({ isRenderGroup: true });
+  readonly group = new THREE.Group();
   /** Existing cabinets' coverage: changes only with the network, not with the pointer. */
-  private readonly context = new Graphics();
-  private readonly lines = new Graphics();
-  private readonly marks = new Graphics();
+  private readonly context: THREE.Mesh;
+  private readonly lines: THREE.Mesh;
+  private readonly marks: THREE.Mesh;
+  private readonly plan: THREE.Mesh;
+  private readonly planLook = cableMaterial(false);
+  private readonly ghost: THREE.Mesh;
   private spec: OverlaySpec | null = null;
   private city: City | null = null;
   private contextKey = '';
   private key = '';
+  /** Marks are drawn larger from high above, in whole steps. */
+  private grow = 1;
   /** Redraws of the coverage context (a test read-out). */
   contextRedraws = 0;
+  /** Symbols to show with the tool's marks: the ghost cabinet's. */
+  pins: Pin[] = [];
 
   constructor(private readonly theme: Theme) {
-    this.under.addChild(this.context, this.lines);
-    this.over.addChild(this.marks);
+    const mesh = (material: THREE.Material, order: number) => {
+      const m = new THREE.Mesh(new THREE.BufferGeometry(), material);
+      m.frustumCulled = false;
+      m.visible = false;
+      m.renderOrder = order;
+      this.group.add(m);
+      return m;
+    };
+    this.context = mesh(ink, 2);
+    this.lines = mesh(ink, 3);
+    this.marks = mesh(inkOnTop, 50);
+    this.plan = mesh(this.planLook.material, 4);
+    this.ghost = mesh(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.8 }), 51);
   }
 
   /** Redraw for a new spec; returns false when nothing changed. */
@@ -98,80 +124,123 @@ export class OverlayLayer {
     let changed = false;
     if (cityChanged || contextKey !== this.contextKey) {
       this.contextKey = contextKey;
-      this.context.clear();
-      if (coverage) this.drawCoverage(city, coverage);
+      const soup = new Soup();
+      if (coverage) this.drawCoverage(soup, city, coverage);
+      this.replace(this.context, soup);
       this.contextRedraws++;
       changed = true;
     }
     if (cityChanged || key !== this.key) {
       this.key = key;
-      this.lines.clear();
-      this.marks.clear();
-      this.drawLines(city, rest);
-      this.drawMarks(city, rest);
+      this.redraw(city, rest);
       changed = true;
     }
     return changed;
   }
 
+  /** Follow the zoom: the planned cable's thickness, and the size of the marks. Returns whether the marks were redrawn. */
+  setScale(scale: number): boolean {
+    this.planLook.radius.value = Math.max(0.6, Math.min(9, 2.6 / scale));
+    const grow = Math.max(1, Math.min(3, Math.round((1.1 / scale) * 2) / 2));
+    if (grow === this.grow) return false;
+    this.grow = grow;
+    if (!this.city || !this.spec) return false;
+    this.redraw(this.city, this.spec);
+    return true;
+  }
+
+  private redraw(city: City, spec: OverlaySpec): void {
+    const lines = new Soup();
+    this.drawLines(lines, city, spec);
+    this.replace(this.lines, lines);
+    const marks = new Soup();
+    this.drawMarks(marks, city, spec);
+    this.replace(this.marks, marks);
+    this.drawPlan(city, spec);
+    this.drawGhost(city, spec);
+  }
+
+  private replace(mesh: THREE.Mesh, soup: Soup): void {
+    mesh.geometry.dispose();
+    mesh.geometry = soup.empty ? new THREE.BufferGeometry() : soup.geometry(true);
+    mesh.visible = !soup.empty;
+  }
+
   /** Existing cabinets: lit streets tinted per cabinet, and a faint outline along the streets each could reach. */
-  private drawCoverage(city: City, coverage: readonly CoverageShade[]): void {
-    const g = this.context;
+  private drawCoverage(soup: Soup, city: City, coverage: readonly CoverageShade[]): void {
     const { road, coverage: style } = this.theme;
     const tints = style.tints.length > 0 ? style.tints : [this.theme.cabinet.light];
-    const outlines: Line[][] = tints.map(() => []);
-    const lit: Line[][] = tints.map(() => []);
     coverage.forEach((cab, i) => {
-      const t = i % tints.length;
+      const color = tints[i % tints.length] ?? this.theme.cabinet.light;
+      // A hair higher per cabinet, so overlapping tints don't flicker.
+      const lift = (i % 12) * 0.02;
       for (const id of cab.reach) {
         const seg = city.segments[id];
         if (!seg) continue;
         const l = segmentLine(city, seg, this.theme);
         const off = road.width[seg.streetClass] / 2 + 2.5;
-        outlines[t]?.push(offsetLine(l, off), offsetLine(l, -off));
+        soup.line(offsetLine(l, off), 1.6, LEVEL.overlay + lift, color, style.outlineAlpha);
+        soup.line(offsetLine(l, -off), 1.6, LEVEL.overlay + lift, color, style.outlineAlpha);
       }
-      for (const id of cab.lit) if (city.segments[id]) lit[t]?.push(segmentLine(city, id, this.theme));
-    });
-    tints.forEach((color, t) => {
-      strokeLines(g, outlines[t] ?? [], { width: 1.6, color, alpha: style.outlineAlpha, cap: 'butt' });
-      strokeLines(g, lit[t] ?? [], { width: road.width.arterial - 4, color, alpha: style.tintAlpha, cap: 'round', join: 'round' });
+      for (const id of cab.lit) if (city.segments[id]) soup.line(segmentLine(city, id, this.theme), road.width.arterial - 4, LEVEL.shade + lift, color, style.tintAlpha);
     });
   }
 
-  /** Reach shading, street highlights and the planned cable run. */
-  private drawLines(city: City, spec: OverlaySpec): void {
-    const g = this.lines;
-    const theme = this.theme;
-    if (spec.reach) this.drawReach(city, spec.reach);
+  /** Reach shading, street highlights and the band under a planned run. */
+  private drawLines(soup: Soup, city: City, spec: OverlaySpec): void {
+    const { theme } = this;
+    const { road, overlay } = theme;
+    if (spec.reach) this.drawReach(soup, city, spec.reach);
     if (spec.serving !== undefined && city.segments[spec.serving]) {
       const line = segmentLine(city, spec.serving, theme);
-      strokeLines(g, [line], { width: theme.road.width.arterial + 6, color: theme.overlay.snapFill, alpha: 0.6, cap: 'round' });
-      strokeLines(g, [line], { width: 4, color: theme.overlay.snapRing, alpha: 0.85, cap: 'round' });
+      soup.line(line, road.width.arterial + 6, LEVEL.plan, overlay.snapFill, 0.6, false);
+      soup.line(line, 4, LEVEL.plan + 0.1, overlay.snapRing, 0.85);
     }
-    if (spec.segment) {
-      const line = segmentLine(city, spec.segment.id, theme);
+    if (spec.segment && city.segments[spec.segment.id]) {
       const remove = spec.segment.tone === 'remove';
-      strokeLines(g, [line], {
-        width: theme.road.width.arterial + 6,
-        color: remove ? theme.overlay.remove : theme.overlay.snapFill,
-        alpha: remove ? 0.38 : 0.55,
-        cap: 'round',
-      });
+      soup.line(segmentLine(city, spec.segment.id, theme), road.width.arterial + 6, LEVEL.plan, remove ? overlay.remove : overlay.snapFill, remove ? 0.38 : 0.55);
     }
     if (spec.path) {
       const { method, ok } = spec.path;
-      const style = theme.cable[method];
       const fresh = new Set(spec.path.fresh);
-      const lines = spec.path.segments.filter((s) => fresh.has(s)).map((s) => segmentLine(city, s, theme));
-      const reused = spec.path.segments.filter((s) => !fresh.has(s)).map((s) => segmentLine(city, s, theme));
-      // Opaque strokes: translucent ones double up where round caps overlap at corners.
-      // Already-cabled stretches the route rides along get a light outline only.
-      strokeLines(g, reused, { width: style.width + 6, color: theme.overlay.snapFill, alpha: 0.6, cap: 'round', join: 'round' });
-      strokeLines(g, lines, { width: style.width + 5, color: theme.overlay.snapFill, cap: 'round', join: 'round' });
-      strokeLines(g, lines, { width: style.width, color: ok ? style.tube : theme.overlay.blocked, cap: 'round', join: 'round' });
-      const shine = lines.map((l) => highlightLine(l, style.width * 0.18, style.width * 0.6));
-      if (ok) strokeLines(g, shine, { width: Math.max(1.2, style.width * 0.3), color: style.highlight, cap: 'round' });
+      const color = ok ? theme.cable[method].highlight : overlay.blocked;
+      for (const id of spec.path.segments) {
+        const seg = city.segments[id];
+        if (!seg) continue;
+        const line = segmentLine(city, seg, theme);
+        const width = road.width[seg.streetClass];
+        // Already-cabled stretches the route rides along get a light band only.
+        soup.line(line, width, LEVEL.plan, overlay.snapFill, fresh.has(id) ? 0.7 : 0.5);
+        if (!fresh.has(id)) continue;
+        soup.line(line, width, LEVEL.plan + 0.1, color, 0.35);
+        // The poles it will rent.
+        if (method === 'aerial') for (const p of polesAlong(city, id, theme)) soup.ring(p.x, p.y, 2.6 * this.grow, 1.2 * this.grow, LEVEL.mark, ok ? theme.cable.aerial.tube : overlay.blocked, 0.9, 14);
+      }
     }
+  }
+
+  /** The planned cable where it will hang or lie. */
+  private drawPlan(city: City, spec: OverlaySpec): void {
+    const soup = new CableSoup();
+    if (spec.path) {
+      const { method, ok, fresh } = spec.path;
+      const color = ok ? this.theme.cable[method].tube : this.theme.overlay.blocked;
+      for (const id of fresh) soup.tube(cablePath(city, id, method, this.theme), color);
+    }
+    this.plan.geometry.dispose();
+    this.plan.visible = soup.vertices > 0;
+    this.plan.geometry = this.plan.visible ? soup.geometry() : new THREE.BufferGeometry();
+  }
+
+  private drawGhost(city: City, spec: OverlaySpec): void {
+    this.ghost.visible = spec.cabinet !== undefined;
+    this.pins = [];
+    if (!spec.cabinet) return;
+    const at = cabinetCenter(city, spec.cabinet.node, this.theme);
+    this.ghost.geometry = kitGeometry('cabinet', spec.cabinet.ok ? 'Live' : 'No signal');
+    this.ghost.matrixAutoUpdate = false;
+    this.ghost.matrix.fromArray(placement(at.x, at.y, 0, PX_PER_M));
+    this.pins = [{ kind: 'cabinet', stage: spec.cabinet.ok ? 'live' : 'down', at: { ...at, h: 2.7 * PX_PER_M }, size: 46 }];
   }
 
   /**
@@ -179,110 +248,74 @@ export class OverlayLayer {
    * today drawn solid with a glowing centre line; streets another cabinet
    * serves get a muted hatch.
    */
-  private drawReach(city: City, reach: readonly ReachShade[]): void {
-    const g = this.lines;
+  private drawReach(soup: Soup, city: City, reach: readonly ReachShade[]): void {
     const { road, coverage: style } = this.theme;
-    const bands = new Map<string, Line[]>();
-    const lit = new Map<StreetClass, Line[]>();
-    const hatch: Line[] = [];
+    const wide = (cls: StreetClass) => road.width[cls] + 4;
     for (const r of reach) {
       const seg = city.segments[r.id];
       if (!seg) continue;
       const line = segmentLine(city, seg, this.theme);
       if (r.elsewhere) {
-        addHatch(hatch, line, road.width[seg.streetClass] / 2 + 1, 7);
-        continue;
-      }
-      if (r.lit) {
-        let list = lit.get(seg.streetClass);
-        if (!list) lit.set(seg.streetClass, (list = []));
-        list.push(line);
-        continue;
-      }
-      const band = Math.min(REACH_BANDS - 1, Math.max(0, Math.floor(r.t * REACH_BANDS)));
-      const key = `${band}|${seg.streetClass}`;
-      let list = bands.get(key);
-      if (!list) bands.set(key, (list = []));
-      list.push(line);
-    }
-    for (let band = 0; band < REACH_BANDS; band++) {
-      const alpha = style.reachAlphaNear + ((style.reachAlphaFar - style.reachAlphaNear) * band) / (REACH_BANDS - 1);
-      for (const cls of CLASSES) {
-        strokeLines(g, bands.get(`${band}|${cls}`) ?? [], { width: road.width[cls] + 4, color: style.reach, alpha, cap: 'butt' });
+        for (const tick of hatch(line, road.width[seg.streetClass] / 2 + 1, 7)) soup.line(tick, 2, LEVEL.plan, style.elsewhere, 0.8);
+      } else if (r.lit) {
+        soup.line(line, wide(seg.streetClass), LEVEL.plan, style.litToday, style.litTodayAlpha);
+        soup.line(line, 2.4 * this.grow, LEVEL.plan + 0.1, style.litGlow, 0.95);
+      } else {
+        const band = Math.min(REACH_BANDS - 1, Math.max(0, Math.floor(r.t * REACH_BANDS)));
+        const alpha = style.reachAlphaNear + ((style.reachAlphaFar - style.reachAlphaNear) * band) / (REACH_BANDS - 1);
+        soup.line(line, wide(seg.streetClass), LEVEL.shade + band * 0.02, style.reach, alpha);
       }
     }
-    for (const cls of CLASSES) {
-      const lines = lit.get(cls) ?? [];
-      strokeLines(g, lines, { width: road.width[cls] + 4, color: style.litToday, alpha: style.litTodayAlpha, cap: 'butt' });
-      strokeLines(g, lines, { width: 2.4, color: style.litGlow, alpha: 0.95, cap: 'round' });
-    }
-    strokeLines(g, hatch, { width: 2, color: style.elsewhere, alpha: 0.8, cap: 'round' });
   }
 
-  /** Lot outlines, drop points, ghost cabinet, cabinet ring, and the origin/cursor rings. */
-  private drawMarks(city: City, spec: OverlaySpec): void {
-    const g = this.marks;
-    const theme = this.theme;
+  /** Lot outlines, drop points, cabinet ring, and the origin and cursor rings. */
+  private drawMarks(soup: Soup, city: City, spec: OverlaySpec): void {
+    const { theme, grow } = this;
+    const { overlay } = theme;
     const c = theme.cell;
     const lattice = streetLattice(city);
-    if (spec.wrongSide && spec.wrongSide.length > 0) {
-      for (const id of spec.wrongSide) {
-        const p = city.parcels[id];
-        if (!p) continue;
-        const r = lotRect(lattice, p, theme);
-        g.roundRect(r.x - 1.5, r.y - 1.5, r.w + 3, r.h + 3, theme.lot.radius + 1.5);
-      }
-      g.stroke({ width: 2.2, color: theme.overlay.blocked, alpha: 0.9 });
-    }
+    const L = LEVEL.mark;
+    const lot = (id: ParcelId, pad: number, width: number, color: string, alpha: number) => {
+      const p = city.parcels[id];
+      if (!p) return;
+      const r = lotRect(lattice, p, theme);
+      soup.outline(roundRectPoints({ x: r.x - pad, y: r.y - pad, w: r.w + 2 * pad, h: r.h + 2 * pad }, theme.lot.radius + pad), width, L, color, alpha);
+    };
+    for (const id of spec.wrongSide ?? []) lot(id, 1.5, 2.2, overlay.blocked, 0.9);
     if (spec.served && spec.served.length > 0) {
-      const points = spec.served.flatMap((id) => {
-        const p = city.parcels[id];
-        return p ? [dropPoint(city, lattice, p, theme)] : [];
-      });
-      for (const pt of points) g.circle(pt.x, pt.y, 4.2);
-      if (points.length > 0) g.fill({ color: theme.overlay.snapFill, alpha: 0.95 });
-      for (const pt of points) g.circle(pt.x, pt.y, 4.2);
-      if (points.length > 0) g.stroke({ width: 2, color: theme.demarc.emphasis });
-    }
-    if (spec.parcel !== undefined) {
-      const p = city.parcels[spec.parcel];
-      if (p) {
-        const r = lotRect(lattice, p, theme);
-        g.roundRect(r.x - 2, r.y - 2, r.w + 4, r.h + 4, theme.lot.radius + 2).stroke({ width: 2.5, color: theme.overlay.snapFill });
+      const plans = buildingPlans(city, theme);
+      const r = 3 * Math.min(2, grow);
+      for (const id of spec.served) {
+        const at = plans[id]?.curb;
+        if (!at) continue;
+        soup.disc(at.x, at.y, r, L, overlay.snapFill, 0.95, 12);
+        soup.ring(at.x, at.y, r, r * 0.45, L, theme.demarc.emphasis, 1, 12);
       }
     }
+    if (spec.parcel !== undefined) lot(spec.parcel, 2, 2.6, overlay.snapFill, 1);
     if (spec.ring && city.nodes[spec.ring.node]) {
-      const { x: cx, y: cy } = cabinetCenter(city, spec.ring.node, theme);
-      const s = theme.cabinet.size + 12;
-      g.roundRect(cx - s / 2, cy - s / 2, s, s, theme.cabinet.radius + 6)
-        .fill({ color: theme.overlay.snapFill, alpha: 0.25 })
-        .stroke({ width: 3, color: spec.ring.tone === 'remove' ? theme.overlay.remove : theme.overlay.snapRing });
-    }
-    if (spec.cabinet) {
-      const { x: cx, y: cy } = cabinetCenter(city, spec.cabinet.node, theme);
-      const s = theme.cabinet.size;
-      g.roundRect(cx - s / 2, cy - s / 2, s, s, theme.cabinet.radius)
-        .fill({ color: theme.cabinet.body, alpha: 0.6 })
-        .stroke({ width: 2.5, color: spec.cabinet.ok ? theme.cabinet.border : theme.overlay.blocked, alignment: 1 });
-      g.circle(cx, cy, 3.4).fill({ color: theme.cabinet.light, alpha: 0.8 });
+      const at = cabinetCenter(city, spec.ring.node, theme);
+      const color = spec.ring.tone === 'remove' ? overlay.remove : overlay.snapRing;
+      soup.disc(at.x, at.y, 7 * grow, L, overlay.snapFill, 0.35, 24);
+      soup.ring(at.x, at.y, 7 * grow, 2 * grow, L, color, 1, 28);
     }
     for (const [id, ring] of [
       [spec.origin, theme.cable.underground.tube],
-      [spec.snap, theme.overlay.snapRing],
+      [spec.snap, overlay.snapRing],
     ] as const) {
       const node = id === undefined ? undefined : city.nodes[id];
       if (!node) continue;
       if (id === city.coNode) {
-        // Ring the whole building rather than covering its label.
-        const { co } = theme;
-        const pad = 5;
-        const x = node.x * c - co.width / 2 - pad;
-        const y = node.y * c - co.height / 2 - co.depth / 2 - pad;
-        g.roundRect(x, y, co.width + 2 * pad, co.height + co.depth + 2 * pad, co.radius + pad).stroke({ width: 3, color: ring });
+        // Ring the whole building rather than covering it.
+        const f = coFootprint(city, theme);
+        const pad = 4;
+        soup.outline(roundRectPoints({ x: f.x - pad, y: f.y - pad, w: f.w + 2 * pad, h: f.h + 2 * pad }, 9, 4), 2 * grow, L, ring, 1);
         continue;
       }
-      g.circle(node.x * c, node.y * c, 8.5).fill({ color: theme.overlay.snapFill, alpha: 0.9 }).stroke({ width: 3, color: ring });
-      g.circle(node.x * c, node.y * c, 2.6).fill(ring);
+      const r = 6.5 * grow;
+      soup.disc(node.x * c, node.y * c, r, L, overlay.snapFill, 0.9, 24);
+      soup.ring(node.x * c, node.y * c, r, r * 0.34, L, ring, 1, 28);
+      soup.disc(node.x * c, node.y * c, r * 0.3, L, ring, 1, 14);
     }
   }
 }
@@ -296,17 +329,17 @@ function offsetLine(l: Line, d: number): Line {
 }
 
 /** Diagonal ticks across a street every `step` px, `half` px either side of its centre line. */
-function addHatch(out: Line[], l: Line, half: number, step: number): void {
+function hatch(l: Line, half: number, step: number): Line[] {
   const len = Math.hypot(l.bx - l.ax, l.by - l.ay);
-  if (len <= 0) return;
+  const out: Line[] = [];
+  if (len <= 0) return out;
   const ux = (l.bx - l.ax) / len;
   const uy = (l.by - l.ay) / len;
-  const nx = -uy;
-  const ny = ux;
   const lean = half * 0.7;
   for (let t = step / 2; t < len; t += step) {
     const x = l.ax + ux * t;
     const y = l.ay + uy * t;
-    out.push({ ax: x - nx * half - ux * lean, ay: y - ny * half - uy * lean, bx: x + nx * half + ux * lean, by: y + ny * half + uy * lean });
+    out.push({ ax: x + uy * half - ux * lean, ay: y - ux * half - uy * lean, bx: x - uy * half + ux * lean, by: y + ux * half + uy * lean });
   }
+  return out;
 }

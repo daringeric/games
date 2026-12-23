@@ -65,6 +65,12 @@ export function showsFirstLaunchStart(search: string): boolean {
   return params.get(DEBUG_PARAM) !== '1' || params.get(START_PARAM) === '1';
 }
 
+/** ?gfx=0|1|2 holds the map's graphics quality at one step (0: everything) instead of letting the device decide; null without it. */
+export function graphicsParam(search: string): 0 | 1 | 2 | null {
+  const value = new URLSearchParams(search).get('gfx');
+  return value === '0' ? 0 : value === '1' ? 1 : value === '2' ? 2 : null;
+}
+
 /** Whether to expose the hook: always in dev, else only with debug=1 in the query string. */
 export function debugHookEnabled(search: string, dev: boolean): boolean {
   return dev || new URLSearchParams(search).get(DEBUG_PARAM) === '1';

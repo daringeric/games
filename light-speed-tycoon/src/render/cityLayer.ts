@@ -1,9 +1,10 @@
-// Static layers drawn once per city: the grass board, roads, rock stipple,
-// trees, the pole overlay shown while planning aerial runs, the stronger rock
-// texture shown while planning underground runs, the $/ft cost overlay and
-// (round 4b) the storm-exposure overlay.
+// The town's ground, built once per city: the board it all stands on, roads and
+// their markings, and grit on rocky streets; plus the street overlays (the
+// stronger rock texture while planning underground runs, the $/ft cost overlay
+// and the storm-exposure overlay). Builders return plain geometry; Scene owns
+// the meshes.
 
-import type { Graphics } from 'pixi.js';
+import type { BufferGeometry } from 'three';
 import {
   AERIAL_COST_PER_FT,
   MAKE_READY_COST_PER_POLE,
@@ -12,15 +13,38 @@ import {
   UNDERGROUND_ROCK_SURCHARGE_PER_FT,
 } from '../sim/balance';
 import { segmentCostPerFt } from '../sim/network';
-import { polesOnSegment } from '../sim/streets';
-import type { CableMethod, City, CppBand, ExposureBand, StreetSegment } from '../sim/types';
+import type { CableMethod, City, CppBand, ExposureBand, SegmentId, StreetSegment } from '../sim/types';
 import { cityExposure, exposureBand } from '../sim/weather';
-import type { Tree } from './decor';
 import type { Bounds } from './camera';
 import { hashInt, mapExit, straightRuns, streetLattice } from './geometry';
-import { addCenteredDashes, disc, pointsAlong, segmentLine, strokeLines } from './shapes';
-import type { Line } from './shapes';
+import { Soup, roundRectPoints } from './soup';
+import type { Line } from './soup';
 import type { Theme } from './theme';
+
+/** Heights of the flat layers above the grass (world px), low to high, far enough apart not to flicker. */
+export const LEVEL = {
+  curb: 0.1,
+  lot: 0.14,
+  walk: 0.24,
+  road: 0.26,
+  marking: 0.36,
+  grit: 0.46,
+  bore: 0.6,
+  overlay: 0.75,
+  rock: 0.85,
+  shade: 1,
+  plan: 1.3,
+  mark: 1.7,
+} as const;
+
+/** The two ends of a street on its centre line (world px). */
+export function segmentLine(city: City, segment: SegmentId | StreetSegment, theme: Theme): Line {
+  const seg = typeof segment === 'number' ? (city.segments[segment] as StreetSegment) : segment;
+  const a = city.nodes[seg.a];
+  const b = city.nodes[seg.b];
+  const c = theme.cell;
+  return { ax: (a?.x ?? 0) * c, ay: (a?.y ?? 0) * c, bx: (b?.x ?? 0) * c, by: (b?.y ?? 0) * c };
+}
 
 /** World rect of the board: the map plus a grass margin. */
 export function boardBounds(city: City, theme: Theme): Bounds {
@@ -48,21 +72,31 @@ export function townBounds(city: City, theme: Theme): Bounds {
   return { x: x0 * c, y: y0 * c, w: (x1 - x0) * c, h: (y1 - y0) * c };
 }
 
-export function drawBoard(g: Graphics, city: City, theme: Theme): void {
+/** The board: a thick slab of lawn and soil with rounded corners, and its soft shadow. */
+function addBoard(soup: Soup, city: City, theme: Theme): void {
   const b = boardBounds(city, theme);
-  const { radius, shadowOffset, shadow, grass } = theme.board;
-  g.roundRect(b.x, b.y + shadowOffset, b.w, b.h, radius).fill(shadow);
-  g.roundRect(b.x, b.y, b.w, b.h, radius).fill(grass);
+  const { radius, shadow, grass, rim, soil, thickness } = theme.board;
+  const edge = roundRectPoints(b, radius, 6);
+  const drop = { x: b.x + 26, y: b.y + 40, w: b.w, h: b.h };
+  soup.roundRect(drop, radius, -thickness - 6, shadow, 1, 6);
+  soup.poly(edge, 0, grass);
+  const skirt = (from: number, to: number, color: string) => {
+    edge.forEach((p, i) => {
+      const q = edge[(i + 1) % edge.length] as [number, number];
+      soup.quad([q[0], to, q[1]], [p[0], to, p[1]], [p[0], from, p[1]], [q[0], from, q[1]], color);
+    });
+  };
+  skirt(0, -thickness * 0.3, rim);
+  skirt(-thickness * 0.3, -thickness, soil);
 }
 
 /**
- * Roads as plain rectangles (segments are axis-aligned) plus a disc at every
- * node, which gives the same rounded junctions as round caps for a fraction of
- * the triangles. Curbs go under every road first so fills merge at junctions.
- * Streets that run off the map carry on to the board edge instead of ending in
- * a turnaround bulb.
+ * Roads as plain rectangles (streets are axis-aligned) plus a disc at every
+ * node for the rounded junctions, over a slightly wider curb. Streets that run
+ * off the map carry on to the board edge instead of ending in a turnaround
+ * bulb. Busy crossings get zebra stripes.
  */
-export function drawRoads(g: Graphics, city: City, theme: Theme): void {
+function addRoads(soup: Soup, city: City, theme: Theme): void {
   const { road } = theme;
   const c = theme.cell;
   const lattice = streetLattice(city);
@@ -78,36 +112,27 @@ export function drawRoads(g: Graphics, city: City, theme: Theme): void {
   // Dead ends widen into a turnaround bulb; map exits have no junction at all.
   const junction = (id: number) => (exits[id] ? 0 : (nodeHalf[id] ?? 0) * (lattice.degree[id] === 1 ? road.culDeSac : 1));
 
-  const pave = (grow: number, color: string) => {
-    const rect = (l: Line, half: number) => {
-      const x = Math.min(l.ax, l.bx);
-      const y = Math.min(l.ay, l.by);
-      if (l.ay === l.by) g.rect(x, y - half, Math.abs(l.bx - l.ax), 2 * half);
-      else g.rect(x - half, y, 2 * half, Math.abs(l.by - l.ay));
-    };
+  const pave = (grow: number, level: number, color: string) => {
+    const strip = (l: Line, half: number) => soup.line(l, 2 * half, level, color);
     for (const seg of city.segments) {
       const half = road.width[seg.streetClass] / 2 + grow;
-      rect(segmentLine(city, seg, theme), half);
+      strip(segmentLine(city, seg, theme), half);
       for (const id of [seg.a, seg.b]) {
         const out = exits[id];
         const n = city.nodes[id];
-        if (out && n) rect({ ax: n.x * c, ay: n.y * c, bx: n.x * c + out.dx * margin, by: n.y * c + out.dy * margin }, half);
+        if (out && n) strip({ ax: n.x * c, ay: n.y * c, bx: n.x * c + out.dx * margin, by: n.y * c + out.dy * margin }, half);
       }
     }
     for (const n of city.nodes) {
       if ((nodeHalf[n.id] ?? 0) === 0 || exits[n.id]) continue;
-      // Big turnaround bulbs get a true circle; junction discs stay low-poly.
-      if (lattice.degree[n.id] === 1) g.circle(n.x * c, n.y * c, junction(n.id) + grow);
-      else disc(g, n.x * c, n.y * c, junction(n.id) + grow);
+      soup.disc(n.x * c, n.y * c, junction(n.id) + grow, level, color, 1, lattice.degree[n.id] === 1 ? 28 : 16);
     }
-    if (city.segments.length > 0) g.fill(color);
   };
-  pave(road.edgeWidth, road.edge);
-  pave(0, road.fill);
+  pave(road.edgeWidth, LEVEL.curb, road.edge);
+  pave(0, LEVEL.road, road.fill);
 
   // Centre dashes follow whole straight runs so they don't break where citygen
   // splits a long street, and stop short of junctions and bulbs.
-  let dashes = 0;
   for (const run of straightRuns(city, lattice)) {
     const a = city.nodes[run.a];
     const b = city.nodes[run.b];
@@ -116,46 +141,47 @@ export function drawRoads(g: Graphics, city: City, theme: Theme): void {
     const ux = ((b.x - a.x) * c) / len;
     const uy = ((b.y - a.y) * c) / len;
     // Positive trims pull an end in from its junction; a map exit instead extends to the board edge.
-    const trim = (id: number) => (exits[id] ? -margin : junction(id) + road.gap / 2);
+    const trim = (id: number) => (exits[id] ? -margin : junction(id) + road.gap);
     const ta = trim(run.a);
     const tb = trim(run.b);
     const line: Line = { ax: a.x * c + ux * ta, ay: a.y * c + uy * ta, bx: b.x * c - ux * tb, by: b.y * c - uy * tb };
-    dashes += addCenteredDashes(g, line, road.dash, road.gap, 0);
+    soup.dashes(line, road.centerLineWidth, road.dash, road.gap, LEVEL.marking, road.centerLine);
   }
-  if (dashes > 0) g.stroke({ width: road.centerLineWidth, color: road.centerLine, cap: 'butt' });
-}
 
-export function drawTrees(g: Graphics, trees: readonly Tree[], theme: Theme): void {
-  const { tree } = theme;
-  // Shadows, then canopies, then highlights: three fills for the whole forest.
-  for (const t of trees) disc(g, t.x + t.r * 0.22, t.y + t.r * 0.32, t.r);
-  if (trees.length > 0) g.fill(tree.shadow);
-  for (const t of trees) disc(g, t.x, t.y, t.r);
-  if (trees.length > 0) g.fill(tree.body);
-  for (const t of trees) disc(g, t.x - t.r * 0.28, t.y - t.r * 0.3, t.r * 0.48);
-  if (trees.length > 0) g.fill(tree.highlight);
-}
-
-/** Every utility pole in town, shown faintly while the aerial tool is active. */
-export function drawPoleOverlay(g: Graphics, city: City, theme: Theme): void {
-  const { aerial } = theme.cable;
-  const pts: { x: number; y: number }[] = [];
+  // Zebra stripes where a main road meets others.
   for (const seg of city.segments) {
-    pts.push(...pointsAlong(segmentLine(city, seg, theme), polesOnSegment(seg)));
+    if (seg.streetClass === 'local') continue;
+    const l = segmentLine(city, seg, theme);
+    const len = Math.hypot(l.bx - l.ax, l.by - l.ay);
+    const ux = (l.bx - l.ax) / len;
+    const uy = (l.by - l.ay) / len;
+    const half = road.width[seg.streetClass] / 2;
+    for (const [id, x, y, dir] of [
+      [seg.a, l.ax, l.ay, 1],
+      [seg.b, l.bx, l.by, -1],
+    ] as const) {
+      if ((lattice.degree[id] ?? 0) < 3) continue;
+      const near = (nodeHalf[id] ?? 0) + 1.4;
+      for (let across = -half + 1.6; across <= half - 1.2; across += 2.4) {
+        const cx = x - uy * across;
+        const cy = y + ux * across;
+        soup.line(
+          { ax: cx + ux * dir * near, ay: cy + uy * dir * near, bx: cx + ux * dir * (near + 3.4), by: cy + uy * dir * (near + 3.4) },
+          1.1,
+          LEVEL.marking,
+          road.crossing,
+        );
+      }
+    }
   }
-  for (const p of pts) disc(g, p.x, p.y, aerial.poleRadius);
-  if (pts.length > 0) g.fill(aerial.poleRim);
-  for (const p of pts) disc(g, p.x, p.y, aerial.poleRadius - 1.3);
-  if (pts.length > 0) g.fill(aerial.pole);
 }
 
 /**
- * Stipple on rocky streets (StreetSegment.rock): a subtle scatter of grit
- * across the road, or (`strong`) a denser, darker one for while the
- * underground tool is active. Deterministic per segment. Returns the number of
- * rock segments drawn.
+ * Grit on rocky streets (StreetSegment.rock): a subtle scatter across the
+ * road, or (`strong`) a denser, darker one for while the underground tool is
+ * active. Deterministic per segment. Returns the number of rock segments.
  */
-export function drawRock(g: Graphics, city: City, theme: Theme, strong: boolean): number {
+export function addRock(soup: Soup, city: City, theme: Theme, strong: boolean): number {
   const { road, rock } = theme;
   const step = strong ? 6 : 8;
   const size = strong ? 2.3 : 1.7;
@@ -180,12 +206,20 @@ export function drawRock(g: Graphics, city: City, theme: Theme, strong: boolean)
         const across = (row + ((((h >>> 8) & 0xff) / 255) - 0.5) * 0.18) * half;
         const x = l.ax + ux * along - uy * across;
         const y = l.ay + uy * along + ux * across;
-        g.rect(x - size / 2, y - size / 2, size, size);
+        soup.rect({ x: x - size / 2, y: y - size / 2, w: size, h: size }, strong ? LEVEL.rock : LEVEL.grit, strong ? rock.strong : rock.stipple);
       });
     }
   }
-  if (count > 0) g.fill({ color: strong ? rock.strong : rock.stipple, alpha: strong ? rock.strongAlpha : rock.alpha });
   return count;
+}
+
+/** Everything flat and permanent: board, roads, markings, grit. */
+export function buildGround(city: City, theme: Theme): BufferGeometry {
+  const soup = new Soup();
+  addBoard(soup, city, theme);
+  addRoads(soup, city, theme);
+  addRock(soup, city, theme, false);
+  return soup.geometry();
 }
 
 /** What the $/ft overlay prices: one method, or per street the cheaper method it can be built with. */
@@ -229,19 +263,15 @@ export function overlayBand(seg: StreetSegment, mode: CostOverlayMode): CppBand 
 }
 
 /** Every street colored by its $/ft band (theme.cpp), or the "can't build" color. */
-export function drawCostOverlay(g: Graphics, city: City, theme: Theme, mode: CostOverlayMode): void {
+export function addCostOverlay(soup: Soup, city: City, theme: Theme, mode: CostOverlayMode): void {
   const buckets: Record<CppBand | 'none', Line[]> = { green: [], amber: [], red: [], none: [] };
   for (const seg of city.segments) buckets[overlayBand(seg, mode) ?? 'none'].push(segmentLine(city, seg, theme));
   const { costOverlay } = theme;
-  for (const band of ['none', 'green', 'amber', 'red'] as const) {
-    strokeLines(g, buckets[band], {
-      width: costOverlay.width,
-      color: band === 'none' ? costOverlay.none : theme.cpp[band],
-      alpha: costOverlay.alpha,
-      cap: 'round',
-      join: 'round',
-    });
-  }
+  // A hair higher per band, so the pricier color wins where streets meet.
+  (['none', 'green', 'amber', 'red'] as const).forEach((band, i) => {
+    const color = band === 'none' ? costOverlay.none : theme.cpp[band];
+    for (const l of buckets[band]) soup.line(l, costOverlay.width, LEVEL.overlay + i * 0.05, color, costOverlay.alpha, true);
+  });
 }
 
 /** The storm-exposure overlay's bands, least to most exposed (drawn in this order, so exposed streets sit on top). */
@@ -257,13 +287,13 @@ export function exposureBands(city: City): ExposureBand[] {
  * Every street colored by its storm-exposure band (theme.exposureOverlay).
  * Returns how many streets it drew in each band.
  */
-export function drawExposureOverlay(g: Graphics, city: City, theme: Theme): Record<ExposureBand, number> {
+export function addExposureOverlay(soup: Soup, city: City, theme: Theme): Record<ExposureBand, number> {
   const buckets: Record<ExposureBand, Line[]> = { sheltered: [], moderate: [], exposed: [] };
   const bands = exposureBands(city);
   for (const seg of city.segments) buckets[bands[seg.id] ?? 'moderate'].push(segmentLine(city, seg, theme));
   const { exposureOverlay } = theme;
-  for (const band of EXPOSURE_BANDS) {
-    strokeLines(g, buckets[band], { width: exposureOverlay.width, color: exposureOverlay.band[band], alpha: exposureOverlay.alpha, cap: 'round', join: 'round' });
-  }
+  EXPOSURE_BANDS.forEach((band, i) => {
+    for (const l of buckets[band]) soup.line(l, exposureOverlay.width, LEVEL.overlay + i * 0.05, exposureOverlay.band[band], exposureOverlay.alpha, true);
+  });
   return { sheltered: buckets.sheltered.length, moderate: buckets.moderate.length, exposed: buckets.exposed.length };
 }

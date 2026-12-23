@@ -49,6 +49,11 @@ export class GameSession {
   private interruptedAt: Speed | null = null;
   /** Set by interrupt(): the advanceDays loop in progress stops after its current tick. */
   private stopAdvance = false;
+  /**
+   * Slows the calendar without changing the player's speed: below 1 while the
+   * player watches a crew at work, so a day's work takes long enough to see.
+   */
+  pace = 1;
   /** Fraction of a day accumulated toward the next tick. */
   private carry = 0;
   /** Highest notice id already handed to the notice listeners. */
@@ -104,10 +109,15 @@ export class GameSession {
     this.stopAdvance = false;
   }
 
-  /** Called every animation frame with the elapsed real time. One day per second at 1x. */
+  /** How much of today has passed (0..1): crews on the map are this far through the day's work. */
+  get dayFraction(): number {
+    return Math.min(1, this.carry);
+  }
+
+  /** Called every animation frame with the elapsed real time. One day per second at 1x (times `pace`). */
   update(seconds: number): void {
     if (this.speed === 0) return;
-    this.carry += Math.min(seconds, MAX_FRAME_SECONDS) * this.speed;
+    this.carry += Math.min(seconds, MAX_FRAME_SECONDS) * this.speed * this.pace;
     const days = Math.floor(this.carry);
     this.carry -= days;
     if (days > 0) this.advanceDays(days);
@@ -122,7 +132,6 @@ export class GameSession {
     }
     this.speed = speed;
     if (speed !== 0) this.resumeSpeed = speed;
-    else this.carry = 0;
   }
 
   togglePause(): void {

@@ -447,6 +447,21 @@ export class StartScreen {
       outcome = how;
       this.dialog = null;
       dialog.close();
+      done();
+    };
+    /** Clear up and act on the outcome, once. At once rather than on the 'close' event, which comes a frame or more later: the old town would show in between. */
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      dialog.remove();
+      if (returnTo instanceof HTMLElement && returnTo.isConnected) returnTo.focus({ preventScroll: true });
+      const choice = model.payload();
+      if (outcome === 'start' && choice) {
+        // Remembered for the next new game in this browser (a convenience: it may not stick).
+        storeDifficulty(browserStore, choice.difficulty);
+        opts.onStart(choice);
+      } else if (outcome === 'cancel') opts.onCancel?.();
     };
     const start = () => {
       if (model.payload() !== null) finish('start');
@@ -473,15 +488,7 @@ export class StartScreen {
         outcome = 'cancel';
         this.dialog = null;
       }
-      dialog.remove();
-      if (returnTo instanceof HTMLElement && returnTo.isConnected) returnTo.focus({ preventScroll: true });
-      const choice = model.payload();
-      if (outcome === 'start' && choice) {
-        // Remembered for the next new game in this browser (a convenience: it may not stick).
-        storeDifficulty(browserStore, choice.difficulty);
-        opts.onStart(choice);
-      }
-      else if (outcome === 'cancel') opts.onCancel?.();
+      done();
     });
 
     showName();

@@ -5,6 +5,9 @@
 // Space+drag in any tool, and one-finger drag on touch screens (a tap still
 // clicks). Wheel and pinch zoom around the cursor; +/- zoom around the centre.
 //
+// Turning the view: Shift+drag, a two-finger twist, or [ and ]; N puts north
+// back at the top.
+//
 // Drawing: in the cable tools a left-button press (or one finger) that starts
 // on a corner and moves past DRAG_SLOP draws a cable run along the streets
 // instead (dragStart/dragMove/dragEnd); releasing orders it. Esc, a right-click
@@ -23,17 +26,29 @@ import type { ToolId } from './tools';
 
 /** Movement (CSS px) before a press counts as a drag instead of a click. */
 export const DRAG_SLOP = 6;
-const KEY_ZOOM = 1.25;
+const KEY_ZOOM = 1.35;
+/** One press of [ or ]: an eighth of a turn. */
+export const TURN_STEP = Math.PI / 4;
+/** Radians per CSS px of a Shift+drag. */
+const DRAG_TURN = 0.006;
+/** Twist (radians) before two fingers start turning the view, so a plain pinch doesn't. */
+const TWIST_SLOP = 0.14;
 /** How near (CSS px) a press must start to a corner to draw from it, at least the tools' own pick radius. */
 const DRAW_PICK_PX = 18;
 /** ...but never more than this many map cells, however far out the map is zoomed. */
 const DRAW_PICK_MAX_CELLS = 1.2;
 
 export interface InputHandlers {
+  /**
+   * What the player is pointing at when something stands up from the map under
+   * the pointer (a symbol, a tall building): the grid point that means it, or
+   * null to take the ground there.
+   */
+  aim?(screen: { x: number; y: number }): { x: number; y: number } | null;
   /** Cursor moved over the map (grid units), or left it (null); `touch` when a finger moved. */
   hover(grid: { x: number; y: number } | null, screen: { x: number; y: number }, touch?: boolean): void;
   /** A click or tap on the map; `touch` for a finger, which has no hover to preview with. */
-  click(grid: { x: number; y: number }, touch: boolean): void;
+  click(grid: { x: number; y: number }, touch: boolean, screen: { x: number; y: number }): void;
   /** Esc / right-click: end the current action. Returns true if something was cancelled. */
   cancel(): boolean;
   pickTool(tool: ToolId): void;
@@ -71,6 +86,8 @@ interface Press {
   pan: boolean;
   moved: boolean;
   touch: boolean;
+  /** Shift was held when the press began: it turns the view and never clicks. */
+  turn: boolean;
   /** Space was held when the press began: it pans and never clicks. */
   space: boolean;
   /** The press is drawing a cable run (dragStart said yes). */
@@ -91,6 +108,9 @@ export class Input {
   private press: Press | null = null;
   private readonly touches = new Map<number, { x: number; y: number }>();
   private pinchDist = 0;
+  /** The pinch's last middle and angle, and the twist so far while it is still too small to count (null once it does). */
+  private pinchAt = { x: 0, y: 0, angle: 0 };
+  private twist: number | null = 0;
   private spaceHeld = false;
   /** Space has been a pan modifier during this hold (a press began or was under way), so releasing it doesn't toggle pause. */
   private spaceUsedForPan = false;
@@ -138,6 +158,11 @@ export class Input {
     return { x: w.x / this.cell, y: w.y / this.cell };
   }
 
+  /** The grid point a hover or click at `p` means: what stands there, else the ground. */
+  private target(p: { x: number; y: number }): { x: number; y: number } {
+    return this.handlers.aim?.(p) ?? this.toGrid(p);
+  }
+
   private updateCursor(): void {
     const panning = this.press?.pan && this.press.moved;
     const tool = this.handlers.currentTool();
@@ -168,7 +193,7 @@ export class Input {
         // Second finger: switch to pinch, cancel any drawing and drop the pending tap.
         this.cancelDrawing();
         this.press = null;
-        this.pinchDist = this.touchSpread().dist;
+        this.startPinch();
         return;
       }
     }
@@ -188,9 +213,10 @@ export class Input {
       lastX: p.x,
       lastY: p.y,
       // Pan right away for drags that can never be a tool click.
-      pan: e.button === 1 || e.button === 2 || this.spaceHeld || (e.button === 0 && inspect),
+      pan: e.shiftKey || e.button === 1 || e.button === 2 || this.spaceHeld || (e.button === 0 && inspect),
       moved: false,
       touch: e.pointerType === 'touch',
+      turn: e.shiftKey,
       space: this.spaceHeld,
       drawing: false,
       cancelled: false,
@@ -225,13 +251,17 @@ export class Input {
       }
       if (press.drawing) {
         this.handlers.dragMove(this.toGrid(p), p);
+      } else if (press.turn && press.moved) {
+        this.camera.turnBy(-(p.x - press.lastX) * DRAG_TURN);
       } else if (press.pan && press.moved) {
-        this.camera.panBy(p.x - press.lastX, p.y - press.lastY);
+        this.camera.panBy(p.x - press.lastX, p.y - press.lastY, p.x, p.y);
       }
       press.lastX = p.x;
       press.lastY = p.y;
     }
-    this.handlers.hover(this.toGrid(p), p, e.pointerType === 'touch');
+    // A finger points at something only when it taps or draws: no card for whatever slides under a pan.
+    const pushing = press?.touch === true && !press.drawing;
+    if (!pushing) this.handlers.hover(this.target(p), p, e.pointerType === 'touch');
     this.updateCursor();
   };
 
@@ -243,13 +273,13 @@ export class Input {
     const p = this.local(e);
     if (press.drawing) {
       this.handlers.dragEnd(this.toGrid(p), press.touch);
-      this.handlers.hover(this.toGrid(p), p);
+      this.handlers.hover(this.target(p), p);
     } else if (!press.moved && !press.cancelled) {
       if (press.button === 2) {
         this.handlers.cancel();
-      } else if (press.button === 0 && !press.space && !this.spaceHeld) {
-        this.handlers.click(this.toGrid(p), press.touch);
-        this.handlers.hover(this.toGrid(p), p);
+      } else if (press.button === 0 && !press.turn && !press.space && !this.spaceHeld) {
+        this.handlers.click(this.target(p), press.touch, p);
+        this.handlers.hover(this.target(p), p);
       }
     }
     this.updateCursor();
@@ -275,26 +305,45 @@ export class Input {
     const p = this.local(e);
     // Trackpads send many small deltas, mouse wheels a few big ones; exp keeps both smooth.
     const delta = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
-    this.camera.zoomAt(p.x, p.y, Math.exp(-delta * 0.0018));
-    this.handlers.hover(this.toGrid(p), p);
+    this.camera.zoomTo(p.x, p.y, Math.exp(-delta * 0.0018));
+    this.handlers.hover(this.target(p), p);
   };
 
-  private touchSpread(): { dist: number; x: number; y: number } {
+  private touchSpread(): { dist: number; x: number; y: number; angle: number } {
     const [a, b] = [...this.touches.values()];
-    if (!a || !b) return { dist: 0, x: 0, y: 0 };
-    return { dist: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    if (!a || !b) return { dist: 0, x: 0, y: 0, angle: 0 };
+    return { dist: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, angle: Math.atan2(b.y - a.y, b.x - a.x) };
   }
 
+  private startPinch(): void {
+    const s = this.touchSpread();
+    this.pinchDist = s.dist;
+    this.pinchAt = s;
+    this.twist = 0;
+  }
+
+  /** Two fingers: spread to zoom, move together to pan, twist to turn. */
   private pinch(): void {
-    const { dist, x, y } = this.touchSpread();
-    if (this.pinchDist > 0 && dist > 0) {
-      this.camera.zoomAt(x, y, dist / this.pinchDist);
+    const s = this.touchSpread();
+    const was = this.pinchAt;
+    if (this.pinchDist > 0 && s.dist > 0) {
+      if (s.x !== was.x || s.y !== was.y) this.camera.panBy(s.x - was.x, s.y - was.y, s.x, s.y);
+      this.camera.zoomAt(s.x, s.y, s.dist / this.pinchDist);
+      // The short way round: atan2 jumps where it wraps.
+      const turned = Math.atan2(Math.sin(s.angle - was.angle), Math.cos(s.angle - was.angle));
+      if (this.twist !== null) {
+        this.twist += turned;
+        if (Math.abs(this.twist) > TWIST_SLOP) this.twist = null;
+      } else if (turned !== 0) {
+        this.camera.turnBy(turned, s.x, s.y);
+      }
     }
-    this.pinchDist = dist;
+    this.pinchDist = s.dist;
+    this.pinchAt = s;
   }
 
   private zoomCenter(factor: number): void {
-    this.camera.zoomAt(this.camera.viewW / 2, this.camera.viewH / 2, factor);
+    this.camera.zoomTo(this.camera.viewW / 2, this.camera.viewH / 2, factor);
   }
 
   private readonly onKeyDown = (e: KeyboardEvent) => {
@@ -321,7 +370,7 @@ export class Input {
       e.preventDefault();
       return;
     }
-    if (e.repeat && key !== '+' && key !== '=' && key !== '-' && key !== '_') return;
+    if (e.repeat && key !== '[' && key !== ']' && key !== '+' && key !== '=' && key !== '-' && key !== '_') return;
     const tool = TOOL_KEYS[key];
     const speed = SPEED_KEYS[key];
     if (tool) {
@@ -333,6 +382,9 @@ export class Input {
     else if (key === EXPOSURE_KEY) this.handlers.toggleExposureOverlay();
     else if (key === '+' || key === '=') this.zoomCenter(KEY_ZOOM);
     else if (key === '-' || key === '_') this.zoomCenter(1 / KEY_ZOOM);
+    else if (key === '[') this.camera.turnTo(-TURN_STEP);
+    else if (key === ']') this.camera.turnTo(TURN_STEP);
+    else if (key === 'n') this.camera.faceNorth();
     else if (e.key === 'Escape') {
       if (!this.handlers.cancel()) this.handlers.escape();
     } else return;

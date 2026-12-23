@@ -1,6 +1,6 @@
 // Tool logic: turns the cursor position (map grid units) into overlay
 // feedback, a floating info/quote card, and Commands on click, tap or drag.
-// Free of DOM and Pixi so it unit-tests against hand-built states.
+// Free of DOM and three.js so it unit-tests against hand-built states.
 
 import { formatDate } from '../sim/calendar';
 import {

@@ -1,56 +1,115 @@
-// Lots and buildings. Parcels are split into spatial chunks, each its own
-// Graphics, and a chunk is redrawn only when the set of parcels that exist,
-// are passed, or subscribe (and how many units) inside it changes. Growth and
-// signups then cost one small chunk at a time.
+// Lots and buildings. The ground of the lots (lawns, plazas, walks, parking)
+// is one flat mesh per spatial chunk, rebuilt only when a lot appears there.
+// The buildings stand on them as copies of the kit's models: the full model
+// where the camera is close, a simple stand-in further away, nothing outside
+// the area around the view (Scene picks that area: View).
 //
-// Every building shows its single serving side (Parcel.segment): homes have a
-// front walk with a doorstep and a notch at the curb, shops an awning facing
-// the street, apartment buildings a demarc box on the serving wall with a
-// dashed fiber entry out to the curb.
+// A roof (or awning, or parapet) carries the service state: grey not passed,
+// amber passed, coral subscribed; an apartment building lights windows for
+// the units that subscribe. Every building faces the one street that serves
+// it. A home about to join the town shows as a building site.
 
-import { Container, Graphics } from 'pixi.js';
+import * as THREE from 'three';
 import type { City, Parcel, ParcelId } from '../sim/types';
-import { HOME_PATH_WIDTH, MDU_ROOF_PAD, frontageSide, hashInt, homePlan, lotFrame, lotRect, mduDemarc, streetLattice, vary } from './geometry';
-import type { LotFrame, Rect, Side, StreetLattice } from './geometry';
-import { addDashes, roundBox } from './shapes';
-import type { AwningColors, RoofColors, Theme } from './theme';
+import { LEVEL } from './cityLayer';
+import { buildingPlans } from './buildings';
+import type { BuildingId, BuildingPlan } from './buildings';
+import { hashInt, lotFrame } from './geometry';
+import { kitGeometry } from './kit';
+import { solid } from './materials';
+import { PX_PER_M } from './plant';
+import { InstancePool, placement } from './pool';
+import { Soup } from './soup';
+import { buildingStandin } from './standins';
+import type { Fill, Tone } from './standins';
+import type { Theme } from './theme';
 
 /** Chunk edge in cells. */
 const CHUNK = 16;
+/** Days before a home joins the town that its lot shows framing, and foundations before that. */
+const FRAMING_DAYS = 45;
+const FOUNDATION_DAYS = 100;
 
 /**
- * How a lot is drawn: 'subscribed' when it has an account (subscribed units >
+ * How a lot is shown: 'subscribed' when it has an account (subscribed units >
  * 0), else 'passed' when lit, else 'unserved'.
  */
-export type ParcelLook = 'unserved' | 'passed' | 'subscribed';
+export type ParcelLook = Tone;
+
+/** Which things the camera is near enough to show at all, and in full. */
+export interface View {
+  /** 'full' model, simple 'standin', or null for out of view. */
+  detail(x: number, y: number): 'full' | 'standin' | null;
+}
 
 interface Chunk {
-  g: Graphics;
+  mesh: THREE.Mesh | null;
   parcels: Parcel[];
-  key: string;
-  /** Lots drawn in the 'passed' or 'subscribed' look at the last redraw. */
-  passed: number;
-  /** Lots drawn in the 'subscribed' look at the last redraw. */
-  subscribed: number;
+  appeared: number;
 }
+
+const KIT_STATE: Record<Tone, string> = { unserved: 'Not passed', passed: 'Passed', subscribed: 'Customer' };
+const FILL_STATE: Record<Fill, string> = { none: 'Passed', some: 'Some customers', all: 'Every unit' };
+const APARTMENTS: ReadonlySet<BuildingId> = new Set(['walk-up', 'mid-rise', 'tower']);
+
+/** Buildings without service are all grey; a touch of colour keeps a street of them from looking stamped. */
+const TINTS: readonly (readonly [number, number, number])[] = [
+  [1, 1, 1],
+  [0.93, 0.98, 1.06],
+  [1.05, 0.97, 0.9],
+  [0.95, 1.02, 0.94],
+  [1.06, 1.04, 0.97],
+];
 
 const NO_SUBSCRIBERS: ReadonlyMap<ParcelId, number> = new Map();
 
+/** The pool's key for a building: detail, model, look and lit windows. */
+function modelKey(detail: 'full' | 'standin', id: BuildingId, look: ParcelLook, fill: Fill): string {
+  return `${detail}|${id}|${look}|${APARTMENTS.has(id) ? fill : 'none'}`;
+}
+
+function modelGeometry(key: string): THREE.BufferGeometry {
+  const [detail, id, look, fill] = key.split('|') as [string, string, Tone, Fill];
+  if (detail === 'site') return kitGeometry('house-frame', id);
+  if (detail === 'standin') return buildingStandin(id as BuildingId, look, fill);
+  const state = APARTMENTS.has(id as BuildingId) && look === 'subscribed' ? FILL_STATE[fill] : KIT_STATE[look];
+  return kitGeometry(id, state);
+}
+
 export class ParcelLayer {
-  readonly container = new Container({ isRenderGroup: true });
+  readonly group = new THREE.Group();
+  private readonly ground = new THREE.Group();
+  private readonly pool = new InstancePool(modelGeometry, solid, undefined, true);
   private chunks: Chunk[] = [];
   private city: City | null = null;
-  private lattice: StreetLattice | null = null;
-  /** Chunk redraws so far (a test read-out: only chunks whose lots changed are redrawn). */
+  private plans: readonly (BuildingPlan | null)[] = [];
+  private matrices: (Float32Array | null)[] = [];
+  /** What each parcel shows now; null before it appears. */
+  private looks: (ParcelLook | null)[] = [];
+  private fills: Fill[] = [];
+  private sites = new Map<ParcelId, 'Framing' | 'Foundation'>();
+  private lookKey = '';
+  /** How many times a chunk's lots were rebuilt (a test read-out: only chunks where a lot appeared are). */
   chunkRedraws = 0;
+  /** Lots shown passed or subscribed, and those in the subscriber look (debug and test read-outs). */
+  passedLots = 0;
+  subscribedLots = 0;
 
-  constructor(private readonly theme: Theme) {}
+  constructor(private readonly theme: Theme) {
+    this.group.add(this.ground, this.pool.group);
+  }
 
   setCity(city: City): void {
-    for (const chunk of this.chunks) chunk.g.destroy();
+    for (const chunk of this.chunks) chunk.mesh?.geometry.dispose();
+    this.ground.clear();
     this.chunks = [];
     this.city = city;
-    this.lattice = streetLattice(city);
+    this.plans = buildingPlans(city, this.theme);
+    this.matrices = this.plans.map((p) => (p ? placement(p.x, p.y, p.turn, p.scale) : null));
+    this.looks = city.parcels.map(() => null);
+    this.fills = city.parcels.map(() => 'none');
+    this.sites.clear();
+    this.lookKey = '';
     const cols = Math.ceil(city.width / CHUNK);
     const rows = Math.ceil(city.height / CHUNK);
     const byChunk: Parcel[][] = Array.from({ length: cols * rows }, () => []);
@@ -58,244 +117,124 @@ export class ParcelLayer {
       const i = Math.min(rows - 1, Math.floor(p.y / CHUNK)) * cols + Math.min(cols - 1, Math.floor(p.x / CHUNK));
       byChunk[i]?.push(p);
     }
-    for (const parcels of byChunk) {
-      if (parcels.length === 0) continue;
-      const g = new Graphics();
-      this.container.addChild(g);
-      this.chunks.push({ g, parcels, key: '', passed: 0, subscribed: 0 });
-    }
+    for (const parcels of byChunk) if (parcels.length > 0) this.chunks.push({ mesh: null, parcels, appeared: 0 });
   }
 
   /**
-   * Redraw the chunks whose existing, passed or subscribed parcels changed
-   * (including how many units subscribe at an apartment building); true if
-   * any did. `subscribers` maps a parcel to its subscribed units (parcels
-   * without an account are absent).
+   * Bring every lot's look up to date; true if any changed. `subscribers` maps
+   * a parcel to its subscribed units (parcels without an account are absent).
+   * The buildings themselves refresh on the next show().
    */
   sync(day: number, passed: ReadonlySet<ParcelId>, subscribers: ReadonlyMap<ParcelId, number> = NO_SUBSCRIBERS): boolean {
-    const { city, lattice } = this;
-    if (!city || !lattice) return false;
-    let changed = false;
+    const { city } = this;
+    if (!city) return false;
+    let hash = 0;
+    this.passedLots = 0;
+    this.subscribedLots = 0;
+    this.sites.clear();
+    for (const p of city.parcels) {
+      if (!this.plans[p.id]) continue;
+      if (p.appearsDay > day) {
+        const wait = p.appearsDay - day;
+        if (p.kind === 'home' && wait <= FOUNDATION_DAYS) {
+          const stage = wait <= FRAMING_DAYS ? 'Framing' : 'Foundation';
+          this.sites.set(p.id, stage);
+          hash = (hash + hashInt(p.id * 31 + (stage === 'Framing' ? 7 : 11))) >>> 0;
+        }
+        this.looks[p.id] = null;
+        continue;
+      }
+      const units = subscribers.get(p.id) ?? 0;
+      const look: ParcelLook = units > 0 ? 'subscribed' : passed.has(p.id) ? 'passed' : 'unserved';
+      const fill: Fill = units <= 0 ? 'none' : units >= p.units * 0.9 ? 'all' : 'some';
+      this.looks[p.id] = look;
+      this.fills[p.id] = fill;
+      if (look !== 'unserved') this.passedLots++;
+      if (look === 'subscribed') this.subscribedLots++;
+      hash = (hash + hashInt(p.id * 4099 + (look === 'unserved' ? 1 : look === 'passed' ? 2 : 3) + (fill === 'all' ? 8 : 0))) >>> 0;
+    }
     for (const chunk of this.chunks) {
-      let appeared = 0;
-      let passedHash = 0;
-      let subsHash = 0;
-      for (const p of chunk.parcels) {
-        if (p.appearsDay > day) continue;
-        appeared++;
-        if (passed.has(p.id)) passedHash = (passedHash + hashInt(p.id)) >>> 0;
-        const units = subscribers.get(p.id);
-        if (units) subsHash = (subsHash + hashInt(p.id * 4099 + units)) >>> 0;
-      }
-      const key = `${appeared}:${passedHash}:${subsHash}`;
-      if (key === chunk.key) continue;
-      chunk.key = key;
-      changed = true;
-      this.chunkRedraws++;
-      chunk.g.clear();
-      chunk.passed = 0;
-      chunk.subscribed = 0;
-      for (const p of chunk.parcels) {
-        if (p.appearsDay > day) continue;
-        const units = subscribers.get(p.id) ?? 0;
-        const look: ParcelLook = units > 0 ? 'subscribed' : passed.has(p.id) ? 'passed' : 'unserved';
-        if (!drawParcel(chunk.g, city, lattice, p, look, this.theme, units)) continue;
-        if (look !== 'unserved') chunk.passed++;
-        if (look === 'subscribed') chunk.subscribed++;
-      }
+      const appeared = chunk.parcels.reduce((n, p) => n + (p.appearsDay <= day ? 1 : 0), 0);
+      if (chunk.mesh && appeared === chunk.appeared) continue;
+      chunk.appeared = appeared;
+      this.rebuildGround(chunk, day);
     }
-    return changed;
+    const key = `${hash}:${this.chunkRedraws}`;
+    if (key === this.lookKey) return false;
+    this.lookKey = key;
+    return true;
   }
 
-  /**
-   * How many lots are drawn passed or subscribed (a debug and test read-out of
-   * what the map shows: a subscriber's lot is passed too).
-   */
-  get passedLots(): number {
-    return this.chunks.reduce((sum, chunk) => sum + chunk.passed, 0);
+  /** What a parcel shows now; null when it isn't there yet (or has no room to show). */
+  lookOf(parcel: ParcelId): ParcelLook | null {
+    return this.looks[parcel] ?? null;
   }
 
-  /** How many lots are drawn in the subscriber look. */
-  get subscribedLots(): number {
-    return this.chunks.reduce((sum, chunk) => sum + chunk.subscribed, 0);
+  /** The buildings standing now. */
+  *standing(): Iterable<BuildingPlan> {
+    for (const [i, plan] of this.plans.entries()) if (plan && this.looks[i]) yield plan;
   }
-}
 
-/**
- * Draw one lot and its building; false when the lot is too small to show.
- * `subscribedUnits` lights that many of an apartment building's unit pips.
- */
-export function drawParcel(
-  g: Graphics,
-  city: City,
-  lattice: StreetLattice,
-  p: Parcel,
-  look: ParcelLook,
-  theme: Theme,
-  subscribedUnits = 0,
-): boolean {
-  const lot = lotRect(lattice, p, theme);
-  if (lot.w <= 2 || lot.h <= 2) return false;
-  const side = frontageSide(city, p);
-  const frame = lotFrame(lot, side);
-  const h = hashInt(p.id);
-  if (p.kind === 'home') drawHome(g, lot, frame, h, look, theme);
-  else if (p.kind === 'smb') drawShop(g, lot, frame, h, look, theme);
-  else drawApartments(g, lot, side, p.units, look === 'subscribed' ? Math.min(p.units, subscribedUnits) : 0, look, theme);
-  return true;
-}
-
-function drawHome(g: Graphics, lot: Rect, f: LotFrame, hash: number, look: ParcelLook, theme: Theme): void {
-  const { house, lot: lotStyle } = theme;
-  roundBox(g, lot.x, lot.y, lot.w, lot.h, lotStyle.radius).fill(lotStyle.lawn);
-
-  const { u, along, deep, setback, walkU } = homePlan(f, hash);
-  const body = f.toWorld(u, setback, along, deep);
-
-  // Front walk from the door to the curb, with a notch cut into the curb
-  // where it meets the street and a doorstep at the door: the serving side.
-  const pathW = HOME_PATH_WIDTH;
-  const gap = theme.lot.curbGap;
-  const path = f.toWorld(walkU - pathW / 2, -gap, pathW, setback + gap + 1);
-  g.rect(path.x, path.y, path.w, path.h).fill(house.path);
-  const notch = f.toWorld(walkU - pathW / 2 - 1.5, -gap, pathW + 3, gap + 0.8);
-  const step = f.toWorld(walkU - pathW / 2 - 1.5, Math.max(0, setback - 2.2), pathW + 3, 2.2);
-  g.rect(notch.x, notch.y, notch.w, notch.h).rect(step.x, step.y, step.w, step.h).fill(house.doorstep);
-
-  // Some homes get a garage wing beside the main roof.
-  const room = f.front - along - u;
-  const wing = vary(hash, 24) > 0.5 && room > 10 ? f.toWorld(u + along - 3, setback + deep * 0.28, Math.min(12, room - 2), deep * 0.72) : null;
-
-  const [sx, sy] = house.shadowOffset;
-  const roofs = look === 'subscribed' ? house.subscriber : look === 'passed' ? house.passed : house.unserved;
-  if (wing) roundBox(g, wing.x + sx, wing.y + sy, wing.w, wing.h, house.radius).fill(house.shadow);
-  roundBox(g, body.x + sx, body.y + sy, body.w, body.h, house.radius).fill(house.shadow);
-  if (wing) drawRoof(g, wing, roofs, theme);
-  drawRoof(g, body, roofs, theme);
-  if (look === 'subscribed') drawSparkle(g, body, house.subscriber.sparkle);
-}
-
-/** A small four-point glint on a subscriber's roof. */
-function drawSparkle(g: Graphics, r: Rect, color: string): void {
-  const x = r.x + r.w * 0.28;
-  const y = r.y + r.h * 0.3;
-  const s = Math.max(2.2, Math.min(4, Math.min(r.w, r.h) * 0.2));
-  const k = s * 0.28;
-  g.poly([x, y - s, x + k, y - k, x + s, y, x + k, y + k, x, y + s, x - k, y + k, x - s, y, x - k, y - k], true).fill(color);
-}
-
-/**
- * Gable roof seen from above: a rounded slab whose slope facing away from the
- * top-left light is shaded, split by a ridge along the long axis.
- */
-function drawRoof(g: Graphics, r: Rect, colors: RoofColors, theme: Theme): void {
-  const { house } = theme;
-  const rad = Math.min(house.radius, r.w / 2, r.h / 2);
-  // Ridge-colored slab with the roof inset by the outline width: a crisp toy edge without a stroke.
-  const o = house.outline;
-  roundBox(g, r.x, r.y, r.w, r.h, rad).fill(colors.ridge);
-  roundBox(g, r.x + o, r.y + o, r.w - 2 * o, r.h - 2 * o, rad - o / 2).fill(colors.roof);
-  const inset = Math.min(2.5, rad);
-  if (r.w >= r.h) {
-    const y = r.y + r.h / 2;
-    roundBox(g, r.x + o, y, r.w - 2 * o, r.h / 2 - o, rad - o / 2, [false, false, true, true]).fill({ color: colors.ridge, alpha: 0.5 });
-    g.moveTo(r.x + inset, y).lineTo(r.x + r.w - inset, y);
-  } else {
-    const x = r.x + r.w / 2;
-    roundBox(g, x, r.y + o, r.w / 2 - o, r.h - 2 * o, rad - o / 2, [false, true, true, false]).fill({ color: colors.ridge, alpha: 0.5 });
-    g.moveTo(x, r.y + inset).lineTo(x, r.y + r.h - inset);
-  }
-  g.stroke({ width: house.ridgeWidth, color: colors.ridge, cap: 'butt' });
-}
-
-function drawShop(g: Graphics, lot: Rect, f: LotFrame, hash: number, look: ParcelLook, theme: Theme): void {
-  const { smb, house, lot: lotStyle } = theme;
-  roundBox(g, lot.x, lot.y, lot.w, lot.h, lotStyle.radius).fill(lotStyle.plaza);
-
-  // Deep lots park cars out front; shallow ones put the shop right on the sidewalk.
-  const deepLot = f.depth > theme.cell * 1.4;
-  const awningDepth = 5;
-  const parking = deepLot ? clamp(f.depth * 0.38, 14, theme.cell * 1.4) : 0;
-  const v = (deepLot ? parking : 3) + awningDepth;
-  const side = clamp(f.front * 0.08, 2.5, 6);
-  const body = f.toWorld(side, v, f.front - 2 * side, Math.max(8, f.depth - v - 3));
-
-  if (deepLot) {
-    const stall = 9;
-    const stalls = Math.floor((f.front - 2 * side) / stall);
-    for (let i = 1; i < stalls; i++) {
-      const line = f.toWorld(side + i * stall, 3, 0, parking - 6);
-      g.moveTo(line.x, line.y).lineTo(line.x + line.w, line.y + line.h);
+  /** Stand the buildings up for a view. */
+  show(view: View): void {
+    const { pool, plans } = this;
+    pool.begin();
+    for (const [i, plan] of plans.entries()) {
+      const matrix = this.matrices[i];
+      if (!plan || !matrix) continue;
+      const look = this.looks[i];
+      const site = look ? null : this.sites.get(i);
+      if (!look && !site) continue;
+      const detail = view.detail(plan.x, plan.y);
+      if (!detail) continue;
+      if (look) pool.add(modelKey(detail, plan.id, look, this.fills[i] ?? 'none'), matrix, look === 'unserved' ? TINTS[hashInt(i * 13 + 3) % TINTS.length] : undefined);
+      else if (site) pool.add(`site|${site}|unserved|none`, matrix);
     }
-    if (stalls > 1) g.stroke({ width: 1.2, color: lotStyle.parkingLine, cap: 'butt' });
+    pool.end();
   }
 
-  const [sx, sy] = house.shadowOffset;
-  roundBox(g, body.x + sx, body.y + sy, body.w, body.h, smb.radius).fill(house.shadow);
-  roundBox(g, body.x, body.y, body.w, body.h, smb.radius).fill(smb.frontEdge);
-  roundBox(g, body.x + 1.5, body.y + 1.5, body.w - 3, body.h - 3, smb.radius - 0.75).fill(smb.front);
-  // A rooftop unit on bigger stores.
-  if (body.w > 22 && body.h > 16) {
-    const unit = f.toWorld(side + (f.front - 2 * side) * (0.25 + 0.4 * vary(hash, 4)), v + 4, 8, 6);
-    roundBox(g, unit.x, unit.y, unit.w, unit.h, 1.5).fill(smb.frontEdge);
+  /** Copies of each model shown now (a test read-out). */
+  modelCounts(): Record<string, number> {
+    return this.pool.counts();
   }
 
-  const awning: AwningColors = look === 'subscribed' ? smb.awningServed : look === 'passed' ? smb.awningPassed : smb.awningUnserved;
-  const strip = f.toWorld(side - 1, v - awningDepth, f.front - 2 * side + 2, awningDepth + 1);
-  roundBox(g, strip.x, strip.y, strip.w, strip.h, 1.5).fill(awning.base);
-  const stripeW = 4;
-  const count = Math.floor((f.front - 2 * side + 2) / stripeW);
-  for (let i = 0; i < count; i += 2) {
-    const s = f.toWorld(side - 1 + i * stripeW, v - awningDepth, stripeW, awningDepth + 1);
-    g.rect(s.x, s.y, s.w, s.h);
+  private rebuildGround(chunk: Chunk, day: number): void {
+    const soup = new Soup();
+    for (const p of chunk.parcels) {
+      const plan = this.plans[p.id];
+      if (plan && p.appearsDay <= day) addLot(soup, p, plan, this.theme);
+    }
+    this.chunkRedraws++;
+    const geometry = soup.geometry();
+    if (chunk.mesh) {
+      chunk.mesh.geometry.dispose();
+      chunk.mesh.geometry = geometry;
+      return;
+    }
+    chunk.mesh = new THREE.Mesh(geometry, solid);
+    chunk.mesh.receiveShadow = true;
+    this.ground.add(chunk.mesh);
   }
-  if (count > 0) g.fill(awning.stripe);
 }
 
-function drawApartments(g: Graphics, lot: Rect, side: Side, units: number, lit: number, look: ParcelLook, theme: Theme): void {
-  const { mdu, house, lot: lotStyle, demarc } = theme;
-  roundBox(g, lot.x, lot.y, lot.w, lot.h, lotStyle.radius).fill(lotStyle.plaza);
-  const pad = MDU_ROOF_PAD;
-  const roof: Rect = { x: lot.x + pad, y: lot.y + pad, w: lot.w - 2 * pad, h: lot.h - 2 * pad };
-  const [sx, sy] = house.shadowOffset;
-  roundBox(g, roof.x + sx + 0.5, roof.y + sy + 1, roof.w, roof.h, mdu.radius).fill(house.shadow);
-  // Edge ring: butter when the building is passed (or subscribes), slate otherwise.
-  const served = look !== 'unserved';
-  const ring = served ? 3 : 1.5;
-  roundBox(g, roof.x, roof.y, roof.w, roof.h, mdu.radius).fill(served ? mdu.passedRing : mdu.roofEdge);
-  roundBox(g, roof.x + ring, roof.y + ring, roof.w - 2 * ring, roof.h - 2 * ring, mdu.radius - ring / 2).fill(mdu.roof);
-
-  // Demarc on the serving wall, with the fiber entry dashed out to the curb.
-  const tell = mduDemarc(lot, side, theme);
-  const e = tell.entry;
-  if (addDashes(g, { ax: e.ax, ay: e.ay, bx: e.bx, by: e.by }, 2.5, 2) > 0) g.stroke({ width: 1.4, color: demarc.entry, cap: 'butt' });
-  const b = tell.box;
-  roundBox(g, b.x - 1, b.y - 1, b.w + 2, b.h + 2, 2).fill(demarc.edge);
-  roundBox(g, b.x, b.y, b.w, b.h, 1.5).fill(demarc.box);
-
-  // One pip per unit in an even grid that matches the roof's shape; the first
-  // `lit` (subscribing units) glow coral.
-  const inner = 6;
-  const iw = roof.w - 2 * inner;
-  const ih = roof.h - 2 * inner;
-  if (iw <= 4 || ih <= 4 || units <= 0) return;
-  const cols = Math.max(1, Math.round(Math.sqrt((units * iw) / ih)));
-  const rows = Math.ceil(units / cols);
-  const cw = iw / cols;
-  const ch = ih / rows;
-  const size = Math.max(2, Math.min(cw, ch) * 0.62);
-  const pip = (i: number) => {
-    const c = i % cols;
-    const r = Math.floor(i / cols);
-    g.rect(roof.x + inner + c * cw + (cw - size) / 2, roof.y + inner + r * ch + (ch - size) / 2, size, size);
-  };
-  const litCount = Math.max(0, Math.min(units, lit));
-  for (let i = 0; i < litCount; i++) pip(i);
-  if (litCount > 0) g.fill(mdu.pipLit);
-  for (let i = litCount; i < units; i++) pip(i);
-  if (litCount < units) g.fill(mdu.pip);
-}
-
-function clamp(v: number, lo: number, hi: number): number {
-  return Math.max(lo, Math.min(hi, v));
+/** One lot's ground: lawn or plaza, the front walk out to its serving curb, a driveway or parking stripes. */
+function addLot(soup: Soup, p: Parcel, plan: BuildingPlan, theme: Theme): void {
+  const { lot, side } = plan;
+  const home = p.kind === 'home';
+  soup.roundRect(lot, theme.lot.radius * 0.6, LEVEL.lot, home ? theme.lot.lawn : theme.lot.plaza, 1, 2);
+  soup.rect(plan.walk, LEVEL.walk, home ? theme.house.path : '#F7F1E4');
+  if (home) return;
+  // Parking stripes on whatever the building leaves free beside it.
+  const f = lotFrame(lot, side);
+  const bay = 2.7 * PX_PER_M;
+  const deep = 4.6 * PX_PER_M;
+  const horizontal = side === 'top' || side === 'bottom';
+  const [b0, b1] = horizontal ? [plan.box.x - lot.x, plan.box.x + plan.box.w - lot.x] : [plan.box.y - lot.y, plan.box.y + plan.box.h - lot.y];
+  for (const [from, to] of [[2, b0 - 2], [b1 + 2, f.front - 2]] as const) {
+    if (to - from < bay || f.depth < deep + 6) continue;
+    const bays = Math.floor((to - from) / bay);
+    for (const v of f.depth > 2.6 * deep ? [4, f.depth - deep - 3] : [4]) {
+      for (let i = 0; i <= bays; i++) soup.rect(f.toWorld(from + i * bay, v, 0.5, deep), LEVEL.walk, theme.lot.parkingLine);
+    }
+  }
 }

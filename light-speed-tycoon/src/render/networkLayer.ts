@@ -1,95 +1,176 @@
-// Player-built plant: cable spans in their build stages, poles, cabinets and
-// stage markers. Redrawn only when network.version changes; the marching
-// construction stripes and cabinet glow live in small render groups of their
-// own so animating them never re-batches the rest of the map. A cabinet's glow
-// pulses for a few seconds when it lights up and then holds steady, so a
-// finished network costs no frames while the map sits idle.
+// Player-built plant. Overhead cable hangs on the poles it is really on, each
+// with a purple collar; buried cable shows as a teal line along its curb, with
+// a handhole at every corner. Where the two meet, the cable runs down (or up)
+// the corner pole. Cabinets stand on their corner; crews (CrewLayer) work on
+// whatever is under construction; symbols (pins) mark work, cabinets and
+// trouble at any zoom.
 //
-// Live cable (tubes, highlights and their poles) is most of the geometry in a
-// built-out town and the costliest to tessellate, so it has a Graphics of its
-// own, redrawn only when the set of live spans changes: an order, a permit or
-// a cabinet coming through leaves it alone.
+// Live cable is most of the geometry in a built-out town, so it is rebuilt
+// only when the set of live spans changes: an order, a permit or a cabinet
+// coming through leaves it alone. Live cable that reaches the CO but lies
+// beyond every cabinet's reach is greyed: it lights nothing. A span out of
+// service hangs down in red, pulsing. An overhead span being rebuilt
+// underground shows the planned bore dashed along the other curb.
 //
-// Two containers: `below` (cables and markers) sits under the central office
-// so cables run in beneath it; `above` (cabinets) sits over it so a cabinet at
-// the CO stays visible.
-//
-// Cabinets carry a splitter-count badge, and a red ring while they are turning
-// signups away (Sales.fullCabinets). Live cable that reaches the CO but lies
-// beyond every cabinet's reach is washed out: it lights nothing.
-//
-// Round 4: a span out of service (storm or dig-in damage) is drawn broken: its
-// tube washed out under red dashes, with a red bolt badge; the dashes and
-// badges pulse in a render group of their own (an alpha change per frame, no
-// redraw). An aerial span being rebuilt underground shows the planned bore
-// dashed beside it in the underground color, with the permit clipboard while
-// permitting and the crew truck while crews dig. StormLayer draws the areas
-// of recent storms as translucent clouds with a lightning badge, fading by
-// age, redrawn only when the set of storms shown or their ages change.
+// StormLayer shades the areas of recent storms, fading by age.
 
-import { Container, Graphics, Text } from 'pixi.js';
-import { STORM_SHOW_DAYS } from '../sim/balance';
-import { polesOnSegment } from '../sim/streets';
-import type { CableMethod, CableSpan, CabinetId, City, GameState, NodeId, ServiceSnapshot, Storm } from '../sim/types';
-import { addDashes, highlightLine, midpoint, pointsAlong, segmentLine, strokeLines } from './shapes';
-import type { Line } from './shapes';
+import * as THREE from 'three';
+import { CABINET_CONSTRUCT_DAYS, STORM_SHOW_DAYS } from '../sim/balance';
+import { segmentsAtNode } from '../sim/streets';
+import type { CableSpan, Cabinet, CabinetId, City, GameState, NodeId, ParcelId, ServiceSnapshot, Storm } from '../sim/types';
+import { buildingPlans } from './buildings';
+import { CableSoup, cablePath, cut, dashed, recolor } from './cables';
+import type { P3 } from './cables';
+import { LEVEL, segmentLine } from './cityLayer';
+import { CrewLayer, jobProgress } from './crewLayer';
+import type { Job } from './crewLayer';
+import { kitGeometry } from './kit';
+import { cableMaterial, ink, solid } from './materials';
+import type { View } from './parcelLayer';
+import type { Pin, PinStage } from './pins';
+import { CO_SCALE, FIBER_H, PX_PER_M, boreLine, cabinetSpot, plantOf, polesAlong } from './plant';
+import type { Spot } from './plant';
+import { InstancePool, placement } from './pool';
+import { Soup } from './soup';
 import type { Theme } from './theme';
 
-/** Where a cabinet is drawn: on its corner, or tucked on the CO's front corner when it stands at the CO. */
-export function cabinetCenter(city: City, node: NodeId, theme: Theme): { x: number; y: number } {
-  const n = city.nodes[node];
-  const x = (n?.x ?? 0) * theme.cell;
-  const y = (n?.y ?? 0) * theme.cell;
-  if (node !== city.coNode) return { x, y };
-  return { x: x + theme.co.width / 2 - 3, y: y + theme.co.height / 2 - 1 };
+/** Where a cabinet stands. */
+export function cabinetCenter(city: City, node: NodeId, theme: Theme): Spot {
+  return cabinetSpot(city, node, theme);
 }
 
 /** How long a newly active cabinet's glow pulses before it settles. */
 export const GLOW_PULSE_MS = 4000;
-const GLOW_STEADY_ALPHA = 0.5;
+const GLOW_STEADY_ALPHA = 0.45;
+/** Height of a cabinet's top, where its symbol points (world px). */
+const CABINET_TOP = 2.7 * PX_PER_M;
+const CABINET_SCALE = 0.95 * PX_PER_M;
+
+const coDistance = new WeakMap<City, Float64Array>();
+
+/** Each node's distance along streets from the central office: work starts at a street's nearer end. */
+function distanceFromCo(city: City): Float64Array {
+  let dist = coDistance.get(city);
+  if (dist) return dist;
+  dist = new Float64Array(city.nodes.length).fill(Infinity);
+  dist[city.coNode] = 0;
+  let frontier = [city.coNode];
+  while (frontier.length > 0) {
+    const next = new Set<NodeId>();
+    for (const node of frontier) {
+      for (const id of segmentsAtNode(city, node)) {
+        const seg = city.segments[id];
+        if (!seg) continue;
+        const other = seg.a === node ? seg.b : seg.a;
+        const d = (dist[node] ?? Infinity) + seg.lengthFt;
+        if (d < (dist[other] ?? Infinity)) {
+          dist[other] = d;
+          next.add(other);
+        }
+      }
+    }
+    frontier = [...next];
+  }
+  coDistance.set(city, dist);
+  return dist;
+}
+
+function plantGeometry(key: string): THREE.BufferGeometry {
+  const [detail, model] = key.split('|') as [string, string];
+  if (detail === 'full') {
+    switch (model) {
+      case 'collar':
+        return kitGeometry('fiber-pole', undefined, { only: ['Purple collar and clamp'] });
+      case 'lid':
+        return kitGeometry('handhole', 'Closed', { only: ['Teal lid'] });
+      case 'marker':
+        return kitGeometry('marker-post', undefined, { only: ['Post', 'White band'] });
+      case 'permit':
+        return kitGeometry('permit-board', 'Waiting');
+      default:
+        return kitGeometry('cabinet', model);
+    }
+  }
+  const s = new Soup();
+  switch (model) {
+    case 'collar':
+      s.cyl(0.62, 0.62, 1.7, '#8B6CFF', 0, 5.8, 0, 6);
+      break;
+    case 'lid':
+      s.box(2.4, 0.3, 1.9, '#0E7A6D', 0, 0, 0);
+      break;
+    case 'marker':
+      s.box(0.4, 2, 0.4, '#F59E0B', 0, 0, 0);
+      break;
+    case 'permit':
+      s.box(2.3, 2, 0.3, '#FFFFFF', 0, 1, 0);
+      break;
+    default:
+      s.box(3, 0.24, 2.1, '#D5D8D6', 0, 0, 0);
+      s.box(2.1, 2.4, 1.2, model === 'No signal' ? '#93ABA7' : '#0E7A6D', 0, 0.24, 0, model === 'No signal' ? '#D3DEDB' : '#5FCDBF');
+  }
+  return s.geometry();
+}
+
+interface LiveRange {
+  span: CableSpan;
+  start: number;
+  end: number;
+}
 
 export class NetworkLayer {
-  readonly below = new Container({ isRenderGroup: true });
-  readonly above = new Container({ isRenderGroup: true });
-  private readonly live = new Graphics();
-  private readonly cables = new Graphics();
-  private readonly stripeGroup = new Container({ isRenderGroup: true });
-  private readonly stripes = new Graphics();
-  private readonly glowGroup = new Container({ isRenderGroup: true });
-  private readonly glow = new Graphics();
-  private readonly markers = new Graphics();
-  /** Out-of-service dashes and bolt badges: pulsed by alpha in animate(). */
-  private readonly outageGroup = new Container({ isRenderGroup: true });
-  private readonly outageMarks = new Graphics();
-  private readonly cabinets = new Graphics();
-  /** Splitter-count labels, one per cabinet, reused across redraws. */
-  private readonly badges = new Container();
-  private badgeTexts: Text[] = [];
-  private constructing: { line: Line; method: CableMethod }[] = [];
+  readonly group = new THREE.Group();
+  readonly crews: CrewLayer;
+  private readonly cableLook = cableMaterial();
+  private readonly downLook = cableMaterial(false);
+  private readonly live: THREE.Mesh;
+  /** Links at corners (risers, cabinet and CO tails) and dashed plans: rebuilt with the network. */
+  private readonly links: THREE.Mesh;
+  private readonly down: THREE.Mesh;
+  private readonly drops: THREE.Mesh;
+  private readonly glow: THREE.Mesh;
+  private readonly glowLook = ink.clone();
+  private readonly pool = new InstancePool(plantGeometry, solid);
+  private ranges: LiveRange[] = [];
+  private items: { model: string; x: number; y: number; matrix: Float32Array }[] = [];
   /** When each active cabinet was first seen active (performance.now ms), for this game. */
   private activeSince = new Map<number, number>();
   private game: GameState | null = null;
+  private service: ServiceSnapshot | null = null;
+  private full: ReadonlySet<CabinetId> = new Set();
   /** The glow pulses until this time; afterwards it is drawn steady once and left alone. */
   private pulseUntil = -Infinity;
   private glowSettled = true;
-  /** Ids of the live spans `live` shows, or null when it must be redrawn. */
+  /** Ids of the live spans `live` shows, or null when it must be rebuilt. */
   private liveKey: string | null = null;
-  /** Live spans drawn, and how many times the live cable has been redrawn (debug and test read-outs). */
+  private dropsStale = true;
+  /** Live spans shown, and how many times the live cable has been rebuilt (debug and test read-outs). */
   liveSpans = 0;
   liveRedraws = 0;
-  /** Live spans drawn washed out (connected to the CO, out of every cabinet's reach), and cabinets ringed as full. */
+  /** Live spans greyed (connected to the CO, out of every cabinet's reach), and cabinets ringed as full. */
   dimSpans = 0;
   fullRings = 0;
-  /** Live spans drawn out of service, and aerial spans drawn being rebuilt underground. */
+  /** Live spans shown out of service, and aerial spans shown being rebuilt underground. */
   outageSpans = 0;
   rebuildSpans = 0;
 
   constructor(private readonly theme: Theme) {
-    this.stripeGroup.addChild(this.stripes);
-    this.glowGroup.addChild(this.glow);
-    this.outageGroup.addChild(this.outageMarks);
-    this.below.addChild(this.live, this.cables, this.stripeGroup, this.markers, this.outageGroup);
-    this.above.addChild(this.glowGroup, this.cabinets, this.badges);
+    // Candy bright: a dark teal line would sink into its own shading.
+    (this.cableLook.material as THREE.MeshLambertMaterial).color.setScalar(1.3);
+    const mesh = (material: THREE.Material) => {
+      const m = new THREE.Mesh(new THREE.BufferGeometry(), material);
+      m.frustumCulled = false;
+      m.visible = false;
+      this.group.add(m);
+      return m;
+    };
+    this.crews = new CrewLayer(theme, this.cableLook.material);
+    this.live = mesh(this.cableLook.material);
+    this.links = mesh(this.cableLook.material);
+    this.drops = mesh(this.cableLook.material);
+    this.down = mesh(this.downLook.material);
+    this.glow = mesh(this.glowLook);
+    this.group.add(this.pool.group, this.crews.group);
   }
 
   sync(state: GameState, service: ServiceSnapshot, now = performance.now()): void {
@@ -100,293 +181,433 @@ export class NetworkLayer {
       this.activeSince.clear();
       this.liveKey = null;
     }
-    const theme = this.theme;
-    const { cable } = theme;
-    for (const g of [this.cables, this.markers, this.cabinets, this.glow, this.outageMarks]) g.clear();
+    this.service = service;
+    this.full = new Set(state.sales?.fullCabinets ?? []);
+    this.dropsStale = true;
 
-    const byStage = { permitting: [] as CableSpan[], constructing: [] as CableSpan[], live: [] as CableSpan[] };
-    for (const span of network.spans) byStage[span.stage].push(span);
-    const lineOf = (s: CableSpan) => segmentLine(city, s.segment, theme);
-    const ofMethod = (spans: CableSpan[], method: CableMethod) => spans.filter((s) => s.method === method).map(lineOf);
-
-    // Permitting: faint dashed plan in the method's color.
-    for (const method of ['underground', 'aerial'] as const) {
-      const lines = ofMethod(byStage.permitting, method);
-      let dashes = 0;
-      for (const l of lines) dashes += addDashes(this.cables, l, cable.permitting.dash, cable.permitting.gap, 2);
-      if (dashes > 0) {
-        this.cables.stroke({ width: cable.permitting.width, color: cable[method].tube, alpha: cable.permitting.alpha, cap: 'round' });
-      }
-    }
-
-    // Constructing: orange tube at the method's width; stripes are animated.
-    this.constructing = byStage.constructing.map((s) => ({ line: lineOf(s), method: s.method }));
-    for (const method of ['underground', 'aerial'] as const) {
-      const lines = ofMethod(byStage.constructing, method);
-      strokeLines(this.cables, lines, { width: cable[method].width, color: cable.constructing.tube, cap: 'round', join: 'round' });
-    }
-
-    // Live: candy tubes with a highlight stripe, redrawn only when the live set changes.
+    const live = network.spans.filter((s) => s.stage === 'live');
     // A span's segment never changes and its method only when an underground
     // rebuild finishes, so its id and method stand for its drawing.
-    const liveKey = byStage.live.map((s) => (s.method === 'aerial' ? s.id : -s.id)).join(',');
+    const liveKey = live.map((s) => (s.method === 'aerial' ? s.id : -s.id)).join(',');
     if (liveKey !== this.liveKey) {
       this.liveKey = liveKey;
       this.liveRedraws++;
-      this.live.clear();
-      this.liveSpans = 0;
-      for (const method of ['underground', 'aerial'] as const) {
-        const style = cable[method];
-        const lines = ofMethod(byStage.live, method);
-        this.liveSpans += lines.length;
-        strokeLines(this.live, lines, { width: style.width, color: style.tube, cap: 'round', join: 'round' });
-        const shine = lines.map((l) => highlightLine(l, style.width * 0.18, style.width * 0.6));
-        strokeLines(this.live, shine, { width: Math.max(1.2, style.width * 0.3), color: style.highlight, cap: 'round' });
-      }
-      this.drawPoles(this.live, this.polesOf(city, byStage.live));
-    }
-
-    // Live cable that reaches the CO but no cabinet's reach lights nothing: wash it out.
-    this.dimSpans = 0;
-    for (const method of ['underground', 'aerial'] as const) {
-      const dim = byStage.live.filter(
-        (s) => s.method === method && service.connectedSegments.has(s.segment) && !service.litSegments.has(s.segment),
-      );
-      this.dimSpans += dim.length;
-      strokeLines(this.cables, dim.map(lineOf), { width: cable[method].width + 1.5, color: cable.dim.color, alpha: cable.dim.alpha, cap: 'round', join: 'round' });
-    }
-
-    // Peg poles carry every aerial span that is being built (live ones are drawn with the live cable).
-    this.drawPoles(this.cables, this.polesOf(city, byStage.constructing));
-
-    // Underground rebuilds of live aerial spans: the planned bore, dashed beside the aerial cable.
-    const rebuilding = byStage.live.filter((s) => s.conversion !== null);
-    this.rebuildSpans = rebuilding.length;
-    const { rebuild } = cable;
-    let bores = 0;
-    for (const span of rebuilding) bores += addDashes(this.cables, offsetLine(lineOf(span), rebuild.offset), rebuild.dash, rebuild.gap, 2);
-    if (bores > 0) this.cables.stroke({ width: rebuild.width, color: cable.underground.tube, alpha: rebuild.alpha, cap: 'round' });
-
-    // Out of service: the tube washed out under pulsing red dashes, with a bolt badge.
-    const out = byStage.live.filter((s) => s.outage !== null);
-    this.outageSpans = out.length;
-    const { cut } = cable;
-    for (const method of ['underground', 'aerial'] as const) {
-      const lines = out.filter((s) => s.method === method).map(lineOf);
-      strokeLines(this.cables, lines, { width: cable[method].width + 2, color: cut.wash, alpha: cut.washAlpha, cap: 'round', join: 'round' });
-      let dashes = 0;
-      for (const l of lines) dashes += addDashes(this.outageMarks, l, cut.dash, cut.gap, 2);
-      if (dashes > 0) this.outageMarks.stroke({ width: Math.max(3, cable[method].width - 1), color: cut.burst, cap: 'round' });
-    }
-
-    for (const span of byStage.permitting) this.drawPermitBadge(midpoint(lineOf(span)), span.method);
-    for (const span of byStage.constructing) this.drawCrewTruck(lineOf(span));
-    for (const span of rebuilding) {
-      const line = lineOf(span);
-      if (span.conversion?.stage === 'constructing') this.drawCrewTruck(line);
-      else this.drawPermitBadge(alongLine(line, 0.25), 'underground');
-    }
-    for (const span of out) this.drawOutageBadge(midpoint(lineOf(span)));
-
-    this.drawCabinets(city, state, service, now);
-    // Stripes for the new set of crews (or none, clearing finished ones).
-    this.animate(now);
-  }
-
-  /** True while something on the map moves (construction stripes, a cabinet that just lit up, a span out of service). */
-  get animating(): boolean {
-    return this.constructing.length > 0 || !this.glowSettled || this.outageSpans > 0;
-  }
-
-  /** Per-frame: march the construction stripes, pulse newly lit cabinet glows and out-of-service marks. */
-  animate(ms: number): void {
-    const { cable } = this.theme;
-    if (this.outageSpans > 0) {
-      const t = (ms % cable.cut.pulseMs) / cable.cut.pulseMs;
-      this.outageGroup.alpha = 0.55 + 0.45 * (0.5 + 0.5 * Math.cos(t * Math.PI * 2));
-    } else {
-      this.outageGroup.alpha = 1;
-    }
-    const style = cable.constructing;
-    this.stripes.clear();
-    const phase = (ms / 1000) * style.stripeSpeed;
-    for (const method of ['underground', 'aerial'] as const) {
-      let dashes = 0;
-      for (const c of this.constructing) {
-        if (c.method === method) dashes += addDashes(this.stripes, c.line, style.stripeLength, style.stripeLength, 0, phase);
-      }
-      // Narrower than the tube so an orange rim frames each white stripe.
-      if (dashes > 0) this.stripes.stroke({ width: cable[method].width - 2, color: style.stripe, cap: 'butt' });
-    }
-    if (ms < this.pulseUntil) {
-      // Starts and ends at the steady alpha, so settling doesn't jump.
-      const t = (this.pulseUntil - ms) / GLOW_PULSE_MS;
-      this.glow.alpha = GLOW_STEADY_ALPHA + 0.3 * Math.sin(t * Math.PI * 3) * t;
-    } else {
-      this.glow.alpha = GLOW_STEADY_ALPHA;
-      this.glowSettled = true;
-    }
-  }
-
-  /** Pole positions along the aerial spans among `spans`. */
-  private polesOf(city: City, spans: readonly CableSpan[]): { x: number; y: number }[] {
-    const poles: { x: number; y: number }[] = [];
-    for (const span of spans) {
-      const seg = city.segments[span.segment];
-      if (span.method === 'aerial' && seg) poles.push(...pointsAlong(segmentLine(city, seg, this.theme), polesOnSegment(seg)));
-    }
-    return poles;
-  }
-
-  private drawPoles(g: Graphics, points: { x: number; y: number }[]): void {
-    const { aerial } = this.theme.cable;
-    if (points.length === 0) return;
-    for (const p of points) g.circle(p.x, p.y, aerial.poleRadius);
-    g.fill(aerial.poleRim);
-    for (const p of points) g.circle(p.x, p.y, aerial.poleRadius - 1.3);
-    g.fill(aerial.pole);
-  }
-
-  /** White badge: an hourglass for aerial make-ready, a clipboard for an underground permit. */
-  private drawPermitBadge(p: { x: number; y: number }, method: CableMethod): void {
-    const g = this.markers;
-    const { permitting } = this.theme.cable;
-    const color = this.theme.cable[method].tube;
-    const r = permitting.badgeRadius;
-    g.circle(p.x + 0.8, p.y + 1.5, r).fill({ color: this.theme.house.shadow, alpha: 0.9 });
-    g.circle(p.x, p.y, r).fill(permitting.badge).stroke({ width: 1.5, color });
-    if (method === 'aerial') {
-      const s = r * 0.55;
-      g.poly([p.x - s * 0.8, p.y - s, p.x + s * 0.8, p.y - s, p.x, p.y]).fill(color);
-      g.poly([p.x, p.y, p.x + s * 0.8, p.y + s, p.x - s * 0.8, p.y + s]).fill(color);
-    } else {
-      g.roundRect(p.x - 3, p.y - 3.4, 6, 7.6, 1.2).fill(color);
-      g.roundRect(p.x - 1.7, p.y - 4.6, 3.4, 2.4, 0.8).fill(permitting.badge).stroke({ width: 1, color });
-      g.moveTo(p.x - 1.6, p.y).lineTo(p.x + 1.6, p.y).moveTo(p.x - 1.6, p.y + 2).lineTo(p.x + 1.6, p.y + 2);
-      g.stroke({ width: 0.9, color: permitting.badge });
-    }
-  }
-
-  /** Red badge with a white bolt and yellow sparks: this span is out of service. */
-  private drawOutageBadge(p: { x: number; y: number }): void {
-    const g = this.outageMarks;
-    const { cut } = this.theme.cable;
-    const r = cut.badgeRadius;
-    // Sparks first, so the badge sits on top of them.
-    for (const [dx, dy] of [
-      [1, -1],
-      [1, 1],
-      [-1, 1],
-      [-1, -1],
-    ] as const) {
-      g.moveTo(p.x + dx * r * 0.85, p.y + dy * r * 0.85).lineTo(p.x + dx * r * 1.45, p.y + dy * r * 1.45);
-    }
-    g.stroke({ width: 2, color: cut.spark, cap: 'round' });
-    g.circle(p.x + 0.8, p.y + 1.5, r).fill({ color: this.theme.house.shadow, alpha: 0.9 });
-    g.circle(p.x, p.y, r).fill(cut.burst).stroke({ width: 1.8, color: cut.core });
-    const s = r * 0.62;
-    g.poly([p.x + s * 0.15, p.y - s, p.x - s * 0.55, p.y + s * 0.12, p.x - s * 0.02, p.y + s * 0.12, p.x - s * 0.2, p.y + s, p.x + s * 0.58, p.y - s * 0.18, p.x + s * 0.05, p.y - s * 0.18]).fill(cut.core);
-  }
-
-  /** Little orange crew truck parked beside the trench mid-span, nose along the street. */
-  private drawCrewTruck(l: Line): void {
-    const g = this.markers;
-    const { constructing } = this.theme.cable;
-    const mid = midpoint(l);
-    const horizontal = Math.abs(l.bx - l.ax) >= Math.abs(l.by - l.ay);
-    const len = 20;
-    const wid = 11;
-    // Parked alongside rather than on the orange tube, where it would vanish.
-    const off = this.theme.cable.underground.width / 2 + wid / 2 + 1;
-    const p = horizontal ? { x: mid.x, y: mid.y + off } : { x: mid.x + off, y: mid.y };
-    const w = horizontal ? len : wid;
-    const h = horizontal ? wid : len;
-    const x = p.x - w / 2;
-    const y = p.y - h / 2;
-    g.roundRect(x + 1, y + 2.5, w, h, 3).fill(this.theme.house.shadow);
-    // Wheels peek out at the corners.
-    const wheels: [number, number][] = horizontal
-      ? [[x + 2.5, y - 1.5], [x + w - 6.5, y - 1.5], [x + 2.5, y + h - 2.5], [x + w - 6.5, y + h - 2.5]]
-      : [[x - 1.5, y + 2.5], [x + w - 2.5, y + 2.5], [x - 1.5, y + h - 6.5], [x + w - 2.5, y + h - 6.5]];
-    for (const [wx, wy] of wheels) g.rect(wx, wy, 4, 4);
-    g.fill(constructing.crewWheel);
-    g.roundRect(x, y, w, h, 3).fill(constructing.crew).stroke({ width: 1.2, color: constructing.crewWheel, alignment: 1 });
-    const cab = horizontal ? { x: x + w - 7, y: y + 2, w: 5, h: h - 4 } : { x: x + 2, y: y + 2, w: w - 4, h: 5 };
-    g.roundRect(cab.x, cab.y, cab.w, cab.h, 1.5).fill(constructing.crewCab);
-    // Cable drum on the bed.
-    const drum = horizontal ? { x: x + w * 0.36, y: p.y } : { x: p.x, y: y + h * 0.64 };
-    g.circle(drum.x, drum.y, 3).fill(constructing.crewCab).stroke({ width: 1.2, color: constructing.crewWheel });
-  }
-
-  private drawCabinets(city: City, state: GameState, service: ServiceSnapshot, now: number): void {
-    const { cabinet } = this.theme;
-    const g = this.cabinets;
-    const s = cabinet.size;
-    const full = new Set<CabinetId>(state.sales?.fullCabinets ?? []);
-    this.fullRings = 0;
-    for (const id of [...this.activeSince.keys()]) if (!service.activeCabinets.has(id)) this.activeSince.delete(id);
-    state.network.cabinets.forEach((cab, i) => {
-      const { x: cx, y: cy } = cabinetCenter(city, cab.node, this.theme);
-      const x = cx - s / 2;
-      const y = cy - s / 2;
-      const active = service.activeCabinets.has(cab.id);
-      if (full.has(cab.id)) {
-        // Turning signups away: a red ring, so the player knows where to add a splitter.
-        g.roundRect(x - 5, y - 5, s + 10, s + 10, cabinet.radius + 5).stroke({ width: 3, color: cabinet.full });
-        this.fullRings++;
-      }
-      g.roundRect(x + 1, y + 3, s, s, cabinet.radius).fill(this.theme.co.side);
-      g.roundRect(x, y, s, s, cabinet.radius)
-        .fill(active ? cabinet.body : cabinet.dimBody)
-        .stroke({ width: 2.5, color: active ? cabinet.border : cabinet.dimBorder, alignment: 1 });
-      g.circle(cx, cy, 3.4).fill(active ? cabinet.light : cabinet.dimLight);
-      this.drawBadge(i, cx + s / 2 - 1, cy - s / 2 + 1, cab.splitters);
-      if (active) {
-        this.glow.circle(cx, cy, s * 0.85).fill(cabinet.glow);
-        if (!this.activeSince.has(cab.id)) {
-          this.activeSince.set(cab.id, now);
-          this.pulseUntil = now + GLOW_PULSE_MS;
-          this.glowSettled = false;
-        }
-      }
-    });
-    // Drop the labels of cabinets that are gone.
-    for (const text of this.badgeTexts.splice(state.network.cabinets.length)) text.destroy();
-  }
-
-  /** Dark disc on the cabinet's corner with its splitter count. */
-  private drawBadge(index: number, x: number, y: number, splitters: number): void {
-    const { cabinet, fonts } = this.theme;
-    const r = cabinet.badgeRadius;
-    this.cabinets.circle(x, y, r + 1.2).fill(cabinet.border);
-    this.cabinets.circle(x, y, r).fill(cabinet.badge);
-    let text = this.badgeTexts[index];
-    if (!text) {
-      text = new Text({
-        text: '',
-        style: { fontFamily: `${fonts.display}, ${fonts.ui}, sans-serif`, fontWeight: '700', fontSize: 10, fill: cabinet.badgeText },
-        // Rendered large so it stays crisp when zoomed in.
-        resolution: 4,
+      this.liveSpans = live.length;
+      const soup = new CableSoup();
+      this.ranges = live.map((span) => {
+        const start = soup.vertices;
+        soup.tube(cablePath(city, span.segment, span.method, this.theme), this.theme.cable[span.method].tube, span.method === 'underground' ? 1.4 : 1);
+        return { span, start, end: soup.vertices };
       });
-      text.anchor.set(0.5);
-      this.badgeTexts[index] = text;
-      this.badges.addChild(text);
+      this.replace(this.live, soup.vertices > 0 ? soup.geometry() : null);
     }
-    const label = String(splitters);
-    if (text.text !== label) text.text = label;
-    text.position.set(x, y + 0.5);
+    this.paintLive(service);
+    this.drawDown(city, live);
+    this.drawLinks(city, state, live);
+    this.standPlant(city, state, live);
+    this.glowCabinets(city, state, service, now);
+    this.crews.setJobs(
+      city,
+      this.jobsOf(city, network.spans),
+      live.filter((s) => s.outage).map((s) => ({ segment: s.segment, method: s.method })),
+    );
+  }
+
+  private replace(mesh: THREE.Mesh, geometry: THREE.BufferGeometry | null): void {
+    mesh.geometry.dispose();
+    mesh.geometry = geometry ?? new THREE.BufferGeometry();
+    mesh.visible = geometry !== null;
+  }
+
+  /** Grey the live cable that lights nothing, and hide what hangs down instead. */
+  private paintLive(service: ServiceSnapshot): void {
+    this.dimSpans = 0;
+    this.outageSpans = 0;
+    this.rebuildSpans = 0;
+    const { cable } = this.theme;
+    for (const r of this.ranges) {
+      const { span } = r;
+      const dim = service.connectedSegments.has(span.segment) && !service.litSegments.has(span.segment);
+      if (dim) this.dimSpans++;
+      if (span.outage) this.outageSpans++;
+      if (span.conversion) this.rebuildSpans++;
+      recolor(this.live.geometry, r.start, r.end, dim ? cable.dim.color : cable[span.method].tube, span.outage ? 0 : 1);
+    }
+  }
+
+  /** Spans out of service: overhead cable drooping to the ground, buried cable broken into dashes, both red. */
+  private drawDown(city: City, live: readonly CableSpan[]): void {
+    const soup = new CableSoup();
+    const { cut } = this.theme.cable;
+    for (const span of live) {
+      if (!span.outage) continue;
+      const path = cablePath(city, span.segment, span.method, this.theme);
+      if (span.method === 'underground') {
+        for (const d of dashed(path, cut.dash, cut.gap)) soup.tube(d, cut.burst, 1.2);
+        continue;
+      }
+      const a = path[0] as P3;
+      const b = path[path.length - 1] as P3;
+      const poles = Math.max(1, Math.round(Math.hypot(b.x - a.x, b.y - a.y) / 100));
+      const steps = poles * 8;
+      const sag = Array.from({ length: steps + 1 }, (_, i): P3 => {
+        const t = i / steps;
+        const u = (t * poles) % 1;
+        // Down to the street between poles.
+        const low = Math.min(1, 4 * u * (1 - u) * 1.35);
+        return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, h: FIBER_H * (1 - low) + 1 * low };
+      });
+      soup.tube(sag, cut.burst, 1.2);
+    }
+    this.replace(this.down, soup.vertices > 0 ? soup.geometry() : null);
+  }
+
+  /**
+   * What joins the runs up: a riser where overhead meets underground, the tail
+   * into the central office, the tail to each live cabinet; and the plans of
+   * spans waiting on a permit or being rebuilt underground, dashed.
+   */
+  private drawLinks(city: City, state: GameState, live: readonly CableSpan[]): void {
+    const soup = new CableSoup();
+    const { theme } = this;
+    const { cable } = theme;
+    const { corner, vault } = plantOf(city, theme);
+    const methods = new Map<NodeId, { aerial: boolean; underground: boolean }>();
+    for (const span of live) {
+      const seg = city.segments[span.segment];
+      for (const node of seg ? [seg.a, seg.b] : []) {
+        const m = methods.get(node) ?? { aerial: false, underground: false };
+        m[span.method] = true;
+        methods.set(node, m);
+      }
+    }
+    const G = 0.5;
+    const riser = (p: Spot) => soup.tube([{ x: p.x - 1, y: p.y - 1, h: 0 }, { x: p.x - 1, y: p.y - 1, h: FIBER_H }], cable.aerial.tube);
+    for (const [node, m] of methods) {
+      const pole = corner[node];
+      const pit = vault[node];
+      if (!pole || !pit) continue;
+      if (node === city.coNode) {
+        const n = city.nodes[node];
+        const x = (n?.x ?? 0) * theme.cell;
+        const y = (n?.y ?? 0) * theme.cell;
+        if (m.aerial) soup.tube([{ x: pole.x - 1, y: pole.y - 1, h: FIBER_H }, { x: x + 4.6 * CO_SCALE, y: y + 2.6 * CO_SCALE, h: 4.6 * CO_SCALE }], cable.aerial.tube);
+        if (m.underground) soup.tube([{ x: pit.x, y: pit.y, h: G + 0.6 }, { x: x - 6.2 * CO_SCALE, y: y - 4.8 * CO_SCALE, h: G + 0.6 }], cable.underground.tube);
+      } else if (m.aerial && m.underground) {
+        riser(pole);
+        soup.tube([{ x: pit.x, y: pit.y, h: G }, { x: pole.x - 1, y: pole.y - 1, h: G }], cable.underground.tube);
+      }
+    }
+    for (const cab of state.network.cabinets) {
+      const m = methods.get(cab.node);
+      const pole = corner[cab.node];
+      const pit = vault[cab.node];
+      if (cab.stage !== 'live' || !m || !pole || !pit) continue;
+      const at = cabinetSpot(city, cab.node, theme);
+      if (m.underground) {
+        soup.tube([{ x: pit.x, y: pit.y, h: G }, { x: at.x, y: pit.y, h: G }, { x: at.x, y: at.y, h: G }], cable.underground.tube, 0.8);
+      } else {
+        riser(pole);
+        soup.tube([{ x: pole.x - 1, y: pole.y - 1, h: G }, { x: at.x, y: at.y, h: G }], cable.aerial.tube, 0.8);
+      }
+    }
+    const { permitting, rebuild } = cable;
+    for (const span of state.network.spans) {
+      if (span.stage === 'permitting') {
+        const path = cablePath(city, span.segment, span.method, theme);
+        for (const d of dashed(path, permitting.dash, permitting.gap)) soup.tube(d, cable[span.method].highlight, 0.75);
+      } else if (span.conversion?.stage === 'permitting') {
+        for (const d of dashed(cablePath(city, span.segment, 'underground', theme), rebuild.dash, rebuild.gap)) soup.tube(d, cable.underground.highlight, 0.75);
+      }
+    }
+    this.replace(this.links, soup.vertices > 0 ? soup.geometry() : null);
+  }
+
+  /** Collars, handholes, marker posts and cabinets, for show() to stand up. */
+  private standPlant(city: City, state: GameState, live: readonly CableSpan[]): void {
+    const { theme } = this;
+    this.items = [];
+    const seen = new Set<string>();
+    const add = (model: string, x: number, y: number, turn: number, scale: number, up = scale) => {
+      const key = `${model}|${x.toFixed(1)}|${y.toFixed(1)}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      this.items.push({ model, x, y, matrix: placement(x, y, turn, scale, 0, up) });
+    };
+    for (const span of live) {
+      const seg = city.segments[span.segment];
+      if (!seg) continue;
+      const eastWest = city.nodes[seg.a]?.y === city.nodes[seg.b]?.y;
+      if (span.method === 'aerial') {
+        // A little fatter than life: these say which poles carry your fiber.
+        for (const p of polesAlong(city, seg.id, theme)) add('collar', p.x, p.y, eastWest ? Math.PI : -Math.PI / 2, PX_PER_M * 1.35, PX_PER_M);
+        continue;
+      }
+      const line = boreLine(city, seg.id, theme);
+      if (!line) continue;
+      const [a, b] = line;
+      for (const p of line) add('lid', p.x, p.y, 0, PX_PER_M * 1.2);
+      const off = eastWest ? { x: 0, y: -1.6 } : { x: -1.6, y: 0 };
+      add('marker', (a.x + b.x) / 2 + off.x, (a.y + b.y) / 2 + off.y, eastWest ? 0 : Math.PI / 2, PX_PER_M * 1.15);
+    }
+    this.fullRings = 0;
+    for (const cab of state.network.cabinets) {
+      const at = cabinetSpot(city, cab.node, theme);
+      if (this.full.has(cab.id)) this.fullRings++;
+      const model = cab.stage === 'permitting' ? 'permit' : cab.stage === 'constructing' ? 'Going in' : !this.service?.activeCabinets.has(cab.id) ? 'No signal' : this.full.has(cab.id) ? 'Full' : 'Live';
+      add(model, at.x, at.y, 0, CABINET_SCALE);
+    }
+  }
+
+  /** A soft pool of light under each active cabinet; it pulses when one has just come on. */
+  private glowCabinets(city: City, state: GameState, service: ServiceSnapshot, now: number): void {
+    for (const id of [...this.activeSince.keys()]) if (!service.activeCabinets.has(id)) this.activeSince.delete(id);
+    const soup = new Soup();
+    for (const cab of state.network.cabinets) {
+      if (!service.activeCabinets.has(cab.id)) continue;
+      const at = cabinetSpot(city, cab.node, this.theme);
+      soup.disc(at.x, at.y, 9, LEVEL.plan, this.theme.cabinet.glow, 0.45, 24);
+      soup.disc(at.x, at.y, 6, LEVEL.plan + 0.05, this.theme.cabinet.glow, 0.7, 20);
+      if (!this.activeSince.has(cab.id)) {
+        this.activeSince.set(cab.id, now);
+        this.pulseUntil = now + GLOW_PULSE_MS;
+        this.glowSettled = false;
+      }
+    }
+    this.replace(this.glow, soup.empty ? null : soup.geometry(true));
+    this.glowLook.opacity = GLOW_STEADY_ALPHA;
+  }
+
+  private jobsOf(city: City, spans: readonly CableSpan[]): Job[] {
+    const dist = distanceFromCo(city);
+    const fromB = (segment: number) => {
+      const seg = city.segments[segment];
+      return seg !== undefined && (dist[seg.b] ?? Infinity) < (dist[seg.a] ?? Infinity);
+    };
+    const jobs: Job[] = [];
+    for (const s of spans) {
+      const base = { segment: s.segment, fromB: fromB(s.segment) };
+      if (s.stage === 'constructing') jobs.push({ ...base, key: `span${s.id}`, method: s.method, constructDays: s.constructDays, stageDaysLeft: s.stageDaysLeft });
+      else if (s.conversion?.stage === 'constructing') {
+        jobs.push({ ...base, key: `rebuild${s.id}`, method: 'underground', constructDays: s.conversion.constructDays, stageDaysLeft: s.conversion.stageDaysLeft });
+      }
+    }
+    return jobs;
+  }
+
+  /** Stand the plant up for a view; `closeUp` adds the drops to customers' homes. */
+  show(view: View, closeUp: boolean): void {
+    this.pool.begin();
+    for (const it of this.items) {
+      const detail = view.detail(it.x, it.y);
+      if (detail) this.pool.add(`${detail}|${it.model}`, it.matrix);
+    }
+    this.pool.end();
+    this.crews.show(view);
+    if (closeUp && this.dropsStale) this.drawDrops();
+    this.drops.visible = closeUp && !this.dropsStale;
+  }
+
+  /** The line from the street to every subscribed building. */
+  private drawDrops(): void {
+    const state = this.game;
+    if (!state) return;
+    this.dropsStale = false;
+    const { city } = state;
+    const soup = new CableSoup();
+    const plans = buildingPlans(city, this.theme);
+    const method = new Map(state.network.spans.filter((s) => s.stage === 'live').map((s) => [s.segment, s.method]));
+    const wired = new Set<ParcelId>(state.sales?.accounts.map((a) => a.parcel) ?? []);
+    for (const id of wired) {
+      const p = city.parcels[id];
+      const plan = plans[id];
+      const how = p && method.get(p.segment);
+      if (!p || !plan || !how) continue;
+      const path = cablePath(city, p.segment, how, this.theme);
+      const a = path[0];
+      const b = path[path.length - 1];
+      if (!a || !b) continue;
+      const { eave } = plan;
+      const len2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2 || 1;
+      const t = Math.max(0.02, Math.min(0.98, ((eave.x - a.x) * (b.x - a.x) + (eave.y - a.y) * (b.y - a.y)) / len2));
+      const from: P3 = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, h: how === 'aerial' ? FIBER_H - 1 : 0.4 };
+      const to: P3 = how === 'aerial' ? eave : { x: eave.x, y: eave.y, h: 0.4 };
+      const mid: P3 = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2, h: (from.h + to.h) / 2 - (how === 'aerial' ? 1.6 : 0) };
+      soup.tube([from, mid, to], this.theme.cable[how].highlight, 0.45, false);
+    }
+    this.replace(this.drops, soup.vertices > 0 ? soup.geometry() : null);
+  }
+
+  /** The set of subscribed buildings changed: redraw their drops when next close. */
+  subscribersChanged(): void {
+    this.dropsStale = true;
+  }
+
+  /** Cable radius for a zoom: true to life up close, never thinner than a readable line. */
+  setScale(scale: number): void {
+    this.cableLook.radius.value = Math.max(0.4, Math.min(8, 2.5 / scale));
+    this.downLook.radius.value = this.cableLook.radius.value;
+  }
+
+  /** True while something on the map moves by itself (a cabinet that just lit up, a span out of service). Crews move with the calendar. */
+  get animating(): boolean {
+    return !this.glowSettled || this.outageSpans > 0;
+  }
+
+  /** Move the crews to `fraction` of the way through the day, and pulse what pulses; false when nothing moved. */
+  animate(ms: number, fraction: number): boolean {
+    let moved = this.crews.animate(fraction);
+    if (this.outageSpans > 0) {
+      const { pulseMs } = this.theme.cable.cut;
+      const t = (ms % pulseMs) / pulseMs;
+      (this.downLook.material as THREE.MeshBasicMaterial).color.setScalar(0.5 + 0.5 * (0.5 + 0.5 * Math.cos(t * Math.PI * 2)));
+      moved = true;
+    }
+    if (!this.glowSettled) {
+      if (ms < this.pulseUntil) {
+        // Starts and ends at the steady alpha, so settling doesn't jump.
+        const t = (this.pulseUntil - ms) / GLOW_PULSE_MS;
+        this.glowLook.opacity = GLOW_STEADY_ALPHA + 0.4 * Math.sin(t * Math.PI * 3) * t;
+      } else {
+        this.glowLook.opacity = GLOW_STEADY_ALPHA;
+        this.glowSettled = true;
+      }
+      moved = true;
+    }
+    return moved;
+  }
+
+  /**
+   * The symbols to show. From high above, one per order (standing where its
+   * crew is, its ring filling over the whole order); up close (`closeUp`),
+   * one per street.
+   */
+  pins(closeUp: boolean): Pin[] {
+    const state = this.game;
+    if (!state) return [];
+    const { city } = state;
+    const pins: Pin[] = [];
+    const size = closeUp ? 46 : 38;
+    const heads = new Map(this.crews.heads().map((h) => [h.job.key, h]));
+    const middle = (s: CableSpan, method = s.method): P3 => {
+      const path = cablePath(city, s.segment, method, this.theme);
+      return path[Math.floor((path.length - 1) / 2)] && path.length > 2
+        ? (path[Math.floor(path.length / 2)] as P3)
+        : { x: ((path[0]?.x ?? 0) + (path[1]?.x ?? 0)) / 2, y: ((path[0]?.y ?? 0) + (path[1]?.y ?? 0)) / 2, h: path[0]?.h ?? 0 };
+    };
+    /** Over the lineworker's head, not across the bucket. */
+    const above = (at: P3, method: CableSpan['method']): P3 => (method === 'aerial' ? { ...at, h: at.h + 11 } : at);
+    /** The nearest point to `at` on the middle of the span's street, clear of its corners. */
+    const onStreet = (s: CableSpan, at: P3) => {
+      const l = segmentLine(city, s.segment, this.theme);
+      const len2 = (l.bx - l.ax) ** 2 + (l.by - l.ay) ** 2 || 1;
+      const t = Math.max(0.4, Math.min(0.6, ((at.x - l.ax) * (l.bx - l.ax) + (at.y - l.ay) * (l.by - l.ay)) / len2));
+      return { x: l.ax + (l.bx - l.ax) * t, y: l.ay + (l.by - l.ay) * t };
+    };
+    const kind = (method: CableSpan['method']) => (method === 'aerial' ? ('air' as const) : ('ground' as const));
+
+    for (const job of ordersOf(state.network.spans)) {
+      const open = job.filter((s) => s.stage !== 'live');
+      if (open.length === 0) continue;
+      const done = (s: CableSpan) => (s.stage === 'live' ? 1 : (heads.get(`span${s.id}`)?.done ?? 0));
+      if (closeUp) {
+        for (const s of open) {
+          const head = heads.get(`span${s.id}`);
+          const at = head ? above(head.at, s.method) : middle(s);
+          pins.push({ kind: kind(s.method), stage: head ? 'build' : 'permit', at, pick: onStreet(s, at), work: { kind: 'span', id: s.id }, done: done(s), size });
+        }
+        continue;
+      }
+      const working = open.find((s) => heads.has(`span${s.id}`));
+      const at = working ? (heads.get(`span${working.id}`)?.at ?? middle(working)) : middle(open[Math.floor(open.length / 2)] as CableSpan);
+      const length = (s: CableSpan) => city.segments[s.segment]?.lengthFt ?? 0;
+      const total = job.reduce((sum, s) => sum + length(s), 0) || 1;
+      pins.push({
+        kind: kind((working ?? open[0] as CableSpan).method),
+        stage: working ? 'build' : 'permit',
+        at,
+        pick: onStreet(working ?? (open[Math.floor(open.length / 2)] as CableSpan), at),
+        work: { kind: 'span', id: (working ?? (open[0] as CableSpan)).id },
+        done: job.reduce((sum, s) => sum + done(s) * length(s), 0) / total,
+        size,
+      });
+    }
+    for (const s of state.network.spans) {
+      if (s.outage) pins.push({ kind: kind(s.method), stage: 'down', at: middle(s), pick: onStreet(s, middle(s)), size });
+      if (s.conversion) {
+        const head = heads.get(`rebuild${s.id}`);
+        const at = head?.at ?? middle(s, 'underground');
+        pins.push({ kind: 'ground', stage: head ? 'build' : 'permit', at, pick: onStreet(s, at), work: { kind: 'rebuild', id: s.id }, done: head?.done ?? 0, size });
+      }
+    }
+    for (const cab of state.network.cabinets) pins.push(this.cabinetPin(city, cab, closeUp));
+    if (!closeUp) {
+      const n = city.nodes[city.coNode];
+      if (n) pins.push({ kind: 'co', stage: 'live', at: { x: n.x * this.theme.cell, y: n.y * this.theme.cell, h: 8 * CO_SCALE }, pick: this.nodeAt(city, n.id), size: 40 });
+    }
+    return pins;
+  }
+
+  private nodeAt(city: City, node: NodeId): { x: number; y: number } {
+    const n = city.nodes[node];
+    return { x: (n?.x ?? 0) * this.theme.cell, y: (n?.y ?? 0) * this.theme.cell };
+  }
+
+  /** The ground point where work is going on, or will: under its crew, or the middle of its street. */
+  workAt(work: NonNullable<Pin['work']>): { x: number; y: number } | null {
+    const state = this.game;
+    if (!state) return null;
+    if (work.kind === 'cabinet') {
+      const cab = state.network.cabinets.find((c) => c.id === work.id);
+      return cab ? cabinetSpot(state.city, cab.node, this.theme) : null;
+    }
+    const head = this.crews.heads().find((h) => h.job.key === `${work.kind}${work.id}`);
+    if (head) return head.at;
+    const span = state.network.spans.find((s) => s.id === work.id);
+    if (!span) return null;
+    const path = cablePath(state.city, span.segment, work.kind === 'rebuild' ? 'underground' : span.method, this.theme);
+    return cut(path, 0, 0.5).at(-1) ?? null;
+  }
+
+  /** The corner of the cabinet standing at a ground point, or null. */
+  cabinetAt(x: number, y: number): { x: number; y: number } | null {
+    const state = this.game;
+    if (!state) return null;
+    for (const cab of state.network.cabinets) {
+      const at = cabinetSpot(state.city, cab.node, this.theme);
+      if (Math.abs(x - at.x) < 4.5 && Math.abs(y - at.y) < 6) return this.nodeAt(state.city, cab.node);
+    }
+    return null;
+  }
+
+  private cabinetPin(city: City, cab: Cabinet, closeUp: boolean): Pin {
+    const at = cabinetSpot(city, cab.node, this.theme);
+    const active = this.service?.activeCabinets.has(cab.id) ?? false;
+    const stage: PinStage = cab.stage === 'permitting' ? 'permit' : cab.stage === 'constructing' ? 'build' : active ? 'live' : 'dark';
+    return {
+      kind: 'cabinet',
+      stage,
+      at: { ...at, h: CABINET_TOP },
+      pick: this.nodeAt(city, cab.node),
+      ...(cab.stage === 'live' ? {} : { work: { kind: 'cabinet' as const, id: cab.id } }),
+      done: jobProgress({ constructDays: CABINET_CONSTRUCT_DAYS, stageDaysLeft: cab.stageDaysLeft }, 0),
+      count: cab.splitters,
+      full: this.full.has(cab.id),
+      size: closeUp ? 42 : 36,
+    };
   }
 }
 
-/** The line shifted sideways by `d`: horizontal lines down, vertical ones right (the planned bore beside a cable). */
-function offsetLine(l: Line, d: number): Line {
-  const horizontal = Math.abs(l.bx - l.ax) >= Math.abs(l.by - l.ay);
-  return horizontal ? { ...l, ay: l.ay + d, by: l.by + d } : { ...l, ax: l.ax + d, bx: l.bx + d };
-}
-
-/** The point `t` (0..1) of the way along a line. */
-function alongLine(l: Line, t: number): { x: number; y: number } {
-  return { x: l.ax + (l.bx - l.ax) * t, y: l.ay + (l.by - l.ay) * t };
+/** Spans ordered together, in order: consecutive ids placed the same day by the same method. */
+export function ordersOf(spans: readonly CableSpan[]): CableSpan[][] {
+  const orders: CableSpan[][] = [];
+  for (const span of spans) {
+    const last = orders[orders.length - 1];
+    const prev = last?.[last.length - 1];
+    if (last && prev && prev.orderedDay === span.orderedDay && prev.method === span.method && span.id === prev.id + 1) last.push(span);
+    else orders.push([span]);
+  }
+  return orders;
 }
 
 /** Storms the map shows today: those that hit within STORM_SHOW_DAYS days, oldest first. */
@@ -399,28 +620,23 @@ export function stormFade(age: number): number {
   return Math.max(0, Math.min(1, 1 - age / STORM_SHOW_DAYS));
 }
 
-/**
- * The areas of recent storms: translucent cloud discs (`under`, beneath the
- * cables, so damage stays crisp) and their lightning badges (`over`, above
- * cabinets). Redrawn only when the storms shown or their ages change.
- */
+/** The areas of recent storms: a shaded disc on the ground and a storm symbol at the middle, fading by age. */
 export class StormLayer {
-  readonly under = new Container({ isRenderGroup: true });
-  readonly over = new Container({ isRenderGroup: true });
-  private readonly discs = new Graphics();
-  private readonly badges = new Graphics();
+  readonly group = new THREE.Group();
+  private readonly discs = new THREE.Mesh(new THREE.BufferGeometry(), ink);
   private key: string | null = null;
   private game: GameState | null = null;
-  /** Storms drawn (debug and test read-out). */
+  pins: Pin[] = [];
+  /** Storms shown (debug and test read-out). */
   shown = 0;
   redraws = 0;
 
   constructor(private readonly theme: Theme) {
-    this.under.addChild(this.discs);
-    this.over.addChild(this.badges);
+    this.discs.renderOrder = 1;
+    this.group.add(this.discs);
   }
 
-  /** Bring the clouds up to date; true when anything was redrawn. */
+  /** Bring the shading up to date; true when anything was redrawn. */
   sync(state: GameState): boolean {
     const storms = stormsToShow(state);
     const key = storms.map((s) => `${s.id}:${state.day - s.day}`).join(',');
@@ -428,42 +644,21 @@ export class StormLayer {
     this.game = state;
     this.key = key;
     this.redraws++;
-    this.discs.clear();
-    this.badges.clear();
     const { cell, storm } = this.theme;
-    for (const s of storms) {
+    const soup = new Soup();
+    this.pins = storms.map((s, i) => {
       const fade = stormFade(state.day - s.day);
       const x = s.x * cell;
       const y = s.y * cell;
       const r = Math.max(1, s.radius) * cell;
-      this.discs.circle(x, y, r).fill({ color: storm.cloud, alpha: storm.alpha * fade });
-      this.discs.circle(x, y, r).stroke({ width: 4, color: storm.rim, alpha: storm.rimAlpha * fade });
-      this.drawBadge(x, y, Math.max(0.35, fade));
-    }
+      soup.disc(x, y, r, LEVEL.shade + i * 0.05, storm.cloud, storm.alpha * fade, 64);
+      soup.ring(x, y, r, 5, LEVEL.shade + i * 0.05 + 0.02, storm.rim, storm.rimAlpha * fade, 64);
+      return { kind: 'storm', stage: 'live', at: { x, y, h: 0 }, size: 44, alpha: Math.max(0.35, fade) };
+    });
+    this.discs.geometry.dispose();
+    this.discs.geometry = soup.geometry(true);
+    this.discs.visible = storms.length > 0;
     this.shown = storms.length;
     return true;
-  }
-
-  /** A puffy cloud with a yellow bolt under it. */
-  private drawBadge(x: number, y: number, alpha: number): void {
-    const g = this.badges;
-    const { storm, house } = this.theme;
-    const r = storm.badgeRadius;
-    const puffs: [number, number, number][] = [
-      [-r * 0.55, r * 0.1, r * 0.55],
-      [0, -r * 0.2, r * 0.72],
-      [r * 0.6, r * 0.12, r * 0.5],
-    ];
-    for (const [dx, dy, pr] of puffs) g.circle(x + dx + 1, y + dy + 2, pr);
-    g.fill({ color: house.shadow, alpha });
-    for (const [dx, dy, pr] of puffs) g.circle(x + dx, y + dy, pr + 1.6);
-    g.fill({ color: storm.badgeRim, alpha });
-    for (const [dx, dy, pr] of puffs) g.circle(x + dx, y + dy, pr);
-    g.fill({ color: storm.badge, alpha });
-    const s = r * 0.7;
-    const by = y + r * 0.35;
-    g.poly([x + s * 0.2, by - s * 0.4, x - s * 0.45, by + s * 0.45, x - s * 0.02, by + s * 0.45, x - s * 0.25, by + s * 1.2, x + s * 0.5, by + s * 0.25, x + s * 0.06, by + s * 0.25])
-      .fill({ color: storm.bolt, alpha })
-      .stroke({ width: 1, color: storm.badgeRim, alpha });
   }
 }

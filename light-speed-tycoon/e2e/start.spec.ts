@@ -203,7 +203,8 @@ test('New game asks to replace the company, then the start screen; Esc and Back 
   expect(await page.evaluate(() => window.__lst!.getState().day)).toBe(day);
   await page.keyboard.press('Escape');
   await expect(screen).toBeHidden();
-  expect(await speedOf(page)).toBe('2');
+  // The speed buttons follow on the next frame.
+  await expect.poll(() => speedOf(page)).toBe('2');
   await page.evaluate(() => window.__lst!.setSpeed(0));
   const kept = await currentGame(page);
   expect(kept.seed).toBe(before.seed);

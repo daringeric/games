@@ -1,29 +1,41 @@
-// The map scene against real Pixi objects (no renderer: nothing is drawn to a
+// The map scene as real three.js objects (no renderer: nothing is drawn to a
 // screen, but every layer builds its geometry). Checks what the map shows, not
 // how it looks.
 
 import { describe, expect, it } from 'vitest';
-import { Container, Graphics, Text } from 'pixi.js';
-import type { Application } from 'pixi.js';
+import * as THREE from 'three';
 import { applyCommand, newGame, runDays } from '../sim/game';
 import { getService } from '../sim/network';
 import { makeGridCity } from '../sim/testing/fixtures';
 import type { GameState, ParcelId } from '../sim/types';
 import { generateCity } from '../sim/citygen';
 import { cityExposure, exposureBand } from '../sim/weather';
-import { costOverlayThresholds, drawExposureOverlay, EXPOSURE_BANDS, exposureBands, overlayBand } from './cityLayer';
+import { Camera } from './camera';
+import { addExposureOverlay, costOverlayThresholds, EXPOSURE_BANDS, exposureBands, overlayBand } from './cityLayer';
 import { OverlayLayer } from './overlay';
 import type { OverlaySpec } from './overlay';
-import { drawParcel, ParcelLayer } from './parcelLayer';
-import type { ParcelLook } from './parcelLayer';
-import { streetLattice } from './geometry';
+import { buildingPlans } from './buildings';
+import { ParcelLayer } from './parcelLayer';
+import { linear, Soup } from './soup';
+import { buildingStandin } from './standins';
 import { Scene } from './scene';
 import { toyTown } from './theme';
 import { STORM_SHOW_DAYS } from '../sim/balance';
 import { stormFade, stormsToShow } from './networkLayer';
 
 function scene(): Scene {
-  return new Scene({ stage: new Container() } as unknown as Application, toyTown);
+  return new Scene(new THREE.Group(), toyTown);
+}
+
+/** A camera over the town, as the app opens it. */
+function overlook(s: Scene, state: GameState, scale?: number): Camera {
+  const camera = new Camera();
+  camera.setViewport(1280, 720);
+  camera.setBounds(s.bounds(state.city));
+  camera.fit({ top: 0, right: 0, bottom: 0, left: 0 }, s.townBounds(state.city));
+  if (scale !== undefined) camera.zoomAt(640, 360, scale / camera.scale);
+  s.applyCamera(camera);
+  return camera;
 }
 
 /** Grid town (segments 0..8 run east-west, four homes fronting each of 0..5) with segment 0 cabled and lit. */
@@ -34,23 +46,12 @@ function litGame(): GameState {
   return state;
 }
 
-/** The central office building's Graphics. */
-function coGraphics(s: Scene): Graphics {
-  const co = s.world.children.find((c) => c.children.some((child) => child instanceof Text));
-  const g = co?.children.find((child) => child instanceof Graphics);
-  if (!(g instanceof Graphics)) throw new Error('No central office in the scene');
-  return g;
-}
-
-/** A Graphics that remembers the colour of every fill. */
-class FillRecorder extends Graphics {
-  readonly colors: string[] = [];
-  override fill(...args: Parameters<Graphics['fill']>): this {
-    const style = args[0] as unknown;
-    const color = typeof style === 'object' && style !== null && 'color' in style ? (style as { color: unknown }).color : style;
-    if (typeof color === 'string') this.colors.push(color.toUpperCase());
-    return super.fill(...args);
-  }
+/** Whether some corner of the geometry has this colour. */
+function hasColor(g: THREE.BufferGeometry, hex: string): boolean {
+  const [r, gr, b] = linear(hex);
+  const c = g.getAttribute('color');
+  for (let i = 0; i < c.count; i++) if (Math.abs(c.getX(i) - r) + Math.abs(c.getY(i) - gr) + Math.abs(c.getZ(i) - b) < 1e-4) return true;
+  return false;
 }
 
 /** sRGB hex -> [r, g, b] in 0..255. */
@@ -106,36 +107,55 @@ describe('cabinet coverage colours', () => {
   });
 });
 
-describe('drawParcel', () => {
-  // Lot 0 an apartment building, lot 1 a shop, the rest homes.
-  const city = makeGridCity({
-    parcelKinds: (p) => (p.id === 0 ? { kind: 'mdu', units: 12 } : p.id === 1 ? { kind: 'smb', units: 1 } : undefined),
-  });
-  const lattice = streetLattice(city);
-  const fills = (id: ParcelId, look: ParcelLook, units = 0): string[] => {
-    const g = new FillRecorder();
-    expect(drawParcel(g, city, lattice, city.parcels[id]!, look, toyTown, units)).toBe(true);
-    return g.colors;
-  };
-  const up = (c: string) => c.toUpperCase();
-
-  it('roofs a subscribing home in the subscriber colours, and a passed one in the passed colours', () => {
-    const home = city.parcels.findIndex((p) => p.kind === 'home');
-    expect(fills(home, 'subscribed')).toContain(up(toyTown.house.subscriber.roof));
-    expect(fills(home, 'subscribed')).not.toContain(up(toyTown.house.passed.roof));
-    expect(fills(home, 'passed')).toContain(up(toyTown.house.passed.roof));
-    expect(fills(home, 'passed')).not.toContain(up(toyTown.house.subscriber.roof));
+describe('building looks', () => {
+  it('roofs a customer in red, a passed building in amber and the rest in grey, whichever building it is', () => {
+    const RED = '#E8553A';
+    const AMBER = '#F6B93B';
+    for (const id of ['cottage', 'ranch', 'two-story', 'corner-shop', 'diner', 'walk-up', 'mid-rise', 'tower'] as const) {
+      expect(hasColor(buildingStandin(id, 'subscribed', 'some'), RED), id).toBe(true);
+      expect(hasColor(buildingStandin(id, 'passed', 'none'), RED), id).toBe(false);
+      expect(hasColor(buildingStandin(id, 'passed', 'none'), AMBER), id).toBe(true);
+      expect(hasColor(buildingStandin(id, 'unserved', 'none'), AMBER), id).toBe(false);
+    }
   });
 
-  it('lights an apartment building unit pip per subscribing unit, and none for a passed one', () => {
-    expect(fills(0, 'subscribed', 5)).toContain(up(toyTown.mdu.pipLit));
-    expect(fills(0, 'passed')).not.toContain(up(toyTown.mdu.pipLit));
+  it('lights windows in an apartment building for its subscribing units, and none in a passed one', () => {
+    const LIT = '#FFD15C';
+    expect(hasColor(buildingStandin('mid-rise', 'subscribed', 'some'), LIT)).toBe(true);
+    expect(hasColor(buildingStandin('mid-rise', 'passed', 'none'), LIT)).toBe(false);
   });
 
-  it('gives a subscribing shop the served awning, and a passed one the passed awning', () => {
-    expect(fills(1, 'subscribed')).toContain(up(toyTown.smb.awningServed.stripe));
-    expect(fills(1, 'subscribed')).not.toContain(up(toyTown.smb.awningPassed.stripe));
-    expect(fills(1, 'passed')).toContain(up(toyTown.smb.awningPassed.stripe));
+  it('shows full models near, stand-ins farther off and nothing out of view', () => {
+    const city = makeGridCity();
+    const layer = new ParcelLayer(toyTown);
+    layer.setCity(city);
+    layer.sync(0, new Set());
+    const total = (kind: string) => Object.entries(layer.modelCounts()).reduce((n, [key, count]) => n + (key.startsWith(kind) ? count : 0), 0);
+    const standing = [...layer.standing()].length;
+    expect(standing).toBe(city.parcels.length);
+    const middle = city.width / 2 * toyTown.cell;
+    layer.show({ detail: (x) => (x < middle ? 'full' : 'standin') });
+    expect(total('full')).toBeGreaterThan(0);
+    expect(total('full') + total('standin')).toBe(standing);
+    layer.show({ detail: (x) => (x < middle ? 'standin' : null) });
+    expect(total('full')).toBe(0);
+    expect(total('standin')).toBeLessThan(standing);
+  });
+
+  it('shows a home about to join the town as a building site, then as a house', () => {
+    const city = makeGridCity();
+    const id = 3;
+    const joins = makeGridCity().parcels.map((p) => (p.id === id ? { ...p, appearsDay: 30 } : p));
+    const layer = new ParcelLayer(toyTown);
+    layer.setCity({ ...city, parcels: joins });
+    layer.sync(0, new Set());
+    layer.show({ detail: () => 'standin' });
+    expect(layer.lookOf(id)).toBeNull();
+    expect(layer.modelCounts()['site|Framing|unserved|none']).toBe(1);
+    layer.sync(30, new Set());
+    layer.show({ detail: () => 'standin' });
+    expect(layer.lookOf(id)).toBe('unserved');
+    expect(layer.modelCounts()['site|Framing|unserved|none'] ?? 0).toBe(0);
   });
 });
 
@@ -197,15 +217,21 @@ describe('Scene', () => {
     expect(s.stats()).toMatchObject({ liveSpans: 1, liveRedraws: liveRedraws + 1 });
   });
 
-  it('destroys the old central office, its GPU context included, when the city changes', () => {
+  it('frees the old central office when the city changes', () => {
     const s = scene();
     s.sync(newGame(1, { city: makeGridCity() }));
-    const old = coGraphics(s);
-    const context = old.context;
+    const disposed: THREE.BufferGeometry[] = [];
+    const before = new Set<THREE.Object3D>();
+    s.world.traverse((o) => {
+      before.add(o);
+      if (o instanceof THREE.Mesh) o.geometry.addEventListener('dispose', () => disposed.push(o.geometry as THREE.BufferGeometry));
+    });
     s.sync(newGame(2, { city: makeGridCity({ cols: 4 }) }));
-    expect(old.destroyed).toBe(true);
-    expect(context.destroyed).toBe(true);
-    expect(coGraphics(s)).not.toBe(old);
+    const kept: THREE.Object3D[] = [];
+    s.world.traverse((o) => void (before.has(o) && kept.push(o)));
+    // The office's island and building made way for new ones, and the island's own shape was freed.
+    expect(kept.length).toBeLessThan(before.size);
+    expect(disposed.length).toBeGreaterThan(0);
   });
 
   it('rebuilds the whole map for a good game after a city that fails to build', () => {
@@ -222,9 +248,6 @@ describe('Scene', () => {
 
     s.sync(state);
     expect(s.stats()).toMatchObject({ passedLots: before.passedLots, liveSpans: before.liveSpans });
-    expect(coGraphics(s).destroyed).toBe(false);
-    // The ground layer (first in the world) holds the board, roads, rock stipple and trees again.
-    expect((s.world.children[0] as Container).children).toHaveLength(4);
   });
 
   it('draws subscribers, counting their lots as passed too', () => {
@@ -348,7 +371,7 @@ describe('ParcelLayer', () => {
     return p.id;
   })();
 
-  it('redraws only the chunk whose subscriptions changed, and when an apartment building gains units', () => {
+  it('changes looks without touching the lots, and tells when there is something new to show', () => {
     const layer = new ParcelLayer(toyTown);
     layer.setCity(city);
     const passed = new Set<ParcelId>([westHome, eastHome, eastMdu]);
@@ -356,26 +379,90 @@ describe('ParcelLayer', () => {
     const base = layer.chunkRedraws;
     expect(layer.passedLots).toBe(3);
     expect(layer.subscribedLots).toBe(0);
+    expect(layer.lookOf(westHome)).toBe('passed');
 
     expect(layer.sync(0, passed, new Map([[westHome, 1]]))).toBe(true);
-    expect(layer.chunkRedraws).toBe(base + 1);
+    expect(layer.lookOf(westHome)).toBe('subscribed');
+    expect(layer.lookOf(eastHome)).toBe('passed');
     expect(layer.subscribedLots).toBe(1);
     expect(layer.passedLots).toBe(3);
 
-    // Same subscriptions: nothing to redraw.
+    // Same subscriptions: nothing new to show.
     expect(layer.sync(0, passed, new Map([[westHome, 1]]))).toBe(false);
 
-    // An apartment building gaining a unit redraws its chunk alone.
+    // An apartment building shows some of its windows lit, then all of them.
     expect(layer.sync(0, passed, new Map([[westHome, 1], [eastMdu, 3]]))).toBe(true);
-    expect(layer.chunkRedraws).toBe(base + 2);
-    expect(layer.sync(0, passed, new Map([[westHome, 1], [eastMdu, 4]]))).toBe(true);
-    expect(layer.chunkRedraws).toBe(base + 3);
+    expect(layer.sync(0, passed, new Map([[westHome, 1], [eastMdu, 4]]))).toBe(false);
+    expect(layer.sync(0, passed, new Map([[westHome, 1], [eastMdu, 12]]))).toBe(true);
     expect(layer.subscribedLots).toBe(2);
 
     // A subscriber whose street went dark this very day still draws (and counts) as one.
     expect(layer.sync(0, new Set([eastHome]), new Map([[westHome, 1]]))).toBe(true);
     expect(layer.subscribedLots).toBe(1);
     expect(layer.passedLots).toBe(2);
+    // The ground under them never had to be redone.
+    expect(layer.chunkRedraws).toBe(base);
+  });
+});
+
+describe('what the pointer means on a map that stands up', () => {
+  it('takes a tall building\'s roof for that building, and open street for the ground', () => {
+    const city = makeGridCity({ cols: 8, blockW: 6, parcelKinds: (p) => (p.id === 5 ? { kind: 'mdu', units: 40 } : undefined) });
+    const state = newGame(7, { city });
+    const s = scene();
+    s.sync(state);
+    const camera = overlook(s, state, 2);
+    const plan = buildingPlans(city, toyTown)[5]!;
+    camera.centerOn(plan.x, plan.y);
+    s.applyCamera(camera);
+    const roof = camera.worldToScreen(plan.x, plan.y, plan.height - 1);
+    const at = s.standingAt(roof.x, roof.y)!;
+    expect(at.x).toBeCloseTo(plan.lot.x + plan.lot.w / 2);
+    expect(at.y).toBeCloseTo(plan.lot.y + plan.lot.h / 2);
+    // The ground behind that same screen point is somewhere else altogether.
+    const ground = camera.screenToWorld(roof.x, roof.y);
+    expect(Math.hypot(ground.x - plan.x, ground.y - plan.y)).toBeGreaterThan(5);
+    const corner = city.nodes[1]!;
+    const street = camera.worldToScreen((corner.x + 1) * toyTown.cell, (corner.y) * toyTown.cell);
+    const hit = s.standingAt(street.x, street.y);
+    if (hit) expect(hit).not.toEqual(at);
+  });
+
+  it('shows a symbol for work under way that can be clicked to watch it', () => {
+    const state = litGame();
+    const s = scene();
+    s.sync(state);
+    const camera = overlook(s, state, 2);
+    const span = state.network.spans[0]!;
+    const at = s.workAt({ kind: 'span', id: span.id })!;
+    expect(at).not.toBeNull();
+    camera.centerOn(at.x, at.y);
+    s.applyCamera(camera);
+    const tip = camera.worldToScreen(at.x, at.y);
+    // The symbol's head floats over its tip.
+    const found = [20, 30, 40, 50].map((up) => s.pinAt(tip.x, tip.y - up)?.work).find((w) => w !== undefined);
+    expect(found).toEqual({ kind: 'span', id: span.id });
+  });
+
+  it('moves the crew along its street as the day passes, drawing a frame only when it moves', () => {
+    const state = litGame();
+    while (state.network.spans[0]!.stage === 'permitting') runDays(state, 1);
+    state.network.spans[0]!.constructDays = 4;
+    state.network.spans[0]!.stageDaysLeft = 4;
+    state.network.version++;
+    const s = scene();
+    s.sync(state, 0);
+    overlook(s, state, 2);
+    const work = { kind: 'span', id: state.network.spans[0]!.id } as const;
+    const start = { ...s.workAt(work)! };
+    s.takeDirty();
+    s.animate(1e9, 0.5);
+    expect(s.takeDirty()).toBe(true);
+    const later = s.workAt(work)!;
+    expect(Math.hypot(later.x - start.x, later.y - start.y)).toBeGreaterThan(1);
+    // Paused: the same moment of the day, so nothing to draw.
+    s.animate(1e9 + 100, 0.5);
+    expect(s.takeDirty()).toBe(false);
   });
 });
 
@@ -530,30 +617,29 @@ describe('storms and outages on the map', () => {
 });
 
 describe('storm-exposure overlay (round 4b)', () => {
-  /** A Graphics that remembers the colour of every stroke. */
-  class StrokeRecorder extends Graphics {
-    readonly colors: string[] = [];
-    override stroke(...args: Parameters<Graphics['stroke']>): this {
-      const style = args[0] as unknown;
-      const color = typeof style === 'object' && style !== null && 'color' in style ? (style as { color: unknown }).color : style;
-      if (typeof color === 'string') this.colors.push(color.toUpperCase());
-      return super.stroke(...args);
-    }
-  }
-
   it('colors every street by its exposure band, light to dark, exposed drawn last', () => {
     const city = generateCity(2027);
     const bands = exposureBands(city);
     const exposure = cityExposure(city);
     expect(bands).toEqual(city.segments.map((s) => exposureBand(exposure[s.id]!)));
-    const g = new StrokeRecorder();
-    const counts = drawExposureOverlay(g, city, toyTown);
+    const soup = new Soup();
+    const counts = addExposureOverlay(soup, city, toyTown);
     for (const band of EXPOSURE_BANDS) expect(counts[band], band).toBe(bands.filter((b) => b === band).length);
     expect(counts.sheltered + counts.moderate + counts.exposed).toBe(city.segments.length);
-    // A generated town has all three bands, one stroke each, in order.
+    // A generated town has all three bands, each above the one before.
     expect(counts.sheltered).toBeGreaterThan(0);
     expect(counts.exposed).toBeGreaterThan(0);
-    expect(g.colors).toEqual(EXPOSURE_BANDS.map((band) => toyTown.exposureOverlay.band[band].toUpperCase()));
+    const g = soup.geometry(true);
+    const color = g.getAttribute('color');
+    const height = g.getAttribute('position');
+    const heightOf = (hex: string) => {
+      const [red] = linear(hex);
+      for (let i = 0; i < color.count; i++) if (Math.abs(color.getX(i) - red) < 1e-4) return height.getY(i);
+      return NaN;
+    };
+    const levels = EXPOSURE_BANDS.map((band) => heightOf(toyTown.exposureOverlay.band[band]));
+    expect(levels[0]).toBeLessThan(levels[1]!);
+    expect(levels[1]).toBeLessThan(levels[2]!);
   });
 
   it('uses band colours that darken with exposure and read over the cream roads and the grass', () => {

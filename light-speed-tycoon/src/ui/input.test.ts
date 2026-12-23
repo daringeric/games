@@ -5,7 +5,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Camera } from '../render/camera';
-import { DRAG_SLOP, Input } from './input';
+import { DRAG_SLOP, Input, TURN_STEP } from './input';
 import type { InputHandlers } from './input';
 import type { ToolId } from './tools';
 
@@ -14,8 +14,8 @@ type Listener = (e: never) => void;
 interface Rig {
   fire(type: string, e: Record<string, unknown>): void;
   key(type: 'keydown' | 'keyup', key: string): void;
-  camera: { panBy: ReturnType<typeof vi.fn>; zoomAt: ReturnType<typeof vi.fn> };
-  handlers: { [K in keyof InputHandlers]: ReturnType<typeof vi.fn> };
+  camera: Record<'panBy' | 'zoomAt' | 'zoomTo' | 'turnBy' | 'turnTo' | 'faceNorth', ReturnType<typeof vi.fn>>;
+  handlers: { [K in keyof Required<InputHandlers>]: ReturnType<typeof vi.fn> };
 }
 
 let windowListeners: Map<string, Listener[]>;
@@ -47,6 +47,10 @@ function rig(tool: ToolId, drawFromCorner = true): Rig {
     screenToWorld: (x: number, y: number) => ({ x, y }),
     panBy: vi.fn(),
     zoomAt: vi.fn(),
+    zoomTo: vi.fn(),
+    turnBy: vi.fn(),
+    turnTo: vi.fn(),
+    faceNorth: vi.fn(),
   };
   const handlers = {
     hover: vi.fn(),
@@ -63,6 +67,7 @@ function rig(tool: ToolId, drawFromCorner = true): Rig {
     dragCancel: vi.fn(),
     toggleOverlay: vi.fn(),
     toggleExposureOverlay: vi.fn(),
+    aim: vi.fn((): { x: number; y: number } | null => null),
   };
   new Input(canvas as unknown as HTMLCanvasElement, camera as unknown as Camera, 1, handlers as unknown as InputHandlers);
   const event = (e: Record<string, unknown>) => ({ pointerType: 'mouse', pointerId: 1, button: 0, buttons: 0, preventDefault: () => {}, ...e });
@@ -179,5 +184,65 @@ describe('Input', () => {
     drag(r, { button: 2 }, 0, 0);
     expect(r.handlers.cancel).toHaveBeenCalledTimes(1);
     expect(r.handlers.click).toHaveBeenCalledTimes(1);
+  });
+
+  it('turns the view on a Shift+drag, without panning, drawing or clicking', () => {
+    for (const tool of ['inspect', 'aerial'] as ToolId[]) {
+      const r = rig(tool);
+      drag(r, { button: 0, buttons: 1, shiftKey: true }, 60, 0);
+      expect(r.camera.turnBy).toHaveBeenCalled();
+      expect(r.camera.panBy).not.toHaveBeenCalled();
+      expect(r.handlers.dragStart).not.toHaveBeenCalled();
+      expect(r.handlers.click).not.toHaveBeenCalled();
+    }
+  });
+
+  it('turns by steps on [ and ], and back to north on N', () => {
+    const r = rig('inspect');
+    r.key('keydown', ']');
+    r.key('keydown', '[');
+    expect(r.camera.turnTo.mock.calls).toEqual([[TURN_STEP], [-TURN_STEP]]);
+    r.key('keydown', 'n');
+    expect(r.camera.faceNorth).toHaveBeenCalledTimes(1);
+    expect(r.handlers.pickTool).not.toHaveBeenCalled();
+  });
+
+  it('zooms with two fingers, and turns only once they clearly twist', () => {
+    const r = rig('inspect');
+    const move = (id: number, x: number, y: number) => r.fire('pointermove', { pointerType: 'touch', pointerId: id, clientX: x, clientY: y });
+    r.fire('pointerdown', { pointerType: 'touch', pointerId: 1, clientX: 300, clientY: 300 });
+    r.fire('pointerdown', { pointerType: 'touch', pointerId: 2, clientX: 400, clientY: 300 });
+    move(2, 440, 304);
+    expect(r.camera.zoomAt).toHaveBeenCalled();
+    expect(r.camera.turnBy).not.toHaveBeenCalled();
+    for (const y of [330, 360, 390]) move(2, 440, y);
+    expect(r.camera.turnBy).toHaveBeenCalled();
+    // Clockwise on the glass turns the map clockwise.
+    expect(r.camera.turnBy.mock.calls.every(([radians]) => (radians as number) > 0)).toBe(true);
+  });
+
+  it('clicks what stands under the pointer when something does, else the ground', () => {
+    const r = rig('inspect');
+    drag(r, { button: 0 }, 0, 0);
+    expect(r.handlers.click.mock.calls[0]?.slice(0, 2)).toEqual([{ x: 100, y: 100 }, false]);
+    r.handlers.aim.mockReturnValue({ x: 7, y: 8 });
+    drag(r, { button: 0 }, 0, 0);
+    expect(r.handlers.click.mock.calls[1]).toEqual([{ x: 7, y: 8 }, false, { x: 100, y: 100 }]);
+  });
+
+  it('opens no card for what slides under a panning finger, only for a tap', () => {
+    const r = rig('inspect');
+    const finger = { pointerType: 'touch', pointerId: 1 };
+    r.fire('pointerdown', { ...finger, clientX: 300, clientY: 300 });
+    r.fire('pointermove', { ...finger, clientX: 303, clientY: 300 });
+    r.fire('pointermove', { ...finger, clientX: 300 + DRAG_SLOP * 4, clientY: 300 });
+    r.fire('pointerup', { ...finger, clientX: 300 + DRAG_SLOP * 4, clientY: 300 });
+    expect(r.camera.panBy).toHaveBeenCalled();
+    expect(r.handlers.hover).not.toHaveBeenCalled();
+    expect(r.handlers.click).not.toHaveBeenCalled();
+    r.fire('pointerdown', { ...finger, clientX: 300, clientY: 300 });
+    r.fire('pointerup', { ...finger, clientX: 300, clientY: 300 });
+    expect(r.handlers.click).toHaveBeenCalledTimes(1);
+    expect(r.handlers.hover).toHaveBeenCalledTimes(1);
   });
 });

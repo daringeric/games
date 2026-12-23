@@ -29,8 +29,8 @@ A fun-first city-builder/tycoon where you are a fiber builder and provider. The 
 | Right-of-way | Aerial: pole attachment app, make-ready delay, pole rent. Underground: permit delay, higher $/ft, rock zones |
 | Goal | Sandbox with optional milestones; lose on insolvency (three month closes in a row below $0) or loan default (a payment missed while the credit line is frozen, after repeated covenant breaches or an earlier missed payment) |
 | Pacing | Real-time, 1 tick = 1 day, pause/1x/2x/4x, monthly close with P&L |
-| Platform | Browser, TypeScript + PixiJS |
-| Look | **Toy Town**: chunky, sunny top-down vector map with candy-tube fiber, heat-map overlays (chosen over the Lightwave and Field Print directions) |
+| Platform | Browser, TypeScript + three.js (PixiJS until the map became 3D) |
+| Look | **Toy Town**: chunky, sunny 3D toy town seen from a bird's-eye angle, with candy-tube fiber and heat-map overlays (chosen over the Lightwave and Field Print directions; a flat top-down map until the 3D map, below) |
 
 ## Network model
 
@@ -78,7 +78,7 @@ Home · MDU demarc + building router · SMB
 
 ## Technical defaults (Claude's call, revisit if needed)
 
-- **Stack:** Vite + TypeScript + PixiJS; Vitest for the sim; Playwright for UI checks.
+- **Stack:** Vite + TypeScript + three.js; Vitest for the sim; Playwright for UI checks.
 - **Architecture:** pure-TS simulation core with no rendering dependencies, run on a fixed daily tick; renderer and UI read sim state. Keeps the sim unit-testable and deterministic.
 - **Determinism:** seeded RNG for map generation and events, so a seed reproduces a game.
 - **City representation:** street graph (intersections + segments) over a tile grid; parcels attach to segments; cable is placed on segments.
@@ -443,6 +443,16 @@ The round-4c/4d review found 22 bugs. Each fix has a test that failed before it 
 **The screens (bugs 15–17, 21, 22).** The desktop HUD wraps its stats instead of overflowing; the summary's headline takes its tone color (a CSS specificity fix); the phone's money-in label falls back to a legend when its segment is too narrow; the marketing forecast says there is nothing to forecast with nothing lit; the referral line no longer contradicts itself ("hardly any of them extra"), and (the checker's pass) neither does the marketing line: with most homes already aware it said "about 3 new customers a month, about $23,360 per new customer it brings"; under the count's floor it now says marketing adds hardly any of them.
 
 **Test and harness changes.** The incumbent-answer experiment picks a promo the game has not already answered (answering an answered promo played exactly like ignoring it); the campaign experiment averages three replicates like the other noisy comparisons; the UI purity fixture runs its campaign once the area's streets are all lit (a campaign now boosts only those).
+
+## The 3D map (settled)
+
+Owner decisions: the map is real 3D, seen from a bird's-eye angle (not straight down), and zooms smoothly down to a crew at work.
+
+- **Where the cable is.** Poles stand at the curb, on the south side of east-west streets and the east side of north-south ones; buried cable runs along the opposite curb. A pole carrying the player's fiber wears a purple collar. Cable no longer runs down the middle of the street.
+- **Symbols.** Shape and color say what: circle, purple = overhead; square, teal = underground; hexagon = cabinet. The ring says how it is going: amber fills as the crew works; dashed grey with a clipboard = waiting on a permit; red with a bolt = out of service. Cable is amber until it is live.
+- **Three distances.** Town, Street and Crew stops, with everything between on the wheel or a pinch. From far away buildings, trees and poles are simple stand-ins, so phones keep up; picture quality also steps down by itself on a slow device.
+- **Watching a crew.** The "in progress" chip, or a click on a job's symbol, flies to the crew and slows the clock to about 15 seconds a block. Esc, zooming out or moving away ends it and gives the old speed back.
+- **Clicks.** An order is still made at street level, exactly as before; with Inspect, a click on a building's walls or roof counts as that building.
 
 ## Open questions (for later milestones)
 
