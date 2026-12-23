@@ -9,7 +9,8 @@ src/assets/characters/<id>-<mood>.webp for every mood: the whole figure, made to
 stand in front of a round badge. Hat and hands reach out past the circle; only
 the bottom is cut, along the circle's own curve. The badge sits at the same place
 in every picture (.face in src/ui/glance.css has the same numbers), so a face
-does not jump when the mood changes. The game picks them up on the next build.
+does not jump when the mood changes. "buttons" cuts the six toy objects of
+buttons.webp into src/assets/buttons. The game picks them up on the next build.
 Needs Pillow and NumPy.
 """
 
@@ -22,6 +23,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 IDS = ("engineer", "accountant", "banker", "crew", "care", "rival")
 MOODS = ("friendly", "explaining", "delighted", "thinking", "worried", "alarmed")
+BUTTONS = ("tag", "customers", "megaphone", "trophy", "bank", "bulb")
 COLUMNS, ROWS = 3, 2
 # The picture around the badge, in badge diameters: .face img in glance.css says the same.
 WIDE, ABOVE = 1.6, 0.3
@@ -38,6 +40,9 @@ QUALITY = 86
 ROOT = Path(__file__).resolve().parent.parent
 SHEETS = ROOT.parent / "docs" / "light-speed-tycoon" / "characters"
 OUT = ROOT / "src" / "assets" / "characters"
+BUTTONS_OUT = ROOT / "src" / "assets" / "buttons"
+# Buttons are about 30 px; this keeps them sharp on any screen.
+BUTTON = 144
 
 
 def blur(channel: np.ndarray, radius: float) -> np.ndarray:
@@ -154,15 +159,33 @@ def cut(who: str, path: Path) -> None:
     print(f"{who}: {len(MOODS)} moods")
 
 
+def cut_buttons(path: Path) -> None:
+    sheet = key_out(Image.open(path))
+    w, h = sheet.width / COLUMNS, sheet.height / ROWS
+    BUTTONS_OUT.mkdir(parents=True, exist_ok=True)
+    for i, name in enumerate(BUTTONS):
+        c, r = i % COLUMNS, i // COLUMNS
+        cell = sheet.crop((round(c * w), round(r * h), round((c + 1) * w), round((r + 1) * h)))
+        thing = cell.crop(cell.getchannel("A").point(lambda a: 255 if a > 40 else 0).getbbox())
+        side = max(thing.size)
+        square = Image.new("RGBA", (side, side))
+        square.paste(thing, ((side - thing.width) // 2, (side - thing.height) // 2))
+        square = square.convert("RGBa").resize((BUTTON, BUTTON), Image.Resampling.LANCZOS).convert("RGBA")
+        square.save(BUTTONS_OUT / f"{name}.webp", quality=QUALITY, method=4)
+    print(f"buttons: {len(BUTTONS)}")
+
+
 def main() -> None:
-    wanted = sys.argv[1:] or list(IDS)
-    if unknown := [who for who in wanted if who not in IDS]:
-        sys.exit(f"not in the cast: {', '.join(unknown)}. Use {', '.join(IDS)}")
+    wanted = sys.argv[1:] or [*IDS, "buttons"]
+    if unknown := [who for who in wanted if who not in (*IDS, "buttons")]:
+        sys.exit(f"no such sheet: {', '.join(unknown)}. Use {', '.join(IDS)} or buttons")
     sheets = {who: next(iter(sorted(SHEETS.glob(f"{who}.*"))), None) for who in wanted}
     if missing := [who for who, sheet in sheets.items() if sheet is None]:
         sys.exit(f"no sheet for {', '.join(missing)} in {SHEETS}")
     with ProcessPoolExecutor(2) as pool:
-        list(pool.map(cut, sheets.keys(), sheets.values()))
+        list(pool.map(cut, (who for who in wanted if who != "buttons"), (sheet for who, sheet in sheets.items() if who != "buttons")))
+    if "buttons" in sheets:
+        cut_buttons(sheets["buttons"])
 
 
 if __name__ == "__main__":

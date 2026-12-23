@@ -349,9 +349,9 @@ body {
   background: var(--chip);
 }
 
-.hud-action .pic {
-  width: 26px;
-  height: 26px;
+.hud-action .toy {
+  width: 32px;
+  height: 32px;
 }
 
 .hud-action:hover {

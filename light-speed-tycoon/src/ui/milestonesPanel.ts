@@ -25,6 +25,7 @@ import { el } from './dom';
 import { formatMoney, formatNumber, formatPercent, formatSignedMoney } from './format';
 import { pic } from './glance';
 import type { PictureId } from './pictures';
+import { toy } from './toys';
 import './smallPanels.css';
 
 export interface MilestoneRow {
@@ -189,7 +190,7 @@ function milestoneTile(row: MilestoneRow): HTMLButtonElement {
   return el('button', { class: `trophy ${earned ? 'is-earned' : 'is-pending'}`, attrs: { type: 'button', 'aria-pressed': 'false', title: row.description } }, [
     el('span', { class: 'trophy-disc' }, [
       el('span', { class: 'trophy-ring', html: ring, attrs: { 'aria-hidden': 'true' } }),
-      pic('trophy', 'trophy-cup'),
+      toy('trophy', 'trophy-cup'),
       pic(MILESTONE_PIC[row.id], 'trophy-about'),
     ]),
     el('span', { class: 'milestone-title', text: row.title }),

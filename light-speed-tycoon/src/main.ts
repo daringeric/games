@@ -507,7 +507,7 @@ async function boot(): Promise<void> {
   };
   // Round 4c/4d: the Customers dashboard. Its "Show me" glides the map like an advice's (the game stays as it is).
   /** The Marketing panel, at an area's campaign when one is given. */
-  const openMarketing = (cabinet?: CabinetId) => void cabinet;
+  const openMarketing = (_cabinet?: CabinetId) => toasts.show('The Marketing panel is on its way.', 'warn', 'marketing', { who: 'care', mood: 'explaining', pic: 'megaphone', text: 'Marketing opens soon' });
   const customers = new CustomersPanel(session, toasts, { showMe: (action) => showMe(action), marketing: openMarketing });
   const briefing = new BriefingSheet({
     preference: briefingPref,

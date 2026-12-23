@@ -30,7 +30,8 @@ import { el, icon, setText } from './dom';
 import { formatMoney, formatNumber, plural } from './format';
 import { CALLED_WORD, HEALTH_TONE, HEALTH_WORD, healthSentence } from './health';
 import { pic } from './glance';
-import type { PictureId } from './pictures';
+import { toy } from './toys';
+import type { ToyId } from './toys';
 import { ICONS } from './icons';
 import { SPEEDS } from './session';
 import type { GameSession, Speed } from './session';
@@ -365,14 +366,14 @@ export class Hud {
     ]);
     this.alert.hidden = true;
 
-    const action = (label: string, tip: string, picture: PictureId, run: () => void) =>
+    const action = (label: string, tip: string, object: ToyId, run: () => void) =>
       el('button', {
         class: `btn icon-btn hud-action hud-action-${label.toLowerCase()}`,
         attrs: { type: 'button', 'aria-label': label, 'data-tip': tip, 'aria-haspopup': 'dialog' },
         on: { click: run },
-      }, [pic(picture)]);
+      }, [toy(object)]);
     this.pricingButton = action('Pricing', 'Pricing: plans and prices', 'tag', actions.pricing);
-    this.customersButton = action('Customers', 'Customers: growth, happiness and marketing', 'people', actions.customers);
+    this.customersButton = action('Customers', 'Customers: growth, happiness and marketing', 'customers', actions.customers);
     this.customersButton.setAttribute('data-testid', 'hud-customers');
     this.milestonesButton = action('Milestones', 'Milestones', 'trophy', actions.milestones);
     this.bankButton = action('Bank', 'Bank: credit line and loans', 'bank', actions.bank);

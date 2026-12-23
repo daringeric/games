@@ -292,6 +292,9 @@
   pointer-events: none;
 }
 
+/* The toy objects on the main buttons. */
+.toy { display: block; flex: none; object-fit: contain; pointer-events: none; }
+
 /* What needs the player: faces down the right edge, under the HUD ------------- */
 
 .tray {

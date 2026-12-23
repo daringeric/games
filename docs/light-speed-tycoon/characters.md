@@ -119,6 +119,8 @@ The rival cable boss: a slick, thin, theatrical man in his 50s with pale skin, a
 
 ## Prompt 3: the buttons
 
+The art is in: `characters/buttons.webp`, cut by the same script.
+
 Objects, not faces: a face in this game means somebody has something to say.
 Attach the group picture first, so the style matches.
 

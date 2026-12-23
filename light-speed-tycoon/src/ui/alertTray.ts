@@ -4,6 +4,7 @@
 // tooltip. A tap goes to the place, and further taps step through the others.
 
 import { faceEl } from './cast';
+import { toy } from './toys';
 import { el } from './dom';
 import { alertsOf } from './events';
 import type { Alert, AlertKey } from './events';
@@ -34,7 +35,7 @@ export class AlertTray {
         attrs: { type: 'button', 'aria-label': 'Juno, your engineer: where to build next', title: 'Where to build next', 'aria-haspopup': 'dialog', 'data-testid': 'ideas-button' },
         on: { click: () => deps.ideas() },
       },
-      [faceEl('engineer', 'friendly'), pic('bulb', 'bubble-badge')],
+      [faceEl('engineer', 'friendly'), toy('bulb', 'bubble-badge')],
     );
     this.root = el('aside', { class: 'tray', attrs: { 'aria-label': 'Needs you' } }, [this.list, this.ideasButton]);
   }
