@@ -217,9 +217,9 @@ export class Camera {
   /**
    * Fit `target` (default: the whole bounds) into the viewport minus UI
    * insets, north up. Zooming out is allowed until the whole bounds fit with
-   * room to spare.
+   * room to spare. `whole`: all of `target` in view, however small that is.
    */
-  fit(insets: Insets, target: Bounds = this.bounds): void {
+  fit(insets: Insets, target: Bounds = this.bounds, whole = false): void {
     this.stop();
     this.unfollow();
     this.turn = 0;
@@ -235,7 +235,7 @@ export class Camera {
     const contain = this.largestScale(fits(target, true));
     const cover = this.largestScale(fits(target, false));
     // On a tall phone screen a strict fit leaves the town tiny; meet cover halfway.
-    const fitted = cover / contain > 1.6 ? Math.sqrt(contain * cover) : contain;
+    const fitted = !whole && cover / contain > 1.6 ? Math.sqrt(contain * cover) : contain;
     this.scale = clamp(fitted, this.minScale, this.maxScale);
     this.x = target.x + target.w / 2;
     this.y = target.y + target.h / 2;
@@ -373,8 +373,8 @@ export class Camera {
   }
 
   /** Like fit, but glide there. */
-  glideToFit(insets: Insets, target: Bounds, now: number, ms: number): void {
-    this.fly(now, ms, () => this.fit(insets, target));
+  glideToFit(insets: Insets, target: Bounds, now: number, ms: number, whole = false): void {
+    this.fly(now, ms, () => this.fit(insets, target, whole));
   }
 
   /** Glide from here to wherever `move` puts the camera. */

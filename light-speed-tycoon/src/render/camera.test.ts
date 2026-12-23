@@ -51,6 +51,18 @@ describe('Camera', () => {
     expect(Math.max((box.x1 - box.x0) / 900, (box.y1 - box.y0) / 660)).toBeGreaterThan(0.97);
   });
 
+  it('may crop a wide place on a tall screen, unless all of it was asked for', () => {
+    const cam = camera();
+    cam.setViewport(390, 844);
+    const wide = { x: 800, y: 1000, w: 2400, h: 600 };
+    cam.fit(NO_INSETS, wide);
+    expect(screenBox(cam, wide).x0).toBeLessThan(0);
+    cam.fit(NO_INSETS, wide, true);
+    const box = screenBox(cam, wide);
+    expect(box.x0).toBeGreaterThanOrEqual(-1);
+    expect(box.x1).toBeLessThanOrEqual(391);
+  });
+
   it('zooms around the cursor, keeping the point under it fixed', () => {
     const cam = camera();
     cam.fit(NO_INSETS);

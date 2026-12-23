@@ -519,7 +519,7 @@
   z-index: 11;
   top: calc(var(--hud-bottom, 112px) + 12px);
   right: 12px;
-  width: 310px;
+  width: 330px;
   max-height: calc(100vh - var(--hud-bottom, 112px) - 24px);
   padding: 12px;
   overflow: auto;
@@ -528,7 +528,81 @@
 
 .ideas-card[hidden] { display: none; }
 
-.ideas-body { display: grid; gap: 9px; }
+.ideas-body,
+.ideas-plan { display: grid; gap: 9px; }
+
+/* How much of the cash to plan with. */
+.ideas-spend {
+  display: grid;
+  gap: 2px;
+  padding: 7px 10px 4px;
+  border-radius: 16px;
+  background: var(--chip);
+}
+
+.ideas-spend[hidden] { display: none; }
+.ideas-spend-line { display: flex; align-items: center; gap: 6px; font: 700 14.5px / 1.2 var(--font-ui); }
+.ideas-spend-line > .num { font: 600 19px / 1 var(--font-display); }
+.ideas-spend-line > * { white-space: nowrap; }
+.ideas-spend-line > .cap { margin-left: auto; }
+
+.ideas-slider {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.ideas-slider::-webkit-slider-runnable-track {
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--active) 0 var(--fill, 50%), #cfd3c7 var(--fill, 50%) 100%);
+}
+
+.ideas-slider::-moz-range-track {
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--active) 0 var(--fill, 50%), #cfd3c7 var(--fill, 50%) 100%);
+}
+
+.ideas-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 30px;
+  height: 30px;
+  margin-top: -9px;
+  border: 5px solid var(--card);
+  border-radius: 50%;
+  background: var(--active);
+  box-shadow: 0 2px 5px rgb(35 48 58 / 40%);
+}
+
+.ideas-slider::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border: 5px solid var(--card);
+  border-radius: 50%;
+  background: var(--active);
+  box-shadow: 0 2px 5px rgb(35 48 58 / 40%);
+}
+
+.ideas-slider:focus-visible { border-radius: 12px; outline: 3px solid var(--focus); }
+
+.btn.ideas-nudge {
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--card);
+  font: 600 24px / 1 var(--font-display);
+}
+
+.btn.ideas-nudge:disabled { opacity: 0.4; cursor: not-allowed; }
 
 .ideas-head {
   display: flex;
@@ -552,6 +626,64 @@
 }
 
 .ideas-close svg { width: 18px; height: 18px; }
+
+/* Each area: how much of it is built, being built, and what the plan adds. */
+.ideas-areas { display: grid; gap: 4px; }
+.ideas-areas > header { display: flex; align-items: center; justify-content: space-between; min-height: 22px; }
+.ideas-areas h3 { margin: 0; font: 600 16px / 1.2 var(--font-display); }
+.btn.ideas-everywhere { min-height: 34px; padding: 0 12px; border-radius: 17px; background: var(--chip); font-size: 13.5px; }
+.btn.ideas-everywhere:hover { background: var(--hover); }
+
+.ideas-area {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 8px;
+  width: 100%;
+  padding: 6px 10px 5px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--chip);
+  color: var(--text);
+  font: 700 14.5px / 1.2 var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ideas-area:hover { background: var(--hover); }
+.ideas-area:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+.ideas-area[aria-pressed='true'] { box-shadow: inset 0 0 0 3px var(--text); }
+.ideas-area-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ideas-area-share { font: 600 15px / 1.15 var(--font-display); }
+.ideas-area > .cap { grid-column: 1 / -1; }
+
+.ideas-area-bar {
+  position: relative;
+  grid-column: 1 / -1;
+  height: 10px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: #d5d9cc;
+}
+
+.ideas-area-bar i { position: absolute; inset: 0 auto 0 0; border-radius: 5px; }
+.ideas-area-bar .is-plan { background: repeating-linear-gradient(-55deg, #43b3a2 0 5px, #bfe8e0 5px 10px); }
+.ideas-area-bar .is-building { background: var(--cpp-amber); }
+.ideas-area-bar .is-lit { background: var(--cpp-green); }
+
+.ideas-done { display: flex; align-items: center; gap: 6px; margin: 2px 0 0; font: 700 13.5px / 1.2 var(--font-ui); color: var(--text-2); }
+
+/* The two halves of the work. */
+.ideas-part { display: flex; align-items: center; gap: 8px; margin-top: 2px; font: 700 14.5px / 1.2 var(--font-ui); }
+.ideas-part > .stack { flex: 1; min-width: 0; }
+.ideas-part-n {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--text);
+  color: var(--card);
+}
 
 .ideas-steps {
   display: grid;
@@ -589,12 +721,24 @@
 .ideas-street > span { overflow: hidden; text-overflow: ellipsis; }
 .ideas-more { justify-content: center; border-left-color: transparent; color: var(--text-2); }
 
+/* Cost, homes and customers on one line. */
+.ideas-gain { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 4px; }
+
 .ideas-needs {
   padding-top: 8px;
   border-top: 2px dashed var(--card-border);
 }
 
-.ideas-actions { display: flex; gap: 8px; }
+/* In reach however long the list of streets is. */
+.ideas-actions {
+  position: sticky;
+  bottom: -12px;
+  display: flex;
+  gap: 8px;
+  margin-bottom: -12px;
+  padding: 6px 0 12px;
+  background: var(--card);
+}
 
 .btn.ideas-next { flex: 1; background: var(--chip); }
 .btn.ideas-next:hover { background: var(--hover); }
@@ -650,25 +794,26 @@
   .chip-covenant.is-countdown :is(.chip-what, .chip-sep),
   .hud-alert :is(.chip-sep, .chip-when) { display: none; }
 
-  /* The engineer's plan needs the whole map above her card. */
-  :has(> .ideas-card:not([hidden])) > .view-controls,
-  :has(> .ideas-card:not([hidden])) > .tray { display: none; }
+  /* The engineer's plan needs the whole map above his card: the tools come back when it closes. */
+  :has(> .ideas-card:not([hidden])) > :is(.view-controls, .tray, .toolbar, .panel) { display: none; }
 
-  .ideas-actions { position: sticky; bottom: -10px; padding: 6px 0 10px; margin-bottom: -10px; background: var(--card); }
+  .ideas-actions { bottom: -10px; margin-bottom: -10px; padding: 6px 0 10px; }
 
   /* Along the bottom, over the report, with the plan in view above. */
   .ideas-card {
     top: auto;
     right: 8px;
-    bottom: 76px;
+    bottom: 8px;
     left: 8px;
     width: auto;
-    max-height: 47vh;
+    max-height: 52vh;
     padding: 10px 12px;
   }
 
-  .ideas-body { gap: 7px; }
-  .face-big { width: 52px; height: 52px; }
+  .ideas-body,
+  .ideas-plan { gap: 7px; }
+  .face-big { width: 46px; height: 46px; }
+  .ideas-area { padding: 4px 10px; }
 }
 
 /* The report by the map: last month in pictures -------------------------------- */
@@ -894,4 +1039,19 @@
   .hud.alerting ~ .toolbar .tool { justify-content: center; width: 38px; padding: 0; }
   .hud.alerting ~ .toolbar :is(.tool-name, kbd) { display: none; }
   .tray { left: 212px; justify-content: flex-start; transform: none; }
+}
+
+/* A phone held sideways: Juno beside the plan, the tools away until they are done. */
+@media (min-width: 620px) and (max-height: 500px) {
+  .ideas-card {
+    top: calc(var(--hud-bottom, 82px) + 6px);
+    right: 8px;
+    bottom: 8px;
+    left: auto;
+    width: 330px;
+    max-height: none;
+    padding: 8px 12px;
+  }
+
+  .ideas-head > .face-big { width: 40px; height: 40px; }
 }

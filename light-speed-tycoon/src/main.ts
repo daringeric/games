@@ -526,7 +526,7 @@ async function boot(): Promise<void> {
     // Beside the card on a wide screen, above it on a phone.
     if (card && card.right - card.left > window.innerWidth * 0.6) insets.bottom = Math.max(insets.bottom, window.innerHeight - card.top + 8);
     else if (card) insets.right = Math.max(insets.right, window.innerWidth - card.left + 12);
-    camera.glideToFit(insets, target, performance.now(), reducedMotion() ? 0 : SHOW_ME_GLIDE_MS);
+    camera.glideToFit(insets, target, performance.now(), reducedMotion() ? 0 : SHOW_ME_GLIDE_MS, true);
   };
   // Round 4c/4d: the Customers dashboard. Its "Show me" glides the map like an advice's (the game stays as it is).
   /** The Marketing panel, at an area's campaign when one is given. */

@@ -199,7 +199,7 @@ export function guidePages(by: { touch: boolean; narrow: boolean }): GuidePage[]
       text: `Aim for ${formatMoney(CPP_TARGET)} or less for each home you pass. Short streets with lots of homes are the best buys.`,
       picture: { src: growPicture, alt: 'The next streets to build, drawn on the map', spots: [{ x: 50.5, y: 77, text: 'Juno’s next street', below: true }] },
       items: [
-        { look: { face: 'engineer', mood: 'delighted' }, name: 'Ask Juno', text: 'Your engineer finds the best streets, says what they cost, and can order them for you.' },
+        { look: { face: 'engineer', mood: 'delighted' }, name: 'Ask Juno', text: 'Your engineer finds the best streets for the money you want to spend, and can order them for you.' },
         { look: { pic: 'co' }, name: 'CO ports', text: `Every splitter uses one of your ${OLT_START_PON_PORTS}. Click the CO to add ${OLT_PORTS_PER_CARD} more for ${formatMoney(OLT_CARD_COST)}.`.replace('Click', click) },
       ],
     },

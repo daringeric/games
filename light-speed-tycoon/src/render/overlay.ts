@@ -47,7 +47,7 @@ export interface OverlaySpec {
   /** Planned cable run; `fresh` are the segments that would get new cable. */
   path?: { segments: readonly SegmentId[]; fresh: readonly SegmentId[]; method: CableMethod; ok: boolean };
   /** A whole build at once (the engineer's idea): the streets for each method, all new cable. */
-  build?: { aerial: readonly SegmentId[]; underground: readonly SegmentId[]; ok: boolean };
+  build?: { aerial: readonly SegmentId[]; underground: readonly SegmentId[]; cabinets?: readonly NodeId[]; ok: boolean };
   /** Node a cable run starts from. */
   origin?: NodeId;
   /** Node under the cursor. */
@@ -86,7 +86,8 @@ export class OverlayLayer {
   private readonly marks: THREE.Mesh;
   private readonly plan: THREE.Mesh;
   private readonly planLook = cableMaterial(false);
-  private readonly ghost: THREE.Mesh;
+  /** The planned cabinets: one for the tool, as many as a whole build has. */
+  private readonly ghosts: THREE.Mesh[] = [];
   private spec: OverlaySpec | null = null;
   private city: City | null = null;
   private contextKey = '';
@@ -97,6 +98,8 @@ export class OverlayLayer {
   contextRedraws = 0;
   /** Symbols to show with the tool's marks: the ghost cabinet's. */
   pins: Pin[] = [];
+
+  private readonly newGhost: () => THREE.Mesh;
 
   constructor(private readonly theme: Theme) {
     const mesh = (material: THREE.Material, order: number) => {
@@ -111,7 +114,13 @@ export class OverlayLayer {
     this.lines = mesh(ink, 3);
     this.marks = mesh(inkOnTop, 50);
     this.plan = mesh(this.planLook.material, 4);
-    this.ghost = mesh(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.8 }), 51);
+    const ghostLook = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.8 });
+    this.newGhost = () => {
+      const ghost = mesh(ghostLook, 51);
+      ghost.matrixAutoUpdate = false;
+      this.ghosts.push(ghost);
+      return ghost;
+    };
   }
 
   /** Redraw for a new spec; returns false when nothing changed. */
@@ -235,14 +244,16 @@ export class OverlayLayer {
   }
 
   private drawGhost(city: City, spec: OverlaySpec): void {
-    this.ghost.visible = spec.cabinet !== undefined;
-    this.pins = [];
-    if (!spec.cabinet) return;
-    const at = cabinetCenter(city, spec.cabinet.node, this.theme);
-    this.ghost.geometry = kitGeometry('cabinet', spec.cabinet.ok ? 'Live' : 'No signal');
-    this.ghost.matrixAutoUpdate = false;
-    this.ghost.matrix.fromArray(placement(at.x, at.y, 0, PX_PER_M));
-    this.pins = [{ kind: 'cabinet', stage: spec.cabinet.ok ? 'live' : 'down', at: { ...at, h: 2.7 * PX_PER_M }, size: 46 }];
+    const planned = [...(spec.cabinet ? [spec.cabinet] : []), ...(spec.build?.cabinets ?? []).map((node) => ({ node, ok: spec.build!.ok }))];
+    for (const ghost of this.ghosts.slice(planned.length)) ghost.visible = false;
+    this.pins = planned.map(({ node, ok }, i) => {
+      const at = cabinetCenter(city, node, this.theme);
+      const ghost = this.ghosts[i] ?? this.newGhost();
+      ghost.visible = true;
+      ghost.geometry = kitGeometry('cabinet', ok ? 'Live' : 'No signal');
+      ghost.matrix.fromArray(placement(at.x, at.y, 0, PX_PER_M));
+      return { kind: 'cabinet', stage: ok ? 'live' : 'down', at: { ...at, h: 2.7 * PX_PER_M }, size: 46 };
+    });
   }
 
   /**
