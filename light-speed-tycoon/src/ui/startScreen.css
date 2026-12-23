@@ -70,12 +70,6 @@
   font: 600 26px / 1.1 var(--font-display);
 }
 
-.start-lede {
-  margin: 6px 0 0;
-  color: var(--text-2);
-  font: 700 14px / 1.4 var(--font-ui);
-}
-
 .start-back {
   flex: none;
   padding: 0 14px 0 8px;
@@ -84,8 +78,7 @@
 }
 
 .start-back .icon,
-.start-reroll .icon,
-.start-suggest .icon {
+.start-reroll .icon {
   width: 18px;
   height: 18px;
 }
@@ -126,22 +119,26 @@
   font-size: 12px;
 }
 
-.start-note {
-  min-width: 0;
+.start-note:not(.visually-hidden) {
+  margin: 0;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
-  text-align: right;
+}
+
+/* The "?": a thumb-sized button that takes no more room than its label row. */
+.btn.start-about {
+  margin-top: -14px;
+  margin-bottom: -14px;
 }
 
 .start-name-row {
   display: flex;
-  flex-wrap: wrap;
   gap: 8px;
 }
 
 .field.start-name {
-  flex: 1 1 220px;
+  flex: 1;
   width: auto;
   min-width: 0;
   min-height: var(--touch);
@@ -163,9 +160,8 @@
   background: var(--hover);
 }
 
-.start-name-msg {
+.start-name-msg:not(.visually-hidden) {
   margin: 0;
-  min-height: 1.4em;
   color: var(--text-2);
   font-size: 13px;
   font-weight: 700;
@@ -177,7 +173,7 @@
   font-weight: 800;
 }
 
-/* Difficulty cards: a 2x2 grid of radio cards, easiest first. */
+/* Difficulty cards: the starting cash as coins; a 2x2 grid of radio cards, easiest first. */
 .start-cards {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -187,15 +183,16 @@
 .start-card {
   position: relative;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: 60px minmax(0, 1fr);
   grid-template-areas:
-    'dot name'
-    'dot cash'
+    'coins name'
+    'coins cash'
+    'coins level'
     'feel feel';
   /* Rows pack at the top, so cards side by side line up when one's text wraps longer. */
   align-content: start;
   align-items: center;
-  gap: 2px 10px;
+  gap: 2px 12px;
   min-height: var(--touch);
   padding: 12px 14px;
   border: 0;
@@ -234,17 +231,15 @@
     0 3px 0 var(--active-shadow);
 }
 
-.start-card-dot {
-  grid-area: dot;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 2px var(--card-border);
-  background: var(--card);
+.start-coins {
+  grid-area: coins;
+  align-self: end;
 }
 
-.start-card[aria-checked='true'] .start-card-dot {
-  box-shadow: inset 0 0 0 6px var(--active);
+.start-coins svg {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 
 .start-card-name {
@@ -255,10 +250,33 @@
 .start-card-cash {
   grid-area: cash;
   color: var(--success);
-  font-size: 15px;
+  font-size: 16px;
 }
 
-.start-card-feel {
+.start-card-level {
+  grid-area: level;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.start-card-check {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 28px;
+  height: 28px;
+}
+
+.start-card-check svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.start-card[aria-checked='false'] .start-card-check { display: none; }
+
+.start-card-feel:not(.visually-hidden) {
   grid-area: feel;
   margin-top: 6px;
   color: var(--text-2);
@@ -278,12 +296,15 @@
   background: var(--chip);
 }
 
-.start-town-icon {
-  color: var(--accent);
+.start-town-pic {
+  display: inline-flex;
 }
 
+.start-town-pic .pic { width: 28px; height: 28px; }
+.start-town-pic .pic + .pic { margin-left: -5px; }
+
 .start-town-line {
-  flex: 1 1 160px;
+  flex: 1 1 84px;
   min-width: 0;
   margin: 0;
   font: 600 17px / 1.25 var(--font-display);
@@ -322,7 +343,7 @@
 /* Phones: tighter padding, the cards stay two across (one across on the narrowest). */
 @media (max-width: 600px) {
   .start-screen {
-    --banner-h: clamp(110px, calc(100dvh - 714px), 150px);
+    --banner-h: clamp(110px, calc(100dvh - 600px), 150px);
     width: calc(100vw - 16px);
     max-height: calc(100vh - 16px);
     max-height: calc(100dvh - 16px);
@@ -336,10 +357,6 @@
     font-size: 22px;
   }
 
-  .start-lede {
-    font-size: 13px;
-  }
-
   .start-body {
     gap: 14px;
     padding: 6px 16px 12px;
@@ -349,18 +366,21 @@
     gap: 8px;
   }
 
+  /* The coins over the words: two cards across leave no room beside them. */
   .start-card {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'coins coins'
+      'name name'
+      'cash level'
+      'feel feel';
     padding: 10px 12px;
     gap: 2px 8px;
   }
 
-  .start-card-name {
-    font-size: 16px;
-  }
+  .start-coins { width: 72px; }
 
-  .start-card-feel {
-    font-size: 12.5px;
-  }
+  .start-town-pic .pic:last-child { display: none; }
 
   .start-actions {
     padding: 10px 16px 12px;
@@ -370,6 +390,11 @@
   .btn.start-go:hover {
     flex: 1;
   }
+}
+
+/* Narrow phones: one house, so the town's name keeps to a line. */
+@media (max-width: 380px) {
+  .start-town-pic .pic + .pic { display: none; }
 }
 
 @media (max-width: 340px) {
@@ -382,11 +407,11 @@
    1536x864 screen less the browser's bars, Playwright's 1280x720): the card at
    its full banner needs about 850 px, so here the form's spacing tightens and
    the banner gives up the rest of the height, down to 140 px. The whole card
-   fits from about 720 px tall up; shorter, its body scrolls under the banner
+   fits from about 640 px tall up; shorter, its body scrolls under the banner
    while Start stays in view. */
 @media (min-width: 601px) and (min-height: 501px) and (max-height: 850px) {
   .start-screen {
-    --banner-h: clamp(140px, calc(100dvh - 580px), 210px);
+    --banner-h: clamp(140px, calc(100dvh - 500px), 210px);
   }
 
   .start-head {
@@ -411,10 +436,6 @@
   .start-card {
     padding-top: 9px;
     padding-bottom: 9px;
-  }
-
-  .start-card-feel {
-    margin-top: 3px;
   }
 
   .start-town {
@@ -454,13 +475,6 @@
     font-size: 20px;
   }
 
-  .start-lede {
-    display: none;
-  }
-
-  .start-card-feel {
-    margin-top: 2px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

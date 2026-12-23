@@ -1,0 +1,97 @@
+/* The confirm and game-over dialogs (confirm.ts, gameOverDialog.ts), and the
+   "?" that opens a panel's sentences (confirm.ts explain). Imported by
+   confirm.ts. The sheets' own layout is in style.css. */
+
+.btn.explain-button {
+  flex: none;
+  width: var(--touch);
+  /* The disc, not the thumb-sized button around it, lines up with the edge. */
+  margin-right: -9px;
+  padding: 0;
+}
+
+.btn.explain-button:hover { background: none; }
+
+.explain-button span {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--hover);
+  color: var(--text-2);
+  font: 700 15px / 1 var(--font-display);
+}
+
+.explain-button[aria-expanded='true'] span {
+  background: var(--text-2);
+  color: var(--card);
+}
+
+.explain:not(.visually-hidden) {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--chip);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.explain p { margin: 0; }
+.explain [hidden] { display: none; }
+
+/* Confirm */
+
+.confirm-ask {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.confirm-words {
+  display: grid;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+}
+
+.confirm .confirm-title {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.confirm .explain:not(.visually-hidden) { margin-top: 14px; }
+
+.confirm .confirm-detail {
+  margin: 0;
+  color: inherit;
+  font: inherit;
+}
+
+.confirm .confirm-actions { margin-top: 18px; }
+
+/* Game over */
+
+.game-over-scene {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.game-over-scene .facts {
+  flex: 1;
+  gap: 6px 18px;
+}
+
+.game-over-scene .fact { font-size: 20px; }
+.game-over-scene .fact .pic { width: 32px; height: 32px; }
+.game-over .explain:not(.visually-hidden) { margin-top: 12px; }
+
+@media (max-width: 480px) {
+  .confirm.pill-card { padding: 18px 16px 16px; }
+  .confirm .btn.confirm-cancel,
+  .confirm .btn.confirm-ok { flex: 1 0 auto; }
+}

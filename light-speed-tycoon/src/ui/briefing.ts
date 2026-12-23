@@ -1532,13 +1532,13 @@ function fuelEl(fuel: FuelGauge): HTMLElement {
   ]);
 }
 
-/** The share of the homes you pass that buy from you, as a ring around a house. */
-function ringEl(share: number): HTMLElement {
+/** A share as a ring around a picture, and the percentage. `label` says what it is a share of. */
+export function shareRingEl(share: number, picture: PictureId, label = ''): HTMLElement {
   const full = (100 * Math.max(0, Math.min(1, share))).toFixed(1);
-  return el('span', { class: 'fact briefing-share', attrs: { title: 'Share of the homes you pass that buy from you' } }, [
-    el('span', { class: 'briefing-ring-share', attrs: { 'aria-hidden': 'true' } }, [
+  return el('span', { class: 'fact share-ring-fact', attrs: label ? { title: label } : {} }, [
+    el('span', { class: 'share-ring', attrs: { 'aria-hidden': 'true' } }, [
       el('span', { html: `<svg viewBox="0 0 40 40"><circle class="ring-all" cx="20" cy="20" r="17"/><circle class="ring-share" cx="20" cy="20" r="17" pathLength="100" stroke-dasharray="${full} 100" transform="rotate(-90 20 20)"/></svg>` }),
-      pic('houseCustomer'),
+      pic(picture),
     ]),
     el('b', { class: 'num', text: formatPercent(share) }),
   ]);
@@ -1874,7 +1874,7 @@ export class BriefingSheet {
         attrs: { type: 'button', 'aria-label': `See customers: ${words ? wordsText(words) : ''}`.trim(), title: 'See customers' },
         on: { click: () => this.finish({ kind: 'action', action: SEE_CUSTOMERS }) },
       },
-      [...look.facts.map(factEl), look.share === null ? null : ringEl(look.share), el('span', { class: 'briefing-chevron is-side', attrs: { 'aria-hidden': 'true' } })],
+      [...look.facts.map(factEl), look.share === null ? null : shareRingEl(look.share, 'houseCustomer', 'Share of the homes you pass that buy from you'), el('span', { class: 'briefing-chevron is-side', attrs: { 'aria-hidden': 'true' } })],
     );
   }
 

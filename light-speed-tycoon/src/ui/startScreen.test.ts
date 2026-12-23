@@ -12,7 +12,10 @@ import { formatMoney } from './format';
 import { exportFileName, slug } from './storage';
 import {
   DIFFICULTY_STORAGE_KEY,
+  COIN_WORTH,
   NAME_HINT,
+  STACK_MAX,
+  coinStacks,
   StartModel,
   difficultyCards,
   nameStatus,
@@ -27,7 +30,7 @@ const TOWN = 'Otter Junction';
 
 describe('nameStatus', () => {
   it('accepts a name in its stored form, with the hint and a count', () => {
-    expect(nameStatus('  Otter   Fiber ')).toEqual({ name: 'Otter Fiber', message: NAME_HINT, count: `11/${COMPANY_NAME_MAX}` });
+    expect(nameStatus('  Otter   Fiber ')).toEqual({ name: 'Otter Fiber', message: NAME_HINT, count: `11/${COMPANY_NAME_MAX}`, nearLimit: false });
   });
 
   it('refuses an empty name and says so', () => {
@@ -58,9 +61,25 @@ describe('difficulty cards', () => {
     expect(cards.map((c) => c.id)).toEqual(DIFFICULTY_LEVELS.map((l) => l.id));
     for (const [i, card] of cards.entries()) {
       const level = DIFFICULTY_LEVELS[i]!;
-      expect(card).toEqual({ id: level.id, name: level.name, investment: formatMoney(level.startCash), feel: level.feel, checked: level.id === 'bootstrapped' });
+      expect(card).toEqual({ id: level.id, name: level.name, investment: formatMoney(level.startCash), stacks: coinStacks(level.startCash), level: card.level, feel: level.feel, checked: level.id === 'bootstrapped' });
     }
     expect(cards.filter((c) => c.checked)).toHaveLength(1);
+    // One plain word each, all different.
+    expect(new Set(cards.map((c) => c.level)).size).toBe(cards.length);
+    for (const card of cards) expect(card.level).toMatch(/^[A-Z][a-z]+$/);
+  });
+
+  it('draws the starting cash as coins: more cash, more coins', () => {
+    const coins = DIFFICULTY_LEVELS.map((level) => coinStacks(level.startCash).reduce((a, b) => a + b, 0));
+    for (let i = 1; i < coins.length; i++) expect(coins[i]!).toBeLessThan(coins[i - 1]!);
+    for (const [i, level] of DIFFICULTY_LEVELS.entries()) {
+      expect(coins[i]).toBe(Math.round(level.startCash / COIN_WORTH));
+      const stacks = coinStacks(level.startCash);
+      // The picture has room for three stacks, full ones first.
+      expect(stacks.length).toBeLessThanOrEqual(3);
+      expect(stacks.slice(0, -1).every((n) => n === STACK_MAX)).toBe(true);
+    }
+    expect(coinStacks(1)).toEqual([1]);
   });
 
   it('moves the selection with the arrow keys, wrapping, and Home/End', () => {

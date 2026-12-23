@@ -50,6 +50,8 @@ import { formatMoney, formatPercent } from './format';
 import {
   draftFrom,
   draftPromo,
+  effectFacts,
+  effectLook,
   grandfatherHint,
   impactFigures,
   incumbentLine,
@@ -62,11 +64,14 @@ import {
   PROMO_DRAFT_START,
   promoAdviceLine,
   promoHint,
+  promoVerdict,
   retentionButton,
   retentionLine,
+  rivalFacts,
   samePromo,
   SEGMENT_LABELS,
   segmentRows,
+  shelfLook,
 } from './pricingPanel';
 import type { PricingDraft } from './pricingPanel';
 
@@ -341,6 +346,104 @@ describe('the preview of today\'s subscribers', () => {
   });
 });
 
+describe('the shelf: every plan on one price scale', () => {
+  it('puts a price left of the cable company when cheaper, right when dearer, and marks where it was', () => {
+    const state = makeTestState(makeGridCity());
+    const d = draftFrom(state.sales.pricing);
+    d.tiers[0]!.price = INCUMBENT_PRICE - 10;
+    d.tiers[1]!.price = INCUMBENT_PRICE;
+    d.tiers[2]!.price = INCUMBENT_PRICE + 10;
+    const { cable, plans } = shelfLook(state, d);
+    expect(plans.map((p) => p.side)).toEqual(['cheaper', 'same', 'dearer']);
+    expect(plans[0]!.at!).toBeLessThan(cable);
+    expect(plans[1]!.at).toBe(cable);
+    expect(plans[2]!.at!).toBeGreaterThan(cable);
+    // Unmoved prices have no "was" mark; typed junk has no mark at all.
+    expect(shelfLook(state, draftFrom(state.sales.pricing)).plans.map((p) => p.was)).toEqual([null, null, null]);
+    d.tiers[0]!.price = Number.NaN;
+    const junk = shelfLook(state, d).plans[0]!;
+    expect([junk.at, junk.side]).toEqual([null, null]);
+    expect(junk.was).not.toBeNull();
+  });
+
+  it('keeps every allowed price on the scale', () => {
+    const state = makeTestState(makeGridCity());
+    const d = draftFrom(state.sales.pricing);
+    d.tiers[0]!.price = TIER_PRICE_MIN;
+    d.tiers[2]!.price = TIER_PRICE_MAX;
+    const { cable, plans } = shelfLook(state, d);
+    expect(plans[0]!.at).toBe(0);
+    expect(plans[2]!.at!).toBeLessThan(1);
+    expect(cable).toBeGreaterThan(0);
+  });
+
+  it('shares out today\'s customers over the plans', () => {
+    const state = makeTestState(makeGridCity());
+    expect(shelfLook(state, draftFrom(state.sales.pricing)).plans.map((p) => p.share)).toEqual([0, 0, 0]);
+    state.sales.accounts = [{ parcel: 0, cabinet: 1, tierUnits: { fiber500: 3, fiber1g: 1, fiber2g: 0 }, since: 0, locks: [] }];
+    const { plans } = shelfLook(state, draftFrom(state.sales.pricing));
+    expect(plans.map((p) => [p.customers, p.share])).toEqual([[3, 0.75], [1, 0.25], [0, 0]]);
+  });
+});
+
+describe('what an edit would do, as three figures', () => {
+  function served(): GameState {
+    const state = makeTestState(makeGridCity({ cols: 4, rows: 4, coAt: [2, 2] }));
+    const cabinet = addLivePlant(state, { splitters: 8 }) as CabinetId;
+    state.sales.accounts = state.city.parcels.map((p) => ({ parcel: p.id, cabinet, tierUnits: { fiber500: 0, fiber1g: 1, fiber2g: 0 }, since: 0, locks: [] }));
+    return state;
+  }
+
+  it('is all zeros before an edit', () => {
+    const state = served();
+    const effect = effectLook(state, draftFrom(state.sales.pricing));
+    expect(effect).toEqual({ joins: 0, leaves: 0, money: 0 });
+    expect(effectFacts(effect).map((f) => [f.pic, f.value, f.tone])).toEqual([['join', '0', 'plain'], ['leave', '0', 'plain'], ['cash', formatMoney(0), 'plain']]);
+  });
+
+  it('a rise brings fewer in, may lose some and counts the quote\'s money; a cut the reverse', () => {
+    const state = served();
+    const d = draftFrom(state.sales.pricing);
+    for (const t of d.tiers) t.price += 20;
+    const rise = effectLook(state, d)!;
+    const quote = quotePricing(state, d.tiers, d.smbMultiplier, d.grandfatherMonths);
+    expect(rise.joins).toBeLessThan(0);
+    expect(rise.leaves).toBe(quote.expectedChurn);
+    expect(rise.money).toBe(quote.mrrAfterChurn - monthlyRecurringRevenue(state));
+    for (const t of d.tiers) t.price -= 30;
+    const cut = effectLook(state, d)!;
+    expect(cut.joins).toBeGreaterThan(0);
+    expect(cut.leaves).toBe(0);
+    expect(cut.money).toBeLessThan(0);
+    // The sign says which way, not only the color.
+    expect(effectFacts(cut).map((f) => [f.value[0], f.tone])).toEqual([['+', 'good'], ['0', 'plain'], ['-', 'bad']]);
+    expect(effectFacts({ joins: -4, leaves: 3, money: 50 }).map((f) => [f.value, f.tone])).toEqual([['-4', 'bad'], ['-3', 'bad'], [`+${formatMoney(50)}`, 'good']]);
+  });
+
+  it('counts the intro promo\'s pull, and shows dashes for a draft with a mistake', () => {
+    const state = served();
+    const d = draftFrom(state.sales.pricing);
+    d.promo = { enabled: true, percentOff: PROMO_MAX_PERCENT_OFF, months: PROMO_MAX_MONTHS };
+    expect(effectLook(state, d)!.joins).toBeGreaterThan(0);
+    d.tiers[0]!.price = Number.NaN;
+    expect(effectLook(state, d)).toBeNull();
+    expect(effectFacts(null).map((f) => f.value)).toEqual(['–', '–', '–']);
+  });
+
+  it('weighs the typed promo: a tick or a warning with what it makes or loses', () => {
+    const state = makeTestState(makeGridCity({ cols: 4, rows: 4, coAt: [2, 2] }));
+    const d = draftFrom(state.sales.pricing);
+    // Nobody waiting to sign up: nothing to weigh.
+    expect(promoVerdict(state, d)).toBeNull();
+    addLivePlant(state);
+    const quote = quotePromo(state, PROMO_DRAFT_START);
+    const net = quote.valueGained - quote.discountCost;
+    expect(promoVerdict(state, d)).toMatchObject({ pic: quote.pays ? 'check' : 'warn', tone: quote.pays ? 'good' : 'warn', value: `${net < 0 ? '-' : '+'}${roughMoney(Math.abs(net))}` });
+    d.promo.months = Number.NaN;
+    expect(promoVerdict(state, d)).toBeNull();
+  });
+});
+
 describe('the incumbent\'s promos in the panel', () => {
   it('lists each running promo with its corner, price, end and your target there vs elsewhere, at the draft prices', () => {
     const state = makeTestState(makeGridCity());
@@ -470,10 +573,20 @@ describe('the retention offer in the panel (round 4b)', () => {
         `${q.pays ? 'it pays' : "it doesn't pay"}.`,
     );
     expect(retentionButton(row!)).toEqual({ label: 'Answer with a retention offer', disabled: false, reason: null });
+    // The same as figures: cable's price, its end, who would leave, and what answering is worth.
+    const net = q.valueSaved - q.totalCost;
+    const facts = rivalFacts(row!);
+    expect(facts[0]).toMatchObject({ pic: 'tag', value: formatMoney(row!.price) });
+    expect(facts[1]!.pic).toBe('calendar');
+    expect(formatDate(row!.endDay).startsWith(`${facts[1]!.value},`)).toBe(true);
+    expect(facts.at(-1)).toMatchObject({ value: `${net < 0 ? '-' : '+'}${roughMoney(Math.abs(net))}`, tone: q.pays ? 'good' : 'warn' });
+    if (q.cancellationsAvoided >= 1) expect(facts[2]).toMatchObject({ pic: 'leave', value: `-${Math.round(q.cancellationsAvoided)}` });
     expect(applyCommand(state, { type: 'answerIncumbent', cabinet }).ok).toBe(true);
     const [after] = incumbentRows(state, d);
     expect(after!.answered).toBe(true);
     expect(retentionButton(after!)).toEqual({ label: 'Answered', disabled: true, reason: null });
+    // Nothing left to weigh: only the price and when it ends.
+    expect(rivalFacts(after!)).toHaveLength(2);
     expect(retentionLine(after!)).toBe(`Answered: its subscribers pay ${RETENTION_PERCENT_OFF}% less until ${formatDate(after!.endDay)}, which spares them the promo's extra cancellations.`);
   });
 

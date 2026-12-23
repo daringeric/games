@@ -3,7 +3,7 @@
 // per-customer / plant lines in the full books it opens), insolvency and game
 // over, milestones, the rate card (round 4c/4d: running costs that grow with
 // the company), importing a schemaVersion 1 save, and the debug-hook gate. (Round 4b: the pricing panel's tests moved to
-// pricing.spec.ts.)
+// pricing.spec.ts; its picture-first view on a phone is checked here.)
 //
 // Round 4c/4d's overhead rows and rate card: ui-summary workstream.
 // Owner: start-screen workstream (round 4b: game over and a new game go
@@ -15,11 +15,12 @@ import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { briefingMoney } from '../src/sim/advisor';
-import { CABINET_START_SPLITTERS, INSOLVENCY_GRACE_MONTHS, OLT_START_PON_PORTS } from '../src/sim/balance';
+import { CABINET_START_SPLITTERS, INCUMBENT_PRICE, INSOLVENCY_GRACE_MONTHS, OLT_START_PON_PORTS } from '../src/sim/balance';
 import { defaultCompanyName } from '../src/sim/company';
 import type { MonthlyReport } from '../src/sim/types';
 import { formatMonthLong } from '../src/ui/format';
 import { open, routeFromCo, startCompany, startScreen, watchErrors } from './helpers';
+import { visibleWords } from './words';
 
 const closes = (n: number) => `${n} close${n === 1 ? '' : 's'}`;
 const speedOf = (page: Page) => page.locator('.speed[aria-pressed="true"]').getAttribute('data-speed');
@@ -158,6 +159,68 @@ test('lit homes sign up: subscribers and revenue in the HUD, the report and the 
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(page.getByRole('button', { name: 'Milestones' })).toBeFocused();
+  expect(errors).toEqual([]);
+});
+
+/** The most words Pricing may show on opening (it was 224). */
+const PRICING_WORDS_MAX = 70;
+
+test('Pricing on a phone: plans against cable on one scale, and what an edit does, in few words', async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = watchErrors(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, '/?seed=12345');
+  const route = await routeFromCo(page, 2);
+  await page.evaluate((segments) => {
+    const lst = window.__lst!;
+    lst.setSpeed(0);
+    lst.dispatch({ type: 'layCable', segments, method: 'underground' });
+    lst.dispatch({ type: 'placeCabinet', node: lst.getState().city.coNode });
+    for (let i = 0; i < 300 && lst.getState().sales.accounts.length < 10; i++) lst.tick(1);
+  }, route!.segments);
+  await page.evaluate(() => document.querySelector<HTMLDialogElement>('dialog[open]')?.close());
+
+  await page.getByRole('button', { name: 'Pricing' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Pricing', exact: true });
+  const words = await visibleWords(dialog);
+  expect(words.length, words.join(' ')).toBeLessThanOrEqual(PRICING_WORDS_MAX);
+
+  // Dearer or cheaper than cable is where the mark stands against the line.
+  const cheapest = dialog.locator('.plan').first();
+  const price = cheapest.getByRole('spinbutton');
+  const gap = async () => {
+    const mark = (await cheapest.locator('.track-price').boundingBox())!;
+    const line = (await cheapest.locator('.track-cable').boundingBox())!;
+    return mark.x + mark.width / 2 - (line.x + line.width / 2);
+  };
+  await price.fill(String(INCUMBENT_PRICE - 10));
+  expect(await gap()).toBeLessThan(0);
+  const raise = cheapest.getByRole('button', { name: /^Raise the .* price$/ });
+  for (let i = 0; i < 4; i++) await raise.click();
+  await expect(price).toHaveValue(String(INCUMBENT_PRICE + 10));
+  expect(await gap()).toBeGreaterThan(0);
+  // The effect is in view without scrolling: fewer would join.
+  const effect = dialog.locator('.effect-facts .fact');
+  await expect(effect).toHaveCount(3);
+  await expect(effect.first()).toBeInViewport();
+  await expect(effect.first().locator('.num')).toHaveText(/^-\d+$/);
+
+  // The sentences open with a tap on "?", and close again.
+  const about = dialog.getByRole('button', { name: 'About the plans' });
+  await expect(about).toHaveAttribute('aria-expanded', 'false');
+  const lines = dialog.locator('.plan-shelf .explain');
+  expect((await lines.boundingBox())!.height).toBeLessThanOrEqual(1);
+  await about.click();
+  expect((await lines.boundingBox())!.height).toBeGreaterThan(40);
+  await about.click();
+  expect((await lines.boundingBox())!.height).toBeLessThanOrEqual(1);
+
+  // Thumb-sized buttons and nothing off the side.
+  const small = await dialog.locator('button:visible, .plan-offer').evaluateAll((els) =>
+    els.filter((e) => e.getBoundingClientRect().width < 44 || e.getBoundingClientRect().height < 44).map((e) => e.outerHTML.slice(0, 80)),
+  );
+  expect(small).toEqual([]);
+  expect(await dialog.locator('.sheet-body').evaluate((b) => b.scrollWidth - b.clientWidth)).toBeLessThanOrEqual(0);
   expect(errors).toEqual([]);
 });
 
