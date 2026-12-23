@@ -94,7 +94,7 @@ import type {
   TermLoanQuote,
   TermYears,
 } from '../sim/types';
-import { HEALTH_MOOD, HealthGauge, OutcomeCard, TapFlag, cashChangeEl, healthPoint, letterPic, pencilPic, pointAfter, ringPic } from './bankGlance';
+import { HEALTH_MOOD, HealthGauge, OutcomeCard, cashChangeEl, healthPoint, letterPic, pencilPic, pointAfter, ringPic } from './bankGlance';
 import type { Outcome } from './bankGlance';
 import { faceEl } from './cast';
 import type { Mood } from './cast';
@@ -103,13 +103,15 @@ import type { Sheet } from './confirm';
 import { el, setText } from './dom';
 import type { News } from './events';
 import { formatBpsDelta, formatMoney, formatNumber, formatPercent, formatPercentFine, formatRatio, plural } from './format';
-import { factEl, pic, shortProblem } from './glance';
+import { factEl, pic } from './glance';
 import type { Fact, Flag, GlanceTone } from './glance';
 import { CALLED_WORD, HEALTH_ICON, HEALTH_TONE, HEALTH_WORD, healthSentence, healthTitleOf, healthWordOf, stepBackText } from './health';
 import type { HealthTone } from './health';
 import { noticeTone } from './overlays';
+import { revealWhenOpened } from './mapPanel';
 import type { Toasts, ToastTone } from './overlays';
 import type { PictureId } from './pictures';
+import { TapFlag, refusalNews } from './tapFlag';
 import { parseNumberField } from './pricingPanel';
 import type { GameSession } from './session';
 
@@ -1359,12 +1361,6 @@ export function slipGlance(key: SlipStep['key']): { pic: PictureId; short: strin
 /** "The bank" speaks through Sterling in the news pills. */
 const sterling = (mood: Mood, pic: PictureId, text: string): News => ({ who: 'banker', mood, pic, text });
 
-/** A refusal as news: what was wrong in a few words (the toast's message keeps the whole sentence). */
-export function refusalNews(reason: string): News {
-  const short = shortProblem(reason);
-  return sterling('worried', short.text === reason ? 'stop' : short.pic, short.text === reason ? 'Not possible now' : short.text);
-}
-
 // ---------------------------------------------------------------------------
 // The panel
 // ---------------------------------------------------------------------------
@@ -1970,6 +1966,8 @@ class BankView {
       el('div', { class: 'bank-mores' }, [checks, this.slip, this.messages]),
     );
 
+    for (const more of [checks, this.slip, this.messages]) revealWhenOpened(more, sheet.body);
+
     // Typing updates the previews at once; an Enter acts like the form's button.
     this.termInput.addEventListener('input', () => {
       this.termDirty = true;
@@ -2007,7 +2005,7 @@ class BankView {
   private showError(node: HTMLElement, message: string, reason: string): void {
     setText(node, message);
     node.hidden = false;
-    this.toasts.show(message, 'err', undefined, reason === ENTER_AMOUNT ? sterling('thinking', 'coin', 'Whole dollars only') : refusalNews(reason));
+    this.toasts.show(message, 'err', undefined, reason === ENTER_AMOUNT ? sterling('thinking', 'coin', 'Whole dollars only') : refusalNews(reason, 'banker'));
   }
 
   private announce(text: string): void {
@@ -2583,7 +2581,7 @@ class BankView {
     for (const cmd of action.commands) {
       const result = this.session.dispatch(cmd);
       if (!result.ok) {
-        this.toasts.show(`Nothing paid back: ${result.reason}`, 'err', undefined, refusalNews(result.reason));
+        this.toasts.show(`Nothing paid back: ${result.reason}`, 'err', undefined, refusalNews(result.reason, 'banker'));
         this.refresh(true);
         return;
       }

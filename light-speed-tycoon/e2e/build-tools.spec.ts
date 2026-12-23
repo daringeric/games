@@ -164,21 +164,30 @@ test('clicking the CO opens the OLT panel, which adds line cards', async ({ page
   await expect(panel).toBeVisible();
   await expect(panel).toHaveAttribute('role', 'dialog');
   const before = await snapshot(page);
-  await expect(panel.getByTestId('olt-ports')).toHaveText(`0 of ${before.ponPorts}`);
+  // Its ports as dots: every one free, and a row more that the next line card would add.
+  await expect(panel.getByTestId('olt-ports')).toHaveText(`0/${before.ponPorts}`);
+  const dots = panel.getByRole('img', { name: `0 of ${before.ponPorts} ports in use at the CO` });
+  await expect(dots.locator('i')).toHaveCount(before.ponPorts + OLT_PORTS_PER_CARD);
+  await expect(dots.locator('i.new')).toHaveCount(OLT_PORTS_PER_CARD);
+  await expect(panel.getByTestId('olt-cash-after')).toContainText('cash left after this');
+  // Card counts and the technology are one click away.
+  await expect(panel.getByTestId('olt-cards')).toBeHidden();
+  await panel.getByTestId('olt-details').locator('summary').click();
+  await expect(panel.getByTestId('olt-cards')).toHaveText(/^1 of \d+$/);
   await panel.getByRole('button', { name: /Add line card/ }).click();
   await expect.poll(async () => (await snapshot(page)).ponPorts).toBe(before.ponPorts + OLT_PORTS_PER_CARD);
   const after = await snapshot(page);
   expect(after.cards).toBe(before.cards + 1);
   // Read back from state: every card brings the same number of ports.
   expect(after.ponPorts - before.ponPorts).toBe(after.ponPorts / after.cards);
-  await expect(panel.getByTestId('olt-ports')).toHaveText(`0 of ${after.ponPorts}`);
+  await expect(panel.getByTestId('olt-ports')).toHaveText(`0/${after.ponPorts}`);
 
   // Esc closes it; the close button does too.
   await page.keyboard.press('Escape');
   await expect(panel).toBeHidden();
   await page.mouse.click(p.x, p.y);
   await expect(panel).toBeVisible();
-  await panel.getByRole('button', { name: 'Close OLT panel' }).click();
+  await panel.getByRole('button', { name: 'Close the central office' }).click();
   await expect(panel).toBeHidden();
   expect(errors).toEqual([]);
 });
@@ -240,6 +249,35 @@ test('the OLT panel keeps focus, presses and its scrolled cabinet list while the
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   expect(await list.evaluate((el) => el.scrollTop)).toBe(scrolled);
   expect(errors).toEqual([]);
+});
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test('the tap that opens the OLT panel never presses the button it lands on', async ({ page }) => {
+    const errors = watchErrors(page);
+    await open(page, '/?seed=12345');
+    await page.getByRole('button', { name: 'Got it' }).tap();
+    const co = await page.evaluate(() => window.__lst!.getState().city.coNode);
+    const p = await nodeOnScreen(page, co);
+    const panel = page.getByTestId('olt-panel');
+    const button = panel.getByTestId('olt-add-card');
+    // Test-only: hold the button where the CO is, so the finger that opens the panel is over it.
+    await page.addStyleTag({ content: `[data-testid="olt-add-card"] { position: fixed !important; z-index: 99; left: ${p.x - 60}px; top: ${p.y - 30}px; width: 120px !important; }` });
+    const cards = () => page.evaluate(() => window.__lst!.getState().network.olt.cards);
+    const before = await cards();
+    await page.touchscreen.tap(p.x, p.y);
+    await expect(panel).toBeVisible();
+    const box = (await button.boundingBox())!;
+    expect(p.x).toBeGreaterThan(box.x);
+    expect(p.x).toBeLessThan(box.x + box.width);
+    await page.evaluate(() => new Promise((r) => setTimeout(r, 400)));
+    expect(await cards()).toBe(before);
+    // The next tap, begun on it, does buy the card.
+    await button.tap();
+    await expect.poll(cards).toBe(before + 1);
+    expect(errors).toEqual([]);
+  });
 });
 
 test('the cost overlay switch flips with a click or the O key', async ({ page }) => {
@@ -595,6 +633,11 @@ test('the span panel shows a span’s storm exposure and rebuilds it underground
   await expect(panel).toBeVisible();
   await expect(panel).toHaveAttribute('role', 'dialog');
   await expect(panel).toContainText(`Cable on ${live.name}`);
+  // Pictures and two bars first; the storms, dates and permit one click away.
+  await expect(panel.locator('.span-compare .compare-row')).toHaveCount(2);
+  await expect(panel.getByTestId('span-risk')).toBeHidden();
+  await panel.getByTestId('span-details').locator('summary').click();
+  await expect(panel.getByTestId('span-risk')).toBeVisible();
   await expect(panel).toContainText('Storm history');
   await expect(panel).toContainText(/Storm exposure\s*(Sheltered|Moderate|Exposed)/);
   await expect(panel).toContainText('Street exposure');
@@ -619,8 +662,10 @@ test('the span panel shows a span’s storm exposure and rebuilds it underground
   expect(after.cost).toBe(quote.cost0 + after.conversionCost);
   await expect(page.locator('.toast-ok').last()).toContainText(`Underground rebuild ordered on ${live.name}`);
   // The panel follows: the rebuild is under way, the button can't order a second one.
+  await expect(panel.getByTestId('span-info')).toContainText('Going under');
   await expect(panel.getByTestId('span-info')).toContainText('Being rebuilt underground');
   await expect(button).toBeDisabled();
+  await expect(button).toBeHidden();
   await expect.poll(() => page.evaluate(() => window.__lst!.stats().rebuildSpans)).toBe(1);
 
   // Esc closes it; once the rebuild is done the span is underground and pays no pole rent.
