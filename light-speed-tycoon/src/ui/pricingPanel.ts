@@ -22,6 +22,12 @@
 // for each running incumbent promo the retention offer's figures
 // (incumbent.quoteRetention) with a button that sends answerIncumbent.
 //
+// What it shows: a shelf of plan cards on one price scale with the cable
+// company's price as a line across it, so dearer or cheaper is seen, each
+// plan's customers as a bar; who buys, as rings and bars; and above Apply
+// what the edit would do, as people joining and leaving and money a month.
+// Every sentence is still here, for screen readers and behind a "?".
+//
 // Owner: ui-customers workstream (round 4c/4d; pricing-balance in round 4b, sim-pricing in round 4, ui-economy before).
 
 import {
@@ -37,10 +43,12 @@ import {
   TIER_PRICE_MAX,
   TIER_PRICE_MIN,
 } from '../sim/balance';
-import { formatDate } from '../sim/calendar';
-import { activePromos, quoteRetention } from '../sim/incumbent';
+import { MONTH_ABBR, dateOf, formatDate } from '../sim/calendar';
+import { activePromos, incumbentPriceFor, quoteRetention } from '../sim/incumbent';
+import { getService } from '../sim/network';
 import {
   lockOn,
+  monthlyRecurringRevenue,
   promoDiscountShare,
   promoPrice,
   quotePricing,
@@ -49,6 +57,7 @@ import {
   retireDestination,
   roughMoney,
   segmentDemand,
+  stateTakeRate,
   SUGGESTED_PROMO,
   TIER_IDS,
   targetTakeRate,
@@ -69,11 +78,18 @@ import type {
   TierId,
   TierSetting,
 } from '../sim/types';
+import { shareRingEl } from './briefing';
+import { faceEl } from './cast';
 import { openSheet } from './confirm';
 import type { Sheet } from './confirm';
-import { el, setText } from './dom';
-import { formatMoney, formatNumber, formatPercent, plural } from './format';
+import { el, icon, setText } from './dom';
+import type { News } from './events';
+import { formatMoney, formatNumber, formatPercent, formatSignedMoney, plural } from './format';
+import { factEl, pic } from './glance';
+import type { Fact } from './glance';
+import { ICONS } from './icons';
 import type { Toasts } from './overlays';
+import type { PictureId } from './pictures';
 import type { GameSession } from './session';
 
 /** The intro promo controls as typed: values may be out of range or NaN, and kept while it is switched off. */
@@ -432,6 +448,178 @@ export function pricingImpact(state: GameState, draft: PricingDraft): PricingImp
   return { quote, lines };
 }
 
+// --- What the panel draws -------------------------------------------------------
+
+/** The price scale's right end: twice the cable company's price, or past the dearest plan. */
+const SCALE_END = 2 * INCUMBENT_PRICE;
+
+/** One plan on the shelf: where its price sits on the shared scale, and the customers on it. */
+export interface PlanLook {
+  id: TierId;
+  /** Its price on the scale (0..1); null while what is typed is no price. */
+  at: number | null;
+  /** The price today, when the edit moves it. */
+  was: number | null;
+  /** Against the cable company's price. */
+  side: 'cheaper' | 'same' | 'dearer' | null;
+  customers: number;
+  /** Of all your customers (0..1). */
+  share: number;
+}
+
+/** The plans on one price scale with the cable company's price on it. */
+export interface ShelfLook {
+  cable: number;
+  plans: PlanLook[];
+}
+
+export function shelfLook(state: GameState, draft: PricingDraft): ShelfLook {
+  const units = unitsByTier(state);
+  const total = TIER_IDS.reduce((n, id) => n + units[id], 0);
+  const now = (id: TierId) => state.sales.pricing.tiers.find((t) => t.id === id)?.price ?? null;
+  const ok = (price: number | null): price is number => price !== null && inRange(price, TIER_PRICE_MIN, TIER_PRICE_MAX);
+  const prices = draft.tiers.flatMap((t) => [t.price, now(t.id)]).filter(ok);
+  const end = Math.max(SCALE_END, ...prices.map((price) => price * 1.08));
+  const at = (price: number) => (price - TIER_PRICE_MIN) / (end - TIER_PRICE_MIN);
+  return {
+    cable: at(INCUMBENT_PRICE),
+    plans: draft.tiers.map(({ id, price }) => {
+      const before = now(id);
+      return {
+        id,
+        at: ok(price) ? at(price) : null,
+        was: ok(before) && before !== price ? at(before) : null,
+        side: !ok(price) ? null : price < INCUMBENT_PRICE ? 'cheaper' : price > INCUMBENT_PRICE ? 'dearer' : 'same',
+        customers: units[id],
+        share: total > 0 ? units[id] / total : 0,
+      };
+    }),
+  };
+}
+
+/** What an edit would do: people who would join in time, today's customers who may leave, and what today's pay a month. */
+export interface EffectLook {
+  joins: number;
+  leaves: number;
+  money: number;
+}
+
+/**
+ * The draft against the game as it is. Joins: the homes, apartments and
+ * businesses your live cable passes times the change in the share that would
+ * buy (sales.targetTakeRate, against the cable company's price on their
+ * street). Leaves and money: sales.quotePricing. Null while the draft is not
+ * a valid setPricing. Pure.
+ */
+export function effectLook(state: GameState, draft: PricingDraft): EffectLook | null {
+  const quote = quotePricing(state, draft.tiers, draft.smbMultiplier, draft.grandfatherMonths);
+  if (!quote.ok) return null;
+  const pricing = pricingFrom(state.sales.pricing, draft, true);
+  const promo = promoOk(draft.promo) ? draftPromo(draft) : state.sales.promo;
+  const service = getService(state);
+  const change = new Map<string, number>();
+  let joins = 0;
+  for (const id of service.passedParcels) {
+    const parcel = state.city.parcels[id];
+    if (!parcel) continue;
+    const cabinet = service.servingCabinet.get(parcel.segment);
+    const key = `${parcel.kind}:${cabinet ?? ''}`;
+    let delta = change.get(key);
+    if (delta === undefined) {
+      delta = targetTakeRate(pricing, parcel.kind, incumbentPriceFor(state, cabinet), promo) - stateTakeRate(state, parcel.kind, cabinet);
+      change.set(key, delta);
+    }
+    joins += parcel.units * delta;
+  }
+  return { joins: Math.round(joins), leaves: quote.expectedChurn, money: quote.mrrAfterChurn - monthlyRecurringRevenue(state) };
+}
+
+/** The effect as three pictures and signed numbers. */
+export function effectFacts(effect: EffectLook | null): Fact[] {
+  const signed = (n: number) => (n > 0 ? `+${formatNumber(n)}` : formatNumber(n));
+  const { joins, leaves, money } = effect ?? { joins: null, leaves: null, money: null };
+  return [
+    { pic: 'join', value: joins === null ? '–' : signed(joins), label: (joins ?? 0) < 0 ? 'fewer new customers in time' : 'more new customers in time', tone: !joins ? 'plain' : joins > 0 ? 'good' : 'bad' },
+    { pic: 'leave', value: leaves === null ? '–' : signed(leaves === 0 ? 0 : -leaves), label: "of today's customers may leave", tone: leaves ? 'bad' : 'plain' },
+    { pic: 'cash', value: money === null ? '–' : money === 0 ? formatMoney(0) : formatSignedMoney(money), label: "a month from today's customers, once every price has changed", tone: !money ? 'plain' : money > 0 ? 'good' : 'bad' },
+  ];
+}
+
+const signedRough = (amount: number) => `${amount < 0 ? '-' : '+'}${roughMoney(Math.abs(amount))}`;
+
+/** Whether the typed intro promo pays: a tick or a warning, and what it would make or lose; null with nothing to weigh. */
+export function promoVerdict(state: GameState, draft: PricingDraft): Fact | null {
+  const { percentOff, months } = draft.promo;
+  if (!promoOk({ enabled: true, percentOff, months })) return null;
+  const quote = quotePromo(state, { percentOff, months });
+  if (!quote.ok || quote.waitingUnits <= 0) return null;
+  const net = quote.valueGained - quote.discountCost;
+  return { pic: quote.pays ? 'check' : 'warn', value: signedRough(net), label: `over the next ${quote.months} months from this promo`, tone: quote.pays ? 'good' : 'warn' };
+}
+
+/** The cable company's promo at one place, as figures: its price, when it ends, who would leave, and what answering is worth. */
+export function rivalFacts(row: IncumbentRow): Fact[] {
+  const end = dateOf(row.endDay);
+  const facts: Fact[] = [
+    { pic: 'tag', value: formatMoney(row.price), label: 'a month for cable there', tone: 'bad' },
+    { pic: 'calendar', value: `${MONTH_ABBR[end.month - 1]} ${end.day}`, label: 'when it ends' },
+  ];
+  const q = row.retention;
+  if (row.answered || !q.ok) return facts;
+  if (q.cancellationsAvoided >= 1) facts.push({ pic: 'leave', value: `-${formatNumber(Math.round(q.cancellationsAvoided))}`, label: 'would leave without an answer', tone: 'bad' });
+  facts.push({ pic: q.pays ? 'check' : 'warn', value: signedRough(q.valueSaved - q.totalCost), label: q.pays ? 'answering pays' : 'answering costs more than it saves', tone: q.pays ? 'good' : 'warn' });
+  return facts;
+}
+
+/** Who each demand segment is, as a picture ('speed' is the panel's own drawing). */
+const SEGMENT_PIC: Readonly<Record<DemandSegmentId, PictureId | 'speed'>> = { value: 'coin', mainstream: 'people', speed: 'speed' };
+
+/** One to three bars, taller for a faster plan. Same flat style as pictures.ts. */
+function speedPic(level: number, cls = '', label?: string): HTMLElement {
+  const bars = [1, 2, 3].map((n) => `<rect x="${(n - 1) * 9 + 3.5}" y="${22 - n * 6}" width="7" height="${n * 6 + 5}" rx="2" fill="${n <= level ? 'var(--tone-underground)' : '#D5DADF'}"/>`);
+  return el('span', { class: `pic ${cls}`.trim(), html: `<svg viewBox="0 0 32 32">${bars.join('')}</svg>`, attrs: label ? { role: 'img', 'aria-label': label, title: label } : { 'aria-hidden': 'true' } });
+}
+
+let explainIds = 0;
+
+/** Sentences behind a "?": always read out by a screen reader, shown by a tap. */
+function explain(about: string, sentences: Node[]): { button: HTMLElement; block: HTMLElement } {
+  const block = el('div', { class: 'explain visually-hidden', attrs: { id: `pricing-explain-${++explainIds}` } }, sentences);
+  const button = el('button', { class: 'btn explain-button', attrs: { type: 'button', 'aria-expanded': 'false', 'aria-controls': block.id, 'aria-label': `About ${about}`, title: `About ${about}` } }, [
+    el('span', { text: '?', attrs: { 'aria-hidden': 'true' } }),
+  ]);
+  button.addEventListener('click', () => {
+    const open = block.classList.toggle('visually-hidden') === false;
+    button.setAttribute('aria-expanded', String(open));
+  });
+  return { button, block };
+}
+
+/** A number field between a minus and a plus. `less` and `more` name the buttons. */
+function stepper(input: HTMLInputElement, step: number, less: string, more: string, before = '', after = ''): HTMLElement {
+  const nudge = (by: number, name: string, svg: string) =>
+    el(
+      'button',
+      {
+        class: 'btn step-button',
+        attrs: { type: 'button', 'aria-label': name, title: name },
+        on: {
+          click: () => {
+            if (input.disabled) return;
+            const min = Number(input.min);
+            const from = parseNumberField(input.value);
+            const to = Number.isFinite(from) ? Math.min(Number(input.max), Math.max(min, from + by)) : min;
+            input.value = String(Math.round(to * 100) / 100);
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+          },
+        },
+      },
+      [icon(svg)],
+    );
+  const unit = (text: string) => (text ? el('span', { class: 'per', text, attrs: { 'aria-hidden': 'true' } }) : null);
+  return el('span', { class: 'stepper' }, [nudge(-step, less, ICONS.minus), el('label', { class: 'step-field' }, [unit(before), input, unit(after)]), nudge(step, more, ICONS.plus)]);
+}
+
 /** One incumbent promo running today, for the panel. */
 export interface IncumbentRow {
   cabinet: CabinetId;
@@ -512,13 +700,23 @@ const KIND_NAMES: readonly [ParcelKind, string][] = [
   ['smb', 'Businesses'],
 ];
 
-interface TierInputs {
+interface PlanCard {
   id: TierId;
+  name: string;
   price: HTMLInputElement;
   offered: HTMLInputElement;
-  mix: HTMLElement;
-  smb: HTMLElement;
+  root: HTMLElement;
+  track: HTMLElement;
+  people: HTMLElement;
+  /** The intro promo's price, while there is one. */
+  promo: HTMLElement;
+  /** Its line behind the shelf's "?". */
+  line: HTMLElement;
 }
+
+const KIND_PIC: Readonly<Record<ParcelKind, PictureId>> = { home: 'house', mdu: 'tower', smb: 'shop' };
+
+const news = (mood: News['mood'], picture: PictureId, text: string): News => ({ who: 'accountant', mood, pic: picture, text });
 
 /**
  * Round 4c/4d: where the pricing panel links to (main.ts wires it): the
@@ -549,27 +747,35 @@ export class PricingPanel {
     this.sheet?.close();
   }
 
-  /** One running incumbent promo: where, its price, your targets, and the retention offer with its button (answerIncumbent). */
-  private incumbentItem(row: IncumbentRow, refresh: () => void, fail: (message: string) => void): HTMLElement {
+  /** One running incumbent promo: the rival's face, where, its price, and one button to answer it (answerIncumbent). */
+  private incumbentItem(row: IncumbentRow, refresh: () => void, fail: (message: string, text: string) => void): HTMLElement {
     const state = retentionButton(row);
-    const button = el('button', {
-      class: 'btn retention-answer',
-      text: state.label,
-      attrs: { type: 'button', 'data-cabinet': String(row.cabinet), ...(state.reason ? { title: state.reason } : {}) },
-    });
+    const button = el(
+      'button',
+      {
+        class: 'btn retention-answer',
+        attrs: { type: 'button', 'data-cabinet': String(row.cabinet), 'aria-label': row.answered ? state.label : `${state.label}: ${RETENTION_PERCENT_OFF}% off`, title: state.reason ?? retentionLine(row) },
+      },
+      [pic(row.answered ? 'check' : 'shield'), el('span', { text: row.answered ? state.label : `${RETENTION_PERCENT_OFF}% off` })],
+    );
     button.disabled = state.disabled;
     button.addEventListener('click', () => {
       const result = this.session.dispatch({ type: 'answerIncumbent', cabinet: row.cabinet });
       if (!result.ok) {
-        fail(`No retention offer sent: ${result.reason}`);
+        fail(`No retention offer sent: ${result.reason}`, 'No offer sent');
         return;
       }
-      this.toasts.show(`Retention offer sent around ${row.place}: ${RETENTION_PERCENT_OFF}% off until ${formatDate(row.endDay)}`, true);
+      this.toasts.show(`Retention offer sent around ${row.place}: ${RETENTION_PERCENT_OFF}% off until ${formatDate(row.endDay)}`, true, undefined, {
+        who: 'care',
+        mood: 'delighted',
+        pic: 'shield',
+        text: `${RETENTION_PERCENT_OFF}% off to stay`,
+      });
       refresh();
     });
     return el('li', { class: 'incumbent-row', attrs: { 'data-cabinet': String(row.cabinet) } }, [
-      el('span', { class: 'incumbent-line', text: incumbentLine(row) }),
-      el('span', { class: row.answered ? 'retention-line answered' : 'retention-line', text: retentionLine(row) }),
+      faceEl('rival', row.answered ? 'worried' : 'delighted', 'rival-face'),
+      el('div', { class: 'rival-text' }, [el('b', { class: 'rival-place', text: row.place }), el('div', { class: 'facts' }, rivalFacts(row).map(factEl))]),
       button,
     ]);
   }
@@ -588,49 +794,49 @@ export class PricingPanel {
       },
     });
     this.sheet = sheet;
+    // The line across the shelf shows it; the sentence stays the dialog's description.
+    sheet.dialog.querySelector('.sheet-subtitle')?.classList.add('visually-hidden');
 
     const numberInput = (value: number, attrs: Record<string, string>) =>
       el('input', { class: 'field num', attrs: { type: 'number', inputmode: 'decimal', value: String(value), ...attrs } });
 
-    // Tiers.
-    const rows: TierInputs[] = [];
-    const tbody = el('tbody');
-    for (const tier of base.tiers) {
+    // The shelf: every plan on one price scale.
+    const cards: PlanCard[] = base.tiers.map((tier, index) => {
       const setting = draft.tiers.find((t) => t.id === tier.id) as TierSetting;
       const price = numberInput(setting.price, {
         min: String(TIER_PRICE_MIN),
         max: String(TIER_PRICE_MAX),
         step: '1',
+        inputmode: 'numeric',
         'aria-label': `${tier.name} price per month`,
         'data-tier': tier.id,
       });
-      const offered = el('input', { attrs: { type: 'checkbox', 'aria-label': `Offer ${tier.name}`, 'data-tier': tier.id } });
+      const offered = el('input', { attrs: { type: 'checkbox', 'aria-label': `Offer ${tier.name}`, title: `Offer ${tier.name}`, 'data-tier': tier.id } });
       offered.checked = setting.offered;
-      const mix = el('span', { class: 'num' });
-      const smb = el('span', { class: 'tier-smb' });
-      rows.push({ id: tier.id, price, offered, mix, smb });
-      tbody.append(
-        el('tr', {}, [
-          el('th', { attrs: { scope: 'row' } }, [
-            el('span', { class: 'tier-name', text: tier.name }),
-            el('span', { class: 'tier-speed', text: `${formatNumber(tier.downMbps)}/${formatNumber(tier.upMbps)} Mbps` }),
-          ]),
-          el('td', {}, [el('label', { class: 'money-field' }, [el('span', { text: '$', attrs: { 'aria-hidden': 'true' } }), price, el('span', { class: 'per', text: '/mo' })]), smb]),
-          el('td', { class: 'tier-offered' }, [offered]),
-          el('td', { class: 'tier-mix' }, [mix]),
+      const track = el('div', { class: 'price-track', attrs: { 'aria-hidden': 'true' } });
+      const people = el('div', { class: 'plan-people' });
+      const promo = el('span', { class: 'flag plan-promo' });
+      const root = el('li', { class: 'plan', attrs: { 'data-tier': tier.id } }, [
+        el('div', { class: 'plan-head' }, [
+          el('label', { class: 'plan-offer' }, [offered]),
+          speedPic(index + 1, 'plan-speed', `${formatNumber(tier.downMbps)}/${formatNumber(tier.upMbps)} Mbps`),
+          el('b', { class: 'plan-name', text: tier.name }),
+          stepper(price, 5, `Lower the ${tier.name} price`, `Raise the ${tier.name} price`, '$'),
         ]),
-      );
-    }
-    const table = el('table', { class: 'tier-table' }, [
-      el('thead', {}, [
-        el('tr', {}, [
-          el('th', { text: 'Tier', attrs: { scope: 'col' } }),
-          el('th', { text: 'Price', attrs: { scope: 'col' } }),
-          el('th', { text: 'Offered', attrs: { scope: 'col' } }),
-          el('th', { text: 'Mix', attrs: { scope: 'col', title: 'Share of new signups choosing each tier' } }),
-        ]),
-      ]),
-      tbody,
+        track,
+        el('div', { class: 'plan-foot' }, [people, promo]),
+      ]);
+      return { id: tier.id, name: tier.name, price, offered, root, track, people, promo, line: el('li') };
+    });
+    const about = explain('the plans', [
+      el('p', { text: `The line across the prices is the cable company: ${formatNumber(INCUMBENT_DOWN_MBPS)} Mbps for ${formatMoney(INCUMBENT_PRICE)}/mo.` }),
+      el('ul', {}, cards.map((c) => c.line)),
+    ]);
+    const cableMark = el('span', { class: 'cable-mark' }, [faceEl('rival', 'friendly'), el('b', { class: 'num', text: `Cable ${formatMoney(INCUMBENT_PRICE)}` })]);
+    const shelf = el('section', { class: 'plan-shelf', attrs: { 'aria-label': 'Plans' } }, [
+      el('div', { class: 'shelf-head' }, [el('div', { class: 'shelf-scale', attrs: { 'aria-hidden': 'true' } }, [cableMark]), about.button]),
+      about.block,
+      el('ul', { class: 'plans' }, cards.map((c) => c.root)),
     ]);
 
     const smbInput = numberInput(draft.smbMultiplier, {
@@ -648,7 +854,7 @@ export class PricingPanel {
       'aria-label': 'Grandfathering months',
       id: 'pricing-grandfather',
     });
-    const grandfatherLine = el('p', { class: 'field-hint grandfather-hint' });
+    const grandfatherLine = el('p', { class: 'grandfather-hint' });
     const promoToggle = el('input', { attrs: { type: 'checkbox', 'aria-label': 'Intro promo for new subscribers', id: 'pricing-promo' } });
     promoToggle.checked = draft.promo.enabled;
     const promoPercent = numberInput(draft.promo.percentOff, {
@@ -665,33 +871,71 @@ export class PricingPanel {
       inputmode: 'numeric',
       'aria-label': 'Intro promo months',
     });
-    const promoLine = el('p', { class: 'field-hint promo-hint' });
-    const promoAdvice = el('p', { class: 'field-hint promo-advice', attrs: { 'aria-live': 'polite' } });
+    const promoLine = el('p', { class: 'promo-hint' });
+    const promoAdvice = el('p', { class: 'promo-advice', attrs: { 'aria-live': 'polite' } });
+    const verdict = el('span', { class: 'promo-verdict' });
     // Marketing: read-only here; the Customers dashboard sets it, with a forecast.
-    const marketingValue = el('span', { class: 'pricing-marketing-value', text: marketingLine(state.sales.marketingPerMonth), attrs: { 'data-testid': 'pricing-marketing' } });
+    const marketingValue = el('b', { class: 'num pricing-marketing-value', text: marketingLine(state.sales.marketingPerMonth), attrs: { 'data-testid': 'pricing-marketing' } });
     const marketingLink = el('button', {
       class: 'btn pricing-marketing-link',
-      text: 'Change marketing',
-      attrs: { type: 'button', 'aria-label': 'Change marketing on the Customers dashboard' },
+      text: 'Change',
+      attrs: { type: 'button', 'aria-label': 'Change marketing on the Customers dashboard', title: 'Change marketing on the Customers dashboard' },
     });
     marketingLink.addEventListener('click', () => {
       sheet.close();
       this.links.marketing?.();
     });
     marketingLink.hidden = this.links.marketing === undefined;
-    const takeRates = new Map<ParcelKind, HTMLElement>();
-    const preview = el('dl', { class: 'take-rates' });
-    for (const [kind, label] of KIND_NAMES) {
-      const value = el('span', { class: 'num' });
-      takeRates.set(kind, value);
-      preview.append(el('div', { class: 'take-rate' }, [el('dt', { text: label }), el('dd', {}, [value])]));
-    }
 
-    // Who signs up: the demand segments.
+    const terms = explain('the extras', [
+      el('p', { text: 'Businesses pay this many times the home price.' }),
+      grandfatherLine,
+      promoLine,
+      promoAdvice,
+      el('p', { class: 'pricing-marketing-hint', text: 'Set your marketing budget on the Customers dashboard, with what it would bring.' }),
+    ]);
+    const row = (picture: PictureId, label: Node | null, control: Node | null, cls = '') => el('div', { class: `term ${cls}`.trim() }, [pic(picture), label, control]);
+    const promoFields = el('span', { class: 'promo-fields' }, [
+      el('label', { class: 'step-field' }, [promoPercent, el('span', { class: 'per', text: '%', attrs: { 'aria-hidden': 'true' } })]),
+      el('label', { class: 'step-field' }, [promoMonths, el('span', { class: 'per', text: 'mo', attrs: { 'aria-hidden': 'true' } })]),
+      verdict,
+    ]);
+    const termList = el('section', { class: 'terms', attrs: { 'aria-label': 'Extras' } }, [
+      el('header', { class: 'part-head' }, [el('h3', { text: 'Extras' }), terms.button]),
+      row(
+        'shop',
+        el('span', { class: 'term-label', text: 'Businesses pay' }),
+        stepper(smbInput, 0.1, 'Lower the business multiplier', 'Raise the business multiplier', '×'),
+      ),
+      row(
+        'clock',
+        el('span', { class: 'term-label', text: 'Old price kept', attrs: { title: 'How long today’s customers keep their price after a rise' } }),
+        stepper(grandfatherInput, 1, 'Wait a month less', 'Wait a month more', '', 'mo'),
+      ),
+      row(
+        'tag',
+        el('label', { class: 'term-label promo-toggle' }, [promoToggle, el('span', { text: 'Intro promo' })]),
+        promoFields,
+        'promo-row',
+      ),
+      row('megaphone', marketingValue, marketingLink, 'pricing-marketing-row'),
+      terms.block,
+    ]);
+
+    // Who buys: a ring per kind of building, a bar per kind of household.
+    const takeRates = el('dl', { class: 'take-rates' });
+    const segmentBars = el('div', { class: 'segment-bars', attrs: { 'aria-hidden': 'true' } });
     const segmentList = el('ul', { class: 'segment-list' });
-    const segments = el('section', { class: 'preview who-signs-up', attrs: { 'aria-label': 'Who signs up' } }, [el('h3', { text: 'Who signs up' }), segmentList]);
+    const who = explain('who buys', [el('p', { text: 'The rings are the share of homes, apartments and businesses you pass that would buy at these prices.' }), segmentList]);
+    const segments = el('section', { class: 'who-signs-up', attrs: { 'aria-label': 'Who signs up' } }, [
+      el('header', { class: 'part-head' }, [el('h3', { text: 'Who buys' }), who.button]),
+      takeRates,
+      segmentBars,
+      who.block,
+    ]);
 
-    // Today's subscribers: the quote.
+    // What the edit would do, always in view above Apply.
+    const effectFigures = el('div', { class: 'facts effect-facts', attrs: { 'aria-live': 'polite' } });
     const impactLines = el('ul', { class: 'impact-lines' });
     const mrrNow = el('span', { class: 'num', attrs: { 'data-testid': 'pricing-mrr-now' } });
     const mrrAfter = el('span', { class: 'num', attrs: { 'data-testid': 'pricing-mrr-after' } });
@@ -699,8 +943,7 @@ export class PricingPanel {
     const impactNote = el('p', { class: 'impact-note' });
     const figure = (label: string, value: HTMLElement, title: string) =>
       el('div', { class: 'impact-figure', attrs: { title } }, [el('dt', { text: label }), el('dd', {}, [value])]);
-    const impact = el('section', { class: 'preview pricing-impact', attrs: { 'aria-label': "Today's subscribers" } }, [
-      el('h3', { text: "Today's subscribers" }),
+    const effectAbout = explain('what this does', [
       impactLines,
       el('dl', { class: 'impact-figures' }, [
         figure('Bills now', mrrNow, 'What today\'s subscribers pay a month right after the change, grandfathered prices held'),
@@ -709,55 +952,23 @@ export class PricingPanel {
       ]),
       impactNote,
     ]);
+    const impact = el('section', { class: 'pricing-impact', attrs: { 'aria-label': "Today's subscribers" } }, [effectAbout.block, effectFigures, effectAbout.button]);
 
-    // The incumbent's running promos.
+    // The incumbent's running promos lead: each has something to answer.
     const incumbentList = el('ul', { class: 'incumbent-list' });
-    const incumbent = el('section', { class: 'preview incumbent-promos', attrs: { 'aria-label': 'Incumbent promos' } }, [
-      el('h3', { text: 'Incumbent promos' }),
-      incumbentList,
-    ]);
+    const incumbentLines = el('ul', { class: 'incumbent-lines' });
+    const rivalAbout = explain('the cable company’s promos', [incumbentLines]);
+    const incumbent = el('section', { class: 'incumbent-promos', attrs: { 'aria-label': 'Incumbent promos' } }, [incumbentList, rivalAbout.block, rivalAbout.button]);
 
     const problems = el('p', { class: 'sheet-hint' });
     const error = el('p', { class: 'sheet-error', attrs: { role: 'alert' } });
     error.hidden = true;
 
-    sheet.body.append(
-      table,
-      el('div', { class: 'field-row' }, [
-        el('label', { class: 'field-label', text: 'Businesses pay', attrs: { for: 'pricing-smb' } }),
-        el('span', { class: 'mult-field' }, [smbInput, el('span', { text: '× the home price', attrs: { 'aria-hidden': 'true' } })]),
-      ]),
-      el('div', { class: 'field-row' }, [
-        el('label', { class: 'field-label', text: 'Grandfather rises', attrs: { for: 'pricing-grandfather' } }),
-        el('span', { class: 'mult-field' }, [grandfatherInput, el('span', { class: 'per', text: 'months', attrs: { 'aria-hidden': 'true' } })]),
-      ]),
-      grandfatherLine,
-      el('div', { class: 'field-row promo-row' }, [
-        el('label', { class: 'field-label promo-toggle', attrs: { for: 'pricing-promo' } }, [promoToggle, el('span', { text: 'Intro promo' })]),
-        el('span', { class: 'promo-fields' }, [
-          promoPercent,
-          el('span', { class: 'per', text: '% off for', attrs: { 'aria-hidden': 'true' } }),
-          promoMonths,
-          el('span', { class: 'per', text: 'mo', attrs: { 'aria-hidden': 'true' } }),
-        ]),
-      ]),
-      promoLine,
-      promoAdvice,
-      el('div', { class: 'field-row pricing-marketing-row' }, [
-        el('span', { class: 'field-label', text: 'Marketing' }),
-        el('span', { class: 'pricing-marketing-now' }, [marketingValue, marketingLink]),
-      ]),
-      el('p', { class: 'field-hint pricing-marketing-hint', text: 'Set it on the Customers dashboard, with what it would bring.' }),
-      el('section', { class: 'preview', attrs: { 'aria-label': 'Target take rate' } }, [el('h3', { text: 'Target take rate' }), preview]),
-      segments,
-      impact,
-      incumbent,
-      problems,
-      error,
-    );
+    sheet.body.append(incumbent, shelf, problems, error, segments, termList);
+    sheet.actions.before(impact);
 
     const read = (): PricingDraft => ({
-      tiers: rows.map((r) => ({ id: r.id, price: parseNumberField(r.price.value), offered: r.offered.checked })),
+      tiers: cards.map((r) => ({ id: r.id, price: parseNumberField(r.price.value), offered: r.offered.checked })),
       smbMultiplier: parseNumberField(smbInput.value),
       grandfatherMonths: parseNumberField(grandfatherInput.value),
       promo: { enabled: promoToggle.checked, percentOff: parseNumberField(promoPercent.value), months: parseNumberField(promoMonths.value) },
@@ -766,31 +977,77 @@ export class PricingPanel {
       const now = read();
       const game = this.session.state;
       const p = pricingPreview(base, now);
-      for (const row of rows) {
-        const setting = now.tiers.find((t) => t.id === row.id) as TierSetting;
-        row.price.setAttribute('aria-invalid', String(!inRange(setting.price, TIER_PRICE_MIN, TIER_PRICE_MAX)));
-        setText(row.mix, p.mix && row.offered.checked ? formatPercent(p.mix[row.id]) : '–');
-        setText(row.smb, p.smbPrices ? `Business ${formatMoney(p.smbPrices[row.id])}/mo` : '');
-      }
+      const look = shelfLook(game, now);
+      const place = (at: number) => `left:${(at * 100).toFixed(1)}%`;
+      shelf.style.setProperty('--cable', String(look.cable));
+      cards.forEach((card, index) => {
+        const setting = now.tiers.find((t) => t.id === card.id) as TierSetting;
+        const plan = look.plans[index]!;
+        card.price.setAttribute('aria-invalid', String(plan.at === null));
+        card.root.classList.toggle('is-off', !setting.offered);
+        card.track.className = `price-track${plan.side ? ` is-${plan.side}` : ''}`;
+        card.track.replaceChildren(
+          el('i', { class: 'track-cable' }),
+          ...(plan.was === null ? [] : [el('i', { class: 'track-was', attrs: { style: place(plan.was) } })]),
+          ...(plan.at === null ? [] : [el('i', { class: 'track-price', attrs: { style: place(plan.at) } })]),
+        );
+        card.people.replaceChildren(
+          pic('people'),
+          el('div', { class: 'meter-track' }, [el('i', { class: 'used', attrs: { style: `left:0;width:${(plan.share * 100).toFixed(1)}%` } })]),
+          el('b', { class: 'num', text: formatNumber(plan.customers) }),
+          el('span', { class: 'visually-hidden', text: ` ${plan.customers === 1 ? 'customer' : 'customers'} on ${card.name}` }),
+        );
+        card.promo.hidden = !p.promoPrices || !setting.offered;
+        if (p.promoPrices) card.promo.replaceChildren(pic('tag'), el('b', { class: 'num', text: formatMoney(p.promoPrices[card.id]) }), el('span', { class: 'visually-hidden', text: ' for new customers at first' }));
+        const tier = base.tiers.find((t) => t.id === card.id)!;
+        setText(
+          card.line,
+          `${card.name} (${formatNumber(tier.downMbps)}/${formatNumber(tier.upMbps)} Mbps)` +
+            `${p.smbPrices ? `: businesses pay ${formatMoney(p.smbPrices[card.id])}/mo` : ''}` +
+            `${p.mix && setting.offered ? `; ${formatPercent(p.mix[card.id])} of new customers pick it` : ''}.`,
+        );
+      });
       smbInput.setAttribute('aria-invalid', String(!Number.isFinite(now.smbMultiplier) || now.smbMultiplier < SMB_MULTIPLIER_MIN || now.smbMultiplier > SMB_MULTIPLIER_MAX));
       grandfatherInput.setAttribute('aria-invalid', String(!grandfatherOk(now.grandfatherMonths)));
       promoPercent.disabled = !now.promo.enabled;
       promoMonths.disabled = !now.promo.enabled;
       promoPercent.setAttribute('aria-invalid', String(now.promo.enabled && !inRange(now.promo.percentOff, 1, PROMO_MAX_PERCENT_OFF)));
       promoMonths.setAttribute('aria-invalid', String(now.promo.enabled && !inRange(now.promo.months, 1, PROMO_MAX_MONTHS)));
-      for (const [kind, value] of takeRates) setText(value, p.takeRate ? formatPercent(p.takeRate[kind]) : '–');
+      takeRates.replaceChildren(
+        ...KIND_NAMES.map(([kind, label]) =>
+          el('div', { class: 'take-rate', attrs: { title: label } }, [
+            el('dt', { class: 'visually-hidden', text: label }),
+            el('dd', {}, [p.takeRate ? shareRingEl(p.takeRate[kind], KIND_PIC[kind]) : el('span', { class: 'num', text: '–' })]),
+          ]),
+        ),
+      );
       setText(grandfatherLine, grandfatherHint(now.grandfatherMonths));
       setText(promoLine, promoHint(base, now, p));
       setText(promoAdvice, promoAdviceLine(game, now));
       promoAdvice.hidden = promoAdvice.textContent === '';
-      const who = segmentRows(base, now);
-      segments.hidden = who === null;
+      const worth = promoVerdict(game, now);
+      verdict.replaceChildren(...(worth ? [factEl(worth)] : []));
+      promoFields.hidden = !now.promo.enabled;
+      const buyers = segmentRows(base, now);
+      segments.hidden = buyers === null;
+      segmentBars.replaceChildren(
+        ...(buyers ?? []).map((row) => {
+          const picture = SEGMENT_PIC[row.segment];
+          return el('div', { class: `segment-bar${row.warning ? ' is-out' : ''}`, attrs: { title: row.text } }, [
+            picture === 'speed' ? speedPic(3) : pic(picture),
+            el('div', { class: 'meter-track' }, [el('i', { class: 'used', attrs: { style: `left:0;width:${(row.takeRate * 100).toFixed(1)}%` } })]),
+            row.warning ? pic('warn', 'pic-small') : el('span'),
+            el('b', { class: 'num', text: formatPercent(row.takeRate) }),
+          ]);
+        }),
+      );
       segmentList.replaceChildren(
-        ...(who ?? []).map((row) =>
+        ...(buyers ?? []).map((row) =>
           el('li', { class: row.warning ? 'segment-row segment-out' : 'segment-row', text: row.text, attrs: { 'data-segment': row.segment } }),
         ),
       );
 
+      effectFigures.replaceChildren(...effectFacts(effectLook(game, now)).map(factEl));
       const effect = pricingImpact(game, now);
       impactLines.replaceChildren(...effect.lines.map((line) => el('li', { text: line })));
       const figures = impactFigures(effect.quote);
@@ -804,7 +1061,12 @@ export class PricingPanel {
       const rivals = incumbentRows(game, now);
       incumbent.hidden = rivals.length === 0;
       // fail is declared below; the closure reads it only on a click.
-      incumbentList.replaceChildren(...rivals.map((row) => this.incumbentItem(row, refresh, (message) => fail(message))));
+      incumbentList.replaceChildren(...rivals.map((row) => this.incumbentItem(row, refresh, (message, text) => fail(message, text))));
+      incumbentLines.replaceChildren(
+        ...rivals.map((row) =>
+          el('li', {}, [el('span', { class: 'incumbent-line', text: `${incumbentLine(row)} ` }), el('span', { class: row.answered ? 'retention-line answered' : 'retention-line', text: retentionLine(row) })]),
+        ),
+      );
 
       setText(problems, p.problems.join('. '));
       problems.hidden = p.problems.length === 0;
@@ -820,10 +1082,11 @@ export class PricingPanel {
     const apply = el('button', { class: 'btn sheet-primary', text: 'Apply', attrs: { type: 'button' } });
     const cancel = el('button', { class: 'btn sheet-secondary', text: 'Cancel', attrs: { type: 'button' } });
     cancel.addEventListener('click', () => sheet.close());
-    const fail = (message: string) => {
+    const fail = (message: string, text: string) => {
       setText(error, message);
       error.hidden = false;
-      this.toasts.show(message, false);
+      error.scrollIntoView({ block: 'nearest' });
+      this.toasts.show(message, false, undefined, news('worried', 'tag', text));
     };
     apply.addEventListener('click', () => {
       const now = read();
@@ -834,7 +1097,7 @@ export class PricingPanel {
         grandfatherMonths: now.grandfatherMonths,
       });
       if (!priced.ok) {
-        fail(`Pricing not changed: ${priced.reason}`);
+        fail(`Pricing not changed: ${priced.reason}`, 'Prices not changed');
         return;
       }
       const promo = draftPromo(now);
@@ -842,13 +1105,14 @@ export class PricingPanel {
       if (promoChanged) {
         const promoted = this.session.dispatch({ type: 'setPromo', promo });
         if (!promoted.ok) {
-          fail(`Prices updated, but the intro promo was not: ${promoted.reason}`);
+          fail(`Prices updated, but the intro promo was not: ${promoted.reason}`, 'Promo not changed');
           return;
         }
       }
       sheet.close();
       const promoNote = !promoChanged ? '' : promo ? `; intro promo ${promo.percentOff}% off for ${plural(promo.months, 'month')}` : '; intro promo off';
-      this.toasts.show(`Pricing updated${promoNote}`, true);
+      const said = !promoChanged ? 'New prices!' : promo ? `${promo.percentOff}% off to join!` : 'Promo over';
+      this.toasts.show(`Pricing updated${promoNote}`, true, undefined, news('delighted', 'tag', said));
     });
     // Enter in a field applies, as in a form.
     sheet.body.addEventListener('keydown', (e) => {
@@ -858,6 +1122,7 @@ export class PricingPanel {
       }
     });
     sheet.actions.append(cancel, apply);
-    rows[0]?.price.focus();
+    // On a phone a focused field would open the keyboard over the plans.
+    if (window.matchMedia('(pointer: fine)').matches) cards[0]?.price.focus();
   }
 }

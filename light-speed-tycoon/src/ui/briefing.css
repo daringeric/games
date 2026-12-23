@@ -407,7 +407,7 @@
 .briefing-people .fact { font-size: 18px; }
 .briefing-people .fact > .pic { width: 28px; height: 28px; }
 
-.briefing-ring-share {
+.share-ring {
   position: relative;
   display: inline-grid;
   width: 40px;
@@ -415,12 +415,12 @@
   place-items: center;
 }
 
-.briefing-ring-share > span:first-child { position: absolute; inset: 0; }
-.briefing-ring-share svg { display: block; width: 100%; height: 100%; }
-.briefing-ring-share circle { fill: none; stroke-width: 6; }
-.briefing-ring-share .ring-all { stroke: color-mix(in srgb, var(--text-2) 28%, var(--card)); }
-.briefing-ring-share .ring-share { stroke: var(--accent); }
-.briefing-ring-share .pic { width: 20px; height: 20px; }
+.share-ring > span:first-child { position: absolute; inset: 0; }
+.share-ring svg { display: block; width: 100%; height: 100%; }
+.share-ring circle { fill: none; stroke-width: 6; }
+.share-ring .ring-all { stroke: color-mix(in srgb, var(--text-2) 28%, var(--card)); }
+.share-ring .ring-share { stroke: var(--accent); }
+.share-ring .pic { width: 20px; height: 20px; }
 
 /* Needs attention */
 .briefing-attention-list {
