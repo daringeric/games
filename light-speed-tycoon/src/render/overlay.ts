@@ -46,6 +46,8 @@ export interface CoverageShade {
 export interface OverlaySpec {
   /** Planned cable run; `fresh` are the segments that would get new cable. */
   path?: { segments: readonly SegmentId[]; fresh: readonly SegmentId[]; method: CableMethod; ok: boolean };
+  /** A whole build at once (the engineer's idea): the streets for each method, all new cable. */
+  build?: { aerial: readonly SegmentId[]; underground: readonly SegmentId[]; ok: boolean };
   /** Node a cable run starts from. */
   origin?: NodeId;
   /** Node under the cursor. */
@@ -201,11 +203,11 @@ export class OverlayLayer {
       const remove = spec.segment.tone === 'remove';
       soup.line(segmentLine(city, spec.segment.id, theme), road.width.arterial + 6, LEVEL.plan, remove ? overlay.remove : overlay.snapFill, remove ? 0.38 : 0.55);
     }
-    if (spec.path) {
-      const { method, ok } = spec.path;
-      const fresh = new Set(spec.path.fresh);
+    for (const run of runsOf(spec)) {
+      const { method, ok } = run;
+      const fresh = new Set(run.fresh);
       const color = ok ? theme.cable[method].highlight : overlay.blocked;
-      for (const id of spec.path.segments) {
+      for (const id of run.segments) {
         const seg = city.segments[id];
         if (!seg) continue;
         const line = segmentLine(city, seg, theme);
@@ -223,8 +225,7 @@ export class OverlayLayer {
   /** The planned cable where it will hang or lie. */
   private drawPlan(city: City, spec: OverlaySpec): void {
     const soup = new CableSoup();
-    if (spec.path) {
-      const { method, ok, fresh } = spec.path;
+    for (const { method, ok, fresh } of runsOf(spec)) {
       const color = ok ? this.theme.cable[method].tube : this.theme.overlay.blocked;
       for (const id of fresh) soup.tube(cablePath(city, id, method, this.theme), color);
     }
@@ -333,6 +334,14 @@ export class OverlayLayer {
       soup.disc(node.x * c, node.y * c, r * 0.3, L, ring, 1, 14);
     }
   }
+}
+
+/** The cable runs a spec shows: the tool's, or a whole build's, one per method. */
+function runsOf(spec: OverlaySpec): NonNullable<OverlaySpec['path']>[] {
+  const { path, build } = spec;
+  const runs = path ? [path] : [];
+  if (build) for (const method of ['aerial', 'underground'] as const) if (build[method].length > 0) runs.push({ segments: build[method], fresh: build[method], method, ok: build.ok });
+  return runs;
 }
 
 /** The line shifted sideways by `d` (positive: to the right of a -> b on screen). */

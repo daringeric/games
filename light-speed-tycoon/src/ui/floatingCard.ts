@@ -1,10 +1,13 @@
 // The card that follows the cursor with a quote or details for whatever is
-// under it (rendered from the tools' CardModel): an itemized charge table,
-// label/value rows (cost-per-passing values colored by band, money below $0
-// in red), amber warnings, small print, red blockers, the credit-line note
-// when cash is short, and a hint line.
+// under it (rendered from the tools' CardModel). It shows the card's glance:
+// a picture, the one figure that matters, gauges and a flag or two. The full
+// card (an itemized charge table, label/value rows, warnings, small print,
+// blockers, the credit-line note and a hint) is behind the D key or the
+// card's own button, and stays on once chosen.
 
-import { el } from './dom';
+import { el, icon } from './dom';
+import { glanceEl } from './glance';
+import { ICONS } from './icons';
 import type { CardModel, CardRow } from './tools';
 
 /** Screen band the card may use: below the HUD and above a bottom toolbar (CSS px). */
@@ -32,6 +35,17 @@ export interface CardPlacement {
   top: number;
   /** Show the compact layout (the full card could not sit clear of the pointer). */
   compact: boolean;
+}
+
+/** Where the browser remembers that the player wants full cards. */
+const DETAILS_KEY = 'lst:cardDetails';
+
+function storedDetails(): boolean {
+  try {
+    return localStorage.getItem(DETAILS_KEY) === '1';
+  } catch {
+    return false;
+  }
 }
 
 const GAP = 18;
@@ -75,11 +89,30 @@ export class FloatingCard {
   readonly root = el('div', { class: 'float-card pill-card', attrs: { 'aria-live': 'polite', hidden: '' } });
   private card: CardModel | null = null;
   private key = '';
+  private full = storedDetails();
   /** Full and compact sizes of the built card, measured once per content and view size. */
   private sizes: { key: string; w: number; h: number; compactW: number; compactH: number } | null = null;
 
+  /** Whether cards show in full. */
+  get details(): boolean {
+    return this.full;
+  }
+
+  /** Switch between glances and full cards (remembered in this browser). */
+  toggleDetails(on = !this.full): void {
+    this.full = on;
+    this.card = null;
+    this.key = '';
+    try {
+      if (on) localStorage.setItem(DETAILS_KEY, '1');
+      else localStorage.removeItem(DETAILS_KEY);
+    } catch {
+      // Only for this visit then.
+    }
+  }
+
   render(card: CardModel | null, x: number, y: number, viewW: number, viewH: number, safe: CardSafeArea = { top: 0, bottom: viewH }): void {
-    if (!card) {
+    if (!card || (card.quiet && !this.full)) {
       this.root.hidden = true;
       this.card = null;
       this.key = '';
@@ -119,6 +152,11 @@ export class FloatingCard {
   }
 
   private build(card: CardModel): void {
+    if (card.glance && !this.full) {
+      this.root.className = `float-card pill-card glance-card tone-${card.tone}`;
+      this.root.replaceChildren(glanceEl(card.glance), this.toggle());
+      return;
+    }
     const lines = card.lines ?? [];
     this.root.className = `float-card pill-card tone-${card.tone}${lines.length > 0 ? ' has-lines' : ''}`;
     const parts: Node[] = [el('h3', { text: card.title })];
@@ -167,7 +205,21 @@ export class FloatingCard {
     if (card.blockers.length > 0) parts.push(el('ul', { class: 'blockers' }, card.blockers.map((b) => el('li', { text: b }))));
     if (card.credit) parts.push(el('p', { class: 'card-credit', text: card.credit }));
     if (card.hint) parts.push(el('p', { class: 'hint-line', text: card.hint }));
+    if (card.glance) parts.push(this.toggle());
     this.root.replaceChildren(...parts);
+  }
+
+  /** The card's own switch between the glance and the full card (a finger's way to it; the mouse has the D key). */
+  private toggle(): HTMLElement {
+    return el(
+      'button',
+      {
+        class: 'card-more',
+        attrs: { type: 'button', 'aria-label': this.full ? 'Show less' : 'Show every figure', 'aria-pressed': String(this.full) },
+        on: { click: () => this.toggleDetails() },
+      },
+      [icon(this.full ? ICONS.minus : ICONS.plus), el('kbd', { text: 'D', attrs: { 'aria-hidden': 'true' } })],
+    );
   }
 }
 

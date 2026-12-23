@@ -76,6 +76,7 @@ export interface InputHandlers {
   toggleOverlay(): void;
   /** Round 4b: the E key: toggle the storm-exposure overlay. */
   toggleExposureOverlay(): void;
+  toggleDetails?(): void;
 }
 
 interface Press {
@@ -104,6 +105,8 @@ const SPACE_CONTROLS = 'button, [role="menuitem"], a[href], summary, select';
 const TOOL_KEYS: Record<string, ToolId> = { i: 'inspect', a: 'aerial', u: 'underground', c: 'cabinet', x: 'remove' };
 const OVERLAY_KEY = 'o';
 const EXPOSURE_KEY = 'e';
+/** Glance or full figures on the map's cards. */
+const DETAILS_KEY = 'd';
 const SPEED_KEYS: Record<string, Speed> = { '1': 1, '2': 2, '3': 4 };
 
 export class Input {
@@ -385,6 +388,7 @@ export class Input {
     } else if (speed) this.handlers.setSpeed(speed);
     else if (key === OVERLAY_KEY) this.handlers.toggleOverlay();
     else if (key === EXPOSURE_KEY) this.handlers.toggleExposureOverlay();
+    else if (key === DETAILS_KEY) this.handlers.toggleDetails?.();
     else if (key === '+' || key === '=') this.zoomCenter(KEY_ZOOM);
     else if (key === '-' || key === '_') this.zoomCenter(1 / KEY_ZOOM);
     else if (key === '[') this.camera.turnTo(-TURN_STEP);

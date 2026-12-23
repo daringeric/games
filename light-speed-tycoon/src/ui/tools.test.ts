@@ -328,7 +328,7 @@ describe('cabinet tool', () => {
     expect(row(view.card, 'Cost')).toBe(formatMoney(quote.cost));
 
     const outcome = tools.click(state, dispatcher(state), 4.3, 1.8);
-    expect(outcome).toEqual({ ok: true, message: `Cabinet ordered at ${cornerLabel(state, 5)} for ${formatMoney(quote.cost)}` });
+    expect(outcome).toMatchObject({ ok: true, message: `Cabinet ordered at ${cornerLabel(state, 5)} for ${formatMoney(quote.cost)}` });
     expect(state.network.cabinets.map((c) => c.node)).toEqual([5]);
   });
 

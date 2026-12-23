@@ -14,6 +14,7 @@ export const ICONS = {
   pause: svg('<path d="M9 6v12M15 6v12" stroke-width="3"/>'),
   menu: svg('<path d="M5 7h14M5 12h14M5 17h14"/>'),
   home: svg('<path d="M4 11l8-6 8 6"/><path d="M6.5 10v9h11v-9"/>'),
+  check: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`,
   crew: svg('<path d="M12 4l7 15H5z"/><path d="M8.6 13h6.8"/>'),
   plus: svg('<path d="M12 5v14M5 12h14"/>'),
   minus: svg('<path d="M5 12h14"/>'),

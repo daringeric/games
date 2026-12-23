@@ -4,7 +4,10 @@
 // Owner: ui-economy workstream.
 
 import type { Notice } from '../sim/types';
+import { faceEl } from './cast';
 import { el, icon } from './dom';
+import type { News } from './events';
+import { pic } from './glance';
 import { ICONS } from './icons';
 
 export const TOAST_MS = 3800;
@@ -165,10 +168,12 @@ export class Toasts {
   /**
    * Show a toast. `tone` is a ToastTone, or a boolean for ok (true) / err (false).
    * A toast with a `key` replaces the visible toast with the same key (e.g. one month report at a time).
+   * With `news` it shows only that (a face, a picture, a few words); the
+   * whole message is read out and opens with a tap, which also keeps it up.
    */
-  show(message: string, tone: ToastTone | boolean, key?: string): void {
+  show(message: string, tone: ToastTone | boolean, key?: string, news?: News): void {
     const t: ToastTone = tone === true ? 'ok' : tone === false ? 'err' : tone;
-    const toast = el('div', { class: `toast toast-${t}` }, [icon(TONE_ICON[t]), el('span', { text: message })]);
+    const toast = news ? newsToast(message, t, news) : el('div', { class: `toast toast-${t}` }, [icon(TONE_ICON[t]), el('span', { text: message })]);
     if (key) {
       toast.dataset.key = key;
       for (const old of this.root.querySelectorAll<HTMLElement>('.toast')) if (old.dataset.key === key) old.remove();
@@ -176,29 +181,48 @@ export class Toasts {
     this.root.append(toast);
     while (this.root.childElementCount > MAX_TOASTS) this.root.firstElementChild?.remove();
     this.trim();
-    window.setTimeout(
-      () => {
-        toast.classList.add('leaving');
-        window.setTimeout(() => toast.remove(), 250);
-      },
-      toastDuration(message, t),
-    );
+    const leave = () => {
+      // Opened to be read: leave it for a full read.
+      if (toast.classList.contains('open')) {
+        toast.classList.remove('open');
+        window.setTimeout(leave, toastDuration(message, t));
+        toast.classList.add('was-open');
+        return;
+      }
+      toast.classList.add('leaving');
+      window.setTimeout(() => toast.remove(), 250);
+    };
+    window.setTimeout(leave, toastDuration(news?.text ?? message, t));
   }
 }
 
+/** A pill with a face, a picture and a few words; the whole message opens under them with a tap. */
+function newsToast(message: string, tone: ToastTone, news: News): HTMLElement {
+  const toast = el('div', { class: `toast toast-${tone} toast-news` }, [
+    news.who ? faceEl(news.who, news.mood) : null,
+    pic(news.pic),
+    el('b', { text: news.text, attrs: { 'aria-hidden': 'true' } }),
+    el('span', { class: 'toast-full', text: message }),
+  ]);
+  if (message !== news.text) toast.addEventListener('click', () => toast.classList.toggle('open'));
+  return toast;
+}
+
+/** The first tip: how a home gets its light, in four pictures. */
 export class HintCard {
   readonly root: HTMLElement;
 
   constructor(text: string) {
     const close = el('button', {
       class: 'btn hint-close',
-      text: 'Got it',
-      attrs: { type: 'button' },
+      attrs: { type: 'button', 'aria-label': 'Got it' },
+      html: ICONS.check,
       on: { click: () => this.hide() },
     });
+    const steps = (['co', 'ground', 'cabinet', 'houseCustomer'] as const).flatMap((id, i) => [...(i > 0 ? [pic('arrow', 'pic-small')] : []), pic(id, 'hint-pic')]);
     this.root = el('aside', { class: 'hint-card pill-card', attrs: { 'aria-label': 'Tip' } }, [
-      el('span', { class: 'hint-badge', text: 'Tip' }),
-      el('p', { text }),
+      el('div', { class: 'hint-steps', attrs: { title: text } }, steps),
+      el('p', { class: 'visually-hidden', text }),
       close,
     ]);
   }

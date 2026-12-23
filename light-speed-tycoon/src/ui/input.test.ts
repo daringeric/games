@@ -68,6 +68,7 @@ function rig(tool: ToolId, drawFromCorner = true): Rig {
     dragCancel: vi.fn(),
     toggleOverlay: vi.fn(),
     toggleExposureOverlay: vi.fn(),
+    toggleDetails: vi.fn(),
     aim: vi.fn((): { x: number; y: number } | null => null),
   };
   new Input(canvas as unknown as HTMLCanvasElement, camera as unknown as Camera, 1, handlers as unknown as InputHandlers);

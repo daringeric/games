@@ -26,6 +26,8 @@ import './ui/customers.css';
 import './ui/hud.css';
 // The 3D map's own controls and the card for watching a job.
 import './ui/mapView.css';
+// The pictures, gauges and flags cards, bubbles and panels are made of.
+import './ui/glance.css';
 import { buildBriefing } from './sim/advisor';
 import { MONTH_ABBR, dateOf } from './sim/calendar';
 import { newGame } from './sim/game';
@@ -36,7 +38,8 @@ import { MapView, NoWebGLError } from './render/mapView';
 import { Scene } from './render/scene';
 import { toyTown } from './render/theme';
 import type { Theme } from './render/theme';
-import { BankPanel, isBankNotice, noticeHeadline } from './ui/bankPanel';
+import { AlertTray } from './ui/alertTray';
+import { BankPanel } from './ui/bankPanel';
 import {
   BriefingPreference,
   BriefingSheet,
@@ -51,8 +54,11 @@ import { confirmDialog } from './ui/confirm';
 import { CustomersPanel } from './ui/customersPanel';
 import { graphicsParam, installDebugHook, searchWithoutSeed, showsFirstLaunchStart } from './ui/debugHook';
 import { el } from './ui/dom';
+import { NOTICE_ALERT, newsOf } from './ui/events';
+import { formatSignedMoney } from './ui/format';
 import { GameOverDialog } from './ui/gameOverDialog';
 import { Hud } from './ui/hud';
+import { IdeasPanel } from './ui/ideasPanel';
 import { MapControls } from './ui/mapControls';
 import { Menu } from './ui/menu';
 import { MilestonesPanel } from './ui/milestonesPanel';
@@ -80,15 +86,12 @@ import { applyThemeCss } from './ui/themeCss';
 import { ViewControls } from './ui/viewControls';
 
 const HINT = 'Lay fiber out from the CO, then drop a cabinet to light homes.';
-/**
- * Screens where a full debt notice toast would cover most of the map: narrow
- * phones, and short landscape screens, where the room between the HUD and
- * the collapsed report panel (two rows once it shows the bank's word) is
- * shorter than a full notice.
- */
-const NARROW_TOASTS = '(max-width: 600px), (max-height: 500px)';
 /** How long "Show me" takes to glide the map to the place (instant with reduced motion). */
 const SHOW_ME_GLIDE_MS = 450;
+
+function reducedMotion(): boolean {
+  return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
 
 function randomSeed(): number {
   // The UI may use Math.random to pick a seed; the sim itself never does.
@@ -219,7 +222,7 @@ async function boot(): Promise<void> {
     toasts,
     hint,
     watch: (work) => watch.watch(work),
-    stopWatching: () => watch.stop(),
+    stopWatching: () => ideas.close() || watch.stop(),
   });
   // Getting around the map, and following a crew (mapFocus and fitInsets are set up below; both run later).
   const viewControls = new ViewControls({
@@ -228,8 +231,21 @@ async function boot(): Promise<void> {
     town: () => ({ bounds: scene.townBounds(session.state.city), insets: fitInsets() }),
   });
   const watch = new JobWatch({ camera, session, workAt: (work) => scene.workAt(work), focus: () => mapFocus() });
+  // The faces at the edge of the map: what needs the player, and the engineer's ideas (both run later).
+  const tray = new AlertTray({ go: (action) => showMe(action), ideas: () => ideas.toggle() });
+  const ideas = new IdeasPanel(session, toasts, {
+    show: (overlay) => {
+      controls.plan = overlay;
+    },
+    frame: (segments) => frameStreets(segments),
+    onOpen: () => {
+      controls.pickTool('inspect');
+      controls.reset();
+      watch.stop();
+    },
+  });
   const toolbar = controls.toolbar;
-  root.append(hud.root, toolbar.root, panel.root, hint.root, watch.root, viewControls.root, toasts.root, controls.card.root);
+  root.append(hud.root, toolbar.root, panel.root, tray.root, ideas.root, hint.root, watch.root, viewControls.root, toasts.root, controls.card.root);
 
   /** A map point (grid units) in CSS client pixels. */
   const worldToClient = (x: number, y: number) => {
@@ -389,6 +405,7 @@ async function boot(): Promise<void> {
       return;
     }
     controls.reset();
+    ideas.close();
     watch.stop();
     pricing.close();
     bank.close();
@@ -454,10 +471,31 @@ async function boot(): Promise<void> {
       toasts.show('That place is no longer on the map.', 'warn');
       return;
     }
-    const still = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const still = reducedMotion();
     const focus = mapFocus();
     camera.glideTo(point.x * theme.cell, point.y * theme.cell, performance.now(), still ? 0 : SHOW_ME_GLIDE_MS, focus.x, focus.y);
     highlight.show(point.x, point.y);
+  };
+  /** Glide the map so these streets fill the room left by the HUD, the toolbar and the engineer's card. */
+  const frameStreets = (segments: readonly number[]) => {
+    const { city } = session.state;
+    const ends = segments.flatMap((id) => {
+      const s = city.segments[id];
+      return s ? [city.nodes[s.a], city.nodes[s.b]] : [];
+    });
+    const xs = ends.flatMap((n) => (n ? [n.x * theme.cell] : []));
+    const ys = ends.flatMap((n) => (n ? [n.y * theme.cell] : []));
+    if (xs.length === 0) return;
+    const pad = 2 * theme.cell;
+    const x = Math.min(...xs) - pad;
+    const y = Math.min(...ys) - pad;
+    const target = { x, y, w: Math.max(...xs) + pad - x, h: Math.max(...ys) + pad - y };
+    const insets = fitInsets();
+    const card = box(ideas.root);
+    // Beside the card on a wide screen, above it on a phone.
+    if (card && card.right - card.left > window.innerWidth * 0.6) insets.bottom = Math.max(insets.bottom, window.innerHeight - card.top + 8);
+    else if (card) insets.right = Math.max(insets.right, window.innerWidth - card.left + 12);
+    camera.glideToFit(insets, target, performance.now(), reducedMotion() ? 0 : SHOW_ME_GLIDE_MS);
   };
   // Round 4c/4d: the Customers dashboard. Its "Show me" glides the map like an advice's (the game stays as it is).
   const customers = new CustomersPanel(session, toasts, { showMe: (action) => showMe(action) });
@@ -527,16 +565,17 @@ async function boot(): Promise<void> {
       openBriefing(due);
       return;
     }
-    toasts.show(monthClosedMessage(report), monthClosedTone(report), 'month');
+    toasts.show(monthClosedMessage(report), monthClosedTone(report), 'month', { who: 'accountant', mood: report.net >= 0 ? 'delighted' : 'thinking', pic: 'calendar', text: formatSignedMoney(report.net) });
   });
   session.onNotice((notice) => {
     // The game-over dialog says it in full; a toast behind it would only repeat it.
     if (notice.kind === 'gameOver') return;
     // The open briefing lists the close's notices; later ones toast as usual.
     if (briefing.isOpen && !briefing.booksOnly && notice.id <= briefingNotices) return;
-    // On a phone (or a short landscape screen) a full debt notice covers most of the map: toast its headline, the Bank lists it in full.
-    const narrow = typeof window.matchMedia === 'function' && window.matchMedia(NARROW_TOASTS).matches;
-    toasts.show(narrow && isBankNotice(notice.kind) ? noticeHeadline(notice.message) : notice.message, noticeTone(notice));
+    // A face at the edge of the map already says it: its count goes up instead.
+    const standing = NOTICE_ALERT[notice.kind];
+    if (standing && tray.has(standing)) return;
+    toasts.show(notice.message, noticeTone(notice), undefined, newsOf(notice, session.state));
   });
   session.onGameOver(showGameOver);
   session.onReplaced(() => {
@@ -544,6 +583,7 @@ async function boot(): Promise<void> {
     briefing.dismiss();
     highlight.clear();
     controls.reset();
+    ideas.close();
     watch.stop();
     pricing.close();
     bank.close();
@@ -635,6 +675,8 @@ async function boot(): Promise<void> {
     panel.update(state);
     bank.update(session);
     customers.update(session);
+    tray.update(session);
+    ideas.update();
     watch.update(now);
     camera.step(now);
     viewControls.update();

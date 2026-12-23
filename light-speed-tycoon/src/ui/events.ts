@@ -1,0 +1,198 @@
+// What is happening, in pictures: which character says it, one picture and a
+// few words. Two kinds. News is one short pill when something happens
+// (overlays.ts Toasts; the sim's whole sentence is a tap away and read out to
+// screen readers). Alerts are what still needs the player: a face at the edge
+// of the map with a badge and a count, there until it is dealt with, and a tap
+// goes to it (alertTray.ts). Pure models, no DOM.
+
+import { bankHealth } from '../sim/debt';
+import { getFeed } from '../sim/feed';
+import { MILESTONES } from '../sim/milestones';
+import { getService, ponPortsUsed } from '../sim/network';
+import type { AdviceAction, GameState, Notice } from '../sim/types';
+import type { CastId, Mood } from './cast';
+import { formatMoney, plural } from './format';
+import { HEALTH_TONE, healthSentence, healthWordOf } from './health';
+import type { PictureId } from './pictures';
+
+/** The most words a pill or a bubble says before a tap. */
+export const NEWS_WORDS = 5;
+
+export interface News {
+  who?: CastId;
+  mood?: Mood;
+  pic: PictureId;
+  text: string;
+}
+
+const isOut = (state: GameState) => state.network.spans.filter((s) => s.outage !== null);
+
+/** A sim notice as news. */
+export function newsOf(notice: Notice, state: GameState): News {
+  const say = (who: CastId, mood: Mood, pic: PictureId, text: string): News => ({ who, mood, pic, text });
+  switch (notice.kind) {
+    case 'cabinetFull':
+      return say('engineer', 'worried', 'cabinetFull', 'Cabinet full');
+    case 'oltFull':
+      return say('engineer', 'worried', 'dots', 'CO is full');
+    case 'serviceLost':
+      return say('care', 'alarmed', 'leave', 'Customers cut off');
+    case 'insolvencyWarning':
+      return say('accountant', 'alarmed', 'cash', 'Cash is below $0');
+    case 'installsPaused':
+      return say('accountant', 'worried', 'cash', 'No cash for installs');
+    case 'installsResumed':
+      return say('crew', 'delighted', 'wrench', 'Installing again');
+    case 'rulesUpdated':
+      return say('engineer', 'explaining', 'bulb', 'Some rules changed');
+    case 'paymentDue':
+      return say('banker', 'worried', 'calendar', 'Short for the loan payment');
+    case 'paymentMissed':
+      return say('banker', 'alarmed', 'bank', 'Loan payment missed');
+    case 'covenantWarning':
+      return say('banker', 'worried', 'bank', 'Bank warning');
+    case 'covenantPenalty':
+      return say('banker', 'worried', 'bank', 'Higher interest now');
+    case 'creditFrozen':
+      return say('banker', 'alarmed', 'bank', 'No more borrowing');
+    case 'covenantCured':
+      return say('banker', 'delighted', 'bank', 'The bank is happier');
+    case 'loanPaidOff':
+      return say('banker', 'delighted', 'check', 'Loan paid off');
+    case 'debtSwept':
+      return say('banker', 'thinking', 'cash', 'Bank took spare cash');
+    case 'accelerationWarning':
+      return say('banker', 'alarmed', 'warn', 'Bank may call loans');
+    case 'loansCalled':
+      return say('banker', 'alarmed', 'bank', 'Bank wants it all back');
+    case 'tierRetired':
+      return say('care', 'thinking', 'tag', 'Customers changed plans');
+    case 'priceStep':
+      return say('care', 'thinking', 'tag', 'Some bills went up');
+    case 'incumbentPromo': {
+      const promo = state.sales.incumbentPromos.find((p) => p.cabinet === notice.cabinet);
+      return say('rival', 'delighted', 'megaphone', promo ? `Cable deal: ${formatMoney(promo.price)}/mo` : 'Cable deal nearby');
+    }
+    case 'incumbentPromoEnded':
+      return say('rival', 'worried', 'megaphone', 'Cable deal over');
+    case 'storm': {
+      const out = isOut(state).length;
+      return say('crew', 'alarmed', 'storm', out > 0 ? `Storm: ${plural(out, 'street')} down` : 'Storm passed');
+    }
+    case 'digIn':
+      return say('crew', 'alarmed', 'digger', 'A digger cut cable');
+    case 'serviceRestored':
+      return say('crew', 'delighted', 'wrench', 'Repairs finished');
+    case 'milestone':
+      return say('engineer', 'delighted', 'trophy', MILESTONES.find((m) => m.id === notice.milestone)?.title ?? 'Milestone');
+    case 'gameOver':
+      return say('accountant', 'alarmed', 'stop', 'Game over');
+  }
+}
+
+export type AlertKey = 'cash' | 'outage' | 'dark' | 'cabinetFull' | 'coFull' | 'installs' | 'bank' | 'cableDeal';
+
+export interface Alert {
+  key: AlertKey;
+  who: CastId;
+  mood: Mood;
+  pic: PictureId;
+  tone: 'warn' | 'danger';
+  /** How many of them; 1 shows no number. */
+  count: number;
+  text: string;
+  /** The whole story: tooltip and screen readers. */
+  detail: string;
+  /** Where a tap goes: one place per thing (a tap steps through them), or a panel. */
+  go: AdviceAction[];
+}
+
+/** Everything that needs the player now, most pressing first. */
+export function alertsOf(state: GameState): Alert[] {
+  if (state.gameOver) return [];
+  const out: Alert[] = [];
+  const add = (alert: Alert) => out.push(alert);
+  if (state.finance.cash < 0) {
+    add({ key: 'cash', who: 'accountant', mood: 'alarmed', pic: 'cash', tone: 'danger', count: 1, text: 'Cash is below $0', detail: 'Close too many months below $0 and the company folds.', go: [{ kind: 'openPanel', panel: 'bank' }] });
+  }
+  const down = isOut(state);
+  if (down.length > 0) {
+    add({
+      key: 'outage',
+      who: 'crew',
+      mood: 'alarmed',
+      pic: 'down',
+      tone: 'danger',
+      count: down.length,
+      text: down.length === 1 ? 'Street down' : 'Streets down',
+      detail: `Crews are repairing ${plural(down.length, 'street')}.`,
+      go: down.map((s) => ({ kind: 'focusSegment', segment: s.segment })),
+    });
+  }
+  const service = getService(state);
+  const cutOff = getFeed(state).dark;
+  // Cabinets that are finished but light nothing because no cable reaches the CO (a break shows as the outage above).
+  const unjoined = state.network.cabinets.filter((c) => c.stage === 'live' && !service.activeCabinets.has(c.id) && !cutOff.has(c.id));
+  if (unjoined.length > 0) {
+    add({
+      key: 'dark',
+      who: 'engineer',
+      mood: 'thinking',
+      pic: 'noLink',
+      tone: 'warn',
+      count: unjoined.length,
+      text: 'No cable to the CO',
+      detail: `${plural(unjoined.length, 'cabinet')} dark: lay cable from there back to the CO.`,
+      go: unjoined.map((c) => ({ kind: 'focusCabinet', cabinet: c.id })),
+    });
+  }
+  const full = state.sales.fullCabinets;
+  if (full.length > 0) {
+    add({
+      key: 'cabinetFull',
+      who: 'engineer',
+      mood: 'worried',
+      pic: 'cabinetFull',
+      tone: 'warn',
+      count: full.length,
+      text: full.length === 1 ? 'Cabinet full' : 'Cabinets full',
+      detail: 'Signups are being turned away: add a splitter with the cabinet tool.',
+      go: full.map((cabinet) => ({ kind: 'focusCabinet', cabinet })),
+    });
+  }
+  if (ponPortsUsed(state) >= state.network.olt.ponPorts) {
+    add({ key: 'coFull', who: 'engineer', mood: 'worried', pic: 'dots', tone: 'warn', count: 1, text: 'CO is full', detail: 'Add a line card before the next cabinet or splitter.', go: [{ kind: 'openPanel', panel: 'olt' }] });
+  }
+  if (state.sales.installsPaused && state.finance.cash >= 0) {
+    add({ key: 'installs', who: 'accountant', mood: 'worried', pic: 'join', tone: 'warn', count: 1, text: 'No cash for installs', detail: 'New customers are waiting until cash covers their installs.', go: [{ kind: 'openPanel', panel: 'bank' }] });
+  }
+  const health = bankHealth(state);
+  const tone = health.called ? 'danger' : HEALTH_TONE[health.level];
+  if (tone !== 'ok') {
+    add({ key: 'bank', who: 'banker', mood: tone === 'danger' ? 'alarmed' : 'worried', pic: 'bank', tone, count: 1, text: `Bank: ${healthWordOf(health)}`, detail: healthSentence(health), go: [{ kind: 'openPanel', panel: 'bank' }] });
+  }
+  const deals = state.sales.incumbentPromos.filter((p) => state.day < p.endDay && !p.answered);
+  if (deals.length > 0) {
+    const price = Math.min(...deals.map((p) => p.price));
+    add({
+      key: 'cableDeal',
+      who: 'rival',
+      mood: 'delighted',
+      pic: 'megaphone',
+      tone: 'warn',
+      count: deals.length,
+      text: `Cable deal: ${formatMoney(price)}/mo`,
+      detail: `The cable company is running a deal in ${plural(deals.length, 'area')}: answer it in Pricing.`,
+      go: [{ kind: 'openPanel', panel: 'pricing' }],
+    });
+  }
+  return out;
+}
+
+/** The notices whose standing alert already shows them: another one only raises the bubble's count. */
+export const NOTICE_ALERT: Partial<Record<Notice['kind'], AlertKey>> = {
+  cabinetFull: 'cabinetFull',
+  oltFull: 'coFull',
+  installsPaused: 'installs',
+  incumbentPromo: 'cableDeal',
+};

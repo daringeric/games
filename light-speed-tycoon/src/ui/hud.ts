@@ -29,6 +29,7 @@ import { cureAdvice } from './bankPanel';
 import { el, icon, setText } from './dom';
 import { formatMoney, formatNumber, plural } from './format';
 import { CALLED_WORD, HEALTH_TONE, HEALTH_WORD, healthSentence } from './health';
+import { pic } from './glance';
 import { ICONS } from './icons';
 import { SPEEDS } from './session';
 import type { GameSession, Speed } from './session';
@@ -372,7 +373,8 @@ export class Hud {
       html: ICONS.menu,
     });
 
-    const label = (text: string) => el('span', { class: 'chip-label', text });
+    // A picture and a number: the words are the tooltip, and read out.
+    const label = (text: string) => el('span', { class: 'chip-label visually-hidden', text });
     this.passings = el('span', { class: 'num', attrs: { 'data-testid': 'hud-passings' } });
     this.subs = el('span', { class: 'num', attrs: { 'data-testid': 'hud-subs' } });
     this.mrr = el('span', { class: 'num', attrs: { 'data-testid': 'hud-mrr' } });
@@ -381,13 +383,13 @@ export class Hud {
     this.cpp = el('span', { class: 'num', attrs: { 'data-testid': 'hud-cpp' } });
     this.cppChip = el('span', { class: 'chip chip-cpp', attrs: { hidden: '' } }, [
       el('span', { class: 'cpp-dot', attrs: { 'aria-hidden': 'true' } }),
-      this.cpp,
-      label(' per passing'),
+      el('span', {}, [this.cpp, el('small', { text: '/home' })]),
+      label(' passed'),
     ]);
-    this.ponChip = el('span', { class: 'chip chip-pon' }, [icon(ICONS.chip), this.pon]);
+    this.ponChip = el('span', { class: 'chip chip-pon' }, [pic('co'), this.pon]);
     // Counts every order not yet live: permitting as well as crews on site (the tooltip splits them).
     this.buildingChip = el('button', { class: 'chip chip-button chip-building', attrs: { type: 'button' }, on: { click: actions.crews } }, [
-      icon(ICONS.crew),
+      pic('digger'),
       this.building,
       label(' in progress'),
     ]);
@@ -400,7 +402,7 @@ export class Hud {
         attrs: { type: 'button', 'data-testid': 'hud-debt', 'aria-haspopup': 'dialog', hidden: '' },
         on: { click: actions.bank },
       },
-      [icon(ICONS.bank), this.debt],
+      [pic('bank'), this.debt],
     );
     this.covenant = el('span');
     this.covenantPrefix = el('span', { class: 'chip-bank-prefix' });
@@ -415,17 +417,17 @@ export class Hud {
     );
     const stats = el('div', { class: 'hud-stats' }, [
       el('span', { class: 'chip chip-passings', attrs: { title: 'Homes and businesses your lit network passes' } }, [
-        icon(ICONS.home),
+        pic('house'),
         this.passings,
         label(' passings'),
       ]),
       this.cppChip,
       el('span', { class: 'chip chip-subs', attrs: { title: 'Subscribers: homes, businesses and apartments with service' } }, [
-        icon(ICONS.users),
+        pic('people'),
         this.subs,
         label(' subs'),
       ]),
-      el('span', { class: 'chip chip-mrr', attrs: { title: MRR_TIP, 'data-testid': 'hud-mrr-chip' } }, [icon(ICONS.coins), label('MRR '), this.mrr]),
+      el('span', { class: 'chip chip-mrr', attrs: { title: MRR_TIP, 'data-testid': 'hud-mrr-chip' } }, [pic('coin'), label('MRR '), this.mrr]),
       this.ponChip,
       this.buildingChip,
       this.debtChip,
@@ -482,7 +484,8 @@ export class Hud {
       setText(this.subs, formatNumber(subscriberUnits(state)));
       setText(this.mrr, `${formatMoney(monthlyRecurringRevenue(state))}/mo`);
       const pon = ponStatus(state);
-      setText(this.pon, pon.text);
+      setText(this.pon, pon.text.replace('PON ', ''));
+      this.ponChip.classList.toggle('is-fine', pon.level === 'ok');
       this.ponChip.classList.toggle('chip-warn', pon.level === 'warn');
       this.ponChip.classList.toggle('chip-danger', pon.level === 'full');
       if (this.ponChip.title !== pon.tip) this.ponChip.title = pon.tip;
@@ -498,7 +501,7 @@ export class Hud {
       const debt = debtStatus(state);
       this.debtChip.hidden = debt === null;
       if (debt) {
-        setText(this.debt, debt.text);
+        setText(this.debt, `-${formatMoney(debt.total)}`);
         if (this.debtChip.title !== debt.tip) this.debtChip.title = debt.tip;
         setLabel(this.debtChip, `${debt.text}: loans and payments`);
       }
@@ -527,6 +530,7 @@ export class Hud {
     }
     setText(this.building, formatNumber(permitting + constructing));
     const busy = permitting + constructing > 0;
+    this.root.classList.toggle('idle', !busy);
     const tip = `${formatNumber(permitting)} permitting, ${formatNumber(constructing)} with crews on site${busy ? '. Click to watch' : ''}`;
     if (this.buildingChip.title !== tip) this.buildingChip.title = tip;
     if (this.buildingChip.disabled === busy) this.buildingChip.disabled = !busy;

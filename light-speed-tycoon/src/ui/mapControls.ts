@@ -17,6 +17,7 @@
 import type { Camera } from '../render/camera';
 import { costOverlayThresholds, EXPOSURE_BANDS } from '../render/cityLayer';
 import type { CostOverlayMode } from '../render/cityLayer';
+import type { OverlaySpec } from '../render/overlay';
 import type { Pin } from '../render/pins';
 import type { Scene } from '../render/scene';
 import type { Theme } from '../render/theme';
@@ -30,7 +31,7 @@ import { SpanPanel } from './spanPanel';
 import type { HintCard, Toasts } from './overlays';
 import type { GameSession } from './session';
 import { Toolbar } from './toolbar';
-import { ToolController } from './tools';
+import { ToolController, problemNews } from './tools';
 import type { ToolId, ToolOutcome } from './tools';
 
 export interface MapControlsDeps {
@@ -43,7 +44,7 @@ export interface MapControlsDeps {
   hint: HintCard;
   /** Watch the work a symbol stands for being built (the inspect tool, on a click). */
   watch?(work: NonNullable<Pin['work']>): boolean;
-  /** Stop watching; false when nothing was being watched. */
+  /** Stop watching (or put the engineer's card away); false when there was nothing to put away. */
   stopWatching?(): boolean;
 }
 
@@ -93,6 +94,9 @@ export class MapControls {
   private input: Input | null = null;
   private costOverlay = false;
   private exposureOverlay = false;
+
+  /** Shown on the map while no tool is in use: the engineer's idea (ideasPanel.ts). */
+  plan: OverlaySpec | null = null;
 
   constructor(private readonly deps: MapControlsDeps) {
     this.toolbar = new Toolbar(
@@ -221,6 +225,7 @@ export class MapControls {
       togglePause: () => session.togglePause(),
       toggleOverlay: () => this.toggleCostOverlay(),
       toggleExposureOverlay: () => this.toggleExposureOverlay(),
+      toggleDetails: () => this.card.toggleDetails(),
     });
   }
 
@@ -237,7 +242,7 @@ export class MapControls {
       this.pointer.onMap = false;
       this.cardHold = 'next';
     }
-    if (outcome.message) this.deps.toasts.show(outcome.message, outcome.ok);
+    if (outcome.message) this.deps.toasts.show(outcome.message, outcome.ok, 'order', outcome.news ?? (outcome.ok ? undefined : problemNews(outcome.message)));
     if (outcome.ok && outcome.message) this.deps.hint.hide();
   }
 
@@ -340,7 +345,7 @@ export class MapControls {
   update(state: GameState): void {
     this.mount();
     const view = this.tools.view(state);
-    this.deps.scene.setOverlay(view.overlay);
+    this.deps.scene.setOverlay(this.plan && this.tools.tool === 'inspect' ? this.plan : view.overlay);
     const { pointer } = this;
     this.card.render(pointer.onMap ? view.card : null, pointer.x, pointer.y, window.innerWidth, window.innerHeight, this.cardSafeArea());
     this.olt.update(state);
