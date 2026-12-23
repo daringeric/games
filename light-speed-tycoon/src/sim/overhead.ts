@@ -38,6 +38,7 @@ import {
   SUPPORT_LEVELS,
 } from './balance';
 import { groupThousands, postEntryOn } from './finance';
+import { monthlyCircuitRent } from './internet';
 import { subscriberUnits } from './sales';
 import type { GameState, OverheadLines, OverheadRates, SupportLevel } from './types';
 
@@ -155,14 +156,14 @@ export function overheadTotal(lines: Pick<OverheadLines, 'base' | 'perCustomer' 
  * (debt.fundingHint's cushion, cure advice, the advisor's reserves, the
  * bots): a full month's overhead at today's size, every line
  * (overheadTotal(estimateMonthlyOverhead): base, per customer with the
- * support level, per plant), plus the marketing budget. Pole rent is left
+ * support level, per plant), plus the internet circuits' rent and the marketing budget. Pole rent is left
  * out, as in round 4b: the advisor's expand reserve adds
  * finance.monthlyPoleRent itself, and counting it here too would charge it
  * twice. It follows the network's size: a company that has built nothing
  * keeps a small cushion, and one with thousands of customers a large one.
  */
 export function fixedCostsPerMonth(state: GameState): number {
-  return overheadTotal(estimateMonthlyOverhead(state)) + state.sales.marketingPerMonth;
+  return overheadTotal(estimateMonthlyOverhead(state)) + monthlyCircuitRent(state) + state.sales.marketingPerMonth;
 }
 
 /** "6 cabinets, 7.4 miles of cable" (parts that are 0 left out; "no plant" when both are). */

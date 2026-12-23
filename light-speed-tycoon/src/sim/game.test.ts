@@ -212,6 +212,7 @@ describe('newGame', () => {
       sales: newSales(),
       customers: newCustomers(),
       marketing: newMarketing(42, MARKETING_DEFAULT_PER_MONTH),
+      internet: { circuits: [], strain: 0, slowSince: null, month: { rentDollarDays: 0 } },
       weather: newWeather(),
       advisor: newAdvisorState(),
       milestones: [],

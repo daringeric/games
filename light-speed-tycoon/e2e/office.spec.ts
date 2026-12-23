@@ -2,9 +2,10 @@
 // CO on the map, a cabinet's card), line cards and cabinet upgrades bought from
 // it, Locate, and that it holds still while the days go by.
 
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { OLT_PORTS_PER_CARD, SPLITTER_COST, SPLIT_RATIO } from '../src/sim/balance';
+import { INTERNET_OFFERS, OLT_PORTS_PER_CARD, SPLITTER_COST, SPLIT_RATIO } from '../src/sim/balance';
 import { nodeOnScreen, open, watchErrors } from './helpers';
 
 // Headless Chromium draws WebGL in software, so each map redraw is slow here.
@@ -142,6 +143,69 @@ test('a click on a cabinet on the map opens its card there', async ({ page }) =>
   // A building tool puts it away.
   await page.keyboard.press('a');
   await expect(card).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('a circuit is ordered from the window, arrives on its day, and can be given up', async ({ page }) => {
+  const errors = await start(page);
+  const net = () => page.evaluate(() => window.__lst!.getState().internet.circuits.map((c) => c.offer));
+  await page.getByTestId('hud-office').click();
+  const section = page.getByTestId('office-net');
+  await expect(section.getByTestId('net-use')).toHaveText('0 / 1 Gbps');
+  await expect(section.getByRole('listitem')).toHaveText(['1 Gbpscame with your CO']);
+  const [small] = INTERNET_OFFERS;
+  const order = section.getByTestId(`net-order-${small!.id}`);
+  await expect(order).toContainText(small!.provider);
+  const { cash } = await network(page);
+  await order.click();
+  await expect.poll(net).toEqual([small!.id]);
+  expect((await network(page)).cash).toBe(cash - small!.setup);
+  await expect(order).toBeFocused();
+  await expect(section.getByRole('listitem')).toContainText(['came with your CO', `arrives in ${small!.days} days`]);
+  await expect(section.getByRole('button', { name: `Cancel the 1 Gbps circuit from ${small!.provider}` })).toBeVisible();
+
+  await page.evaluate((days) => window.__lst!.tick(days), small!.days);
+  await expect(section.getByTestId('net-use')).toHaveText('0 / 2 Gbps');
+  await expect(section.getByRole('listitem')).toContainText(['came with your CO', small!.provider]);
+
+  // Giving it up asks first, says what it saves, and keeping it keeps it.
+  const giveUp = section.getByRole('button', { name: `Give up the 1 Gbps circuit from ${small!.provider}` });
+  await giveUp.click();
+  await expect(page.getByText('Give up this 1 Gbps circuit?')).toBeVisible();
+  await page.getByRole('button', { name: 'Keep it' }).click();
+  expect(await net()).toEqual([small!.id]);
+  await giveUp.click();
+  await page.getByRole('button', { name: 'Give it up' }).click();
+  await expect.poll(net).toEqual([]);
+  await expect(section.getByTestId('net-use')).toHaveText('0 / 1 Gbps');
+  await expect(section.locator('button:focus')).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
+
+test('a town about to fill its circuit says so in the top bar, and a press there and one on the order fix it', async ({ page }) => {
+  const errors = watchErrors(page);
+  // A town saved before there were circuits: it comes with one that fits, and here gives that up.
+  const save = readFileSync(new URL('../src/sim/testing/v4-town.save.json', import.meta.url), 'utf8');
+  await page.addInitScript((text) => {
+    localStorage.setItem('lst:autosave', text);
+    localStorage.setItem('lst:guide', '1');
+  }, save);
+  await open(page, '/');
+  const chip = page.getByTestId('hud-net');
+  await expect(chip).toBeHidden();
+  await page.evaluate(() => {
+    const lst = window.__lst!;
+    for (const c of lst.getState().internet.circuits) lst.dispatch({ type: 'cancelCircuit', circuit: c.id });
+  });
+  await expect(chip).toContainText('internet used');
+  await chip.click();
+  const office = page.getByTestId('office');
+  await expect(office).toBeVisible();
+  const needed = office.locator('.net-order.is-needed');
+  await expect(needed).toHaveCount(1);
+  await needed.click();
+  await expect(needed).toHaveCount(0);
+  await expect(office.getByTestId('net-circuits')).toContainText('arrives in');
   expect(errors).toEqual([]);
 });
 

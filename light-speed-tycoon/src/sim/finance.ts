@@ -5,6 +5,7 @@ import { dateOf, formatMonth, MONTH_LENGTHS } from './calendar';
 import { closeCustomersMonth, referralCreditsDue } from './customers';
 import { closeDebtMonth, estimateNextDebtService, reviewDebt, totalDebt } from './debt';
 import { promosRunningBetween, reviewIncumbent } from './incumbent';
+import { closeInternetMonth, estimateCircuitRent } from './internet';
 import { closeMarketingMonth } from './marketing';
 import { CAPEX_CATEGORIES, FINANCING_CATEGORIES, operatingCashFlow, REPAIR_TRAILING_MONTHS, trailingRepairs } from './metrics';
 import { checkMilestones } from './milestones';
@@ -26,6 +27,7 @@ const CATEGORY_ORDER: Record<LedgerCategory, number> = {
   install: 3,
   refund: 4,
   poleRent: 5,
+  internet: 5.5,
   overhead: 6,
   payroll: 7,
   marketing: 8,
@@ -114,6 +116,8 @@ interface CloseFlows {
    */
   overhead: number;
   poleRent: number;
+  /** Circuit rent: accrued so far plus the days left of every circuit held, from the day it is live (positive = money out). */
+  internet: number;
   /**
    * Installs still to come this month (capex, <= 0): the days left at the
    * pace of the month so far and the last closed month together, so a
@@ -143,6 +147,7 @@ function estimateCloseFlows(state: GameState): CloseFlows {
     perCustomer: Math.round((perCustomerCost(state) * (month.subscriberUnitDays + subscriberUnits(state) * left)) / daysInMonth),
     overhead: fixed.base + fixed.perPlant,
     poleRent: monthlyPoleRent(state),
+    internet: estimateCircuitRent(state, daysInMonth, left),
     installsLeft: Math.round(((installs + lastInstalls) * left) / (date.day + lastDays)),
   };
 }
@@ -170,7 +175,7 @@ function estimateCloseFlows(state: GameState): CloseFlows {
  */
 export function estimateCashAtClose(state: GameState): number {
   const f = estimateCloseFlows(state);
-  return state.finance.cash + f.revenue - f.marketing - f.perCustomer - f.overhead - f.poleRent + f.installsLeft;
+  return state.finance.cash + f.revenue - f.marketing - f.perCustomer - f.overhead - f.poleRent - f.internet + f.installsLeft;
 }
 
 /**
@@ -183,7 +188,7 @@ export function estimateCashAtClose(state: GameState): number {
  */
 export function estimateMonthOperatingCashFlow(state: GameState): number {
   const f = estimateCloseFlows(state);
-  return monthOperatingCashFlow(state) + f.revenue - f.marketing - f.perCustomer - f.overhead - f.poleRent;
+  return monthOperatingCashFlow(state) + f.revenue - f.marketing - f.perCustomer - f.overhead - f.poleRent - f.internet;
 }
 
 /**
@@ -208,7 +213,8 @@ export function monthOperatingCashFlow(state: GameState): number {
  * the sales stream (churn), taken by tick() from state.rng.sales.
  *
  * In order, every ledger entry dated the ended month's last day:
- *   1. pole rent for live aerial spans;
+ *   1. pole rent for live aerial spans, then the internet circuits' rent
+ *      (internet.closeInternetMonth);
  *   2. overhead.closeOverhead: the fixed overhead lines (round 4c/4d: the
  *      base, "Overhead for Mar 2027: office and systems", and per plant for
  *      the plant on the ended month's last day, "Plant upkeep for Mar 2027:
@@ -257,6 +263,7 @@ export function closeMonth(state: GameState, passings: number, rng: Rng): Monthl
       memo: `Pole rent for ${label}: ${groupThousands(poles)} poles x ${formatMoney(POLE_RENT_PER_POLE_PER_MONTH)}`,
     });
   }
+  closeInternetMonth(state, lastDay, ended.month, label);
   // Round 4c/4d: overhead.closeOverhead posts the fixed lines (base, per plant).
   const fixedOverhead = closeOverhead(state, lastDay, label);
 

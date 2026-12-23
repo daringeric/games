@@ -12,6 +12,8 @@ import './glossary.css';
 
 export type TelecomTermId =
   | 'co'
+  | 'circuit'
+  | 'exchange'
   | 'olt'
   | 'pon'
   | 'splitter'
@@ -42,6 +44,20 @@ export const TELECOM_TERMS: readonly TelecomTerm[] = [
     group: 'Hub',
     who: 'engineer',
     plain: 'Your network hub where internet traffic enters town and laser light starts out down your fiber.',
+  },
+  {
+    id: 'circuit',
+    term: 'Circuit',
+    group: 'Hub',
+    who: 'engineer',
+    plain: 'A line you rent from a provider to carry your town’s internet out to the exchange. The bigger it is, the more people can stream at once.',
+  },
+  {
+    id: 'exchange',
+    term: 'Exchange',
+    group: 'Hub',
+    who: 'engineer',
+    plain: 'The building where the area’s networks meet. Your circuits join your CO to the rest of the internet there.',
   },
   {
     id: 'olt',
@@ -127,6 +143,8 @@ const PATTERNS: ReadonlyArray<{ id: TelecomTermId; re: RegExp }> = [
   { id: 'strand', re: /\baerial strand(?: and lash)?\b/i },
   { id: 'makeReady', re: /\bmake-ready\b/i },
   { id: 'pon', re: /\bPON ports?\b/i },
+  { id: 'exchange', re: /\bexchange\b/i },
+  { id: 'circuit', re: /\bcircuits?\b/i },
   { id: 'olt', re: /\bOLT\b/ },
   { id: 'splitter', re: /\bsplitters?\b/i },
   { id: 'demarc', re: /\bdemarc\b/i },

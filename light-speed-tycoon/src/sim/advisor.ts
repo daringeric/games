@@ -176,6 +176,7 @@ import {
 } from './debt';
 import { estimateCashAtClose, formatMoney, groupThousands, monthlyBurn, monthlyPoleRent, runwayMonths } from './finance';
 import { activePromos, bestIncumbentAnswer } from './incumbent';
+import { circuitOffer, formatGbps, internetUse, monthlyCircuitRent, quoteCancelCircuit, spareCircuit, suggestCircuit } from './internet';
 import { channelSpec, currentMix, expectedPulls, marketingReport, marketingSwitchFactor, marketingTargetFactor, mixTotal, streetPull } from './marketing';
 import { costPerPassing, cppBand, operatingCashFlow, passingsWeightedRate, REPAIR_TRAILING_MONTHS, reportKpis, trailingRepairs } from './metrics';
 import { getService, orderFees, outageImpact, outageService, plannedService, ponPortsUsed, quoteConvert, quoteOltCard, quoteSplitter } from './network';
@@ -258,6 +259,7 @@ export const ADVICE_ORDER: readonly AdviceId[] = [
   'cashRunway',
   'addSplitter',
   'addOltCard',
+  'orderCircuit',
   'outages',
   'stormUnderground',
   'incumbentPromo',
@@ -295,6 +297,7 @@ export const ATTENTION_NOTICE_KINDS: ReadonlySet<NoticeKind> = new Set<NoticeKin
   'incumbentPromo',
   'storm',
   'digIn',
+  'internetFull',
   'gameOver',
 ]);
 
@@ -315,10 +318,14 @@ export const ADVICE_PRIORITY = {
   cashRunway: 240,
   /** Round 4c/4d: a new company's first build leads (nothing else matters until homes can sign up). */
   firstBuild: 235,
+  /** The circuits to the exchange are full: every customer in town is unhappier each day. */
+  orderCircuitSlow: 255,
   addOltCardNeeded: 230,
   addSplitterShort: 225,
   addSplitterNearlyFull: 220,
   redCppWithDebt: 215,
+  /** ... or will be before another could be live. */
+  orderCircuitSoon: 212,
   outages: 210,
   incumbentPromo: 205,
   /** Round 4c/4d: the cheap tiers dropped turns a whole segment of homes away. */
@@ -331,6 +338,8 @@ export const ADVICE_PRIORITY = {
   support: 165,
   pricing: 160,
   addOltCardNearlyFull: 150,
+  /** Rent paid for a circuit the town can do without. */
+  spareCircuit: 145,
   redCpp: 150,
   expandCash: 140,
   expandLoan: 125,
@@ -555,7 +564,7 @@ export function planFor(state: GameState, id: AdviceId): AdvicePlan | null {
 
 /**
  * Advice keys by rule (Advice.key): the rule id, then its subject.
- * `addSplitter:cabinet:<id>`, `addOltCard`, `outages:segment:<id>`,
+ * `addSplitter:cabinet:<id>`, `addOltCard`, `orderCircuit` (`orderCircuit:spare`: give one up), `outages:segment:<id>`,
  * `stormUnderground:span:<id>`, `incumbentPromo:cabinet:<id>`, `takeRate`,
  * `pricing:<tierId>`, `redCpp`, `expand:node:<id>`, and the rule id alone for
  * paymentShort, loansCalled, covenantCure, frozenSweep and cashRunway. Round
@@ -1392,7 +1401,7 @@ function matureMonthlyFlow(state: GameState, r: Readings): number {
   const price = forecast.units > 0 ? forecast.price : forecast.signupPrice;
   const fixed = fixedOverheadLines(state);
   const repairs = -trailingRepairs(state.finance.reports) / REPAIR_TRAILING_MONTHS;
-  const costs = fixed.base + fixed.perPlant + perCustomerCost(state) * units + monthlyPoleRent(state) + state.sales.marketingPerMonth + repairs;
+  const costs = fixed.base + fixed.perPlant + perCustomerCost(state) * units + monthlyPoleRent(state) + monthlyCircuitRent(state) + state.sales.marketingPerMonth + repairs;
   // Never less than the bills the last closed month brought.
   const billed = state.finance.reports.at(-1)?.totals.revenue ?? 0;
   return Math.round(Math.max(units * price, billed) - costs);
@@ -1641,6 +1650,50 @@ function addOltCardRule(state: GameState, r: Readings): AdvicePlan | null {
     : [`${situation}; add a card once cash allows (${money(cost)}).`, `The central office is nearly out of ports (${money(cost)} a card).`];
   const advice = makeAdvice('addOltCard', priority, paid ? 'Add an OLT line card' : 'Add an OLT line card when cash allows', why, OLT, 'addOltCard', { detail: `${lead} ${next}`, cost });
   return plan(advice, commands, paid ? cost : 0);
+}
+
+/** orderCircuit's tip when nothing is needed: rent still paid for a circuit the town can do without (internet.spareCircuit), once a bigger one is in. */
+function spareCircuitPlan(state: GameState): AdvicePlan | null {
+  const spare = spareCircuit(state);
+  if (!spare) return null;
+  const offer = circuitOffer(spare.offer);
+  const { capacityAfter } = quoteCancelCircuit(state, spare.id);
+  const size = formatGbps(offer.mbps);
+  const why: Wording = [`You save ${money(offer.rent)} a month, and the rest still carry ${formatGbps(capacityAfter)}.`, `You save ${money(offer.rent)} a month.`];
+  const detail = `Your customers use ${formatGbps(internetUse(state).peakMbps)} at the busiest hour, and without this circuit the others still carry ${formatGbps(capacityAfter)}.`;
+  const advice = makeAdvice('orderCircuit', ADVICE_PRIORITY.spareCircuit, [`Give up a ${size} internet circuit`], why, OLT, 'orderCircuit:spare', { detail });
+  return plan(advice, [{ type: 'cancelCircuit', circuit: spare.id }], 0);
+}
+
+/**
+ * orderCircuit (important): the circuits to the exchange are full (slow
+ * evenings), or would be before a new one could be live
+ * (internet.suggestCircuit, which also picks the size): its setup fee, its
+ * rent and how it is paid. Open the CO.
+ */
+function orderCircuitRule(state: GameState, r: Readings): AdvicePlan | null {
+  const id = suggestCircuit(state);
+  if (id === null) return spareCircuitPlan(state);
+  const use = internetUse(state);
+  const offer = circuitOffer(id);
+  const slow = use.share > 1;
+  const size = formatGbps(offer.mbps);
+  const paid = purchaseFunding(state, r, offer.setup);
+  const carries = formatGbps(use.capacityMbps + use.orderedMbps);
+  const busy = `Your customers use ${formatGbps(use.peakMbps)} at the busiest hour and your circuits carry ${carries}`;
+  const detail =
+    `${busy}${slow ? ', so evenings are slow and customers are starting to leave' : ''}. ` +
+    `A ${size} circuit from ${offer.provider} costs ${money(offer.setup)} to set up and ${money(offer.rent)} a month, and takes ${offer.days} days${paid ? paid.text : `, once cash covers it and ${keepWhat(r)}.`}`;
+  const price = `${money(offer.setup)}, then ${money(offer.rent)} a month.`;
+  const lead = slow ? 'Evenings are slow' : `Use will pass ${carries} soon`;
+  const why: Wording = paid
+    ? paid.cash
+      ? [`${lead}: more internet is ${price}`, `${lead}: ${price}`]
+      : [`${lead}: borrow ${money(paid.borrow)} for more, then ${money(offer.rent)} a month.`, `${lead}: ${price}`]
+    : [`${lead}; order it once cash allows (${money(offer.setup)}).`, `Order it once cash allows (${money(offer.setup)}).`];
+  const title: Wording = paid ? [`Order a ${size} internet circuit`] : [`Order a ${size} circuit when cash allows`];
+  const advice = makeAdvice('orderCircuit', slow ? ADVICE_PRIORITY.orderCircuitSlow : ADVICE_PRIORITY.orderCircuitSoon, title, why, OLT, 'orderCircuit', { detail, cost: offer.setup });
+  return plan(advice, paid ? [...paid.commands, { type: 'orderCircuit', offer: id }] : [], paid ? offer.setup : 0);
 }
 
 /**
@@ -2814,7 +2867,7 @@ function betterExpand(plan: BuildOutPlan, node: NodeId, customers: number, best:
 function firstBuildPays(state: GameState, r: Readings, plan: BuildOutPlan & { lit?: readonly SegmentId[] }, target: number): boolean {
   const margin = r.forecast().signupPrice - perCustomerCost(state);
   const fixed = fixedOverheadLines(state);
-  const costs = fixed.base + fixed.perPlant + monthlyPoleRent(state) + state.sales.marketingPerMonth + planRunningCost(state, plan);
+  const costs = fixed.base + fixed.perPlant + monthlyPoleRent(state) + monthlyCircuitRent(state) + state.sales.marketingPerMonth + planRunningCost(state, plan);
   return target * margin > costs;
 }
 
@@ -3504,6 +3557,7 @@ const RULES: Record<AdviceId, Rule> = {
   cashRunway: cashRunwayRule,
   addSplitter: addSplitterRule,
   addOltCard: addOltCardRule,
+  orderCircuit: orderCircuitRule,
   outages: outagesRule,
   stormUnderground: stormUndergroundRule,
   incumbentPromo: incumbentPromoRule,
@@ -3529,6 +3583,7 @@ const CATEGORY_RANK: Record<LedgerCategory, number> = {
   install: 3,
   refund: 4,
   poleRent: 5,
+  internet: 5.5,
   overhead: 6,
   payroll: 7,
   marketing: 8,
@@ -3602,6 +3657,7 @@ const MONEY_PLACE: Record<LedgerCategory, { group: MoneyGroupKey | 'in'; line: M
   overhead: { group: 'running', line: 'overhead' },
   payroll: { group: 'running', line: 'payroll' },
   poleRent: { group: 'running', line: 'poleRent' },
+  internet: { group: 'running', line: 'internet' },
   marketing: { group: 'running', line: 'marketing' },
   repair: { group: 'running', line: 'repair' },
   other: { group: 'running', line: 'otherOut' },

@@ -23,6 +23,7 @@ import { closesUntilAcceleration, creditAvailable, newDebt, termCapacity, totalD
 import { applyCommand, newGame, runDays, tick } from './game';
 import { getService } from './network';
 import { deserialize, fnv1a, hashState, SaveError, serialize } from './save';
+import { newInternet } from './internet';
 import { CHANNEL_IDS, defaultMix, mixTotal, newMarketing } from './marketing';
 import { deriveSeed } from './rng';
 import { newSales, subscriberUnits } from './sales';
@@ -993,6 +994,23 @@ function v2Fixture(name: 'v2-grid' | 'v2-town'): string {
 }
 
 /**
+ * Take the internet circuits back out of a game just brought forward: a town
+ * that already uses most of what its CO came with was given one more, live
+ * that day, and told so in one notice (internet.seedCircuits).
+ */
+function withoutCircuits(copy: Save): void {
+  const [given] = copy.internet.circuits;
+  if (given !== undefined) {
+    expect(copy.internet.circuits).toEqual([{ id: copy.nextId - 1, offer: 'gig1', liveDay: copy.day }]);
+    copy.nextId--;
+    expect(copy.notices.pop()).toMatchObject({ kind: 'rulesUpdated', message: expect.stringContaining('circuits you rent') });
+    copy.nextNoticeId--;
+  }
+  expect({ ...copy.internet, circuits: [] }).toEqual(newInternet());
+  delete copy.internet;
+}
+
+/**
  * A migrated game with everything round 4 added taken out again (the weather
  * stream and state, span outages and conversions, price locks, the promo
  * settings, the frozen counters) and the marketing mix, to compare with the
@@ -1005,6 +1023,7 @@ function withoutRound4(state: GameState): Save {
   // The marketing mix: the save's own budget over the default mix, nothing learned yet.
   expect(copy.marketing).toEqual(newMarketing(state.seed, copy.sales.marketingPerMonth, copy.sales.month.marketingDollarDays));
   delete copy.marketing;
+  withoutCircuits(copy);
   delete copy.weather;
   for (const span of copy.network.spans) {
     expect(span.outage).toBeNull();
@@ -1060,8 +1079,8 @@ describe('schemaVersion 2 saves', () => {
     const { schemaVersion: _to, debt: _debt, ...rest } = withoutRound4(state);
     expect(rest).toEqual(kept);
     expect(state.finance.reports.every((r) => r.debt === undefined)).toBe(true);
-    // Nothing to explain: the rules that changed in round 3 do not take anything away.
-    expect(state.notices).toEqual(v2.notices);
+    // Nothing to explain but the circuits: the rules that changed in round 3 do not take anything away.
+    expect(rest.notices).toEqual(v2.notices);
 
     // Same key order as a fresh game, so a migrated game hashes like a fresh one.
     expect(Object.keys(state)).toEqual(Object.keys(newGame(state.seed, { city: state.city })));
@@ -1190,7 +1209,7 @@ describe('schemaVersion 3 saves', () => {
     expect(rest.notices.slice(0, v3.notices.length)).toEqual(kept.notices);
     expect({ ...rest, notices: kept.notices, nextNoticeId: kept.nextNoticeId }).toEqual(kept);
     expect(rest.nextNoticeId).toBe(v3.nextNoticeId + added);
-    expect(state.notices.slice(v3.notices.length).map((n) => n.kind)).toEqual(Array.from({ length: added }, () => 'rulesUpdated'));
+    expect(rest.notices.slice(v3.notices.length).map((n: Save) => n.kind)).toEqual(Array.from({ length: added }, () => 'rulesUpdated'));
 
     // Same key order as a fresh game everywhere round 4 added keys, so a migrated game hashes like a fresh one.
     const fresh = newGame(state.seed, { city: state.city });
@@ -1534,6 +1553,7 @@ describe('v4 saves from before the marketing mix', () => {
     const copy: Save = structuredClone(state);
     delete copy.rng.marketing;
     delete copy.marketing;
+    withoutCircuits(copy);
     for (const street of copy.customers.streets) {
       expect(street.organic).toBe(street.awareness);
       delete street.organic;

@@ -15,6 +15,7 @@ import {
   INCUMBENT_DOWN_MBPS,
   INCUMBENT_PRICE,
   INSOLVENCY_GRACE_MONTHS,
+  INTERNET_INCLUDED_MBPS,
   OLT_CARD_COST,
   OLT_PORTS_PER_CARD,
   OLT_START_PON_PORTS,
@@ -24,6 +25,7 @@ import {
   SPLIT_RATIO,
   UNDERGROUND_COST_PER_FT,
 } from '../sim/balance';
+import { formatGbps } from '../sim/internet';
 import './guide.css';
 import cablePicture from '../assets/guide/cable.webp?url';
 import cabinetPicture from '../assets/guide/cabinet.webp?url';
@@ -174,7 +176,7 @@ export function guidePages(by: { touch: boolean; narrow: boolean }): GuidePage[]
       text: 'Building costs a lot at once; customer bills come in slowly. Each month end you see where the money went, and your next step.',
       items: [
         { look: { pic: 'people' }, name: 'Money in', text: 'What your customers pay every month.' },
-        { look: { pic: 'wrench' }, name: 'Money out', text: 'Building, crews, pole rent, repairs and loan payments.' },
+        { look: { pic: 'wrench' }, name: 'Money out', text: 'Building, crews, pole rent, internet circuits, repairs and loan payments.' },
         { look: { toy: 'bank' }, name: 'Bank', text: 'Borrow to build faster, and pay it back every month.' },
         { look: { pic: 'warn' }, name: 'Stay above $0', text: `${INSOLVENCY_GRACE_MONTHS} month ends in a row below it and the company closes.` },
       ],
@@ -203,6 +205,7 @@ export function guidePages(by: { touch: boolean; narrow: boolean }): GuidePage[]
       items: [
         { look: { face: 'engineer', mood: 'delighted' }, name: 'Ask Juno', text: 'Your engineer finds the best streets for the money you want to spend, and can order them for you.' },
         { look: { pic: 'co' }, name: 'CO ports', text: `Every splitter uses one of your ${OLT_START_PON_PORTS} PON ports. Open CO in the top bar to add ${OLT_PORTS_PER_CARD} more for ${formatMoney(OLT_CARD_COST)}.` },
+        { look: { pic: 'globe' }, name: 'Internet', text: `Your CO starts with ${formatGbps(INTERNET_INCLUDED_MBPS)}. Rent more there before it fills up, or evenings get slow.` },
       ],
     },
     {

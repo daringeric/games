@@ -68,6 +68,7 @@ import {
   INSTALL_COST_HOME,
   INSTALL_COST_MDU_UNIT,
   INSTALL_COST_SMB,
+  INTERNET_OFFERS,
   LATE_FEE_MIN,
   LATE_FEE_SHARE,
   LEVERAGE_SPREAD_BANDS,
@@ -108,6 +109,7 @@ import {
   REFERRAL_WOM_MULTIPLIER,
   PROMO_BOOST_YOUNG_MONTHS,
 } from '../sim/balance';
+import { formatGbps } from '../sim/internet';
 import { formatDate } from '../sim/calendar';
 import type { SupportLevel } from '../sim/types';
 import { openSheet } from './confirm';
@@ -186,6 +188,10 @@ export function rateCardSections(): RateSection[] {
         { label: 'OLT line card', value: formatMoney(OLT_CARD_COST), note: `+${formatNumber(OLT_PORTS_PER_CARD)} PON ports in your CO’s Optical Line Terminal` },
         { label: 'Cabinet reach', value: formatFeet(CABINET_REACH_FT), note: 'Measured along live cable from the cabinet' },
       ],
+    },
+    {
+      title: 'Internet circuits',
+      rows: INTERNET_OFFERS.map((o) => ({ label: `${formatGbps(o.mbps)} circuit`, value: `${formatMoney(o.rent)}/mo`, note: `${o.provider}: plus ${formatMoney(o.setup)} setup, live in ${plural(o.days, 'day')}` })),
     },
     {
       title: 'Connections',
@@ -553,6 +559,7 @@ export const RATE_SECTION_PIC: Readonly<Record<string, PictureId>> = {
   Cable: 'ground',
   'Per order and per pole': 'ruler',
   Equipment: 'cabinet',
+  'Internet circuits': 'globe',
   Connections: 'houseCustomer',
   'Running costs': 'calendar',
   Customers: 'people',

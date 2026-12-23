@@ -292,6 +292,7 @@ export function growthGeometry(series: readonly GrowthPoint[]): GrowthGeometry {
 export const HAPPINESS_WORDS: Readonly<Record<HappinessReason, { happy: string; unhappy: string }>> = {
   support: { happy: 'Great support', unhappy: 'Basic support is slow to help' },
   outages: { happy: 'No outages', unhappy: 'Outages in the last few months' },
+  slowInternet: { happy: 'Fast in the evening', unhappy: 'Slow in the evening: your internet circuits are full' },
   priceVsCable: { happy: 'Cheaper than cable here', unhappy: 'Cable is cheaper here right now' },
   priceVsMarket: { happy: 'A fair price', unhappy: 'Paying more than the usual price' },
   goodDeal: { happy: 'A good deal on price', unhappy: 'Paying more than the usual price' },
@@ -303,6 +304,7 @@ export const HAPPINESS_WORDS: Readonly<Record<HappinessReason, { happy: string; 
 export const HAPPINESS_SHORT: Readonly<Record<HappinessReason, { pic: PictureId; happy: string; unhappy: string }>> = {
   support: { pic: 'headset', happy: 'Great support', unhappy: 'Slow support' },
   outages: { pic: 'down', happy: 'No outages', unhappy: 'Outages' },
+  slowInternet: { pic: 'globe', happy: 'Fast evenings', unhappy: 'Slow evenings' },
   priceVsCable: { pic: 'tv', happy: 'Beats cable', unhappy: 'Cable is cheaper' },
   priceVsMarket: { pic: 'tag', happy: 'Fair price', unhappy: 'Pricey' },
   goodDeal: { pic: 'tag', happy: 'Good deal', unhappy: 'Pricey' },

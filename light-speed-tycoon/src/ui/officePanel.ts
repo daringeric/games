@@ -1,5 +1,6 @@
 // The central-office window: all the electronics in town on one screen. The
-// CO's ports and the line cards that add more, then every cabinet with how
+// CO's ports and the line cards that add more, the circuits to the internet
+// (internetSection.ts), then every cabinet with how
 // full it is, a button that upgrades it on the spot (addSplitter) and one that
 // finds it on the map. A plan of the town beside the list (above it on a phone)
 // shows where each one stands, by the letter on its row; pointing at either
@@ -22,6 +23,7 @@ import { formatMoney, formatNumber, plural } from './format';
 import { creditHint, fundsOf } from './funding';
 import { addExplain, capEl, cashMeterEl, dotsEl, factEl, pic, portsMeterEl, shortProblem } from './glance';
 import { annotateTerms, closeTermPopover } from './glossary';
+import { InternetSection } from './internetSection';
 import { ignoreOpeningTap } from './mapPanel';
 import { cabinetLetter, cabinetOrder, cabinetRows, officeSays } from './office';
 import type { CabinetRow } from './office';
@@ -87,6 +89,7 @@ interface Dom {
   list: HTMLElement;
   rows: Map<CabinetId, RowDom>;
   plan: TownPlan;
+  net: InternetSection;
 }
 
 export class OfficePanel {
@@ -171,10 +174,12 @@ export class OfficePanel {
     const count = el('span');
     const empty = el('p', { class: 'office-empty' }, [pic('cabinet'), el('span', { text: 'No cabinets yet. Pick Cabinet on the map and put one on your cable.' })]);
     const list = el('ul', { class: 'office-cabinets', attrs: { 'data-testid': 'office-cabinets' } });
+    const net = new InternetSection(this.session, this.toasts, () => this.refresh());
     const plan = new TownPlan((id) => this.pick(id, true), (id) => this.point(id));
     sheet.body.append(
       el('div', { class: 'host' }, [face, el('div', { class: 'host-bubble' }, [says, capEl(`${CAST.engineer.name}, ${CAST.engineer.job.toLowerCase()}`)])]),
       co,
+      net.root,
       el('div', { class: 'office-main' }, [
         el('section', { class: 'office-list', attrs: { 'aria-label': 'Cabinets' } }, [
           el('div', { class: 'office-list-head' }, [el('h3', {}, [pic('cabinet'), count]), el('p', { class: 'office-words' }, [`Upgrade: ${formatMoney(SPLITTER_COST)}, room for ${SPLIT_RATIO} more customers, uses 1 port`])]),
@@ -184,7 +189,7 @@ export class OfficePanel {
         plan.root,
       ]),
     );
-    this.dom = { face, says, ports, dots, cards, add, price, cash, blocked, credit, count, empty, list, rows: new Map(), plan };
+    this.dom = { face, says, ports, dots, cards, add, price, cash, blocked, credit, count, empty, list, rows: new Map(), plan, net };
     this.refresh();
   }
 
@@ -227,6 +232,7 @@ export class OfficePanel {
     dom.blocked.set(first === undefined ? null : { ...shortProblem(first), detail: sentences([...quote.reasons, credit]) });
     dom.credit.set(first !== undefined || credit === '' ? null : { pic: 'bank', text: 'The Bank can help', tone: 'plain', detail: credit });
 
+    dom.net.update(state);
     const rows = cabinetRows(state, this.homesWaiting(state));
     const says = officeSays(state, rows);
     this.draw(dom.face, says.mood, () => [faceEl('engineer', says.mood, 'face-lg')]);

@@ -36,6 +36,10 @@ export function newsOf(notice: Notice, state: GameState): News {
       return say('engineer', 'worried', 'cabinetFull', 'Cabinet full');
     case 'oltFull':
       return say('engineer', 'worried', 'dots', 'CO is full');
+    case 'internetFull':
+      return say('care', 'alarmed', 'globe', 'Internet is slow: circuits full');
+    case 'circuitLive':
+      return say('engineer', 'delighted', 'globe', 'New circuit is live');
     case 'serviceLost':
       return say('care', 'alarmed', 'leave', 'Customers cut off');
     case 'insolvencyWarning': {
@@ -94,7 +98,7 @@ export function newsOf(notice: Notice, state: GameState): News {
   }
 }
 
-export type AlertKey = 'cash' | 'outage' | 'dark' | 'cabinetFull' | 'coFull' | 'installs' | 'bank' | 'cableDeal';
+export type AlertKey = 'cash' | 'outage' | 'dark' | 'cabinetFull' | 'coFull' | 'internet' | 'installs' | 'bank' | 'cableDeal';
 
 export interface Alert {
   key: AlertKey;
@@ -167,6 +171,11 @@ export function alertsOf(state: GameState): Alert[] {
   if (ponPortsUsed(state) >= state.network.olt.ponPorts) {
     add({ key: 'coFull', who: 'engineer', mood: 'worried', pic: 'dots', tone: 'warn', count: 1, text: 'CO is full', detail: 'Add a line card before the next cabinet or splitter.', go: [{ kind: 'openPanel', panel: 'olt' }] });
   }
+  if (state.internet.slowSince !== null) {
+    const arriving = Math.min(...state.internet.circuits.filter((c) => c.liveDay > state.day).map((c) => c.liveDay - state.day));
+    const help = Number.isFinite(arriving) ? `More arrives in ${plural(arriving, 'day')}.` : 'Order another circuit at the CO.';
+    add({ key: 'internet', who: 'care', mood: 'worried', pic: 'globe', tone: 'danger', count: 1, text: 'Internet is slow', detail: `Your circuits are full at the busiest hour, and customers mind. ${help}`, go: [{ kind: 'openPanel', panel: 'olt' }] });
+  }
   if (state.sales.installsPaused && state.finance.cash >= 0) {
     add({ key: 'installs', who: 'accountant', mood: 'worried', pic: 'join', tone: 'warn', count: 1, text: 'No cash for installs', detail: 'New customers are waiting until cash covers their installs.', go: [{ kind: 'openPanel', panel: 'bank' }] });
   }
@@ -201,6 +210,7 @@ export function alertsOf(state: GameState): Alert[] {
 export const NOTICE_ALERT: Partial<Record<Notice['kind'], AlertKey>> = {
   cabinetFull: 'cabinetFull',
   oltFull: 'coFull',
+  internetFull: 'internet',
   installsPaused: 'installs',
   incumbentPromo: 'cableDeal',
 };

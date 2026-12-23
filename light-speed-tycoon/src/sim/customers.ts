@@ -214,6 +214,7 @@ import {
   wearAfter,
   wearFactor,
 } from './marketing';
+import { slowInternetScore } from './internet';
 import { getService, litSinceDays, ponPortsUsed } from './network';
 import { perCustomerCost } from './overhead';
 import {
@@ -799,6 +800,8 @@ interface HappinessContext {
   /** Memories age against this day. */
   day: number;
   support: number;
+  /** What slow evenings take off everyone's score (internet.slowInternetScore). */
+  slow: number;
   cable: Map<CabinetId, number>;
   /** Price factors of a unit paying its tier's list price, by cable price, kind and tier (filled as asked: most units pay the list price). */
   atList: Map<number, Map<string, PriceScores>>;
@@ -806,7 +809,7 @@ interface HappinessContext {
 
 function happinessContext(state: GameState, opts: { supportLevel?: SupportLevel; priceDay?: number } = {}): HappinessContext {
   const level = opts.supportLevel ?? state.customers.supportLevel;
-  return { state, day: state.day, support: SUPPORT_LEVELS[level]?.happiness ?? 0, cable: cablePricesOn(state, opts.priceDay ?? state.day), atList: new Map() };
+  return { state, day: state.day, support: SUPPORT_LEVELS[level]?.happiness ?? 0, slow: slowInternetScore(state), cable: cablePricesOn(state, opts.priceDay ?? state.day), atList: new Map() };
 }
 
 /** priceScores of a unit paying `paid`, from the context's list-price table when that is what it pays. */
@@ -868,6 +871,7 @@ function happinessOf(ctx: HappinessContext, account: Account): AccountHappiness 
     if (score !== 0) factors.push({ reason, score });
   };
   push('support', ctx.support);
+  push('slowInternet', ctx.slow);
   push('outages', s.memory.outages);
   push('priceVsCable', s.price.priceVsCable);
   push('priceVsMarket', s.price.priceVsMarket);
@@ -909,7 +913,7 @@ export function streetHappiness(state: GameState, supportLevel?: SupportLevel): 
       out.set(parcel.segment, row);
     }
     row.units += s.units;
-    if (s.base + ctx.support >= HAPPY_SCORE_MIN) row.happy += s.units;
+    if (s.base + ctx.support + ctx.slow >= HAPPY_SCORE_MIN) row.happy += s.units;
   }
   return out;
 }
@@ -942,7 +946,7 @@ export function regularChurnReader(state: GameState, priceDay: number = state.da
     }
     const kind = state.city.parcels[account.parcel]?.kind ?? 'home';
     const p = priceScores(tier, kind, paid, pricing.smbMultiplier, ctx.cable.get(account.cabinet) ?? INCUMBENT_PRICE);
-    const score = ctx.support + memory + p.priceVsCable + p.priceVsMarket + p.goodDeal;
+    const score = ctx.support + ctx.slow + memory + p.priceVsCable + p.priceVsMarket + p.goodDeal;
     const all = churnFromScore(score);
     const without = churnFromScore(score - p.priceVsCable);
     return { regular: Math.min(all, without), cable: Math.max(0, all - without) };
@@ -1768,7 +1772,7 @@ export function forecastCustomers(state: GameState, opts: ForecastOptions = {}):
         // Every signup gets the promo's lock while one is set (sales.promoLock), valued or not.
         const paid = promo ? Math.min(tier.price, promoPrice(tier.price, promo.percentOff)) : tier.price;
         const q = paid === tier.price ? p : priceScores(tier.id, 'home', paid, pricing.smbMultiplier, price);
-        tiers.push({ share, score: ctx.support + p.priceVsCable + p.priceVsMarket + p.goodDeal, promoScore: ctx.support + q.priceVsCable + q.priceVsMarket + q.goodDeal });
+        tiers.push({ share, score: ctx.support + ctx.slow + p.priceVsCable + p.priceVsMarket + p.goodDeal, promoScore: ctx.support + ctx.slow + q.priceVsCable + q.priceVsMarket + q.goodDeal });
         list += share * tier.price;
       }
       model = { take, deal: dealFactors(pricing, price, offer), tiers, price: list };
@@ -1864,7 +1868,7 @@ export function forecastCustomers(state: GameState, opts: ForecastOptions = {}):
     if (open > 0) row.installs += open * installCost(parcel.kind, true) + (parcel.kind === 'mdu' && !routers.has(id) ? installCost('mdu', false) - installCost('mdu', true) : 0);
     if (account) {
       const s = accountScores(ctx, account);
-      const score = s.base + ctx.support;
+      const score = s.base + ctx.support + ctx.slow;
       const e = exposureOf(parcel.segment);
       // A customer remembering an outage now keeps that memory's score; the others carry the street's expected share of one.
       const h = s.memory.outages < 0 ? { happy: score >= HAPPY_SCORE_MIN ? 1 : 0, churn: churnFromScore(score) + e.churn } : exposed(score, e);

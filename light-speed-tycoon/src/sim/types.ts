@@ -393,6 +393,7 @@ export type LedgerCategory =
   | 'install' // drops, ONTs, installs, MDU building routers (connect capex)
   | 'refund' // money back for cancelled orders (positive), or a 0 memo for no-refund removals
   | 'poleRent'
+  | 'internet' // circuits to the exchange: setup fees and rent (operating cost, negative)
   | 'revenue' // subscriber billing at month close (positive)
   | 'overhead' // fixed monthly overhead plus per-subscriber support cost
   | 'payroll'
@@ -1074,6 +1075,8 @@ export type NoticeKind =
   | 'incumbentPromoEnded' // round 4: an incumbent promo ended (Notice.cabinet set)
   | 'storm' // round 4: a storm hit and damaged spans (outages, repair cost)
   | 'digIn' // round 4: an excavator cut an underground span
+  | 'internetFull' // the busiest hour uses more than the circuits carry: slow evenings
+  | 'circuitLive' // a circuit on order went live
   | 'serviceRestored' // round 4: repairs finished and interrupted streets have service again
   | 'gameOver' // insolvency or default ended the game
   | 'milestone';
@@ -1355,6 +1358,30 @@ export interface CustomersState {
   month: CustomersMonth;
 }
 
+/** The sizes of circuit for rent (balance.INTERNET_OFFERS). */
+export type CircuitOfferId = 'gig1' | 'gig10';
+
+/** One rented circuit between the CO and the exchange, live or on order. */
+export interface Circuit {
+  /** From GameState.nextId. */
+  id: number;
+  offer: CircuitOfferId;
+  /** The day it carries traffic and rent starts. */
+  liveDay: number;
+}
+
+/** The town's way out to the internet (internet.ts). */
+export interface InternetState {
+  /** Rented circuits, oldest order first (the one that comes with the CO is not listed). */
+  circuits: Circuit[];
+  /** How fed up customers are with slow evenings, 0..internet.STRAIN_MAX. */
+  strain: number;
+  /** The day use went over what the circuits carry, while it is. */
+  slowSince: number | null;
+  /** The open month: rent x days so far (posted at the close over the month's days). */
+  month: { rentDollarDays: number };
+}
+
 export interface GameState {
   schemaVersion: 4;
   seed: number;
@@ -1374,6 +1401,8 @@ export interface GameState {
   customers: CustomersState;
   /** The marketing mix, its results and the town's hidden taste (marketing.newMarketing(seed) for a new game). */
   marketing: MarketingState;
+  /** The circuits to the exchange and how slow evenings have been (internet.newInternet() for a new game). */
+  internet: InternetState;
   /** Round 4: storms and the month's outage totals (weather.newWeather() for a new game). */
   weather: Weather;
   /** Round 4b: snoozed and recently shown suggestions (advisor.newAdvisorState() for a new game). */
@@ -1413,6 +1442,10 @@ export type Command =
   | { type: 'removeCabinet'; cabinet: CabinetId }
   /** Buy one OLT line card at the CO (+OLT_PORTS_PER_CARD PON ports). */
   | { type: 'addOltCard' }
+  /** Order a circuit from the CO to the exchange: its setup fee now, rent from the day it is live. */
+  | { type: 'orderCircuit'; offer: CircuitOfferId }
+  /** Give up a rented circuit, live or on order: gone at once, no money back. */
+  | { type: 'cancelCircuit'; circuit: number }
   /**
    * Replace every tier's price and offered flag (each TierId exactly once) and
    * the SMB multiplier. Free. Round 4: a price rise reaches today's
@@ -2162,6 +2195,7 @@ export type AdviceId =
   | 'frozenSweep' // frozen: the sweep and the countdown to acceleration, and what lifts the freeze
   | 'cashRunway' // runway short or installs paused: credit line / slow builds
   | 'addSplitter' // a cabinet is full (or nearly): add a splitter there
+  | 'orderCircuit' // the circuits to the exchange are full, or will be before another could be live
   | 'addOltCard' // OLT PON ports nearly or all used: buy a line card
   | 'outages' // spans are out after a storm: what it is costing
   | 'stormUnderground' // aerial spans hit repeatedly: convert or build underground there
@@ -2355,6 +2389,7 @@ export type MoneyLineKey =
   | 'overhead'
   | 'payroll'
   | 'poleRent'
+  | 'internet'
   | 'marketing'
   | 'campaigns'
   | 'referrals'
@@ -2503,8 +2538,9 @@ export type HappinessBucket = 'happy' | 'okay' | 'unhappy';
  *   goodDeal      - pays less than the market's price for the tier;
  *   priceStep     - its price stepped up recently;
  *   installWait   - waited to be connected.
+ *   slowInternet  - the circuits to the exchange are full: slow evenings (internet.slowInternetScore).
  */
-export type HappinessReason = 'support' | 'outages' | 'priceVsCable' | 'priceVsMarket' | 'goodDeal' | 'priceStep' | 'installWait';
+export type HappinessReason = 'support' | 'outages' | 'slowInternet' | 'priceVsCable' | 'priceVsMarket' | 'goodDeal' | 'priceStep' | 'installWait';
 
 export interface HappinessFactor {
   reason: HappinessReason;

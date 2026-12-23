@@ -37,12 +37,14 @@ import {
   OLT_MAX_CARDS,
   OLT_PORTS_PER_CARD,
   START_YEAR,
+  INTERNET_CIRCUITS_MAX,
 } from './balance';
 import { isAdviceKey, newAdvisorState } from './advisor';
 import { dateOf, formatMonth } from './calendar';
 import { COMPANY_NAME_MAX, defaultCompanyName, normalizeCompanyName } from './company';
 import { AWARENESS_PPM, newCustomers, seedStreets } from './customers';
 import { formatMoney, groupThousands } from './finance';
+import { newInternet, seedCircuits, STRAIN_MAX } from './internet';
 import { MARKETING_PPM, newMarketing } from './marketing';
 import { getService } from './network';
 import { postNotice } from './notices';
@@ -83,6 +85,7 @@ import type {
   SupportLevel,
   TierId,
   Zone,
+  CircuitOfferId,
 } from './types';
 import { CUT_OFF_DAYS_MAX, newWeather } from './weather';
 
@@ -181,11 +184,13 @@ export function deserialize(json: string): GameState {
     );
   }
   const withoutCustomers = !('customers' in raw);
+  const withoutInternet = !('internet' in raw);
   upgradeEarlyV4(raw);
   checkState(raw, 4);
   const state = raw as unknown as GameState;
   // Round 4c/4d fix: a v4 save from before round 4c/4d gets its lit streets seeded from its plant (customers.seedStreets).
   if (withoutCustomers) seedStreets(state);
+  if (withoutInternet) seedCircuits(state);
   return state;
 }
 
@@ -218,6 +223,9 @@ export function deserialize(json: string): GameState {
  *   every street's organic awareness = its awareness (past marketing is
  *   nobody's to claim); every campaign record's outcome = 'solid' (what it
  *   was priced and played as).
+ * - Before the internet circuits: internet = internet.newInternet() right
+ *   after `marketing`, with a circuit that carries what the town already
+ *   uses once the save checks out (internet.seedCircuits, in deserialize).
  */
 function upgradeEarlyV4(save: Json): void {
   const weather = save.weather;
@@ -255,6 +263,7 @@ function upgradeEarlyV4(save: Json): void {
   const seed = isWhole(save.seed, UINT32_MAX) ? save.seed : 0;
   if (isRecord(save.rng) && !('marketing' in save.rng)) insertAfter(save.rng, 'weather', 'marketing', deriveSeed(seed, 'marketing'));
   if (!('marketing' in save) && isRecord(sales)) insertAfter(save, 'customers', 'marketing', spreadBudget(seed, sales));
+  if (!('internet' in save)) insertAfter(save, 'marketing', 'internet', newInternet());
   const customers = save.customers;
   if (isRecord(customers)) {
     if (Array.isArray(customers.streets)) {
@@ -308,6 +317,7 @@ function toCurrent(v3: V3State): GameState {
   noteFrozenRules(state);
   // Round 4c/4d fix: the lit streets' awareness and lit days from the plant, not as if lit today.
   seedStreets(state);
+  seedCircuits(state);
   return state;
 }
 
@@ -370,7 +380,7 @@ export type V3Account = Omit<Account, 'locks'>;
 /** A month's sales accruals as schemaVersion 2 and 3 saved them (no outage credits). */
 export type V3MonthAccrual = Omit<MonthAccrual, 'outageCreditDollarDays'>;
 /** A schemaVersion 3 game: the round-3 shape (no company, weather, locks, promos, frozen counters or advisor). */
-export type V3State = Omit<GameState, 'schemaVersion' | 'company' | 'rng' | 'network' | 'debt' | 'sales' | 'customers' | 'marketing' | 'weather' | 'advisor'> & {
+export type V3State = Omit<GameState, 'schemaVersion' | 'company' | 'rng' | 'network' | 'debt' | 'sales' | 'customers' | 'marketing' | 'internet' | 'weather' | 'advisor'> & {
   schemaVersion: 3;
   rng: { events: number; sales: number };
   network: Omit<Network, 'spans'> & { spans: V3Span[] };
@@ -498,6 +508,7 @@ export function migrateV3toV4(v3: V3State): GameState {
     },
     customers: newCustomers(),
     marketing: newMarketing(v3.seed, sales.marketingPerMonth, sales.month.marketingDollarDays),
+    internet: newInternet(),
     weather: newWeather(),
     advisor: newAdvisorState(),
     milestones: v3.milestones,
@@ -755,6 +766,8 @@ const NOTICE_KINDS = members<NoticeKind>({
   incumbentPromoEnded: true,
   storm: true,
   digIn: true,
+  internetFull: true,
+  circuitLive: true,
   serviceRestored: true,
   gameOver: true,
   milestone: true,
@@ -770,6 +783,8 @@ const V4_NOTICE_KINDS: readonly NoticeKind[] = [
   'incumbentPromoEnded',
   'storm',
   'digIn',
+  'internetFull',
+  'circuitLive',
   'serviceRestored',
 ];
 /** Notice kinds a schemaVersion 3 save can contain. */
@@ -798,6 +813,7 @@ const LEDGER_CATEGORIES = members<LedgerCategory>({
   install: true,
   refund: true,
   poleRent: true,
+  internet: true,
   revenue: true,
   overhead: true,
   payroll: true,
@@ -808,8 +824,8 @@ const LEDGER_CATEGORIES = members<LedgerCategory>({
   loanProceeds: true,
   other: true,
 });
-/** Categories a schemaVersion 3 save can contain (no repairs). */
-const V3_LEDGER_CATEGORIES: readonly LedgerCategory[] = LEDGER_CATEGORIES.filter((c) => c !== 'repair');
+/** Categories a schemaVersion 3 save can contain (no repairs, no internet circuits). */
+const V3_LEDGER_CATEGORIES: readonly LedgerCategory[] = LEDGER_CATEGORIES.filter((c) => c !== 'repair' && c !== 'internet');
 /** Categories a schemaVersion 2 save can contain (no financing flows but the never-posted 'interest'). */
 const V2_LEDGER_CATEGORIES: readonly LedgerCategory[] = V3_LEDGER_CATEGORIES.filter((c) => c !== 'principal' && c !== 'loanProceeds');
 /** Categories a schemaVersion 1 save can contain. */
@@ -820,6 +836,7 @@ const LEDGER_CATEGORIES_BY_VERSION: Record<Version, readonly LedgerCategory[]> =
   3: V3_LEDGER_CATEGORIES,
   4: LEDGER_CATEGORIES,
 };
+const CIRCUIT_OFFERS = members<CircuitOfferId>({ gig1: true, gig10: true });
 const OUTAGE_CAUSES = members<OutageCause>({ storm: true, digIn: true });
 const CONVERSION_STAGES: readonly BuildStage[] = ['permitting', 'constructing'];
 const LOCK_REASONS = members<PriceLockReason>({ grandfather: true, notice: true, promo: true, retention: true });
@@ -990,6 +1007,7 @@ function checkState(save: Json, version: Version): void {
   checkSales(obj(save.sales, 'sales'), ctx);
   if (version >= 4) checkCustomers(obj(save.customers, 'customers'), ctx);
   if (version >= 4) checkMarketing(obj(save.marketing, 'marketing'));
+  if (version >= 4) checkInternet(obj(save.internet, 'internet'), ctx);
   checkProgress(save, ctx);
 }
 
@@ -1100,6 +1118,23 @@ function checkMarketing(marketing: Json): void {
     });
     ascending(order, `${path}.channels (by channel)`);
   });
+}
+
+/** The internet circuits (v4): each a known size with its own id, oldest first. */
+function checkInternet(internet: Json, ctx: Context): void {
+  const circuits = list(internet.circuits, 'internet.circuits');
+  if (circuits.length > INTERNET_CIRCUITS_MAX) corrupt('internet.circuits', `should hold at most ${INTERNET_CIRCUITS_MAX} circuits, got ${circuits.length}`);
+  const ids = circuits.map((value, i) => {
+    const path = `internet.circuits[${i}]`;
+    const circuit = obj(value, path);
+    oneOf(circuit.offer, `${path}.offer`, CIRCUIT_OFFERS);
+    int(circuit.liveDay, `${path}.liveDay`, 0);
+    return int(circuit.id, `${path}.id`, 1, ctx.nextId - 1);
+  });
+  ascending(ids, 'internet.circuits (by id)');
+  int(internet.strain, 'internet.strain', 0, STRAIN_MAX);
+  nullableInt(internet.slowSince, 'internet.slowSince', 0, ctx.day);
+  int(obj(internet.month, 'internet.month').rentDollarDays, 'internet.month.rentDollarDays', 0, SANE_BUDGET_MAX * MONTH_DAYS_MAX);
 }
 
 /** The company (v4, round 4b): a name already in normalizeCompanyName's form, a known difficulty. */

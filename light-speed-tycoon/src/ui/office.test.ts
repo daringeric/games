@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_SPLITTERS_PER_CABINET, OLT_START_PON_PORTS, SPLIT_RATIO } from '../sim/balance';
+import { INTERNET_INCLUDED_MBPS, MAX_SPLITTERS_PER_CABINET, OLT_START_PON_PORTS, SPLIT_RATIO } from '../sim/balance';
+import { usePerCustomer } from '../sim/internet';
 import { addLivePlant, makeTestState } from '../sim/testing/fixtures';
 import type { GameState } from '../sim/types';
+import { internetStatus } from './internetSection';
 import { cabinetLetter, cabinetOrder, cabinetRows, officeSays } from './office';
 import type { CabinetNeed, CabinetRow } from './office';
 
@@ -69,5 +71,42 @@ describe('the engineer’s line', () => {
     expect(officeSays(state, [row(1, 'unjoined'), row(2, 'permit')]).text).toBe('Corner 1 needs cable to the CO.');
     addLivePlant(state, { splitters: OLT_START_PON_PORTS });
     expect(officeSays(state, [row(1, 'full')]).text).toMatch(/^The CO is out of ports/);
+  });
+
+  it('puts slow internet above everything, and a circuit that is nearly full above cabinets that are fine', () => {
+    const full = [row(1, 'full')];
+    const room = [row(1, 'room')];
+    const slow = using(1.2);
+    expect(officeSays(slow, full)).toEqual({ mood: 'worried', text: 'Evenings are slow. We need a bigger circuit!' });
+    slow.internet.circuits = [{ id: 9, offer: 'gig1', liveDay: slow.day + 12 }];
+    expect(officeSays(slow, full).text).toBe('Evenings are slow. More internet in 12 days.');
+    const nearly = using(0.9);
+    expect(officeSays(nearly, room).text).toBe('The internet is nearly full. Order a circuit now!');
+    // On its way: nothing to do about it.
+    nearly.internet.circuits = [{ id: 9, offer: 'gig1', liveDay: nearly.day + 12 }];
+    expect(officeSays(nearly, room).mood).toBe('delighted');
+  });
+});
+
+/** A town whose customers use `share` of the circuit that comes with the CO. */
+function using(share: number): GameState {
+  const state = makeTestState();
+  addLivePlant(state);
+  const units = Math.round((share * INTERNET_INCLUDED_MBPS) / usePerCustomer('fiber500', state.day));
+  state.sales.accounts = [{ parcel: 0, tierUnits: { fiber500: units, fiber1g: 0, fiber2g: 0 }, locks: [] } as unknown as GameState['sales']['accounts'][number]];
+  return state;
+}
+
+describe('how full the internet is', () => {
+  it('says how much of the circuits the busiest hour uses, in a word, and what is on its way', () => {
+    expect(internetStatus(using(0.5))).toEqual({ level: 'ok', tone: 'good', figure: '0.5 / 1 Gbps', percent: '50%', word: 'Has room', detail: '' });
+    const nearly = using(0.9);
+    expect(internetStatus(nearly)).toMatchObject({ level: 'nearly', tone: 'warn', word: 'Nearly full', detail: 'Order more now: it takes weeks to arrive.' });
+    nearly.internet.circuits = [{ id: 1, offer: 'gig10', liveDay: nearly.day + 40 }, { id: 2, offer: 'gig1', liveDay: nearly.day + 1 }];
+    expect(internetStatus(nearly).detail).toBe('More arrives in 1 day.');
+    const slow = using(1.25);
+    expect(internetStatus(slow)).toMatchObject({ level: 'slow', tone: 'bad', figure: '1.25 / 1 Gbps', percent: '125%', word: 'Too full: evenings are slow', detail: expect.stringContaining('Order more below') });
+    slow.internet.circuits = [{ id: 1, offer: 'gig1', liveDay: slow.day }];
+    expect(internetStatus(slow)).toMatchObject({ level: 'ok', figure: '1.25 / 2 Gbps' });
   });
 });

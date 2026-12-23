@@ -49,7 +49,10 @@ import {
   TERM_LOAN_MIN,
   TERM_LOAN_YEARS,
   TIER_DEFAULTS,
+  INTERNET_INCLUDED_MBPS,
+  INTERNET_OFFERS,
 } from './balance';
+import { usePerCustomer } from './internet';
 import {
   ADVICE_KEY_MAX_LENGTH,
   ADVICE_KEYS,
@@ -244,6 +247,7 @@ const KEY_PATTERN: Record<AdviceId, RegExp> = {
   cashRunway: /^cashRunway$/,
   addSplitter: /^addSplitter:cabinet:\d+$/,
   addOltCard: /^addOltCard$/,
+  orderCircuit: /^orderCircuit(:spare)?$/,
   outages: /^outages:segment:\d+$/,
   stormUnderground: /^stormUnderground:span:\d+$/,
   incumbentPromo: /^incumbentPromo:cabinet:\d+$/,
@@ -908,6 +912,52 @@ describe('addOltCard', () => {
     state.network.olt.ponPorts = used;
     state.network.olt.cards = OLT_MAX_CARDS;
     expect(planFor(state, 'addOltCard')).toBeNull();
+  });
+});
+
+describe('orderCircuit', () => {
+  /** `state` with every customer in a building of its own, together using about `share` of the circuit that comes with the CO. */
+  function using(state: GameState, share: number): GameState {
+    const each = Math.ceil((share * INTERNET_INCLUDED_MBPS) / usePerCustomer('fiber500', state.day) / state.sales.accounts.length);
+    for (const a of state.sales.accounts) {
+      a.tierUnits = { fiber500: each, fiber1g: 0, fiber2g: 0 };
+      Object.assign(state.city.parcels[a.parcel]!, { kind: 'mdu', units: each });
+    }
+    return state;
+  }
+
+  it('is important before the circuit fills, more so once it has, and quotes the circuit it orders', () => {
+    const state = using(litGame(31), 0.85);
+    state.finance.cash = 200_000;
+    const soon = plan(state, 'orderCircuit');
+    expect(soon.advice).toMatchObject({ severity: 'important', priority: ADVICE_PRIORITY.orderCircuitSoon, action: { kind: 'openPanel', panel: 'olt' }, key: 'orderCircuit' });
+    const [offer] = INTERNET_OFFERS;
+    expect(soon.commands).toEqual([{ type: 'orderCircuit', offer: offer!.id }]);
+    expect(text(soon.advice)).toContain(formatMoney(offer!.rent));
+    expect(text(soon.advice)).toContain(formatMoney(offer!.setup));
+    expect(soon.advice.detail).toContain(offer!.provider);
+
+    using(state, 1.2);
+    const slow = plan(state, 'orderCircuit');
+    expect(slow.advice.priority).toBe(ADVICE_PRIORITY.orderCircuitSlow);
+    expect(slow.advice.why).toMatch(/slow/);
+  });
+
+  it('is quiet with room to spare, and once enough is on order', () => {
+    const state = using(litGame(31), 0.3);
+    expect(planFor(state, 'orderCircuit')).toBeNull();
+    using(state, 0.85);
+    state.internet.circuits = [{ id: 900, offer: 'gig10', liveDay: state.day + 20 }];
+    expect(planFor(state, 'orderCircuit')).toBeNull();
+  });
+
+  it('suggests giving up one the town can do without', () => {
+    const state = using(litGame(31), 0.5);
+    state.internet.circuits = [{ id: 900, offer: 'gig1', liveDay: 0 }, { id: 901, offer: 'gig10', liveDay: 0 }];
+    state.nextId = 902;
+    const p = plan(state, 'orderCircuit');
+    expect(p.advice).toMatchObject({ severity: 'tip', key: 'orderCircuit:spare', cost: null });
+    expect(p.commands).toEqual([{ type: 'cancelCircuit', circuit: 901 }]);
   });
 });
 

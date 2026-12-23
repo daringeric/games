@@ -27,7 +27,7 @@
 // at the end of this file are the architect's first guesses; the round-4cd
 // tuner owns them (tuning/targets4cd.test.ts).
 
-import type { ChannelId, CppBand, DemandSegmentId, DifficultyId, MarketingMix, MarketingOutcome, ParcelKind, SupportLevel, TermYears, TierId, Zone } from './types';
+import type { ChannelId, CircuitOfferId, CppBand, DemandSegmentId, DifficultyId, MarketingMix, MarketingOutcome, ParcelKind, SupportLevel, TermYears, TierId, Zone } from './types';
 
 
 export const START_YEAR = 2027;
@@ -1266,3 +1266,54 @@ export const GROWTH_TRIM_FACTOR = 1.5;
  * COVENANT_RISK_MARGIN is this value.
  */
 export const BANK_WATCH_HEADROOM = 0.1;
+
+// The internet circuit (internet.ts) ----------------------------------------------------
+// Everything customers do leaves town over the circuits between the CO and
+// the area's exchange. Peak use (every customer's evening use added up)
+// against what the circuits carry; over it, evenings are slow and customers
+// mind. The CO comes with one small circuit, so the first year plays as
+// before; it fills around 300 customers.
+
+/** What the circuit that comes with the CO carries (no rent, cannot be given up). */
+export const INTERNET_INCLUDED_MBPS = 1_000;
+
+/** One size of circuit for rent (internet.INTERNET_OFFERS order: small to big). */
+export interface CircuitOffer {
+  id: CircuitOfferId;
+  provider: string;
+  mbps: number;
+  /** Whole dollars a month, from the day it is live. */
+  rent: number;
+  /** Whole dollars when ordered; never refunded. */
+  setup: number;
+  /** Days from the order to live. */
+  days: number;
+}
+
+/**
+ * A small circuit is the cheap next step; the big one costs a good three
+ * times as much and carries ten times as much, so it wins once a town needs
+ * several small ones.
+ */
+export const INTERNET_OFFERS: readonly CircuitOffer[] = [
+  { id: 'gig1', provider: 'Pinecone Telephone', mbps: 1_000, rent: 700, setup: 1_000, days: 30 },
+  { id: 'gig10', provider: 'Longhaul Networks', mbps: 10_000, rent: 2_400, setup: 5_000, days: 60 },
+];
+/** Rented circuits at once, those on order included. */
+export const INTERNET_CIRCUITS_MAX = 5;
+
+/** What one customer on each plan uses at the busiest hour of the evening in the first year (averaged over everyone on it: few use their plan's top speed at once) ... */
+export const INTERNET_USE_MBPS: Readonly<Record<TierId, number>> = { fiber500: 2.5, fiber1g: 3, fiber2g: 4 };
+/** ... growing by this share of it every year (more streaming, more devices). */
+export const INTERNET_USE_GROWTH_PER_YEAR = 0.15;
+
+/** Use at or above this share of what the circuits carry is "nearly full". */
+export const INTERNET_NEARLY_FULL = 0.8;
+/** Use this share over what the circuits carry is as slow as it gets; less over is proportionally less slow. */
+export const INTERNET_WORST_OVER = 0.5;
+/** Days for customers to go from content to fed up with the slowest evenings, and back (parts of it in proportion). */
+export const INTERNET_STRAIN_DAYS = 60;
+/** Happiness score lost to the slowest evenings: everyone is unhappy, no word of mouth, regular churn three times what it is at a score of 0. */
+export const HAPPINESS_SLOW_INTERNET = 2;
+/** internet.internetForecast: customers joining are projected at the pace of this many closed months. */
+export const INTERNET_PACE_MONTHS = 3;

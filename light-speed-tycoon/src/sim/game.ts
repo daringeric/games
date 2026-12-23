@@ -10,6 +10,7 @@ import { newCustomers, runCampaign, setReferrals, setSupport, stepCustomers } fr
 import { drawCredit, endDebtDay, newDebt, prepayLoan, repayCredit, takeTermLoan } from './debt';
 import { closeMonth } from './finance';
 import { answerIncumbent, setIntroPromo } from './incumbent';
+import { cancelCircuit, newInternet, orderCircuit, stepInternet } from './internet';
 import { newMarketing, setMarketingMix, stepMarketing } from './marketing';
 import {
   addOltCard,
@@ -24,7 +25,7 @@ import {
 } from './network';
 import { deriveSeed, withRng } from './rng';
 import { accrueDay, newSales, setMarketing, setPricing, stepSales } from './sales';
-import type { CableMethod, City, Command, CommandResult, DifficultyId, GameState, IntroPromo, MarketingMix, SupportLevel, TermYears, TierSetting } from './types';
+import type { CableMethod, CircuitOfferId, City, Command, CommandResult, DifficultyId, GameState, IntroPromo, MarketingMix, SupportLevel, TermYears, TierSetting } from './types';
 import { newWeather, stepWeather } from './weather';
 
 export interface NewGameOptions {
@@ -94,6 +95,7 @@ export function newGame(seed: number, opts: NewGameOptions = {}): GameState {
     sales: newSales(),
     customers: newCustomers(),
     marketing: newMarketing(base),
+    internet: newInternet(),
     weather: newWeather(),
     advisor: newAdvisorState(),
     milestones: [],
@@ -170,6 +172,13 @@ export function applyCommand(state: GameState, cmd: Command): CommandResult {
       return removeCabinet(state, fields.cabinet);
     case 'addOltCard':
       return addOltCard(state);
+    case 'orderCircuit':
+      if (typeof fields.offer !== 'string') return reject('orderCircuit needs a circuit offer');
+      // An unknown offer is rejected by orderCircuit naming the ones there are.
+      return orderCircuit(state, fields.offer as CircuitOfferId);
+    case 'cancelCircuit':
+      if (typeof fields.circuit !== 'number') return reject('cancelCircuit needs a circuit id');
+      return cancelCircuit(state, fields.circuit);
     case 'setPricing': {
       const { tiers, smbMultiplier, grandfatherMonths } = fields;
       if (!Array.isArray(tiers) || !tiers.every(isTierSettingShape)) {
@@ -276,6 +285,7 @@ function describeType(type: unknown): string {
  *     storms, dig-ins and the month's outage accruals. It sees today's
  *     network progress (a span that went live today can be hit), and the
  *     sales step sees its outages the same day (no signups on a cut-off street)
+ *   internet.stepInternet: circuits arriving, the day's rent, slow evenings
  *   marketing.stepMarketing for the new day (marketing stream on the month's
  *     first): the month's result per channel, wear and brand
  *   customers.stepCustomers for the new day (round 4c/4d, no rng): the lit
@@ -298,6 +308,7 @@ export function tick(state: GameState): void {
   if (state.gameOver) return;
   advanceNetwork(state);
   withRng(state, 'weather', (rng) => stepWeather(state, rng));
+  stepInternet(state);
   stepMarketing(state);
   stepCustomers(state);
   withRng(state, 'sales', (rng) => stepSales(state, rng));

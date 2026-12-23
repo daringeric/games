@@ -32,6 +32,7 @@ import { CALLED_WORD, HEALTH_TONE, HEALTH_WORD, healthSentence } from './health'
 import { pic } from './glance';
 import { toy } from './toys';
 import type { ToyId } from './toys';
+import { internetStatus } from './internetSection';
 import { ICONS } from './icons';
 import { SPEEDS } from './session';
 import type { GameSession, Speed } from './session';
@@ -319,6 +320,9 @@ export class Hud {
   private readonly mrr: HTMLElement;
   private readonly pon: HTMLElement;
   private readonly ponChip: HTMLElement;
+  /** How full the circuits to the exchange are, shown once they are nearly so. */
+  private readonly net = el('span', { class: 'num' });
+  private readonly netChip: HTMLButtonElement;
   private readonly building: HTMLElement;
   private readonly buildingChip: HTMLButtonElement;
   private readonly cpp: HTMLElement;
@@ -404,6 +408,7 @@ export class Hud {
       el('span', { class: 'cpp-dot', attrs: { 'aria-hidden': 'true' } }),
       named(this.cpp, 'cost per home'),
     ]);
+    this.netChip = el('button', { class: 'chip chip-button chip-net', attrs: { type: 'button', 'data-testid': 'hud-net', 'aria-haspopup': 'dialog', hidden: '' }, on: { click: actions.office } }, [pic('globe'), named(this.net, 'internet used')]);
     this.ponChip = el('button', { class: 'chip chip-button chip-pon', attrs: { type: 'button', 'aria-haspopup': 'dialog' }, on: { click: actions.office } }, [pic('co'), named(this.pon, 'CO ports used')]);
     // Counts every order not yet live: permitting as well as crews on site (the tooltip splits them).
     this.buildingChip = el('button', { class: 'chip chip-button chip-building', attrs: { type: 'button' }, on: { click: actions.crews } }, [
@@ -444,6 +449,7 @@ export class Hud {
       ]),
       el('span', { class: 'chip chip-mrr', attrs: { title: MRR_TIP, 'data-testid': 'hud-mrr-chip' } }, [pic('coin'), named(this.mrr, 'income')]),
       this.ponChip,
+      this.netChip,
       this.buildingChip,
       this.debtChip,
       this.covenantChip,
@@ -504,6 +510,13 @@ export class Hud {
       this.ponChip.classList.toggle('chip-warn', pon.level === 'warn');
       this.ponChip.classList.toggle('chip-danger', pon.level === 'full');
       if (this.ponChip.title !== pon.tip) this.ponChip.title = pon.tip;
+      const net = internetStatus(state);
+      this.netChip.hidden = net.level === 'ok';
+      setText(this.net, net.percent);
+      this.netChip.classList.toggle('chip-warn', net.level === 'nearly');
+      this.netChip.classList.toggle('chip-danger', net.level === 'slow');
+      const netTip = `Internet used at the busiest hour: ${net.figure}. ${net.word}. ${net.detail}`;
+      if (this.netChip.title !== netTip) this.netChip.title = netTip;
       const tip = runwayHint(state);
       if (this.cash.title !== tip) this.cash.title = tip;
       const cpp = cppStatus(state);
