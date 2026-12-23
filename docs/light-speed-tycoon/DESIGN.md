@@ -444,6 +444,55 @@ The round-4c/4d review found 22 bugs. Each fix has a test that failed before it 
 
 **Test and harness changes.** The incumbent-answer experiment picks a promo the game has not already answered (answering an answered promo played exactly like ignoring it); the campaign experiment averages three replicates like the other noisy comparisons; the UI purity fixture runs its campaign once the area's streets are all lit (a campaign now boosts only those).
 
+## The marketing mix (settled)
+
+Owner feedback: "When you put money into marketing, it actually hardly does anything at all." It was true: marketing only spread awareness, and in a town that knew the company a year at $0 a month and a year at $12,000 both brought 97 signups. Marketing is now a mix the player tunes (`marketing.ts`).
+
+- **Six channels**, whole dollars a month each (`setMarketingMix`; `setMarketing` still sets the total and scales the mix):
+
+| Channel | Character | Flop / weak / solid / hit |
+|---|---|---|
+| Door hangers | cheap and steady, best on newly lit streets | 5 / 20 / 65 / 10 |
+| Door-to-door team | strong but pricey, best where few homes signed up | 10 / 20 / 50 / 20 |
+| Postcards | average, very steady | 2 / 13 / 80 / 5 |
+| Social ads | up and down, wears out fast | 20 / 25 / 30 / 25 |
+| Local radio | paid for the whole town, good once you pass much of it | 10 / 25 / 50 / 15 |
+| Town events | often flop, sometimes a big hit, best with happy customers | 35 / 15 / 20 / 30 |
+
+- **Each town has a hidden taste.** Every town likes some channels and not others (dealt from its seed, so there are always favorites), drifting a little each month. The player learns it from results; no quote, tip or report reads it.
+- **Each month is rolled.** A channel flops, does poorly, does well or is a hit, at the published odds. The result shows when the month closes. No pop-ups.
+- **No channel wins alone.** Each has diminishing returns and wears out when used hard (it recovers at rest), so a mix beats all-in, and all-in on the town's favorite beats a mix of channels it dislikes.
+- **What marketing does.** It spreads awareness as before; it speeds up switching among homes that know you; and months of it lift the final take rate a little (about 2 points at a normal budget, 5 at most), as long as customers are happy. Mostly it gets you to the same 40–55% sooner.
+- **One yardstick.** A channel's verdict (great, good, fair, poor) and a campaign's "pays" both compare the price of a customer with what a customer brings in 12 months (`customerWorth`): fair pays it back once, good twice, great four times. The advisor's levers use the same 12 months (18 before).
+- **Credit** is for customers who would not have joined soon without marketing, so the report does not flatter it.
+- **Neighborhood campaigns** stay, and get a rolled result too (half to one and a half times the strength, 1 on average).
+- **Saves.** Older saves spread their budget over the default mix and start with an empty history.
+
+**What it does now**, on the save the complaint came from (28 months in, 769 homes passed, 250 customers; a year at each budget, splitters added as cabinets fill):
+
+| Budget a month | Signups before | Signups now | Customers at year end now | $ per extra customer (quote) |
+|---|---|---|---|---|
+| $0 | 97 | 77 | 279 | – |
+| $500 | 97 | 96 | 294 | $326 |
+| $1,500 | 97 | 119 | 315 | $399 |
+| $3,000 | 97 | 133 | 325 | $566 |
+| $6,000 | 97 | 141 | 319 | $923 |
+| $12,000 | 97 | 150 | 320 | $1,629 |
+
+Five replays each. At $3,000 a month a mix that suits the town costs $535–600 per extra customer and the two worst channels $857–1,252. Played on for five years without building, the town ends at 47% take at $3,000 a month and 41% at $0; at $0 it reaches in five years about what $1,500 a month reaches in one.
+
+**Values that moved.**
+- **Switching without marketing** 1/525 → 1/1000 a day (`SWITCH_BASE_PER_DAY`). As long as homes switched just as fast without marketing, no budget could matter. About $2 a home a month brings a street that knows you back to the old speed.
+- **The advisor's payback** for growth levers 18 → 12 months (`GROWTH_PAYBACK_MONTHS`), the same horizon as the verdicts.
+- **Forecasts** no longer count word of mouth on streets that have no customer yet; a new town's marketing forecast used to run about a fifth high.
+
+**What it did not reach** (two of the older balance targets, kept as they are and failing):
+
+- **A 5% higher price** should keep at least 85% of the default prices' value at month 60 on every tuning town. Four do (89–100%); seed 424242 keeps 82.6% (88.9% before).
+- **Great support under many outages** should beat Good over three years on 4 of 5 tuning towns; it does on 1. Over twelve replays it is even with Good on three towns and behind on two (by $16,000 and $40,000). It was close to even before, too (see round 4c/4d above). The cause is not established.
+
+About 25 nearby settings of the new constants were tried; each missed at least one target on the five tuning towns.
+
 ## The 3D map (settled)
 
 Owner decisions: the map is real 3D, seen from a bird's-eye angle (not straight down), and zooms smoothly down to a crew at work.
