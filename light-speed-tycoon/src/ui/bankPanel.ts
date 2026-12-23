@@ -1,14 +1,16 @@
-// The Bank, round 4c/4d (spec H, "Bank C: health first"): the bank's health
-// in one plain word and sentence (debt.bankHealth, worded by ui/health.ts),
-// the verified cure with its button (debt.cureFor), the two checks as plain
-// sentences with bars against the bank's limits, "Borrow more" with three
-// amount chips, an "Other amount" field, a 5 or 7-year choice and a live
-// preview in words, then "Pay back" and "Emergency cash" (the credit line),
-// each opening in place, "What happens if I slip?" and the bank's messages.
-// The rule for the first view: only the figures a player acts on, in plain
-// words; every other figure is one tap away in a disclosure, where the
-// bank's own words ("leverage", "coverage", "lending ARR", "×") appear next
-// to their plain meaning, never on their own.
+// The Bank, readable at a glance: Sterling's face, the bank's health in one
+// plain word (debt.bankHealth, worded by ui/health.ts) and a gauge of the five
+// steps from Good to No more borrowing; the verified cure with its button
+// (debt.cureFor) when a check fails; what is owed as one bar; the next payment
+// and whether the cash covers it; and two big buttons, Borrow and Pay back,
+// that open in place. Borrowing shows what it does as pictures: the pointer,
+// the cash and the monthly payment, before and after (bankGlance.ts).
+// The rule for the first view: pictures and figures a player acts on, a few
+// words, no sentences. Every sentence and every other figure is one tap away:
+// a flag opens to its sentence, and "Checks", "If I slip" and "Letters" hold
+// the two checks, the steps down and the bank's messages. The bank's own words
+// ("leverage", "coverage", "lending ARR", "×") appear only in there, next to
+// their plain meaning.
 //
 // Every figure comes from debt.ts (bankHealth, healthLevel, stageAfterClose,
 // creditOffer, quoteDraw, quoteRepay, quoteTermLoan, maxSafeTermLoan,
@@ -45,7 +47,7 @@ import {
   TERM_LOAN_YEARS,
   UNDERWRITING_MIN_MARGIN,
 } from '../sim/balance';
-import { dateOf, dayOf, formatDate, formatMonth } from '../sim/calendar';
+import { MONTH_ABBR, dateOf, dayOf, formatDate, formatMonth } from '../sim/calendar';
 import {
   acceleratedSchedule,
   bankHealth,
@@ -92,14 +94,24 @@ import type {
   TermLoanQuote,
   TermYears,
 } from '../sim/types';
+import { HEALTH_MOOD, HealthGauge, OutcomeCard, cashChangeEl, healthPoint, letterPic, pencilPic, pointAfter, ringPic } from './bankGlance';
+import type { Outcome } from './bankGlance';
+import { faceEl } from './cast';
+import type { Mood } from './cast';
 import { openSheet } from './confirm';
 import type { Sheet } from './confirm';
 import { el, setText } from './dom';
-import { formatBpsDelta, formatMoney, formatPercent, formatRatio, plural } from './format';
+import type { News } from './events';
+import { formatBpsDelta, formatMoney, formatNumber, formatPercent, formatPercentFine, formatRatio, plural } from './format';
+import { factEl, pic } from './glance';
+import type { Fact, Flag, GlanceTone } from './glance';
 import { CALLED_WORD, HEALTH_ICON, HEALTH_TONE, HEALTH_WORD, healthSentence, healthTitleOf, healthWordOf, stepBackText } from './health';
 import type { HealthTone } from './health';
 import { noticeTone } from './overlays';
+import { revealWhenOpened } from './mapPanel';
 import type { Toasts, ToastTone } from './overlays';
+import type { PictureId } from './pictures';
+import { TapFlag, refusalNews } from './tapFlag';
 import { parseNumberField } from './pricingPanel';
 import type { GameSession } from './session';
 
@@ -486,7 +498,7 @@ export function borrowBlocked(maxAmount: number, health: Pick<BankHealth, 'level
   if (health.called) return "The bank has asked for every loan back, so it won't lend more until it's all repaid.";
   if (health.level === 'frozen') return "No more borrowing for now: the bank won't lend again until it moves you back a step.";
   if (health.metrics.arr <= 0) return 'The bank lends once customers are paying you: sign up customers first.';
-  return `You've borrowed all the bank will lend against your bills for now (the smallest loan is ${formatMoney(TERM_LOAN_MIN)}).`;
+  return `You've borrowed all the bank will lend against customer bills for now (the smallest loan is ${formatMoney(TERM_LOAN_MIN)}).`;
 }
 
 /**
@@ -689,7 +701,7 @@ export function creditView(offer: CreditOffer, health: Pick<BankHealth, 'level' 
 /** "Limit 0.5× your lending ARR (...)": where the limit comes from, for the line's rate disclosure. */
 export function creditLimitNote(offer: Pick<CreditOffer, 'limit' | 'arr'>): string {
   if (offer.limit <= 0) return '';
-  return `The limit is ${formatMultiple(CREDIT_LIMIT_ARR_MULTIPLE)} your yearly bills as the bank counts them (lending ARR, ${formatMoney(offer.arr)} a year), set again at each month close.`;
+  return `The limit is ${formatMultiple(CREDIT_LIMIT_ARR_MULTIPLE)} yearly customer bills as the bank counts them (lending ARR, ${formatMoney(offer.arr)} a year), set again at each month close.`;
 }
 
 /**
@@ -870,7 +882,7 @@ export function frozenView(info: FrozenInfo): FrozenView | null {
           key: 'called',
           text: `The bank has asked for every loan back: ${formatMoney(info.owed)} in all, due ${left <= 1 ? 'at the next month close' : `over the next ${left} month closes`}.`,
         },
-        { key: 'end', text: "If a month close can't pay what's due, the game ends. Paying back early still works." },
+        { key: 'end', text: "If you can't pay what's due at month end, the game ends. Paying back early still works." },
         ...sweep,
       ],
       due: info.called.map((amount, i) => `${formatDate(closeDayAfter(info.day, i + 1))}: about ${formatMoney(amount)}`),
@@ -881,7 +893,7 @@ export function frozenView(info: FrozenInfo): FrozenView | null {
   const countdown =
     left <= 0
       ? "If you're still over a limit at the next month close, the bank asks for every loan back."
-      : `If you're still over a limit, the bank asks for every loan back in ${plural(left, 'month')} (at the ${formatDate(closeDayAfter(info.day, left))} close), due within ${plural(ACCELERATION_CLOSES, 'month')}.`;
+      : `If you're still over a limit, the bank calls every loan in ${plural(left, 'month')} (on ${formatDate(closeDayAfter(info.day, left))}), with ${plural(ACCELERATION_CLOSES, 'month')} after that to pay them off.`;
   return { tone: left <= ACCELERATION_WARNING_CLOSES ? 'danger' : 'warn', items: [...sweep, { key: 'countdown', text: countdown }], due: [] };
 }
 
@@ -919,11 +931,6 @@ export function slipLadder(health: Pick<BankHealth, 'level' | 'called' | 'noDebt
     { key: 'end', name: 'Game over', text: "If you can't pay what's due, the game ends." },
   ];
   return steps.map((s) => ({ ...s, current: s.key === at }));
-}
-
-/** "What happens if I slip?" opens by itself whenever the bank's health isn't Good. */
-export function slipOpenByDefault(level: BankHealthLevel): boolean {
-  return level !== 'good';
 }
 
 /** The missed-payment rule, plainly. */
@@ -1120,10 +1127,247 @@ export function bankHeader(companyName: string): string {
 }
 
 // ---------------------------------------------------------------------------
+// The first view in pictures: at most a handful of words each, with the whole
+// sentence from the models above one tap away (bankGlance.TapFlag)
+// ---------------------------------------------------------------------------
+
+/** What Sterling says under the health word: at most five words, the sentence behind a tap is healthSentence's. */
+export function healthSay(health: BankHealth): string {
+  if (health.called) return 'I need it all back.';
+  if (health.noDebt) return health.level === 'good' ? 'No loans yet.' : 'All clear next month.';
+  switch (health.level) {
+    case 'good':
+      return 'Happy to lend more.';
+    case 'watch':
+      return health.failingNow ? 'A warning is coming.' : 'Close to my limit.';
+    case 'warning':
+      return 'You went over my limit.';
+    case 'penalty':
+      return `Loans cost ${formatPercentFine(health.penaltyBps / 10_000)} more.`;
+    case 'frozen': {
+      const left = health.closesUntilCalled;
+      return left !== null && left <= 0 ? 'Last month to fix this.' : 'Time is running out.';
+    }
+  }
+}
+
+export interface OwePart {
+  kind: 'loan' | 'credit';
+  amount: number;
+  /** Share of everything owed, 0..1. */
+  share: number;
+  /** "Loan 2: $40,000" */
+  label: string;
+}
+
+export interface OweView {
+  total: number;
+  loans: number;
+  credit: number;
+  /** One stretch of the bar per loan, then the emergency cash; none with no debt. */
+  parts: OwePart[];
+  /** The bar in words. */
+  label: string;
+}
+
+export function oweView(state: GameState): OweView {
+  const credit = state.debt.credit.balance;
+  const total = totalDebt(state);
+  const loans = total - credit;
+  const part = (kind: OwePart['kind'], amount: number, name: string): OwePart => ({ kind, amount, share: amount / total, label: `${name}: ${formatMoney(amount)}` });
+  const parts = [...state.debt.loans.map((l) => part('loan', l.balance, `Loan ${l.id}`)), ...(credit > 0 ? [part('credit', credit, 'Emergency cash')] : [])];
+  return { total, loans, credit, parts, label: total > 0 ? `You owe ${formatMoney(total)}: ${formatMoney(loans)} in loans and ${formatMoney(credit)} of emergency cash` : 'You owe nothing' };
+}
+
+export interface NextPaymentView {
+  /** "$1,683" */
+  amount: string;
+  /** "May 1" */
+  when: string;
+  covered: boolean;
+  /** "$3,000 short" while the close won't have the cash, else ''. */
+  short: string;
+  /** All of it in words. */
+  label: string;
+}
+
+/** The next loan payment and whether the cash projected at that close covers it; null with none due. */
+export function nextPaymentView(estimate: number, cashAtClose: number, day: number): NextPaymentView | null {
+  if (estimate <= 0) return null;
+  const close = nextCloseDay(day);
+  const covered = cashAtClose >= estimate;
+  const amount = formatMoney(estimate);
+  return {
+    amount,
+    when: `${MONTH_ABBR[dateOf(close).month - 1] ?? ''} ${dateOf(close).day}`,
+    covered,
+    short: covered ? '' : `${formatMoney(estimate - Math.max(0, cashAtClose))} short`,
+    label: covered ? `Next loan payment: about ${amount} on ${formatDate(close)}. Your cash covers it.` : paymentWarning(estimate, cashAtClose, day),
+  };
+}
+
+const flag = (pic: PictureId, text: string, tone: GlanceTone, detail: string): Flag => ({ pic, text, tone, detail });
+
+/** effectWords in a few words and a picture; `detail` is the whole preview. */
+export function effectFlag(stage: CovenantStage, before: CovenantMetrics, after: CovenantMetrics, detail: string): Flag {
+  if (!after.compliant) {
+    const next = stageAfterClose(stage, false);
+    if (next === 'warning') return flag('warn', 'Warning next month', 'bad', detail);
+    if (next === 'penalty') return flag('warn', 'Higher interest next month', 'bad', detail);
+    return flag('stop', HEALTH_WORD.frozen, 'bad', detail);
+  }
+  if (after.totalDebt <= 0) return flag('check', "You'd owe nothing", 'good', detail);
+  if (!covenantsWithin(after, BANK_WATCH_HEADROOM)) return flag('warn', 'Close to the limit', 'warn', detail);
+  if (!before.compliant) return flag('check', 'Back inside the limits', 'good', detail);
+  if (stage !== 'compliant') return flag('check', 'Still inside the limits', 'good', detail);
+  const was = healthLevel(stage, before, before.totalDebt > 0);
+  return flag('check', was === 'good' ? `Still ${HEALTH_WORD.good}` : `Back to ${HEALTH_WORD.good}`, 'good', detail);
+}
+
+/** An amount that can't be used, in a few words: the limit it broke when the sentence names one. */
+export function problemFlag(sentence: string): Flag {
+  const say = (text: string, pic: PictureId = 'warn') => flag(pic, text, 'warn', sentence);
+  const money = sentence.match(/-?\$[\d,]+/g) ?? [];
+  if (/whole dollars/.test(sentence)) return say('Whole dollars only');
+  if (/^The smallest loan/.test(sentence)) return say(`At least ${money[0]}`);
+  if (/^(The most the bank|You can take up to|You can pay back up to|You're using|Loan \d+ has)/.test(sentence)) return say(`At most ${money[0]}`);
+  if (/^That takes/.test(sentence)) return say('Not enough cash', 'cash');
+  if (/^You have no emergency cash/.test(sentence)) return say('Nothing to pay back', 'check');
+  return say('Not possible now', 'stop');
+}
+
+const problem = (preview: Preview): Outcome => ({ flag: problemFlag(preview.text), change: null });
+
+/** Borrowing, drawn: the pointer, the cash and the monthly payment (the sentence is borrowPreview's); null when nothing can be borrowed. */
+export function borrowOutcome(quote: TermLoanQuote, health: BankHealth, stage: CovenantStage, cash: number): Outcome | null {
+  const preview = borrowPreview(quote, stage);
+  if (!preview) return null;
+  if (!quote.ok || quote.payment <= 0) return problem(preview);
+  return {
+    flag: effectFlag(stage, quote.before, quote.after, preview.text),
+    change: {
+      from: healthPoint(health),
+      to: pointAfter(stage, quote.after),
+      cash: { before: cash, after: quote.cashAfter },
+      facts: [{ pic: 'calendar', value: `${formatMoney(quote.payment)}/mo`, cap: 'monthly payment', label: `to pay back for ${quote.termYears} years` }],
+    },
+  };
+}
+
+export function drawOutcome(quote: DrawQuote, health: BankHealth, stage: CovenantStage, available: number, cash: number): Outcome {
+  const preview = drawPreview(quote, stage, available);
+  if (!quote.ok) return problem(preview);
+  return {
+    flag: effectFlag(stage, quote.before, quote.after, preview.text),
+    change: {
+      from: healthPoint(health),
+      to: pointAfter(stage, quote.after),
+      cash: { before: cash, after: quote.cashAfter },
+      facts: [{ pic: 'coin', value: formatMoney(quote.interestToClose), cap: 'interest', label: 'interest if you keep it to the month end' }],
+    },
+  };
+}
+
+export function repayOutcome(quote: RepayQuote, health: BankHealth, stage: CovenantStage, offer: Pick<CreditOffer, 'balance' | 'maxRepay'>, cash: number): Outcome {
+  const preview = repayPreview(quote, stage, offer);
+  if (!quote.ok) return problem(preview);
+  return {
+    flag: effectFlag(stage, quote.before, quote.after, preview.text),
+    change: {
+      from: healthPoint(health),
+      to: pointAfter(stage, quote.after),
+      cash: { before: cash, after: quote.cashAfter },
+      facts: [],
+    },
+  };
+}
+
+export function prepayOutcome(quote: PrepayQuote, health: BankHealth, stage: CovenantStage, loan: Pick<TermLoan, 'balance' | 'payment'>, cash: number): Outcome {
+  const preview = prepayPreview(quote, stage, health.metrics, loan.balance, cash);
+  if (!preview.ok) return problem(preview);
+  const after = quote.paysOff ? 0 : quote.paymentAfter;
+  return {
+    flag: effectFlag(stage, health.metrics, quote.after, preview.text),
+    change: {
+      from: healthPoint(health),
+      to: pointAfter(stage, quote.after),
+      cash: { before: cash, after: cash - quote.total },
+      facts: [{ pic: 'calendar', value: `${formatMoney(loan.payment)} → ${formatMoney(after)}/mo`, cap: 'monthly payment', label: 'the monthly payment, before and after' }],
+    },
+  };
+}
+
+/** The verified cure (or how the bank steps back) in a few words; its button is cureAction's. Null for neither. */
+export function cureFlag(option: CureOption | null | undefined, called: boolean, recovering: string, compliantCloses: number): Flag | null {
+  const advice = cureAdvice(option, called);
+  if (option && advice) {
+    if (option.kind === 'grow') return flag('coin', `Earn ${formatMoney(option.amount)}/yr more`, 'warn', advice);
+    return flag('wrench', option.kind === 'repayAll' ? 'This clears it' : 'This fixes it', 'good', advice);
+  }
+  return recovering ? flag('calendar', `${Math.min(compliantCloses, COVENANT_CURE_CLOSES)}/${COVENANT_CURE_CLOSES} good months`, 'good', recovering) : null;
+}
+
+/** borrowBlocked in a few words, or null when something can be borrowed. */
+export function borrowBlockedFlag(maxAmount: number, health: Pick<BankHealth, 'level' | 'called' | 'metrics'>): Flag | null {
+  const why = borrowBlocked(maxAmount, health);
+  if (!why) return null;
+  if (health.called) return flag('stop', 'Pay everything back first', 'bad', why);
+  if (health.level === 'frozen') return flag('stop', 'Not for now', 'bad', why);
+  if (health.metrics.arr <= 0) return flag('join', 'Sign up customers first', 'warn', why);
+  return flag('bank', "That's all for now", 'warn', why);
+}
+
+/** creditView's reason in a few words, or null when some can be taken. */
+export function creditBlockedFlag(view: CreditView, health: Pick<BankHealth, 'level' | 'called'>, offer: Pick<CreditOffer, 'limit' | 'frozen'>): Flag | null {
+  if (!view.why) return null;
+  if (health.called) return flag('stop', 'Pay everything back first', 'bad', view.why);
+  if (offer.frozen) return flag('stop', 'Not for now', 'bad', view.why);
+  if (offer.limit <= 0) return flag('join', 'Sign up customers first', 'warn', view.why);
+  return flag('cash', 'All used up', 'warn', view.why);
+}
+
+/** frozenView's lines in a few words each, by key ('last' sits in the sweep's sentence). */
+export function frozenFlags(view: FrozenView, info: FrozenInfo): Partial<Record<FrozenView['items'][number]['key'], Flag>> {
+  const out: ReturnType<typeof frozenFlags> = {};
+  const tone: GlanceTone = view.tone === 'danger' ? 'bad' : 'warn';
+  for (const { key, text } of view.items) {
+    if (key === 'called') out.called = flag('calendar', view.due.length > 1 ? `Due over ${plural(view.due.length, 'month')}` : 'All due next month', 'bad', text);
+    else if (key === 'end') out.end = flag('stop', 'Miss one: game over', 'bad', text);
+    else if (key === 'sweep') out.sweep = flag('cash', info.nextSweep > 0 ? `Bank takes ~${formatMoney(info.nextSweep)}` : 'Bank takes spare cash', 'warn', text);
+    else if (key === 'countdown') {
+      const left = info.closesUntilCall ?? FROZEN_ACCELERATION_CLOSES;
+      out.countdown = flag('calendar', left <= 0 ? 'Last chance this month' : `${plural(left, 'month')} left`, tone, text);
+    }
+  }
+  return out;
+}
+
+/** The slip ladder's picture and few words for each step (its sentence is slipLadder's). */
+export function slipGlance(key: SlipStep['key']): { pic: PictureId; short: string } {
+  switch (key) {
+    case 'warning':
+      return { pic: 'warn', short: 'Nothing changes yet' };
+    case 'penalty':
+      return { pic: 'coin', short: `Loans cost ${plainRate(PENALTY_STEP_UP_BPS)} more` };
+    case 'frozen':
+      return { pic: 'stop', short: 'Bank takes spare cash' };
+    case 'called':
+      return { pic: 'bank', short: `All due in ${plural(ACCELERATION_CLOSES, 'month')}` };
+    case 'end':
+      return { pic: 'sad', short: "If you can't pay" };
+  }
+}
+
+/** "The bank" speaks through Sterling in the news pills. */
+const sterling = (mood: Mood, pic: PictureId, text: string): News => ({ who: 'banker', mood, pic, text });
+
+// ---------------------------------------------------------------------------
 // The panel
 // ---------------------------------------------------------------------------
 
 const ENTER_AMOUNT = 'Enter an amount in whole dollars';
+/** How long the sheet shows what was just done. */
+const DONE_MS = 4_000;
 
 /** The status icons (trusted markup): shape and color, never color alone. */
 const HEALTH_SVG: Readonly<Record<HealthView['icon'], string>> = {
@@ -1132,13 +1376,6 @@ const HEALTH_SVG: Readonly<Record<HealthView['icon'], string>> = {
   warning: '<circle class="hi-ring" cx="28" cy="28" r="28"/><path class="hi-shape" d="M28 9.5L47 43H9z"/><path class="hi-mark" d="M28 21v10"/><circle class="hi-dot" cx="28" cy="37.5" r="2.6"/>',
   rate: '<circle class="hi-ring" cx="28" cy="28" r="28"/><path class="hi-shape" d="M28 9.5L47 43H9z"/><path class="hi-mark" d="M28 38V23M22 29l6-6 6 6"/>',
   stop: '<circle class="hi-ring" cx="28" cy="28" r="28"/><path class="hi-shape" d="M21 10h14l11 11v14L35 46H21L10 35V21z"/><path class="hi-mark" d="M19 28h18"/>',
-};
-
-/** The small marks beside a preview: a check (fine), "!" (near a limit), "!" in a triangle (over). */
-const PREVIEW_SVG: Readonly<Record<PreviewTone, string>> = {
-  ok: '<circle class="pv-shape" cx="9" cy="9" r="9"/><path class="pv-mark" d="M5 9.3l2.6 2.6L13 6.5"/>',
-  warn: '<circle class="pv-shape" cx="9" cy="9" r="9"/><path class="pv-mark" d="M9 4.5v5.5"/><circle class="pv-dot" cx="9" cy="13.3" r="1.4"/>',
-  danger: '<path class="pv-shape" d="M9 0.8L17.6 16.6H0.4z"/><path class="pv-mark" d="M9 6.2v5"/><circle class="pv-dot" cx="9" cy="14" r="1.3"/>',
 };
 
 let bankIds = 0;
@@ -1154,6 +1391,8 @@ function setAttr(node: Element, name: string, value: string): void {
 function setHidden(node: HTMLElement, hidden: boolean): void {
   if (node.hidden !== hidden) node.hidden = hidden;
 }
+
+const hiddenText = (text = '', attrs: Record<string, string> = {}) => el('span', { class: 'visually-hidden', text, attrs });
 
 /** Container tones are is-ok / is-warn / is-danger (style.css's tone-* colors every number inside: figures only). */
 function setTone(node: HTMLElement, tone: string | null, tones: readonly string[] = ['ok', 'warn', 'danger'], prefix: 'is' | 'tone' = 'is'): void {
@@ -1215,35 +1454,6 @@ function setRateRows(list: HTMLElement, rows: RateRowView[], key: { value: strin
   );
 }
 
-/** One preview line: its mark and its words, toned. */
-class PreviewLine {
-  readonly root: HTMLElement;
-  private readonly mark: HTMLElement;
-  private readonly text: HTMLElement;
-  private tone: PreviewTone | null = null;
-
-  constructor(testid: string) {
-    this.mark = el('span', { class: 'bank-preview-mark', attrs: { 'aria-hidden': 'true' } });
-    this.text = el('span', { class: 'bank-preview-text' });
-    this.root = el('p', { class: 'bank-preview', attrs: { 'data-testid': testid, hidden: '' } }, [this.mark, this.text]);
-  }
-
-  set(preview: Preview | null): void {
-    setHidden(this.root, preview === null);
-    if (!preview) return;
-    setText(this.text, preview.text);
-    if (preview.tone !== this.tone) {
-      this.tone = preview.tone;
-      this.mark.innerHTML = `<svg viewBox="0 0 18 18" width="18" height="18">${PREVIEW_SVG[preview.tone]}</svg>`;
-      setTone(this.root, preview.tone);
-    }
-  }
-
-  get value(): string {
-    return this.root.hidden ? '' : (this.text.textContent ?? '');
-  }
-}
-
 /** One of the two checks: its sentence, bar, limit marker and status words. */
 class CheckRow {
   readonly root: HTMLElement;
@@ -1296,12 +1506,14 @@ interface LoanDom {
   root: HTMLElement;
   line: HTMLElement;
   balance: HTMLElement;
-  rest: HTMLElement;
+  paid: HTMLElement;
+  facts: HTMLElement;
+  factsKey: string;
   note: HTMLElement;
   toggle: HTMLButtonElement;
   form: HTMLElement;
   input: HTMLInputElement;
-  preview: PreviewLine;
+  outcome: OutcomeCard;
   confirm: HTMLButtonElement;
   error: HTMLElement;
   /** The form was opened with this balance prefilled (reset when the balance changes and nothing was typed). */
@@ -1357,7 +1569,9 @@ export class BankPanel {
   }
 }
 
-type Pane = 'payback' | 'credit';
+type Pane = 'borrow' | 'payback';
+/** Where borrowed money comes from: a loan, or emergency cash (the credit line). */
+type Source = 'loan' | 'credit';
 
 class BankView {
   private seen = { state: null as GameState | null, day: -1, revision: -1 };
@@ -1366,37 +1580,68 @@ class BankView {
    * figures refresh every game day and would chatter if they were live.
    */
   private readonly live: HTMLElement;
-  // Health.
+  /** What was just borrowed or paid: the toast is behind the sheet, so the Bank says it too. */
+  private readonly done = el('div', { class: 'bank-done', attrs: { 'data-testid': 'bank-done', 'aria-hidden': 'true', hidden: '' } });
+  private doneTimer = 0;
+  // Health: Sterling, the word, the gauge.
   private readonly healthBox: HTMLElement;
+  private readonly face: HTMLElement;
+  private faceKey = '';
+  private readonly gauge = new HealthGauge();
   private readonly healthIcon: HTMLElement;
-  private readonly healthTitle: HTMLElement;
-  private readonly healthSentence: HTMLElement;
+  private readonly healthWord: HTMLElement;
+  private readonly say = new TapFlag('bank-health-say', 'bank-say');
   private healthIconKey = '';
+  // What to do about it, and what the bank is doing.
   private readonly cureBox: HTMLElement;
-  private readonly cureText: HTMLElement;
+  private readonly cureFlag = new TapFlag('bank-cure-text');
+  private readonly cureCash: HTMLElement;
   private readonly cureButton: HTMLButtonElement;
   private cure: CureAction | null = null;
-  private readonly paymentWarn: HTMLElement;
   private readonly frozenBox: HTMLElement;
-  private readonly frozenItems: HTMLElement;
+  private readonly frozenLines: Record<'called' | 'end' | 'sweep' | 'countdown', TapFlag>;
+  private readonly frozenLast: HTMLElement;
   private readonly frozenDue: HTMLElement;
   private frozenKey = '';
-  // The checks.
-  private readonly debtRow = new CheckRow('debt');
-  private readonly coverageRow = new CheckRow('coverage');
-  private readonly figures = new FigureList('bank-count-figs', 'bank-fig');
-  // Borrow more.
-  private readonly borrowWhy: HTMLElement;
+  // What is owed, and the next payment.
+  private readonly oweTotal: HTMLElement;
+  private readonly oweBar: HTMLElement;
+  private readonly oweLoans: HTMLElement;
+  private readonly oweCredit: HTMLElement;
+  private oweKey = '';
+  private readonly payment: HTMLElement;
+  private readonly paymentAmount: HTMLElement;
+  private readonly paymentWhen: HTMLElement;
+  private readonly paymentOk: HTMLElement;
+  private readonly paymentWarn = new TapFlag('bank-payment-warning');
+  // The two buttons and the pane they open.
+  private readonly body: HTMLElement;
+  private pane: Pane | null = null;
+  private source: Source = 'loan';
+  private readonly actions: HTMLElement;
+  private readonly borrowToggle: HTMLButtonElement;
+  private readonly borrowUpTo: HTMLElement;
+  private readonly paybackToggle: HTMLButtonElement;
+  private readonly paybackOwed: HTMLElement;
+  private readonly borrowPane: HTMLElement;
+  private readonly paybackPane: HTMLElement;
+  private readonly loanTab: HTMLButtonElement;
+  private readonly creditTab: HTMLButtonElement;
+  // A loan.
+  private readonly loanSide: HTMLElement;
+  private readonly borrowWhy = new TapFlag('bank-borrow-why');
   private readonly builder: HTMLElement;
+  private readonly bigAmount: HTMLElement;
+  private readonly slider: HTMLInputElement;
   private readonly chipButtons: HTMLButtonElement[] = [];
   private readonly otherChip: HTMLButtonElement;
   private readonly otherRow: HTMLElement;
   private readonly termInput: HTMLInputElement;
   private readonly upTo: HTMLElement;
   private readonly yearButtons = new Map<TermYears, HTMLButtonElement>();
-  private readonly termPreview = new PreviewLine('bank-term-preview');
-  private readonly termRepriced: HTMLElement;
-  private readonly termRepricedKey = { value: '' };
+  private readonly termOutcome = new OutcomeCard('bank-term-preview');
+  private readonly termRepriced = new TapFlag('bank-term-repriced');
+  private readonly termRate: HTMLElement;
   private readonly termRateRows: HTMLElement;
   private readonly termRateKey = { value: '' };
   private readonly termDetails: HTMLElement;
@@ -1407,53 +1652,55 @@ class BankView {
   private termYears: TermYears = TERM_LOAN_YEARS[0] ?? 5;
   /** "Other amount" is chosen: the field shows, whatever it holds. */
   private otherMode = false;
-  /** The player chose an amount (a chip, Other or typing): new figures leave it alone. */
+  /** The player chose an amount (a chip, the slider or typing): new figures leave it alone. */
   private termDirty = false;
   /** Capacity, starting amount and term the builder's default amount was last set for. */
   private termDefaultKey = '';
   private termPrefill = 0;
-  // Pay back and Emergency cash.
-  private pane: Pane | null = null;
-  private readonly paybackToggle: HTMLButtonElement;
-  private readonly creditToggle: HTMLButtonElement;
-  private readonly paybackPane: HTMLElement;
-  private readonly creditPane: HTMLElement;
-  private readonly paybackSlot: HTMLElement;
-  private readonly creditSlot: HTMLElement;
-  private readonly loanList: HTMLElement;
-  private readonly loansEmpty: HTMLElement;
-  private readonly loans = new Map<LoanId, LoanDom>();
+  // Emergency cash.
+  private readonly creditSide: HTMLElement;
+  private readonly creditMeter: HTMLElement;
+  private creditKey = '';
   private readonly creditSummary: HTMLElement;
   private readonly creditRate: HTMLElement;
-  private readonly creditWhy: HTMLElement;
+  private readonly creditWhy = new TapFlag('bank-credit-why');
   private readonly drawForm: HTMLElement;
   private readonly drawInput: HTMLInputElement;
   private readonly drawButton: HTMLButtonElement;
   private readonly drawPresetButtons: HTMLButtonElement[] = [];
-  private readonly drawPreview = new PreviewLine('bank-draw-preview');
+  private readonly drawOutcome = new OutcomeCard('bank-draw-preview');
   private readonly drawError: HTMLElement;
+  private readonly creditRateShort: HTMLElement;
   private readonly creditRateRows: HTMLElement;
   private readonly creditRateKey = { value: '' };
   private readonly creditLimitNote: HTMLElement;
   private drawPresets: Preset[] = [];
+  // Pay back.
+  private readonly loanList: HTMLElement;
+  private readonly loansEmpty: HTMLElement;
+  private readonly loans = new Map<LoanId, LoanDom>();
   private readonly repayForm: HTMLElement;
   private readonly repayHead: HTMLElement;
+  private readonly repayUsing: HTMLElement;
   private readonly repayInput: HTMLInputElement;
   private readonly repayButton: HTMLButtonElement;
   private readonly repayPresetButtons: HTMLButtonElement[] = [];
-  private readonly repayPreview = new PreviewLine('bank-repay-preview');
+  private readonly repayOutcome = new OutcomeCard('bank-repay-preview');
   private readonly repayWhy: HTMLElement;
   private readonly repayError: HTMLElement;
   private repayPresets: Preset[] = [];
-  // What happens if I slip?
-  private readonly slip: HTMLDetailsElement;
+  // One tap away: the checks, what a slip leads to, the bank's messages.
+  private readonly checksSentence: HTMLElement;
+  private readonly debtRow = new CheckRow('debt');
+  private readonly coverageRow = new CheckRow('coverage');
+  private readonly figures = new FigureList('bank-count-figs', 'bank-fig');
+  private readonly slip: HTMLElement;
   private readonly ladder: HTMLElement;
-  private ladderKey = '';
-  private readonly stepBack: HTMLElement;
-  private slipLevel: BankHealthLevel | null = null;
-  // Bank messages.
+  private readonly ladderSteps = new Map<SlipStep['key'], { root: HTMLElement; flag: TapFlag }>();
+  private readonly stepBack = new TapFlag('bank-step-back');
   private readonly messages: HTMLDetailsElement;
-  private readonly messagesSummary: HTMLElement;
+  private readonly messagesCount: HTMLElement;
+  private readonly messagesLabel: HTMLElement;
   private readonly noticeList: HTMLElement;
   private noticesKey = '';
 
@@ -1462,20 +1709,26 @@ class BankView {
     private readonly session: GameSession,
     private readonly toasts: Toasts,
   ) {
+    this.body = sheet.body;
     const id = `bank-${++bankIds}`;
     const state = session.state;
 
-    // The header: "THE BANK · <COMPANY>", while the dialog keeps the plain name "Bank".
+    // The header says "The Bank"; whose bank is for screen readers (the HUD shows the company), and the dialog keeps the plain name "Bank".
     const title = sheet.dialog.querySelector<HTMLElement>('.sheet-title');
     if (title) {
+      const full = bankHeader(state.company.name);
+      const shown = bankHeader('');
       title.classList.add('bank-eyebrow');
-      setText(title, bankHeader(state.company.name));
+      title.replaceChildren(shown, hiddenText(full.slice(shown.length)));
     }
     sheet.dialog.removeAttribute('aria-labelledby');
     sheet.dialog.setAttribute('aria-label', 'Bank');
 
     const button = (label: string, cls: string, run: () => void, attrs: Record<string, string> = {}) =>
       el('button', { class: `btn ${cls}`, text: label, attrs: { type: 'button', ...attrs }, on: { click: run } });
+    /** A button with a picture before its words. */
+    const picButton = (picture: HTMLElement, children: (Node | string | null)[], cls: string, run: () => void, attrs: Record<string, string> = {}) =>
+      el('button', { class: `btn ${cls}`, attrs: { type: 'button', ...attrs }, on: { click: run } }, [picture, ...children]);
     const amountInput = (label: string, testid: string) =>
       el('input', {
         class: 'field num bank-amount',
@@ -1483,45 +1736,97 @@ class BankView {
       });
     const moneyField = (input: HTMLInputElement) => el('span', { class: 'money-field bank-money' }, [el('span', { text: '$', attrs: { 'aria-hidden': 'true' } }), input]);
     const error = () => el('p', { class: 'sheet-error', attrs: { role: 'alert', hidden: '' } });
-    const details = (cls: string, testid: string, summary: string | HTMLElement, children: (Node | null)[]) => {
-      const node = el('details', { class: `bank-more ${cls}`, attrs: { 'data-testid': testid } }, [
-        el('summary', {}, [el('span', { class: 'bank-more-chevron', attrs: { 'aria-hidden': 'true' } }), typeof summary === 'string' ? el('span', { text: summary }) : summary]),
+    const details = (cls: string, testid: string, summary: (Node | string)[], children: (Node | null)[]) =>
+      el('details', { class: `bank-more ${cls}`, attrs: { 'data-testid': testid } }, [
+        el('summary', {}, [...summary, el('span', { class: 'bank-more-chevron', attrs: { 'aria-hidden': 'true' } })]),
         ...children,
       ]);
-      return node;
-    };
     const presetRow = (label: string) => el('div', { class: 'bank-presets', attrs: { role: 'group', 'aria-label': label } });
 
     this.live = el('p', { class: 'visually-hidden', attrs: { role: 'status', 'aria-live': 'polite' } });
 
-    // 1. Health status, the cure, the payment warning and (frozen or called) the sweep and the countdown.
+    // 1. Health: Sterling's face, the gauge, the word and what it means in a few words.
+    this.face = el('div', { class: 'bank-face' });
     this.healthIcon = el('span', { class: 'bank-health-icon', attrs: { 'aria-hidden': 'true' } });
-    this.healthTitle = el('h3', { class: 'bank-health-title', attrs: { 'data-testid': 'bank-health-title' } });
-    this.healthSentence = el('p', { class: 'bank-health-sentence', attrs: { 'data-testid': 'bank-health-sentence', id: `${id}-health` } });
+    this.healthWord = el('span', { class: 'bank-health-word' });
+    this.say.body.querySelector('p')?.setAttribute('id', `${id}-health`);
+    this.say.body.querySelector('p')?.setAttribute('data-testid', 'bank-health-sentence');
     this.healthBox = el('div', { class: 'bank-health', attrs: { 'data-testid': 'bank-health' } }, [
-      this.healthIcon,
-      el('div', { class: 'bank-health-text' }, [this.healthTitle, this.healthSentence]),
+      this.face,
+      this.gauge.root,
+      el('h3', { class: 'bank-health-title', attrs: { 'data-testid': 'bank-health-title' } }, [this.healthIcon, hiddenText('Bank health: '), this.healthWord]),
+      this.say.root,
     ]);
     sheet.dialog.setAttribute('aria-describedby', `${id}-health`);
-    this.cureText = el('p', { class: 'bank-cure-text', attrs: { 'data-testid': 'bank-cure-text' } });
-    this.cureButton = button('', 'sheet-secondary bank-cure-action', () => this.runCure(), { 'data-testid': 'bank-cure-action' });
-    this.cureBox = el('div', { class: 'bank-cure', attrs: { 'data-testid': 'bank-cure', hidden: '' } }, [this.cureText, this.cureButton]);
-    this.paymentWarn = el('p', { class: 'bank-attention', attrs: { 'data-testid': 'bank-payment-warning', hidden: '' } });
-    this.frozenItems = el('ul', { class: 'bank-frozen-lines' });
-    this.frozenDue = el('ol', { class: 'bank-frozen-due', attrs: { 'aria-label': 'What falls due at each month close' } });
-    this.frozenBox = el('div', { class: 'bank-frozen', attrs: { 'data-testid': 'bank-frozen', role: 'group', 'aria-label': 'What the bank is doing now', hidden: '' } }, [
-      this.frozenItems,
+
+    // The way back, and (no more borrowing, or the loans called) what the bank is doing.
+    this.cureCash = el('div', { class: 'bank-cure-cash' });
+    this.cureButton = button('', 'sheet-primary bank-cure-action', () => this.runCure(), { 'data-testid': 'bank-cure-action' });
+    this.cureBox = el('div', { class: 'bank-card bank-cure', attrs: { 'data-testid': 'bank-cure', hidden: '' } }, [this.cureFlag.root, this.cureCash, this.cureButton]);
+    this.frozenLines = {
+      called: new TapFlag('bank-frozen-called'),
+      countdown: new TapFlag('bank-frozen-countdown'),
+      sweep: new TapFlag('bank-frozen-sweep'),
+      end: new TapFlag('bank-frozen-end'),
+    };
+    this.frozenLast = el('p', { attrs: { 'data-testid': 'bank-frozen-last', hidden: '' } });
+    this.frozenLines.sweep.body.append(this.frozenLast);
+    this.frozenDue = el('ol', { class: 'bank-frozen-due', attrs: { 'aria-label': 'What falls due at each month close', 'data-testid': 'bank-frozen-due', hidden: '' } });
+    this.frozenBox = el('div', { class: 'bank-card bank-frozen', attrs: { 'data-testid': 'bank-frozen', role: 'group', 'aria-label': 'What the bank is doing now', hidden: '' } }, [
+      this.frozenLines.called.root,
+      this.frozenDue,
+      this.frozenLines.countdown.root,
+      this.frozenLines.sweep.root,
+      this.frozenLines.end.root,
     ]);
 
-    // 2. The two checks, and what the bank counts.
-    const checks = el('div', { class: 'bank-checks', attrs: { 'data-testid': 'bank-checks', role: 'group', 'aria-label': 'The two checks' } }, [
-      this.debtRow.root,
-      this.coverageRow.root,
-      details('bank-count', 'bank-figures', 'What the bank counts', [this.figures.root]),
+    // 2. What is owed as one bar, and the next payment.
+    this.oweTotal = el('b', { class: 'num bank-owe-total', attrs: { 'data-testid': 'bank-owe-total' } });
+    this.oweBar = el('div', { class: 'bank-owe-bar', attrs: { role: 'img', 'data-testid': 'bank-owe-bar' } });
+    this.oweLoans = el('b', { class: 'num' });
+    this.oweCredit = el('b', { class: 'num' });
+    this.paymentAmount = el('b', { class: 'num bank-payment-amount' });
+    this.paymentWhen = el('span', { class: 'bank-payment-when' });
+    this.paymentOk = el('span', { class: 'bank-payment-ok' }, [pic('check'), el('span', { text: 'covered' })]);
+    this.payment = el('div', { class: 'bank-payment', attrs: { 'data-testid': 'bank-next-payment' } }, [
+      pic('calendar'),
+      el('span', { class: 'stack' }, [this.paymentAmount, ' ', el('small', { class: 'cap', text: 'next payment' })]),
+      this.paymentWhen,
+      this.paymentOk,
+      this.paymentWarn.root,
+    ]);
+    const owe = el('div', { class: 'bank-card bank-owe', attrs: { 'data-testid': 'bank-owe' } }, [
+      el('p', { class: 'bank-owe-head' }, [el('span', { text: 'You owe' }), ' ', this.oweTotal]),
+      this.oweBar,
+      el('div', { class: 'facts bank-owe-facts', attrs: { 'data-testid': 'bank-owe-parts' } }, [
+        el('span', { class: 'fact', attrs: { title: 'In loans' } }, [pic('bank'), el('span', { class: 'stack' }, [this.oweLoans, ' ', el('small', { class: 'cap', text: 'in loans' })])]),
+        el('span', { class: 'fact', attrs: { title: 'Emergency cash used' } }, [ringPic(), el('span', { class: 'stack' }, [this.oweCredit, ' ', el('small', { class: 'cap', text: 'emergency cash' })])]),
+      ]),
+      this.payment,
     ]);
 
-    // 3. Borrow more.
-    this.borrowWhy = el('p', { class: 'bank-why', attrs: { 'data-testid': 'bank-borrow-why', hidden: '' } });
+    // 3. The two big buttons.
+    this.borrowUpTo = el('small');
+    this.paybackOwed = el('small');
+    this.borrowToggle = picButton(pic('cash', 'pic-big'), [el('span', { text: 'Borrow' }), this.borrowUpTo], 'bank-big bank-toggle', () => this.togglePane('borrow'), {
+      'aria-expanded': 'false',
+      'aria-controls': `${id}-borrow`,
+      'data-testid': 'bank-borrow-toggle',
+    });
+    this.paybackToggle = picButton(pic('refund', 'pic-big'), [el('span', { text: 'Pay back' }), this.paybackOwed], 'bank-big bank-toggle', () => this.togglePane('payback'), {
+      'aria-expanded': 'false',
+      'aria-controls': `${id}-payback`,
+      'data-testid': 'bank-payback-toggle',
+    });
+    this.actions = el('div', { class: 'bank-actions' }, [this.borrowToggle, this.paybackToggle]);
+
+    // Borrow: a loan. How much (the big figure, the slider, the chips, or typed), for how long, and what it does.
+    this.bigAmount = el('span', { class: 'num bank-big-amount', attrs: { 'data-testid': 'bank-term-big', 'aria-hidden': 'true' } });
+    this.slider = el('input', {
+      class: 'bank-slider',
+      attrs: { type: 'range', min: String(TERM_LOAN_MIN), step: String(LOAN_ROUNDING), 'aria-label': 'Loan size', 'data-testid': 'bank-term-slider' },
+      on: { input: () => this.slide(), change: () => this.announce(this.termOutcome.value) },
+    });
     const chips = el('div', { class: 'bank-chips', attrs: { role: 'group', 'aria-label': 'How much to borrow' } });
     for (let i = 0; i < 3; i++) {
       const b = button('', 'bank-chip', () => this.pickChip(i), { 'aria-pressed': 'false', 'data-testid': `bank-chip-${i}` });
@@ -1529,12 +1834,11 @@ class BankView {
       this.chipButtons.push(b);
       chips.append(b);
     }
-    this.otherChip = button('Other amount', 'bank-chip bank-chip-other', () => this.pickOther(), { 'aria-pressed': 'false', 'data-testid': 'bank-chip-other' });
-    chips.append(this.otherChip);
+    this.otherChip = picButton(pencilPic(), [el('small', { class: 'cap', text: 'Other', attrs: { 'aria-hidden': 'true' } }), hiddenText('Other amount')], 'icon-btn bank-chip-other', () => this.pickOther(), { 'aria-pressed': 'false', title: 'Other amount', 'data-testid': 'bank-chip-other' });
     this.termInput = amountInput('Amount to borrow', 'bank-term-amount');
-    this.upTo = el('span', { class: 'bank-up-to' });
+    this.upTo = hiddenText();
     this.otherRow = el('div', { class: 'bank-other', attrs: { hidden: '' } }, [moneyField(this.termInput), this.upTo]);
-    const years = el('div', { class: 'bank-years', attrs: { role: 'radiogroup', 'aria-label': 'Pay back over' } }, [el('span', { class: 'bank-years-label', text: 'Pay back over', attrs: { 'aria-hidden': 'true' } })]);
+    const years = el('div', { class: 'bank-years', attrs: { role: 'radiogroup', 'aria-label': 'Pay back over' } }, [pic('calendar'), el('small', { class: 'cap', text: 'Pay back over', attrs: { 'aria-hidden': 'true' } })]);
     for (const y of TERM_LOAN_YEARS) {
       const b = el('button', {
         class: 'btn bank-year',
@@ -1557,75 +1861,27 @@ class BankView {
         this.yearButtons.get(next)?.focus();
       }
     });
-    this.termRepriced = el('ul', { class: 'bank-repriced', attrs: { 'data-testid': 'bank-term-repriced', hidden: '' } });
+    this.termRate = el('b', { class: 'num' });
     this.termRateRows = el('dl', { class: 'bank-rate-rows' });
     this.termDetails = el('div', { class: 'bank-detail-lines', attrs: { 'data-testid': 'bank-term-details' } });
-    this.builder = el('div', { class: 'bank-builder' }, [
-      chips,
-      this.otherRow,
-      years,
-      this.termPreview.root,
-      this.termRepriced,
-      details('bank-rate-details', 'bank-rate-details', 'How the rate is set', [this.termRateRows, this.termDetails]),
-    ]);
-    this.termError = error();
-    const borrow = el('section', { class: 'bank-section bank-borrow', attrs: { 'aria-labelledby': `${id}-borrow`, 'data-testid': 'bank-term' } }, [
-      el('h3', { class: 'bank-heading', text: 'Borrow more', attrs: { id: `${id}-borrow` } }),
-      this.borrowWhy,
-      this.builder,
-      this.termError,
-    ]);
-
-    // 4. The actions: borrow, and the two panes that open in place.
     this.borrowButton = button('Borrow', 'sheet-primary bank-borrow-go', () => this.borrow(), { 'data-testid': 'bank-borrow' });
-    this.paybackToggle = button('Pay back', 'bank-toggle', () => this.togglePane('payback'), {
-      'aria-expanded': 'false',
-      'aria-controls': `${id}-payback`,
-      'data-testid': 'bank-payback-toggle',
-    });
-    this.creditToggle = button('Emergency cash', 'bank-toggle', () => this.togglePane('credit'), {
-      'aria-expanded': 'false',
-      'aria-controls': `${id}-credit`,
-      'data-testid': 'bank-credit-toggle',
-    });
-    const actions = el('div', { class: 'bank-actions' }, [this.borrowButton, this.paybackToggle, this.creditToggle]);
-
-    // The emergency-cash pay-back form: it sits in whichever pane is open.
-    this.repayHead = el('p', { class: 'bank-repay-head', attrs: { 'data-testid': 'bank-repay-head' } });
-    this.repayInput = amountInput('Amount to repay', 'bank-repay-amount');
-    this.repayButton = button('Pay back', 'sheet-secondary bank-go', () => this.repay(), { 'data-testid': 'bank-repay' });
-    const repayPresets = presetRow('Pay back presets');
-    for (let i = 0; i < 2; i++) {
-      const b = button('', 'bank-preset', () => this.pickPreset(this.repayInput, this.repayPresets[i]));
-      this.repayPresetButtons.push(b);
-      repayPresets.append(b);
-    }
-    this.repayWhy = el('p', { class: 'bank-note', attrs: { hidden: '' } });
-    this.repayError = error();
-    this.repayForm = el('div', { class: 'bank-form bank-repay', attrs: { 'data-testid': 'bank-repay-form' } }, [
-      this.repayHead,
-      repayPresets,
-      el('div', { class: 'bank-form-row' }, [moneyField(this.repayInput), this.repayButton]),
-      this.repayPreview.root,
-      this.repayWhy,
-      this.repayError,
+    this.termError = error();
+    this.builder = el('div', { class: 'bank-builder' }, [
+      el('div', { class: 'bank-amount-row' }, [this.bigAmount, this.otherRow, this.otherChip]),
+      this.slider,
+      chips,
+      years,
+      this.termOutcome.root,
+      this.termRepriced.root,
+      this.borrowButton,
+      details('bank-rate-details', 'bank-rate-details', [pic('coin'), this.termRate, el('span', { text: 'interest a year' }), hiddenText(': how the rate is set')], [this.termRateRows, this.termDetails]),
     ]);
+    this.loanSide = el('div', { class: 'bank-side', attrs: { 'data-testid': 'bank-term' } }, [this.borrowWhy.root, this.builder, this.termError]);
 
-    // Pay back: the emergency cash used, then each loan.
-    this.paybackSlot = el('div', { class: 'bank-slot' });
-    this.loanList = el('ul', { class: 'bank-loans', attrs: { 'data-testid': 'bank-loan-list' } });
-    this.loansEmpty = el('p', { class: 'bank-empty', text: 'No loans to pay back.' });
-    this.paybackPane = el('section', { class: 'bank-pane bank-payback', attrs: { id: `${id}-payback`, 'aria-labelledby': `${id}-payback-h`, 'data-testid': 'bank-payback', hidden: '' } }, [
-      el('h3', { class: 'bank-heading', text: 'Pay back', attrs: { id: `${id}-payback-h` } }),
-      this.paybackSlot,
-      this.loansEmpty,
-      this.loanList,
-    ]);
-
-    // Emergency cash: the credit line.
-    this.creditSummary = el('p', { class: 'bank-credit-summary', attrs: { 'data-testid': 'bank-credit-summary' } });
+    // Borrow: emergency cash (the credit line).
+    this.creditMeter = el('div', { class: 'bank-credit-meter' });
+    this.creditSummary = el('p', { class: 'visually-hidden', attrs: { 'data-testid': 'bank-credit-summary' } });
     this.creditRate = el('p', { class: 'bank-note', attrs: { 'data-testid': 'bank-credit-rate' } });
-    this.creditWhy = el('p', { class: 'bank-why', attrs: { 'data-testid': 'bank-credit-why', hidden: '' } });
     this.drawInput = amountInput('Amount to take', 'bank-draw-amount');
     this.drawButton = button('Take', 'sheet-primary bank-go', () => this.draw(), { 'data-testid': 'bank-draw' });
     const drawPresets = presetRow('Amounts to take');
@@ -1635,49 +1891,88 @@ class BankView {
       drawPresets.append(b);
     }
     this.drawError = error();
-    this.drawForm = el('div', { class: 'bank-form' }, [drawPresets, el('div', { class: 'bank-form-row' }, [moneyField(this.drawInput), this.drawButton]), this.drawPreview.root, this.drawError]);
+    this.drawForm = el('div', { class: 'bank-form' }, [drawPresets, moneyField(this.drawInput), this.drawOutcome.root, this.drawButton, this.drawError]);
+    this.creditRateShort = el('b', { class: 'num' });
     this.creditRateRows = el('dl', { class: 'bank-rate-rows' });
     this.creditLimitNote = el('p', { class: 'bank-note' });
-    this.creditSlot = el('div', { class: 'bank-slot' });
-    this.creditPane = el('section', { class: 'bank-pane bank-credit', attrs: { id: `${id}-credit`, 'aria-labelledby': `${id}-credit-h`, 'data-testid': 'bank-credit', hidden: '' } }, [
-      el('h3', { class: 'bank-heading', text: 'Emergency cash', attrs: { id: `${id}-credit-h` } }),
-      this.creditSummary,
-      this.creditRate,
-      this.creditWhy,
-      this.drawForm,
-      this.creditSlot,
-      details('bank-line-rate', 'bank-credit-rate-details', 'How the rate is set', [this.creditRateRows, this.creditLimitNote]),
+    const creditRate = details(
+      'bank-line-rate',
+      'bank-credit-rate-details',
+      [pic('coin'), this.creditRateShort, el('span', { text: 'interest a year' }), hiddenText(': how the rate is set')],
+      [this.creditRate, this.creditRateRows, this.creditLimitNote],
+    );
+    this.creditSide = el('div', { class: 'bank-side', attrs: { 'data-testid': 'bank-credit', hidden: '' } }, [this.creditMeter, this.creditSummary, this.creditWhy.root, this.drawForm, creditRate]);
+
+    this.loanTab = picButton(pic('bank'), ['Loan'], 'bank-tab', () => this.pickSource('loan'), { 'aria-pressed': 'true', 'data-testid': 'bank-loan-tab' });
+    this.creditTab = picButton(ringPic(), ['Emergency cash'], 'bank-tab', () => this.pickSource('credit'), { 'aria-pressed': 'false', 'data-testid': 'bank-credit-toggle' });
+    this.borrowPane = el('section', { class: 'bank-pane bank-borrow-pane', attrs: { id: `${id}-borrow`, 'aria-label': 'Borrow', 'data-testid': 'bank-borrow-pane', hidden: '' } }, [
+      el('div', { class: 'bank-tabs', attrs: { role: 'group', 'aria-label': 'Where from' } }, [this.loanTab, this.creditTab]),
+      this.loanSide,
+      this.creditSide,
     ]);
 
-    // 5. What happens if I slip?
-    this.ladder = el('ol', { class: 'bank-ladder', attrs: { 'data-testid': 'bank-ladder' } });
-    this.stepBack = el('p', { class: 'bank-note', attrs: { 'data-testid': 'bank-step-back' } });
-    this.slip = details('bank-slip', 'bank-slip', 'What happens if I slip?', [
-      this.ladder,
-      el('p', { class: 'bank-note bank-missed', text: MISSED_PAYMENT_RULE, attrs: { 'data-testid': 'bank-missed-rule' } }),
-      this.stepBack,
-    ]) as HTMLDetailsElement;
+    // Pay back: the emergency cash used, then each loan.
+    this.repayUsing = hiddenText();
+    const repayBalance = el('b', { class: 'num bank-loan-balance', attrs: { 'aria-hidden': 'true' } });
+    this.repayHead = el('p', { class: 'bank-loan-head', attrs: { 'data-testid': 'bank-repay-head' } }, [ringPic('bank-loan-pic'), el('strong', { text: 'Emergency cash', attrs: { 'aria-hidden': 'true' } }), repayBalance, this.repayUsing]);
+    this.repayInput = amountInput('Amount to repay', 'bank-repay-amount');
+    this.repayButton = button('Pay back', 'sheet-primary bank-go', () => this.repay(), { 'data-testid': 'bank-repay' });
+    const repayPresets = presetRow('Pay back presets');
+    for (let i = 0; i < 2; i++) {
+      const b = button('', 'bank-preset', () => this.pickPreset(this.repayInput, this.repayPresets[i]));
+      this.repayPresetButtons.push(b);
+      repayPresets.append(b);
+    }
+    this.repayWhy = el('p', { class: 'bank-note', attrs: { hidden: '' } });
+    this.repayError = error();
+    this.repayForm = el('div', { class: 'bank-loan bank-form bank-repay', attrs: { 'data-testid': 'bank-repay-form' } }, [
+      this.repayHead,
+      repayPresets,
+      moneyField(this.repayInput),
+      this.repayOutcome.root,
+      this.repayButton,
+      this.repayWhy,
+      this.repayError,
+    ]);
+    this.loanList = el('ul', { class: 'bank-loans', attrs: { 'data-testid': 'bank-loan-list' } });
+    this.loansEmpty = el('p', { class: 'bank-empty' }, [pic('check'), hiddenText('No loans to pay back.'), el('span', { text: 'Nothing owed', attrs: { 'aria-hidden': 'true' } })]);
+    this.paybackPane = el('section', { class: 'bank-pane bank-payback', attrs: { id: `${id}-payback`, 'aria-label': 'Pay back', 'data-testid': 'bank-payback', hidden: '' } }, [this.loansEmpty, this.repayForm, this.loanList]);
 
-    // 6. Bank messages.
-    this.messagesSummary = el('span', { text: messagesLabel(0) });
+    // 4. One tap away: the two checks with what the bank counts, what happens if I slip, and the bank's messages.
+    this.checksSentence = el('p', { class: 'bank-note' });
+    const checks = details('bank-checks-more', 'bank-checks', [pic('ruler'), el('span', { text: 'Checks' })], [
+      el('div', { class: 'bank-checks', attrs: { role: 'group', 'aria-label': 'The two checks' } }, [
+        this.checksSentence,
+        this.debtRow.root,
+        this.coverageRow.root,
+        details('bank-count', 'bank-figures', [el('span', { text: 'What the bank counts' })], [this.figures.root]),
+      ]),
+    ]);
+    this.ladder = el('ol', { class: 'bank-ladder', attrs: { 'data-testid': 'bank-ladder' } });
+    const missed = new TapFlag('bank-missed-rule');
+    missed.set({ pic: 'calendar', text: 'Missed payment: late fee', tone: 'warn', detail: MISSED_PAYMENT_RULE });
+    this.slip = details('bank-slip', 'bank-slip', [pic('warn'), el('span', { text: 'If I slip' })], [this.ladder, el('div', { class: 'bank-slip-rules' }, [missed.root, this.stepBack.root])]);
+    this.messagesCount = el('b', { class: 'num' });
+    this.messagesLabel = hiddenText();
     this.noticeList = el('ol', { class: 'bank-notice-list', attrs: { 'data-testid': 'bank-notice-list' } });
-    this.messages = details('bank-messages', 'bank-messages', this.messagesSummary, [this.noticeList]) as HTMLDetailsElement;
+    this.messages = details('bank-messages', 'bank-messages', [letterPic(), el('span', { text: 'Letters', attrs: { 'aria-hidden': 'true' } }), this.messagesCount, this.messagesLabel], [this.noticeList]) as HTMLDetailsElement;
+    setAttr(this.messagesCount, 'aria-hidden', 'true');
     this.messages.hidden = true;
 
     sheet.body.append(
+      this.done,
       this.live,
       this.healthBox,
       this.cureBox,
       this.frozenBox,
-      this.paymentWarn,
-      checks,
-      borrow,
-      actions,
+      owe,
+      this.actions,
+      this.borrowPane,
       this.paybackPane,
-      this.creditPane,
-      this.slip,
-      this.messages,
+      el('div', { class: 'bank-mores' }, [checks, this.slip, this.messages]),
     );
+
+    for (const more of [checks, this.slip, this.messages]) revealWhenOpened(more, sheet.body);
 
     // Typing updates the previews at once; an Enter acts like the form's button.
     this.termInput.addEventListener('input', () => {
@@ -1685,15 +1980,17 @@ class BankView {
       this.otherMode = true;
       this.hideError(this.termError);
       this.refreshTerm(this.session.state);
-      this.announce(this.termPreview.value);
+      this.announce(this.termOutcome.value);
     });
     this.drawInput.addEventListener('input', () => {
       this.hideError(this.drawError);
       this.refreshDraw(this.session.state);
+      this.announce(this.drawOutcome.value);
     });
     this.repayInput.addEventListener('input', () => {
       this.hideError(this.repayError);
       this.refreshRepay(this.session.state);
+      this.announce(this.repayOutcome.value);
     });
     const enter = (input: HTMLInputElement, run: () => void) =>
       input.addEventListener('keydown', (e) => {
@@ -1711,10 +2008,20 @@ class BankView {
     node.hidden = true;
   }
 
-  private showError(node: HTMLElement, message: string): void {
+  private showError(node: HTMLElement, message: string, reason: string): void {
     setText(node, message);
     node.hidden = false;
-    this.toasts.show(message, 'err');
+    this.toasts.show(message, 'err', undefined, reason === ENTER_AMOUNT ? sterling('thinking', 'coin', 'Whole dollars only') : refusalNews(reason, 'banker'));
+  }
+
+  /** Good news: a toast, and the same in the sheet while it is open. */
+  private tell(message: string, news: News): void {
+    this.toasts.show(message, 'ok', undefined, news);
+    this.done.replaceChildren(pic('check'), el('b', { class: 'num', text: news.text }));
+    this.done.hidden = false;
+    window.clearTimeout(this.doneTimer);
+    this.doneTimer = window.setTimeout(() => (this.done.hidden = true), DONE_MS);
+    this.announce(message);
   }
 
   private announce(text: string): void {
@@ -1728,7 +2035,36 @@ class BankView {
   }
 
   // -------------------------------------------------------------------------
-  // Borrow more
+  // The panes
+  // -------------------------------------------------------------------------
+
+  private togglePane(which: Pane): void {
+    this.pane = this.pane === which ? null : which;
+    // Nothing to lend, but emergency cash to take: start there.
+    if (this.pane === 'borrow' && termCapacity(this.session.state) <= 0 && creditOffer(this.session.state).available > 0) this.source = 'credit';
+    this.applyPane();
+    // Only the body scrolls: scrollIntoView would also push the sheet's header, and its close button, out of sight.
+    if (this.pane) this.body.scrollTop += this.actions.getBoundingClientRect().top - this.body.getBoundingClientRect().top - 4;
+  }
+
+  private pickSource(source: Source): void {
+    this.source = source;
+    this.applyPane();
+  }
+
+  private applyPane(): void {
+    setHidden(this.borrowPane, this.pane !== 'borrow');
+    setHidden(this.paybackPane, this.pane !== 'payback');
+    setAttr(this.borrowToggle, 'aria-expanded', String(this.pane === 'borrow'));
+    setAttr(this.paybackToggle, 'aria-expanded', String(this.pane === 'payback'));
+    setHidden(this.loanSide, this.source !== 'loan');
+    setHidden(this.creditSide, this.source !== 'credit');
+    setAttr(this.loanTab, 'aria-pressed', String(this.source === 'loan'));
+    setAttr(this.creditTab, 'aria-pressed', String(this.source === 'credit'));
+  }
+
+  // -------------------------------------------------------------------------
+  // Borrow: a loan
   // -------------------------------------------------------------------------
 
   private pickChip(i: number): void {
@@ -1739,7 +2075,7 @@ class BankView {
     this.termDirty = true;
     this.hideError(this.termError);
     this.refreshTerm(this.session.state);
-    this.announce(this.termPreview.value);
+    this.announce(this.termOutcome.value);
   }
 
   private pickOther(): void {
@@ -1751,6 +2087,14 @@ class BankView {
     this.termInput.select();
   }
 
+  private slide(): void {
+    this.termInput.value = this.slider.value;
+    this.otherMode = false;
+    this.termDirty = true;
+    this.hideError(this.termError);
+    this.refreshTerm(this.session.state);
+  }
+
   private pickYears(years: TermYears): void {
     this.termYears = years;
     for (const [y, b] of this.yearButtons) {
@@ -1759,14 +2103,14 @@ class BankView {
     }
     this.hideError(this.termError);
     this.refreshBorrow(this.session.state, bankHealth(this.session.state), true);
-    this.announce(this.termPreview.value);
+    this.announce(this.termOutcome.value);
   }
 
   /**
    * Set the builder to its starting amount for the chosen term (the largest
-   * chip; TERM_LOAN_MIN in "Other amount" when no amount is safe) whenever
-   * that, the capacity or the term changes, unless the player chose an
-   * amount. `picked`: the player just chose the term.
+   * chip; TERM_LOAN_MIN when no amount is safe) whenever that, the capacity
+   * or the term changes, unless the player chose an amount. `picked`: the
+   * player just chose the term.
    */
   private syncTermDefault(max: number, prefill: number, picked: boolean): void {
     const key = `${max}:${prefill}:${this.termYears}`;
@@ -1777,19 +2121,19 @@ class BankView {
     this.otherMode = false;
   }
 
-  /** Borrow more: why not, or the chips, the default amount and the preview. */
+  /** A loan: why not, or the chips, the default amount and what it would do. */
   private refreshBorrow(state: GameState, health: BankHealth, picked = false): void {
     const max = termCapacity(state);
-    const why = borrowBlocked(max, health);
-    setText(this.borrowWhy, why);
-    setHidden(this.borrowWhy, why === '');
+    const safeInside = max > 0 ? maxSafeTermLoan(state, this.termYears, BANK_PREFILL_HEADROOM) : 0;
+    const available = creditOffer(state).available;
+    setText(this.borrowUpTo, safeInside > 0 ? `up to ${formatMoney(safeInside)}` : max > 0 || available > 0 ? '' : 'not now');
+    setHidden(this.borrowUpTo, this.borrowUpTo.textContent === '');
+    this.borrowWhy.set(borrowBlockedFlag(max, health));
     setHidden(this.builder, max <= 0);
-    setHidden(this.borrowButton, max <= 0);
     if (max <= 0) {
       this.hideError(this.termError);
       return;
     }
-    const safeInside = maxSafeTermLoan(state, this.termYears, BANK_PREFILL_HEADROOM);
     const prefill = defaultTermAmount(safeInside);
     this.termPrefill = prefill;
     this.chips = borrowChips(safeInside);
@@ -1801,23 +2145,37 @@ class BankView {
       setAttr(b, 'data-amount', String(chip.amount));
       setAttr(b, 'title', chip.share === 'safe' ? 'The most that keeps you comfortably inside the bank’s limits' : chip.share === 'third' ? 'About a third of that' : 'About two thirds of that');
     });
+    // The slider's track: green while it stays Good, amber while both checks still pass, red beyond.
+    const share = (amount: number) => `${(max > TERM_LOAN_MIN ? Math.min(1, Math.max(0, (amount - TERM_LOAN_MIN) / (max - TERM_LOAN_MIN))) * 100 : amount >= max ? 100 : 0).toFixed(1)}%`;
+    this.slider.style.setProperty('--good', share(maxSafeTermLoan(state, this.termYears, BANK_WATCH_HEADROOM)));
+    this.slider.style.setProperty('--safe', share(maxSafeTermLoan(state, this.termYears)));
     this.syncTermDefault(max, prefill, picked);
-    this.refreshTerm(state);
+    this.refreshTerm(state, health);
   }
 
-  /** The quote for the amount chosen: chips pressed, the field, the preview, the details and the button. */
-  private refreshTerm(state: GameState): void {
+  /** The quote for the amount chosen: the big figure, the slider, chips pressed, the field, the result, the details and the button. */
+  private refreshTerm(state: GameState, health: BankHealth = bankHealth(state)): void {
     const amount = parseNumberField(this.termInput.value);
     const quote = quoteTermLoan(state, amount, this.termYears);
-    if (!this.otherMode && !this.chips.some((c) => c.amount === amount)) this.otherMode = true;
+    const { stage } = state.debt.covenant;
     this.chipButtons.forEach((b, i) => setAttr(b, 'aria-pressed', String(!this.otherMode && this.chips[i]?.amount === amount)));
     setAttr(this.otherChip, 'aria-pressed', String(this.otherMode));
     setHidden(this.otherRow, !this.otherMode);
+    setHidden(this.bigAmount, this.otherMode);
+    setText(this.bigAmount, formatMoney(Number.isFinite(amount) ? amount : 0));
     setAttr(this.termInput, 'max', String(quote.maxAmount));
     setAttr(this.termInput, 'aria-invalid', String(this.otherMode && !quote.ok && quote.maxAmount > 0));
     setText(this.upTo, quote.maxAmount > 0 ? `Up to ${formatMoney(quote.maxAmount)}` : '');
-    this.termPreview.set(borrowPreview(quote, state.debt.covenant.stage));
-    setLines(this.termRepriced, quote.ok ? repricedLines(quote.repriced) : [], this.termRepricedKey);
+    setAttr(this.slider, 'max', String(quote.maxAmount));
+    if (Number.isFinite(amount) && Number(this.slider.value) !== amount) this.slider.value = String(amount);
+    setAttr(this.slider, 'aria-valuetext', formatMoney(Number(this.slider.value)));
+    this.termOutcome.set(borrowOutcome(quote, health, stage, state.finance.cash));
+    const repriced = quote.ok ? quote.repriced : [];
+    const [first] = repriced;
+    this.termRepriced.set(
+      first ? { pic: 'coin', text: `Loan ${first.loan}: ${plainRate(first.rateBps)} → ${plainRate(first.rateBpsAfter)}`, tone: 'warn', detail: repricedLines(repriced).join(' ') } : null,
+    );
+    setText(this.termRate, plainRate(quote.rate.effectiveRateBps));
     setRateRows(this.termRateRows, rateRows(quote.rate, { kind: 'term', years: this.termYears }), this.termRateKey);
     setLines(this.termDetails, termDetailLines(quote, this.termPrefill), this.termDetailsKey, 'p');
     setText(this.borrowButton, quote.ok ? `Borrow ${formatMoney(quote.amount)}` : 'Borrow');
@@ -1825,36 +2183,31 @@ class BankView {
   }
 
   // -------------------------------------------------------------------------
-  // Pay back and Emergency cash
+  // Emergency cash and Pay back
   // -------------------------------------------------------------------------
-
-  private togglePane(which: Pane): void {
-    this.pane = this.pane === which ? null : which;
-    this.applyPane();
-    if (this.pane) {
-      const pane = this.pane === 'payback' ? this.paybackPane : this.creditPane;
-      pane.scrollIntoView?.({ block: 'nearest' });
-    }
-  }
-
-  private applyPane(): void {
-    setHidden(this.paybackPane, this.pane !== 'payback');
-    setHidden(this.creditPane, this.pane !== 'credit');
-    setAttr(this.paybackToggle, 'aria-expanded', String(this.pane === 'payback'));
-    setAttr(this.creditToggle, 'aria-expanded', String(this.pane === 'credit'));
-    const slot = this.pane === 'credit' ? this.creditSlot : this.paybackSlot;
-    if (this.repayForm.parentElement !== slot) slot.append(this.repayForm);
-  }
 
   private refreshCredit(state: GameState, health: BankHealth): void {
     const offer = creditOffer(state);
     const view = creditView(offer, health);
+    // Used of what it allows, as one bar.
+    const some = offer.limit > 0 || offer.balance > 0;
+    setHidden(this.creditMeter, !some);
+    const creditKey = `${offer.balance}/${offer.limit}`;
+    if (some && creditKey !== this.creditKey) {
+      this.creditKey = creditKey;
+      const used = Math.min(1, offer.balance / Math.max(1, offer.limit));
+      this.creditMeter.replaceChildren(
+        ringPic(),
+        el('div', { class: 'meter-track', attrs: { 'aria-hidden': 'true' } }, [el('i', { class: 'used', attrs: { style: `left:0;width:${(used * 100).toFixed(1)}%` } })]),
+        el('b', { class: 'num', text: `${formatMoney(offer.balance)} / ${formatMoney(offer.limit)}`, attrs: { 'aria-hidden': 'true' } }),
+      );
+      this.creditMeter.title = view.summary;
+    }
     setText(this.creditSummary, view.summary);
     setHidden(this.creditSummary, view.summary === '');
     setText(this.creditRate, view.rate);
-    setHidden(this.creditRate, offer.limit <= 0 && offer.balance <= 0);
-    setText(this.creditWhy, view.why);
-    setHidden(this.creditWhy, view.why === '');
+    setText(this.creditRateShort, plainRate(offer.rate.effectiveRateBps));
+    this.creditWhy.set(creditBlockedFlag(view, health, offer));
     setHidden(this.drawForm, !view.canDraw);
     this.drawPresets = drawPresets(offer.available);
     this.drawPresets.forEach((p, i) => {
@@ -1864,7 +2217,7 @@ class BankView {
       setDisabled(b, !view.canDraw || p.disabled);
     });
     setDisabled(this.drawInput, !view.canDraw);
-    this.refreshDraw(state, offer);
+    this.refreshDraw(state, offer, health);
     const lastReport = state.finance.reports.at(-1);
     setRateRows(
       this.creditRateRows,
@@ -1875,48 +2228,49 @@ class BankView {
     setText(this.creditLimitNote, note);
     setHidden(this.creditLimitNote, note === '');
 
-    // The pay-back form (in whichever pane is open).
+    // Paying it back.
     setHidden(this.repayForm, offer.balance <= 0);
-    setText(this.repayHead, view.using);
+    setText(this.repayUsing, view.using);
+    setText(this.repayHead.querySelector('.bank-loan-balance') as HTMLElement, formatMoney(offer.balance));
     this.repayPresets = repayPresets(offer);
     this.repayPresets.forEach((p, i) => {
       const b = this.repayPresetButtons[i];
       if (!b) return;
-      setText(b, p.disabled ? p.label : `${p.label} (${formatMoney(p.amount)})`);
+      setText(b, p.disabled ? p.label : `${p.label} ${formatMoney(p.amount)}`);
       setDisabled(b, !view.canRepay || p.disabled);
     });
     setText(this.repayWhy, view.repayWhy);
     setHidden(this.repayWhy, view.repayWhy === '');
     setDisabled(this.repayInput, !view.canRepay);
-    this.refreshRepay(state, offer);
+    this.refreshRepay(state, offer, health);
   }
 
-  /** The preview for the amount typed to take (none for nothing typed). */
-  private refreshDraw(state: GameState, offer: CreditOffer = creditOffer(state)): void {
+  /** What the amount typed to take would do (nothing shown for nothing typed). */
+  private refreshDraw(state: GameState, offer: CreditOffer = creditOffer(state), health: BankHealth = bankHealth(state)): void {
     const text = this.drawInput.value.trim();
     if (text === '' || offer.available <= 0) {
-      this.drawPreview.set(null);
+      this.drawOutcome.set(null);
       setText(this.drawButton, 'Take');
       setDisabled(this.drawButton, offer.available <= 0 || text === '');
       return;
     }
     const quote = quoteDraw(state, parseNumberField(text));
-    this.drawPreview.set(drawPreview(quote, state.debt.covenant.stage, offer.available));
+    this.drawOutcome.set(drawOutcome(quote, health, state.debt.covenant.stage, offer.available, state.finance.cash));
     setText(this.drawButton, quote.ok ? `Take ${formatMoney(quote.amount)}` : 'Take');
     setDisabled(this.drawButton, !quote.ok);
   }
 
-  /** The preview for the amount typed to pay back (none for nothing typed). */
-  private refreshRepay(state: GameState, offer: CreditOffer = creditOffer(state)): void {
+  /** What the amount typed to pay back would do (nothing shown for nothing typed). */
+  private refreshRepay(state: GameState, offer: CreditOffer = creditOffer(state), health: BankHealth = bankHealth(state)): void {
     const text = this.repayInput.value.trim();
     if (text === '' || offer.balance <= 0) {
-      this.repayPreview.set(null);
+      this.repayOutcome.set(null);
       setText(this.repayButton, 'Pay back');
       setDisabled(this.repayButton, true);
       return;
     }
     const quote = quoteRepay(state, parseNumberField(text));
-    this.repayPreview.set(repayPreview(quote, state.debt.covenant.stage, offer));
+    this.repayOutcome.set(repayOutcome(quote, health, state.debt.covenant.stage, offer, state.finance.cash));
     setText(this.repayButton, quote.ok ? `Pay back ${formatMoney(quote.amount)}` : 'Pay back');
     setDisabled(this.repayButton, !quote.ok);
   }
@@ -1941,9 +2295,21 @@ class BankView {
       // Keep list order (ascending id) without moving rows that are already in place.
       if (this.loanList.children[i] !== dom.root) this.loanList.insertBefore(dom.root, this.loanList.children[i] ?? null);
       const view = loanRow(loan, state.day, health.penaltyBps, finalPayment(state, loan));
+      setText(dom.line, view.line);
       setText(dom.balance, view.balance);
-      setText(dom.rest, view.rest);
       setText(dom.note, view.note);
+      const paid = `${(Math.min(1, Math.max(0, 1 - loan.balance / loan.principal)) * 100).toFixed(1)}%`;
+      if (dom.paid.style.width !== paid) dom.paid.style.width = paid;
+      const facts: Fact[] = [
+        { pic: 'calendar', value: `${formatMoney(loan.payment)}/mo`, cap: 'monthly payment', label: 'to pay each month' },
+        { pic: 'clock', value: `${loan.monthsLeft}`, cap: 'months left', label: 'months left' },
+        { pic: 'coin', value: plainRate(loan.rateBps + health.penaltyBps), cap: 'interest a year', label: 'interest a year' },
+      ];
+      const factsKey = JSON.stringify(facts);
+      if (factsKey !== dom.factsKey) {
+        dom.factsKey = factsKey;
+        dom.facts.replaceChildren(...facts.map(factEl));
+      }
       // A form opened on the old balance follows a new one unless the player typed.
       if (!dom.form.hidden && !dom.typed && dom.filledFor !== loan.balance) {
         dom.input.value = String(loan.balance);
@@ -1954,37 +2320,42 @@ class BankView {
   }
 
   private buildLoan(id: LoanId): LoanDom {
-    const balance = el('span', { class: 'num', attrs: { 'data-testid': `bank-loan-${id}-balance` } });
-    const rest = el('span');
-    const line = el('p', { class: 'bank-loan-line', attrs: { 'data-testid': `bank-loan-${id}` } }, [el('strong', { text: `Loan ${id}` }), ': ', balance, rest]);
+    const line = hiddenText('', { 'data-testid': `bank-loan-${id}` });
+    const balance = el('b', { class: 'num bank-loan-balance', attrs: { 'aria-hidden': 'true', 'data-testid': `bank-loan-${id}-balance` } });
+    const paid = el('i', { class: 'paid' });
+    const facts = el('div', { class: 'facts', attrs: { 'aria-hidden': 'true' } });
     const note = el('p', { class: 'bank-loan-note' });
     const input = el('input', {
       class: 'field num bank-amount',
       attrs: { type: 'number', inputmode: 'numeric', min: '1', step: '1', placeholder: 'Amount', 'aria-label': `Amount to pay off loan ${id}`, 'data-testid': `bank-prepay-amount-${id}` },
     });
-    const preview = new PreviewLine(`bank-prepay-preview-${id}`);
+    const outcome = new OutcomeCard(`bank-prepay-preview-${id}`);
     const confirm = el('button', { class: 'btn sheet-primary bank-go', text: 'Pay', attrs: { type: 'button', 'data-testid': `bank-prepay-${id}` } });
     const error = el('p', { class: 'sheet-error', attrs: { role: 'alert', hidden: '' } });
     const form = el('div', { class: 'bank-form bank-prepay', attrs: { hidden: '' } }, [
-      el('div', { class: 'bank-form-row' }, [el('span', { class: 'money-field bank-money' }, [el('span', { text: '$', attrs: { 'aria-hidden': 'true' } }), input]), confirm]),
-      preview.root,
+      el('span', { class: 'money-field bank-money' }, [el('span', { text: '$', attrs: { 'aria-hidden': 'true' } }), input]),
+      outcome.root,
+      confirm,
       error,
+      note,
     ]);
     const toggle = el('button', {
       class: 'btn bank-toggle bank-prepay-open',
-      text: 'Pay off early',
+      text: 'Pay early',
       attrs: { type: 'button', 'aria-expanded': 'false', 'data-testid': `bank-prepay-open-${id}` },
     });
     const dom: LoanDom = {
       root: el('li', { class: 'bank-loan', attrs: { 'data-loan': String(id) } }),
       line,
       balance,
-      rest,
+      paid,
+      facts,
+      factsKey: '',
       note,
       toggle,
       form,
       input,
-      preview,
+      outcome,
       confirm,
       error,
       filledFor: -1,
@@ -2002,14 +2373,14 @@ class BankView {
           dom.typed = false;
         }
         this.refreshPrepay(this.session.state, dom, id, bankHealth(this.session.state));
-        this.announce(dom.preview.value);
+        this.announce(dom.outcome.value);
       }
     });
     input.addEventListener('input', () => {
       error.hidden = true;
       dom.typed = true;
       this.refreshPrepay(this.session.state, dom, id, bankHealth(this.session.state));
-      this.announce(dom.preview.value);
+      this.announce(dom.outcome.value);
     });
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
@@ -2018,23 +2389,31 @@ class BankView {
       }
     });
     confirm.addEventListener('click', () => this.prepay(id, dom));
-    dom.root.append(line, note, el('div', { class: 'bank-loan-actions' }, [toggle]), form);
+    dom.root.append(
+      el('p', { class: 'bank-loan-head' }, [pic('bank', 'bank-loan-pic'), el('strong', { text: `Loan ${id}`, attrs: { 'aria-hidden': 'true' } }), balance, line]),
+      el('div', { class: 'meter-track bank-loan-track', attrs: { 'aria-hidden': 'true', title: 'Paid back so far' } }, [paid]),
+      facts,
+      toggle,
+      form,
+    );
     return dom;
   }
 
-  /** The prepay preview for what is typed (nothing while the form is closed or empty). */
+  /** What paying the typed amount early would do (nothing while the form is closed or empty). */
   private refreshPrepay(state: GameState, dom: LoanDom, id: LoanId, health: BankHealth): void {
     const text = dom.input.value.trim();
     const loan = state.debt.loans.find((l) => l.id === id);
     if (dom.form.hidden || text === '' || !loan) {
-      dom.preview.set(null);
+      dom.outcome.set(null);
       setText(dom.confirm, 'Pay');
       setDisabled(dom.confirm, true);
       return;
     }
     const quote = quotePrepay(state, id, parseNumberField(text));
-    const view = prepayPreview(quote, state.debt.covenant.stage, health.metrics, loan.balance, state.finance.cash);
-    dom.preview.set(view);
+    const { cash } = state.finance;
+    const { stage } = state.debt.covenant;
+    const view = prepayPreview(quote, stage, health.metrics, loan.balance, cash);
+    dom.outcome.set(prepayOutcome(quote, health, stage, loan, cash));
     setText(dom.confirm, view.label);
     setDisabled(dom.confirm, !view.ok);
   }
@@ -2051,122 +2430,160 @@ class BankView {
     this.seen = { state, day: state.day, revision: this.session.revision };
     const health = bankHealth(state);
     const stage = state.debt.covenant.stage;
-    const owed = totalDebt(state);
+    const { compliantCloses } = state.debt.covenant;
 
-    // Health status.
-    const hv = healthView(health);
-    setAttr(this.healthBox, 'data-level', hv.level);
-    setTone(this.healthBox, hv.tone);
-    if (hv.icon !== this.healthIconKey) {
-      this.healthIconKey = hv.icon;
-      this.healthIcon.innerHTML = `<svg viewBox="0 0 56 56" width="56" height="56">${HEALTH_SVG[hv.icon]}</svg>`;
-    }
-    setText(this.healthTitle, hv.title);
-    setText(this.healthSentence, hv.sentence);
+    this.refreshHealth(health);
 
     // The verified cure, or how it steps back while passing today. Once the loans are called only repaying
     // everything ends the call (debt.repayAllCure), even while both checks pass.
     const cure = health.metrics.compliant ? (health.called ? repayAllCure(state) : null) : cureFor(state);
     this.cure = cureAction(cure, state);
-    const advice = cureAdvice(cure, health.called) || recoveringLine(stage, state.debt.covenant.compliantCloses, health.metrics.compliant, owed, health.called);
-    setText(this.cureText, advice);
-    setHidden(this.cureBox, advice === '');
+    const way = cureFlag(cure, health.called, recoveringLine(stage, compliantCloses, health.metrics.compliant, totalDebt(state), health.called), compliantCloses);
+    this.cureFlag.set(way);
+    setHidden(this.cureBox, way === null);
     setHidden(this.cureButton, this.cure === null);
-    if (this.cure) setText(this.cureButton, this.cure.label);
-
-    // The next payment, when the close won't have the cash for it.
-    const estimate = estimateNextDebtService(state);
-    const atClose = estimateCashAtClose(state);
-    const warn = paymentWarning(estimate, atClose, state.day);
-    setText(this.paymentWarn, warn);
-    setHidden(this.paymentWarn, warn === '');
-
-    // No more borrowing: the sweep and the countdown; or the called loans.
-    const lastReport = state.finance.reports.at(-1);
-    const lastClose = lastReport ? formatMonth(lastReport.year, lastReport.month) : null;
-    const frozen = frozenView({
-      lastSweep: lastReport?.debt?.sweep && lastClose ? { amount: lastReport.debt.sweep, close: lastClose } : null,
-      nextSweep: estimateSweep(state),
-      closesUntilCall: closesUntilAcceleration(state),
-      called: state.debt.acceleration !== null ? acceleratedSchedule(state) : null,
-      day: state.day,
-      owed,
-      frozen: stage === 'frozen',
-    });
-    setHidden(this.frozenBox, frozen === null);
-    const frozenKey = JSON.stringify(frozen);
-    if (frozen && frozenKey !== this.frozenKey) {
-      this.frozenKey = frozenKey;
-      setTone(this.frozenBox, frozen.tone);
-      this.frozenItems.replaceChildren(
-        ...frozen.items.map((item) => {
-          const li = el('li', { attrs: { 'data-line': item.key, 'data-testid': `bank-frozen-${item.key}` } }, [el('span', { text: item.text })]);
-          // What falls due at each close sits under the call itself.
-          if (item.key === 'called' && frozen.due.length > 0) {
-            this.frozenDue.replaceChildren(...frozen.due.map((d) => el('li', { text: d })));
-            li.append(this.frozenDue);
-          }
-          return li;
-        }),
-      );
+    setHidden(this.cureCash, this.cure === null || cure === null);
+    if (this.cure && cure) {
+      setText(this.cureButton, this.cure.label);
+      this.cureCash.replaceChildren(cashChangeEl(state.finance.cash, cure.cashAfter));
     }
 
-    // The two checks and what the bank counts.
+    this.refreshOwed(state);
+    this.refreshFrozen(state);
+
+    // One tap away: the two checks and what the bank counts.
+    const lastReport = state.finance.reports.at(-1);
+    const estimate = estimateNextDebtService(state);
+    setText(this.checksSentence, healthSentence(health));
     this.debtRow.set(debtCheck(health.metrics));
     this.coverageRow.set(coverageCheck(health.metrics));
     this.figures.set(
       bankFigures(health.metrics, {
         credit: state.debt.credit.balance,
-        term: owed - state.debt.credit.balance,
+        term: totalDebt(state) - state.debt.credit.balance,
         estimate,
-        cashAtClose: atClose,
+        cashAtClose: estimateCashAtClose(state),
         day: state.day,
-        last: lastReport?.debt && lastClose ? { close: lastClose, debt: lastReport.debt } : null,
+        last: lastReport?.debt ? { close: formatMonth(lastReport.year, lastReport.month), debt: lastReport.debt } : null,
       }),
     );
 
-    // Borrow more, Pay back and Emergency cash.
     this.refreshBorrow(state, health);
     this.refreshCredit(state, health);
     this.refreshLoans(state, health);
     this.applyPane();
+    this.refreshSlip(health, stage, compliantCloses);
+    this.refreshMessages(state);
+  }
 
-    // What happens if I slip? Open by itself whenever the health isn't Good (on a change, so a player's toggle stays).
-    const ladder = slipLadder(health);
-    const ladderKey = JSON.stringify(ladder);
-    if (ladderKey !== this.ladderKey) {
-      this.ladderKey = ladderKey;
-      this.ladder.replaceChildren(
-        ...ladder.map((s) => {
-          const li = el('li', { class: `bank-step${s.current ? ' is-current' : ''}`, attrs: { 'data-step': s.key } }, [
-            el('strong', { text: s.name }),
-            ` ${s.text}`,
-            s.current ? el('span', { class: 'bank-here', text: 'You are here' }) : null,
-          ]);
-          if (s.current) li.setAttribute('aria-current', 'step');
-          return li;
-        }),
-      );
+  private refreshHealth(health: BankHealth): void {
+    const hv = healthView(health);
+    setAttr(this.healthBox, 'data-level', hv.level);
+    setTone(this.healthBox, hv.tone);
+    const mood = health.called ? 'alarmed' : HEALTH_MOOD[health.level];
+    if (mood !== this.faceKey) {
+      this.faceKey = mood;
+      this.face.replaceChildren(faceEl('banker', mood));
     }
-    setText(this.stepBack, stepBackLine(stage, state.debt.covenant.compliantCloses));
-    if (health.level !== this.slipLevel) {
-      const wasGood = this.slipLevel === null || this.slipLevel === 'good';
-      if (slipOpenByDefault(health.level) && wasGood) this.slip.open = true;
-      else if (!slipOpenByDefault(health.level) && this.slipLevel !== null) this.slip.open = false;
-      this.slipLevel = health.level;
+    this.gauge.set(healthPoint(health));
+    if (hv.icon !== this.healthIconKey) {
+      this.healthIconKey = hv.icon;
+      this.healthIcon.innerHTML = `<svg viewBox="0 0 56 56" width="56" height="56">${HEALTH_SVG[hv.icon]}</svg>`;
     }
+    setText(this.healthWord, hv.word);
+    this.healthWord.classList.toggle('is-long', hv.word.length > 9);
+    this.say.set({ pic: 'bank', text: healthSay(health), tone: 'plain', detail: hv.sentence });
+  }
 
-    // Bank messages.
+  /** What is owed as one bar, and whether the cash covers the next payment. */
+  private refreshOwed(state: GameState): void {
+    const owe = oweView(state);
+    setText(this.oweTotal, formatMoney(owe.total));
+    setText(this.oweLoans, formatMoney(owe.loans));
+    setText(this.oweCredit, formatMoney(owe.credit));
+    setHidden(this.oweLoans.parentElement as HTMLElement, owe.loans <= 0);
+    setHidden(this.oweCredit.parentElement as HTMLElement, owe.credit <= 0);
+    setText(this.paybackOwed, owe.total > 0 ? formatMoney(owe.total) : 'nothing owed');
+    const key = JSON.stringify(owe);
+    if (key !== this.oweKey) {
+      this.oweKey = key;
+      setAttr(this.oweBar, 'aria-label', owe.label);
+      this.oweBar.replaceChildren(...owe.parts.map((p) => el('i', { class: `is-${p.kind}`, attrs: { style: `flex:${p.share.toFixed(4)}`, title: p.label } })));
+    }
+    const next = nextPaymentView(estimateNextDebtService(state), estimateCashAtClose(state), state.day);
+    setHidden(this.payment, next === null);
+    if (!next) return;
+    setText(this.paymentAmount, next.amount);
+    setText(this.paymentWhen, next.when);
+    this.payment.title = next.label;
+    setHidden(this.paymentOk, !next.covered);
+    this.paymentWarn.set(next.covered ? null : { pic: 'warn', text: next.short, tone: 'warn', detail: next.label });
+  }
+
+  /** No more borrowing: the sweep and the countdown; or the called loans and what falls due when. */
+  private refreshFrozen(state: GameState): void {
+    const lastReport = state.finance.reports.at(-1);
+    const info: FrozenInfo = {
+      lastSweep: lastReport?.debt?.sweep ? { amount: lastReport.debt.sweep, close: formatMonth(lastReport.year, lastReport.month) } : null,
+      nextSweep: estimateSweep(state),
+      closesUntilCall: closesUntilAcceleration(state),
+      called: state.debt.acceleration !== null ? acceleratedSchedule(state) : null,
+      day: state.day,
+      owed: totalDebt(state),
+      frozen: state.debt.covenant.stage === 'frozen',
+    };
+    const view = frozenView(info);
+    setHidden(this.frozenBox, view === null);
+    const key = JSON.stringify(view);
+    if (!view || key === this.frozenKey) return;
+    this.frozenKey = key;
+    setTone(this.frozenBox, view.tone);
+    const flags = frozenFlags(view, info);
+    for (const [line, tap] of Object.entries(this.frozenLines) as [keyof typeof this.frozenLines, TapFlag][]) tap.set(flags[line] ?? null);
+    const last = view.items.find((i) => i.key === 'last')?.text ?? '';
+    setText(this.frozenLast, last);
+    setHidden(this.frozenLast, last === '');
+    setHidden(this.frozenDue, view.due.length === 0);
+    this.frozenDue.replaceChildren(
+      ...(info.called ?? []).slice(0, view.due.length).map((amount, i) => {
+        const { month, day } = dateOf(closeDayAfter(info.day, i + 1));
+        return el('li', { attrs: { title: view.due[i] ?? '' } }, [pic('calendar'), el('span', { text: `${MONTH_ABBR[month - 1] ?? ''} ${day}` }), el('b', { class: 'num', text: formatMoney(amount) })]);
+      }),
+    );
+  }
+
+  /** The steps down, the player's marked. */
+  private refreshSlip(health: BankHealth, stage: CovenantStage, compliantCloses: number): void {
+    for (const s of slipLadder(health)) {
+      const { pic: picture, short } = slipGlance(s.key);
+      let step = this.ladderSteps.get(s.key);
+      if (!step) {
+        const tap = new TapFlag(`bank-step-${s.key}`);
+        step = { flag: tap, root: el('li', { class: 'bank-step', attrs: { 'data-step': s.key } }, [tap.root, el('span', { class: 'bank-here', attrs: { hidden: '' } }, ['Now', hiddenText(': you are here')])]) };
+        this.ladderSteps.set(s.key, step);
+        this.ladder.append(step.root);
+        tap.set({ pic: picture, text: s.name, tone: 'plain', detail: `${s.text}` });
+        tap.root.querySelector('.tap-words')?.append(' ', el('small', { text: short }));
+      }
+      step.root.classList.toggle('is-current', s.current);
+      setHidden(step.root.lastElementChild as HTMLElement, !s.current);
+      if (s.current) step.root.setAttribute('aria-current', 'step');
+      else step.root.removeAttribute('aria-current');
+    }
+    this.stepBack.set({ pic: 'check', text: `${plural(COVENANT_CURE_CLOSES, 'good month')}: step back`, tone: 'good', detail: stepBackLine(stage, compliantCloses) });
+  }
+
+  private refreshMessages(state: GameState): void {
     const notices = bankNotices(state.notices);
     const key = notices.map((n) => n.id).join(',');
-    if (key !== this.noticesKey) {
-      this.noticesKey = key;
-      setText(this.messagesSummary, messagesLabel(notices.length));
-      this.noticeList.replaceChildren(
-        ...notices.map((n) => el('li', { class: `bank-notice bank-notice-${n.tone}` }, [el('time', { class: 'bank-notice-date', text: n.date }), el('span', { text: n.text })])),
-      );
-      this.messages.hidden = notices.length === 0;
-    }
+    if (key === this.noticesKey) return;
+    this.noticesKey = key;
+    setText(this.messagesCount, formatNumber(notices.length));
+    setText(this.messagesLabel, messagesLabel(notices.length));
+    this.noticeList.replaceChildren(
+      ...notices.map((n) => el('li', { class: `bank-notice bank-notice-${n.tone}` }, [el('time', { class: 'bank-notice-date', text: n.date }), el('span', { text: n.text })])),
+    );
+    this.messages.hidden = notices.length === 0;
   }
 
   // -------------------------------------------------------------------------
@@ -2176,34 +2593,40 @@ class BankView {
   private runCure(): void {
     const action = this.cure;
     if (!action) return;
+    const before = this.session.state.finance.cash;
     for (const cmd of action.commands) {
       const result = this.session.dispatch(cmd);
       if (!result.ok) {
-        this.toasts.show(`Nothing paid back: ${result.reason}`, 'err');
+        this.toasts.show(`Nothing paid back: ${result.reason}`, 'err', undefined, refusalNews(result.reason, 'banker'));
         this.refresh(true);
         return;
       }
     }
-    this.toasts.show(action.done, 'ok');
+    this.paid(action.done, before - this.session.state.finance.cash);
+  }
+
+  /** News of a payment made. */
+  private paid(message: string, cost: number): void {
+    this.tell(message, sterling('delighted', 'check', `Paid back ${formatMoney(cost)}`));
     this.refresh(true);
   }
 
   private borrow(): void {
     const amount = parseAmount(this.termInput.value);
     if (amount === null) {
-      this.showError(this.termError, ENTER_AMOUNT);
+      this.showError(this.termError, ENTER_AMOUNT, ENTER_AMOUNT);
       return;
     }
     const years = this.termYears;
     const result = this.session.dispatch({ type: 'takeTermLoan', amount, termYears: years });
     if (!result.ok) {
-      this.showError(this.termError, `No loan taken: ${result.reason}`);
+      this.showError(this.termError, `No loan taken: ${result.reason}`, result.reason);
       return;
     }
     this.hideError(this.termError);
     const loan = this.session.state.debt.loans.at(-1);
     const terms = loan ? ` at ${plainRate(loan.rateBps)}: ${formatMoney(loan.payment)} a month` : '';
-    this.toasts.show(`Borrowed ${formatMoney(amount)} over ${years} years${terms}`, 'ok');
+    this.tell(`Borrowed ${formatMoney(amount)} over ${years} years${terms}`, sterling('delighted', 'cash', `+${formatMoney(amount)}`));
     this.termDirty = false;
     this.otherMode = false;
     this.termDefaultKey = '';
@@ -2213,52 +2636,46 @@ class BankView {
   private draw(): void {
     const amount = parseAmount(this.drawInput.value);
     if (amount === null) {
-      this.showError(this.drawError, ENTER_AMOUNT);
+      this.showError(this.drawError, ENTER_AMOUNT, ENTER_AMOUNT);
       return;
     }
     const result = this.session.dispatch({ type: 'drawCredit', amount });
     if (!result.ok) {
-      this.showError(this.drawError, `Nothing taken: ${result.reason}`);
+      this.showError(this.drawError, `Nothing taken: ${result.reason}`, result.reason);
       return;
     }
     this.hideError(this.drawError);
     this.drawInput.value = '';
-    this.toasts.show(`Took ${formatMoney(amount)} of emergency cash`, 'ok');
+    this.tell(`Took ${formatMoney(amount)} of emergency cash`, sterling('friendly', 'cash', `+${formatMoney(amount)}`));
     this.refresh(true);
   }
 
   private repay(): void {
     const amount = parseAmount(this.repayInput.value);
     if (amount === null) {
-      this.showError(this.repayError, ENTER_AMOUNT);
+      this.showError(this.repayError, ENTER_AMOUNT, ENTER_AMOUNT);
       return;
     }
     const result = this.session.dispatch({ type: 'repayCredit', amount });
     if (!result.ok) {
-      this.showError(this.repayError, `Nothing paid back: ${result.reason}`);
+      this.showError(this.repayError, `Nothing paid back: ${result.reason}`, result.reason);
       return;
     }
     this.hideError(this.repayError);
     this.repayInput.value = '';
-    this.toasts.show(`Paid back ${formatMoney(amount)} of emergency cash`, 'ok');
-    this.refresh(true);
+    this.paid(`Paid back ${formatMoney(amount)} of emergency cash`, amount);
   }
 
   private prepay(id: LoanId, dom: LoanDom): void {
     const amount = parseAmount(dom.input.value);
     if (amount === null) {
-      setText(dom.error, ENTER_AMOUNT);
-      dom.error.hidden = false;
-      this.toasts.show(ENTER_AMOUNT, 'err');
+      this.showError(dom.error, ENTER_AMOUNT, ENTER_AMOUNT);
       return;
     }
     const quote = quotePrepay(this.session.state, id, amount);
     const result = this.session.dispatch({ type: 'prepayLoan', loan: id, amount });
     if (!result.ok) {
-      const message = `Nothing paid: ${result.reason}`;
-      setText(dom.error, message);
-      dom.error.hidden = false;
-      this.toasts.show(message, 'err');
+      this.showError(dom.error, `Nothing paid: ${result.reason}`, result.reason);
       return;
     }
     dom.error.hidden = true;
@@ -2267,10 +2684,11 @@ class BankView {
     dom.filledFor = -1;
     dom.form.hidden = true;
     setAttr(dom.toggle, 'aria-expanded', 'false');
-    this.toasts.show(
-      quote.paysOff ? `Loan ${id} paid off for ${formatMoney(result.cost)}` : `Paid ${formatMoney(amount)} off loan ${id} (${formatMoney(result.cost)} with interest)`,
-      'ok',
-    );
-    this.refresh(true);
+    if (quote.paysOff) {
+      this.tell(`Loan ${id} paid off for ${formatMoney(result.cost)}`, sterling('delighted', 'check', `Loan ${id} paid off`));
+      this.refresh(true);
+    } else {
+      this.paid(`Paid ${formatMoney(amount)} off loan ${id} (${formatMoney(result.cost)} with interest)`, result.cost);
+    }
   }
 }

@@ -12,7 +12,7 @@ test('lay fiber from the CO, light homes, and see it in the HUD', async ({ page 
   page.on('pageerror', (err) => errors.push(err.message));
 
   await open(page, '/?seed=12345');
-  await expect(page.locator('canvas')).toBeVisible();
+  await expect(page.locator('canvas:not(.street-names)')).toBeVisible();
   await expect(page.getByTestId('hud-date')).toHaveText('Jan 1, 2027');
   await page.getByRole('button', { name: 'Got it' }).click();
 
@@ -117,8 +117,8 @@ test.describe('on a phone', () => {
     // Nothing is bought yet; the card shows the quote and asks for a second tap.
     const card = page.locator('.float-card');
     await expect(card).toBeVisible();
-    await expect(card).toContainText('Cost');
-    await expect(card).toContainText('Tap this corner again to order');
+    await expect(card).toContainText('cash left');
+    await expect(card).toContainText('Tap again to order');
     expect(await page.evaluate(() => window.__lst!.getState().network.spans.length)).toBe(0);
 
     await page.touchscreen.tap(end!.x, end!.y);
@@ -183,13 +183,15 @@ for (const layout of LAYOUTS) {
         s.finance.cash = -1_234_567;
         window.__lst!.tick(1);
       });
-      await expect(page.getByTestId('hud-debt')).toBeVisible();
+      // A phone has one row of chips: what you owe is in the Bank there.
+      const phone = layout.width <= 520;
+      await expect(page.getByTestId('hud-debt')).toBeVisible({ visible: !phone });
       await expect(page.getByTestId('hud-covenant')).toBeVisible();
       await expect(page.getByTestId('hud-insolvency')).toBeVisible();
       // The bank chip says the Bank's own plain words, with a plain tooltip.
       await expect(page.getByTestId('hud-covenant')).toHaveText(/^Bank: No more borrowing: \d+ months? to call$/);
       await expect(page.getByTestId('hud-covenant')).toHaveAttribute('title', /^Bank health: No more borrowing\. /);
-      expect(await problems(`${controls}, .chip-debt, .chip-covenant, .hud-alert`)).toEqual([]);
+      expect(await problems(`${controls}, ${phone ? '' : '.chip-debt, '}.chip-covenant, .hud-alert`)).toEqual([]);
       // The menu opens fully on screen too.
       await page.getByRole('button', { name: 'Menu' }).click();
       const menu = await page.getByRole('menu').boundingBox();
@@ -422,23 +424,24 @@ test('keyboard users can press buttons with Space and move through the menu', as
   await page.keyboard.press(' ');
   await expect(page.getByRole('menu')).toBeVisible();
   const focused = () => page.evaluate(() => document.activeElement?.querySelector('.menu-label')?.textContent ?? document.activeElement?.getAttribute('aria-label'));
-  expect(await focused()).toBe('New game');
+  expect(await focused()).toBe('How to play');
   await page.keyboard.press('ArrowDown');
-  expect(await focused()).toBe('Save');
+  expect(await focused()).toBe('New game');
   await page.keyboard.press('End');
   expect(await focused()).toBe('Rate card');
   await page.keyboard.press('ArrowDown');
-  expect(await focused()).toBe('New game');
+  expect(await focused()).toBe('How to play');
   await page.keyboard.press('ArrowUp');
   expect(await focused()).toBe('Rate card');
   await page.keyboard.press('Home');
-  expect(await focused()).toBe('New game');
+  expect(await focused()).toBe('How to play');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toBeHidden();
   expect(await focused()).toBe('Menu');
 
   // Space on a menu item runs it.
   await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press(' ');
   await expect(page.getByRole('menu')).toBeHidden();
@@ -461,9 +464,10 @@ test('replacing the town asks first, and a stray double Space can never wipe it'
   const menuButton = page.getByRole('button', { name: 'Menu' });
   const dialog = page.getByRole('dialog');
 
-  // Keyboard: Space opens the menu with "New game" focused, Space again asks; focus sits on the safe choice.
+  // Keyboard: Space opens the menu, the next item down is "New game", Space again asks; focus sits on the safe choice.
   await menuButton.focus();
   await page.keyboard.press(' ');
+  await page.keyboard.press('ArrowDown');
   await page.keyboard.press(' ');
   await expect(dialog).toBeVisible();
   // Round 4b: it names the company it would replace.

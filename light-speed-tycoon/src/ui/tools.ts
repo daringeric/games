@@ -1,6 +1,6 @@
 // Tool logic: turns the cursor position (map grid units) into overlay
 // feedback, a floating info/quote card, and Commands on click, tap or drag.
-// Free of DOM and Pixi so it unit-tests against hand-built states.
+// Free of DOM and three.js so it unit-tests against hand-built states.
 
 import { formatDate } from '../sim/calendar';
 import {
@@ -15,6 +15,7 @@ import {
 import { activePromoFor } from '../sim/incumbent';
 import { cityExposure, exposureBand, stormRisk } from '../sim/weather';
 import { coveragePreview, segmentsWithinReach } from '../sim/coverage';
+import { getFeed } from '../sim/feed';
 import {
   cableRoute,
   getService,
@@ -55,6 +56,12 @@ import { parcelGrid } from '../render/geometry';
 import { CableDrag } from './cableDrag';
 import { cashAfterRow, creditHint, fundingKey, fundsOf } from './funding';
 import type { Funds } from './funding';
+import { METHOD_PIC, blockedGlance, buildingGlance, cabinetGlance, cableGlance, coGlance, coverageGlance, removeGlance, splitterGlance, streetGlance } from './cardGlance';
+import type { Act } from './cardGlance';
+import type { PictureId } from './pictures';
+import type { News } from './events';
+import { shortProblem } from './glance';
+import type { Glance } from './glance';
 import {
   CLASS_LABEL,
   KIND_LABEL,
@@ -64,6 +71,7 @@ import {
   formatMoney,
   formatNumber,
   formatPerFt,
+  formatSignedMoney,
   formatStage,
   plural,
 } from './format';
@@ -109,6 +117,10 @@ export interface CardModel {
   /** When cash is short: how the credit line could cover it (shown with the blockers, compact layout too). */
   credit?: string;
   hint?: string;
+  /** What the card shows: pictures, one figure and gauges. Everything above is the full card behind it. */
+  glance?: Glance;
+  /** Nothing worth a card yet (no run started): only the full card says it. */
+  quiet?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -128,6 +140,8 @@ export interface ToolOutcome {
   ok: boolean;
   /** What to toast; empty for nothing to say. */
   message: string;
+  /** The message as a picture and a word or two (the message itself is read out and a tap away). */
+  news?: News;
   /** A map panel the click asks for (the CO opens the OLT panel, a live span the span panel). */
   open?: 'olt' | 'span';
   /** The span the span panel shows (open 'span'). */
@@ -269,6 +283,13 @@ export class ToolController {
     return view;
   }
 
+  /** What the inspect card is about right now (a building, a street, a cabinet, the CO), or null with no card. */
+  inspected(state: GameState): string | null {
+    if (this.tool !== 'inspect') return null;
+    const { card, overlay } = this.view(state);
+    return card && `${card.title}|${JSON.stringify(overlay)}`;
+  }
+
   /**
    * What of the hover position the view depends on: nothing while dragging
    * (the drag's corners are keyed instead), the nearest corner for the cable
@@ -353,11 +374,12 @@ export class ToolController {
           return {
             ok: true,
             message: `Splitter added at ${cornerLabel(state, node)} for ${formatMoney(result.cost)}: ${splitters} × 1:${SPLIT_RATIO}, ${formatNumber(splitters * SPLIT_RATIO)} ports`,
+            news: paid('splitter', result.cost),
           };
         }
         const result = dispatch({ type: 'placeCabinet', node });
         if (!result.ok) return { ok: false, message: result.reason };
-        return { ok: true, message: `Cabinet ordered at ${cornerLabel(state, node)} for ${formatMoney(result.cost)}` };
+        return { ok: true, message: `Cabinet ordered at ${cornerLabel(state, node)} for ${formatMoney(result.cost)}`, news: paid('cabinet', result.cost) };
       }
       case 'remove': {
         const cabinet = removableCabinet(state, x, y);
@@ -371,8 +393,9 @@ export class ToolController {
             ok: true,
             message:
               result.cost < 0
-                ? `Cabinet at ${where} cancelled, ${formatMoney(-result.cost)} refunded${lost}`
+                ? `Cabinet at ${where} canceled, ${formatMoney(-result.cost)} refunded${lost}`
                 : `Cabinet at ${where} removed, no refund once crews have started${lost}`,
+            news: paid('trash', result.cost),
           };
         }
         const seg = removableSegment(state, x, y);
@@ -385,8 +408,9 @@ export class ToolController {
           ok: true,
           message:
             result.cost < 0
-              ? `Cable on ${name} cancelled, ${formatMoney(-result.cost)} refunded`
+              ? `Cable on ${name} canceled, ${formatMoney(-result.cost)} refunded`
               : `Cable on ${name} removed, no refund once crews have started`,
+          news: paid('trash', result.cost),
         };
       }
       case 'inspect': {
@@ -407,6 +431,7 @@ export class ToolController {
     return {
       ok: true,
       message: `${METHOD_LABEL[method]} cable ordered: ${spans}, ${formatFeet(quote.lengthFt)} for ${formatMoney(result.cost)}`,
+      news: paid(METHOD_PIC[method], result.cost),
     };
   }
 
@@ -454,6 +479,7 @@ export class ToolController {
         card: {
           title,
           tone: method,
+          quiet: true,
           rows: [{ label: 'Start at', value: cornerLabel(state, snap) }],
           blockers: [],
           hint: `${this.touch ? 'Tap' : 'Click'} a corner to start the run, or drag from a corner along the streets. Fiber must reach back to the CO.`,
@@ -467,6 +493,7 @@ export class ToolController {
         card: {
           title,
           tone: method,
+          quiet: true,
           rows: [],
           blockers: [],
           hint: this.touch ? 'Tap another corner to plan a run. Pick another tool to stop.' : 'Point at another corner to plan a run. Esc to stop.',
@@ -475,7 +502,7 @@ export class ToolController {
     }
     const path = cableRoute(state, origin, snap, method);
     if (!path) {
-      return { overlay: { origin, snap }, card: { title, tone: method, rows: [], blockers: ['No street route to that corner'] } };
+      return { overlay: { origin, snap }, card: { title, tone: method, rows: [], blockers: ['No street route to that corner'], glance: blockedGlance(method, 'No street route to that corner') } };
     }
     const quote = quoteCable(state, path, method);
     const hint = this.touch
@@ -487,7 +514,7 @@ export class ToolController {
         : 'Esc to stop';
     return {
       overlay: { origin, snap, ...routeOverlay(state, path, quote, method) },
-      card: cableQuoteCard(method, quote, hint, fundsOf(state), cableExposure(state, quote.newSegments, method)),
+      card: cableQuoteCard(method, quote, hint, fundsOf(state), cableExposure(state, quote.newSegments, method), pressAct(this.touch, 'Order')),
     };
   }
 
@@ -503,6 +530,7 @@ export class ToolController {
         card: {
           title,
           tone: method,
+          quiet: true,
           rows: [{ label: 'From', value: cornerLabel(state, origin) }],
           blockers: [],
           hint: `Drag along the streets to plan a run. ${this.touch ? 'Two fingers cancel.' : 'Esc to cancel.'}`,
@@ -511,7 +539,7 @@ export class ToolController {
     }
     const route = drag.route(state);
     if (!route) {
-      return { overlay: { origin, snap }, card: { title, tone: method, rows: [], blockers: ['No street route along that drag'] } };
+      return { overlay: { origin, snap }, card: { title, tone: method, rows: [], blockers: ['No street route along that drag'], glance: blockedGlance(method, 'No street route along that drag') } };
     }
     const quote = quoteCable(state, route, method);
     const hint = quote.ok
@@ -519,7 +547,7 @@ export class ToolController {
       : `Drag back to undo · ${this.touch ? 'two fingers cancel' : 'Esc to cancel'}`;
     return {
       overlay: { origin, snap, ...routeOverlay(state, route, quote, method) },
-      card: cableQuoteCard(method, quote, hint, fundsOf(state), cableExposure(state, quote.newSegments, method)),
+      card: cableQuoteCard(method, quote, hint, fundsOf(state), cableExposure(state, quote.newSegments, method), { pic: 'release', text: this.touch ? 'Lift to order' : 'Let go to order' }),
     };
   }
 }
@@ -527,6 +555,22 @@ export class ToolController {
 // ---------------------------------------------------------------------------
 // Cable quotes
 // ---------------------------------------------------------------------------
+
+/** What an order did to the cash: "-$3,770", "+$800" back, or just done. */
+function paid(picture: PictureId, cost: number): News {
+  return { pic: picture, text: cost === 0 ? 'Done' : formatSignedMoney(-cost) };
+}
+
+/** A refused press as news. */
+export function problemNews(reason: string): News {
+  const { pic, text } = shortProblem(reason);
+  return { pic, text };
+}
+
+/** "Tap again to order" / "Click to order": the press that goes through with it. */
+function pressAct(touch: boolean, verb: string): Act {
+  return touch ? { pic: 'tap', text: `Tap again to ${verb.toLowerCase()}` } : { pic: 'click', text: `Click to ${verb.toLowerCase()}` };
+}
 
 /** The planned route's overlay: the run, the buildings it would serve, and those facing another street. */
 function routeOverlay(state: GameState, path: readonly SegmentId[], quote: CableQuote, method: CableMethod): OverlaySpec {
@@ -631,7 +675,7 @@ export function stormRiskLine(risk: CableStormRisk, lengthFt: number): string {
  * passings, cost per passing, timing, storm risk and pole rent (with
  * `exposure`), warnings, refund, and the credit line when cash is short.
  */
-export function cableQuoteCard(method: CableMethod, quote: CableQuote, hint: string, funds?: Funds, exposure?: CableExposure): CardModel {
+export function cableQuoteCard(method: CableMethod, quote: CableQuote, hint: string, funds?: Funds, exposure?: CableExposure, act?: Act): CardModel {
   const rows: CardRow[] = [
     { label: 'Cost', value: formatMoney(quote.cost) },
     ...(funds && quote.newSegments.length > 0 ? [cashAfterRow(funds, quote.cost)] : []),
@@ -681,6 +725,7 @@ export function cableQuoteCard(method: CableMethod, quote: CableQuote, hint: str
     blockers: quote.reasons,
     credit: funds ? creditHint(funds, quote.cost) : undefined,
     hint,
+    glance: cableGlance(method, quote, funds, act),
   };
 }
 
@@ -740,6 +785,7 @@ function coverageView(state: GameState, node: NodeId, touch: boolean): ToolView 
       hint: quote.ok
         ? `${touch ? 'Tap again' : 'Click'} to place. It lights streets within ${formatFeet(preview.reachFt)} along cable joined to the CO: solid streets light today, shaded ones once cabled.`
         : undefined,
+      glance: coverageGlance(quote, preview, funds, pressAct(touch, 'Place')),
     },
   };
 }
@@ -770,6 +816,7 @@ function splitterView(state: GameState, cabinet: Cabinet, touch: boolean): ToolV
       blockers: quote.reasons,
       credit: creditHint(funds, quote.cost),
       hint: quote.ok ? `${touch ? 'Tap again' : 'Click'} to add a 1:${SPLIT_RATIO} splitter (uses 1 PON port).` : undefined,
+      glance: splitterGlance(cabinet, quote, used, warnings.length > 0, funds, pressAct(touch, 'Add')),
     },
   };
 }
@@ -822,9 +869,10 @@ function removeView(state: GameState, x: number, y: number, touch: boolean): Too
       hint:
         (permitting
           ? refund < span.cost
-            ? 'Still permitting: cancelling refunds construction; fees and make-ready are kept.'
-            : 'Still permitting: cancelling refunds it in full.'
+            ? 'Still permitting: canceling refunds construction; fees and make-ready are kept.'
+            : 'Still permitting: canceling refunds it in full.'
           : 'Crews have started, so removing it refunds nothing.') + (touch ? ' Tap again to remove.' : ''),
+      glance: removeGlance(name, refund, quote.subscribersAffected, span.stage === 'live' ? quote.passingsLost : 0, [], pressAct(touch, 'Remove')),
     },
   };
 }
@@ -852,8 +900,9 @@ function removeCabinetView(state: GameState, cabinet: Cabinet, touch: boolean): 
       warnings: quote.subscribersAffected > 0 ? [loseService(quote.subscribersAffected)] : [],
       blockers: quote.reasons,
       hint:
-        (cabinet.stage === 'permitting' ? 'Still permitting: cancelling refunds it in full.' : 'Crews have started, so removing it refunds nothing.') +
+        (cabinet.stage === 'permitting' ? 'Still permitting: canceling refunds it in full.' : 'Crews have started, so removing it refunds nothing.') +
         (touch ? ' Tap again to remove.' : ''),
+      glance: removeGlance('Cabinet', quote.refund, quote.subscribersAffected, 0, quote.reasons, pressAct(touch, 'Remove')),
     },
   };
 }
@@ -918,7 +967,7 @@ function inspectView(state: GameState, x: number, y: number, touch: boolean): To
       { label: 'Live cable', value: formatFeet(liveFt) },
       { label: 'Passings', value: formatNumber(service.passings) },
     ];
-    if (here) rows.push({ label: 'Cabinet here', value: cabinetStatus(here, service) });
+    if (here) rows.push({ label: 'Cabinet here', value: cabinetStatus(state, here, service) });
     return {
       overlay: {},
       card: {
@@ -927,6 +976,7 @@ function inspectView(state: GameState, x: number, y: number, touch: boolean): To
         rows,
         blockers: [],
         hint: `All fiber starts here. ${touch ? 'Tap' : 'Click'} ${OLT_PANEL_HINT}.`,
+        glance: coGlance(used, network.olt.ponPorts, service.passings, { pic: touch ? 'tap' : 'click', text: 'Open' }),
       },
     };
   }
@@ -937,7 +987,7 @@ function inspectView(state: GameState, x: number, y: number, touch: boolean): To
     const coverage = service.cabinetCoverage.get(cabinet.id);
     const rows: CardRow[] = [
       { label: 'At', value: cornerLabel(state, node) },
-      { label: 'Status', value: cabinetStatus(cabinet, service) },
+      { label: 'Status', value: cabinetStatus(state, cabinet, service) },
       { label: 'Splitters', value: `${cabinet.splitters} × 1:${SPLIT_RATIO}` },
       { label: 'Ports', value: `${formatNumber(used)} of ${formatNumber(cabinetPortCapacity(cabinet))} in use` },
     ];
@@ -957,6 +1007,7 @@ function inspectView(state: GameState, x: number, y: number, touch: boolean): To
         rows,
         warnings,
         blockers: [],
+        glance: cabinetGlance(state, cabinet, cornerLabel(state, node), used, promo ? promo.price : null),
       },
     };
   }
@@ -967,9 +1018,10 @@ function inspectView(state: GameState, x: number, y: number, touch: boolean): To
     if (s) {
       const span = spanOnSegment(state, seg);
       const poles = polesOnSegment(s);
+      const { carrying } = getFeed(state);
       const cable = span
         ? `${METHOD_LABEL[span.method]}, ${formatStage(span.stage, span.stageDaysLeft).toLowerCase()}${
-            service.litSegments.has(seg) ? ', lit' : service.connectedSegments.has(seg) ? ', out of cabinet reach' : ''
+            span.stage !== 'live' ? '' : !service.connectedSegments.has(seg) ? ', not joined to the CO' : !carrying.has(seg) ? (service.litSegments.has(seg) ? ', dark until repaired' : ', needs a cabinet') : service.litSegments.has(seg) ? ', lit' : ', feeds a cabinet'
           }`
         : 'None yet';
       const aerialFt = segmentCostPerFt(s, 'aerial');
@@ -997,7 +1049,15 @@ function inspectView(state: GameState, x: number, y: number, touch: boolean): To
       }
       return {
         overlay: { segment: { id: seg, tone: 'inspect' } },
-        card: { title: s.name, tone: span ? span.method : 'info', rows, warnings, blockers: [], hint },
+        card: {
+          title: s.name,
+          tone: span ? span.method : 'info',
+          rows,
+          warnings,
+          blockers: [],
+          hint,
+          glance: streetGlance(state, s, span, aerialFt, undergroundFt, streetExposure(state, seg) === 'exposed', hint ? { pic: touch ? 'tap' : 'click', text: 'Open' } : undefined),
+        },
       };
     }
   }
@@ -1027,6 +1087,7 @@ function inspectView(state: GameState, x: number, y: number, touch: boolean): To
           rows,
           blockers: [],
           hint: p.kind === 'mdu' ? 'Fiber enters at the demarc on the side facing its street.' : undefined,
+          glance: buildingGlance(p, city.segments[p.segment]?.name ?? '', passed, subscribed, service.interruptedSegments.has(p.segment)),
         },
       };
     }
@@ -1095,9 +1156,10 @@ export function exposureRow(state: GameState, segment: SegmentId): CardRow {
   return row;
 }
 
-function cabinetStatus(cabinet: Cabinet, service: ServiceSnapshot): string {
+function cabinetStatus(state: GameState, cabinet: Cabinet, service: ServiceSnapshot): string {
   if (cabinet.stage !== 'live') return formatStage(cabinet.stage, cabinet.stageDaysLeft);
-  return service.activeCabinets.has(cabinet.id) ? 'Active, lighting connected streets' : 'Live, not cabled to the CO';
+  if (!service.activeCabinets.has(cabinet.id)) return 'No cable to the CO';
+  return getFeed(state).dark.has(cabinet.id) ? 'Dark until the cable is repaired' : 'Lit';
 }
 
 /** "Main St & Elm Ave" */

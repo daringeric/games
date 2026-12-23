@@ -320,12 +320,17 @@ body {
    on offer, not the company being chosen there: its name and cash stay hidden
    (the layout kept) until Start. */
 .hud-previewing .hud-company,
-.hud-previewing .hud-cash {
+.hud-previewing .hud-money {
   visibility: hidden;
 }
 
-.hud-cash {
+.hud-money {
   grid-area: cash;
+  display: grid;
+  justify-items: center;
+}
+
+.hud-cash {
   /* Fixed widths keep the centred bar from jiggling as numbers change. */
   min-width: 128px;
   padding: 0 8px;
@@ -347,6 +352,11 @@ body {
 
 .hud-action {
   background: var(--chip);
+}
+
+.hud-action .toy {
+  width: 32px;
+  height: 32px;
 }
 
 .hud-action:hover {
@@ -579,10 +589,21 @@ body {
 }
 
 .tool {
-  width: 54px;
-  height: 54px;
-  padding: 0;
+  justify-content: flex-start;
+  gap: 9px;
+  width: 100%;
+  height: 46px;
+  padding: 0 34px 0 10px;
   border-radius: 17px;
+}
+
+.tool-name {
+  font: 700 14.5px / 1 var(--font-ui);
+  white-space: nowrap;
+}
+
+@media (max-width: 1100px) {
+  .tool-more { display: none; }
 }
 
 .tool .icon {
@@ -592,8 +613,7 @@ body {
 
 .tool kbd {
   position: absolute;
-  right: 5px;
-  bottom: 4px;
+  right: 12px;
   color: var(--text-2);
   font: 800 10px / 1 var(--font-ui);
 }
@@ -1171,10 +1191,6 @@ body {
     min-width: 0;
   }
 
-  .chip-cpp .chip-label {
-    display: none;
-  }
-
   /* The chips wrap rather than widen the HUD (the debt and covenant chips
      would otherwise push it over the toolbar): the row takes the width the
      clock, date, cash and buttons give the HUD and contributes none itself. */
@@ -1182,12 +1198,6 @@ body {
     flex-wrap: wrap;
     width: 0;
     min-width: 100%;
-  }
-
-  /* With debt the chips make room for the debt and covenant chips: icons,
-     numbers and tooltips stay, the words go (as on phones). */
-  .hud.has-debt .chip-label {
-    display: none;
   }
 
   .hud.alerting {
@@ -1201,8 +1211,7 @@ body {
 
 @media (max-height: 500px) {
   .tool {
-    width: 46px;
-    height: 46px;
+    height: 38px;
   }
 
   .menu-item {
@@ -1347,9 +1356,17 @@ body {
   }
 
   .tool {
-    width: 52px;
-    height: 52px;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    width: auto;
+    min-width: 62px;
+    height: 54px;
+    padding: 0 6px;
   }
+
+  .tool-name { font-size: 12px; }
+  .tool kbd { display: none; }
 
   .panel {
     right: 8px;
@@ -1397,7 +1414,7 @@ body {
 
 /* Phone portrait: the clock and menu on top, money and the pricing and
    milestones buttons next, then the chips (labels dropped, numbers kept). */
-@media (max-width: 600px) {
+@media (max-width: 680px) {
   /* The pricing and milestones buttons span the date and menu columns, so the
      menu column is only as wide as the menu button and the date keeps room. */
   .hud,
@@ -1421,10 +1438,14 @@ body {
     justify-self: end;
   }
 
-  .hud-cash {
+  .hud-money {
     justify-self: start;
+    justify-items: start;
     padding-left: 8px;
-    font-size: 20px;
+  }
+
+  .hud-cash {
+    font-size: 19px;
   }
 
   /* The date column takes what the speed buttons and menu leave, never more. */
@@ -1439,10 +1460,6 @@ body {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .chip-label {
-    display: none;
   }
 
   .hud-stats {
@@ -1559,7 +1576,9 @@ body {
   max-height: calc(100vh - 24px);
   max-height: calc(100dvh - 24px);
   padding: 0;
+  /* clip, not only hidden: bringing a row into view may scroll the body, never the title and the close button out of the panel. */
   overflow: hidden;
+  overflow: clip;
   color: var(--text);
 }
 
@@ -1567,6 +1586,10 @@ body {
   display: flex;
   flex-direction: column;
 }
+
+/* The panel itself takes the focus in Safari: its controls show a ring, not the whole panel. */
+.sheet:focus,
+.sheet:focus-visible { outline: none; }
 
 .sheet::backdrop {
   background: rgb(35 48 58 / 35%);

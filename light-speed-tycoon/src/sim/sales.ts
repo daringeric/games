@@ -147,6 +147,7 @@ import {
   churnFromScore,
   dealFactors,
   forecastCustomers,
+  joinAnyway,
   noteInstallWaits,
   notePriceSteps,
   priceScores,
@@ -157,6 +158,7 @@ import {
 } from './customers';
 import { formatMoney, groupThousands, postEntry, postEntryOn } from './finance';
 import { activePromos, incumbentPriceFor } from './incumbent';
+import { accrueMarketing, creditSignups, currentMix, marketingTargetFactor, scaleMix } from './marketing';
 import { getService, outageService } from './network';
 import type { OutageService } from './network';
 import { postNotice } from './notices';
@@ -1125,6 +1127,17 @@ function pickTier(mix: Record<TierId, number>, rng: Rng): TierId | null {
  * - A full cabinet's waiting demand is held at the street's own rate.
  * - Step 3 passes today's outage (network.outageService, computed before the
  *   signups) to accrueDay, so the units it cuts off are not billed today.
+ *
+ * Marketing mix (marketing.ts):
+ * - The rate includes marketing's speed-up (marketing.marketingSwitchFactor,
+ *   by the channels' pull on the street) and the target its lift
+ *   (marketing.marketingTargetFactor: sum x lift before the offset).
+ * - The part of a street's signups that marketing brought (what they exceed
+ *   the same day without it, less the homes that would have joined on their
+ *   own soon: customers.joinAnyway) is credited to the channels
+ *   (marketing.creditSignups), so the months add up to about what
+ *   customers.quoteMarketingMix calls extra. No draw changes: the stream
+ *   sees the same calls.
  */
 export function stepSales(state: GameState, rng: Rng): void {
   const service = getService(state);
@@ -1171,6 +1184,7 @@ export function stepSales(state: GameState, rng: Rng): void {
     return deal;
   };
   const switching = switchingDay(state);
+  const lift = marketingTargetFactor(state);
   const waited = waitedOn(state);
   const waitedParcels: ParcelId[] = [];
   let referralMilli = 0;
@@ -1230,7 +1244,7 @@ export function stepSales(state: GameState, rng: Rng): void {
     const from = index.segStart[seg] as number;
     const to = index.segStart[seg + 1] as number;
 
-    let target = 0;
+    let rawTarget = 0;
     let dealWeighted = 0;
     let subscribed = 0;
     let open = 0;
@@ -1242,7 +1256,7 @@ export function stepSales(state: GameState, rng: Rng): void {
       if (!parcel || parcel.appearsDay > day) continue;
       const sub = subscribedAt(parcel.id);
       const units = take[parcel.kind] * parcel.units;
-      target += units;
+      rawTarget += units;
       dealWeighted += units * deal[parcel.kind];
       subscribed += sub;
       open += Math.max(0, parcel.units - sub);
@@ -1253,10 +1267,11 @@ export function stepSales(state: GameState, rng: Rng): void {
       }
     }
     // The street's deal factor: its kinds' factors weighted by their target units.
-    const streetDeal = target > 0 ? dealWeighted / target : 0;
+    const streetDeal = rawTarget > 0 ? dealWeighted / rawTarget : 0;
     // Whole units, rounded with this segment's fixed offset: unbiased, so a
     // one-home street settles near the take rate instead of always signing up.
-    target = Math.max(0, Math.ceil(target - segmentOffset(state.seed, seg)));
+    // Months of marketing lift it a little (marketing.marketingTargetFactor).
+    const target = Math.max(0, Math.ceil(rawTarget * lift - segmentOffset(state.seed, seg)));
     const gap = target - subscribed;
     if (gap <= 0 || open <= 0) continue;
     let connectedHere = 0;
@@ -1342,6 +1357,14 @@ export function stepSales(state: GameState, rng: Rng): void {
       if (waited(server)) waitedParcels.push(chosen);
     }
 
+    // Marketing's credit: what these signups exceed the same day without it (organic awareness, no speed-up, no
+    // lift), less the homes that would have joined on their own later within a quote's months.
+    if (connectedHere > 0 && sales.marketingPerMonth > 0) {
+      const plainGap = Math.max(0, Math.ceil(rawTarget - segmentOffset(state.seed, seg)) - subscribed);
+      const brought = 1 - street.organic * Math.min(1, plainGap / gap);
+      creditSignups(state, 1000 * connectedHere * brought * (1 - joinAnyway(ramp * street.organic)), street.shares());
+    }
+
     // Demand still waiting here that needs new ports on the server (its own, not a stand-in's).
     const waiting = Math.min(gap - connectedHere, newPorts - portsTakenHere);
     if (waiting > 0 && !rerouted) {
@@ -1416,6 +1439,7 @@ export function accrueDay(state: GameState, outage: OutageService | null = null)
   sales.month.marketingDollarDays += sales.marketingPerMonth;
   sales.month.subscriberUnitDays += units;
   sales.month.outageCreditDollarDays += credit;
+  accrueMarketing(state);
 }
 
 // ---------------------------------------------------------------------------
@@ -1659,8 +1683,8 @@ export function closeSalesMonth(state: GameState, rng: Rng, daysInMonth: number,
       const of = tally.units === 1 ? 'its 1 subscriber' : `${groupThousands(moved)} of its ${plural(tally.units, 'subscriber', 'subscribers')}`;
       const message =
         tally.units === 1
-          ? `${name} is no longer offered: its 1 subscriber ${moved === 1 ? `moved to ${toName}` : 'cancelled instead of moving'} at the ${label} close.`
-          : `${name} is no longer offered: ${of} moved to ${toName} at the ${label} close and ${groupThousands(tally.cancelled)} cancelled.`;
+          ? `${name} is no longer offered: its 1 subscriber ${moved === 1 ? `moved to ${toName}` : 'canceled instead of moving'} at the ${label} close.`
+          : `${name} is no longer offered: ${of} moved to ${toName} at the ${label} close and ${groupThousands(tally.cancelled)} canceled.`;
       postNotice(state, 'tierRetired', message);
     }
   }
@@ -1729,7 +1753,7 @@ export function closeSalesMonth(state: GameState, rng: Rng, daysInMonth: number,
     postNotice(
       state,
       'priceStep',
-      `Prices stepped up for ${plural(stepUnits, 'subscriber', 'subscribers')} ${stepWhy(stepReasons)} at the ${label} close: ${groupThousands(stepCancelled)} cancelled.`,
+      `Prices stepped up for ${plural(stepUnits, 'subscriber', 'subscribers')} ${stepWhy(stepReasons)} at the ${label} close: ${groupThousands(stepCancelled)} canceled.`,
     );
   }
   // Round 4c/4d: remember the price steps (after the draws: the happiness factor counts from the next close on).
@@ -1871,7 +1895,9 @@ export function setPricing(
 /**
  * setMarketing command: perMonth must be an integer in
  * 0..MARKETING_MAX_PER_MONTH (else reject, state untouched). Sets
- * marketingPerMonth; returns { ok: true, cost: 0 } (spend accrues daily).
+ * marketingPerMonth and scales the mix to it (marketing.scaleMix: today's
+ * proportions, the default mix from $0); returns { ok: true, cost: 0 }
+ * (spend accrues daily).
  */
 export function setMarketing(state: GameState, perMonth: number): CommandResult {
   if (typeof perMonth !== 'number' || !Number.isInteger(perMonth) || perMonth < 0 || perMonth > MARKETING_MAX_PER_MONTH) {
@@ -1879,6 +1905,7 @@ export function setMarketing(state: GameState, perMonth: number): CommandResult 
       `The marketing budget must be a whole number of dollars from $0 to ${formatMoney(MARKETING_MAX_PER_MONTH)} a month, got ${describeValue(perMonth)}`,
     );
   }
+  state.marketing.mix = scaleMix(currentMix(state), perMonth);
   state.sales.marketingPerMonth = perMonth;
   return { ok: true, cost: 0 };
 }

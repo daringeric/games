@@ -25,6 +25,10 @@
 
 /* Floating quote card ----------------------------------------------------------- */
 
+.float-card {
+  max-width: 330px;
+}
+
 .float-card.has-lines {
   max-width: 340px;
 }
@@ -80,6 +84,10 @@
 }
 
 /* Row labels stay on one line; a long value (round 4b: the storm-risk line) wraps instead. */
+.float-card dl {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .float-card dt {
   flex: none;
   white-space: nowrap;
@@ -178,7 +186,8 @@
 .cost-legend {
   position: absolute;
   z-index: 9;
-  bottom: 12px;
+  /* Over the zoom and turn buttons (mapView.css). */
+  bottom: 126px;
   left: 92px;
   padding: 6px 10px 7px;
   border-radius: 14px;
@@ -455,12 +464,18 @@
 /* Phones: seven buttons (five tools, two overlay switches) fit a 390px-wide bar. */
 @media (max-width: 480px) {
   .toolbar {
-    gap: 4px;
-    padding: 5px;
+    justify-content: space-between;
+    gap: 0;
+    width: min(420px, calc(100vw - 12px));
+    padding: 4px;
   }
 
   .toolbar .tool {
-    width: 46px;
-    height: 46px;
+    min-width: 44px;
+    height: 50px;
+    padding: 0 2px;
+    border-radius: 14px;
   }
+
+  .toolbar .tool-name { font-size: 10.5px; }
 }

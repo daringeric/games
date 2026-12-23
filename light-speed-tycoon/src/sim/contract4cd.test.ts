@@ -100,10 +100,10 @@ function populated(): Save {
     supportLevel: 'great',
     referrals: true,
     streets: [
-      { segment: 0, litDay: 1, awareness: 250_000 },
-      { segment: 1, litDay: 1, awareness: AWARENESS_PPM },
+      { segment: 0, litDay: 1, awareness: 250_000, organic: 200_000 },
+      { segment: 1, litDay: 1, awareness: AWARENESS_PPM, organic: AWARENESS_PPM },
     ],
-    campaigns: [{ cabinet, startDay: save.day - 5, endDay: save.day + 100, cooldownUntil: save.day + 220, cost: 1_200, units: 100 }],
+    campaigns: [{ cabinet, startDay: save.day - 5, endDay: save.day + 100, cooldownUntil: save.day + 220, cost: 1_200, units: 100, outcome: 'hit' }],
     memories: [{ parcel, outageDays: 3, outageDay: save.day - 10, priceStepDay: null, waitedDay: save.day - 20 }],
     waits: [{ cabinet, day: save.day - 2 }],
     pausedDay: save.day - 30,
@@ -315,7 +315,10 @@ describe('round 4c/4d commands', () => {
       cooldownUntil: state.day + CAMPAIGN_DAYS + CAMPAIGN_FADE_DAYS + CAMPAIGN_COOLDOWN_DAYS,
       cost: quote.cost,
       units: quote.unsignedUnits,
+      // How it turned out (balance.CAMPAIGN_ODDS), rolled when bought.
+      outcome: record.outcome,
     });
+    expect(['flop', 'weak', 'solid', 'hit']).toContain(record.outcome);
     // One at a time, then a rest.
     expect(applyCommand(state, { type: 'runCampaign', cabinet }).ok).toBe(false);
     expect(quoteCampaign(state, cabinet).availableDay).toBe(record.cooldownUntil);

@@ -1,0 +1,1059 @@
+/* Glances: pictures, figures, gauges, dots and flags shared by the map card,
+   the bubbles and the panels (glance.ts draws them). */
+
+.pic {
+  display: inline-flex;
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+
+.pic svg {
+  width: 100%;
+  height: 100%;
+}
+
+.pic-small {
+  width: 16px;
+  height: 16px;
+}
+
+.pic-big {
+  width: 46px;
+  height: 46px;
+}
+
+/* A picture and a number ------------------------------------------------------- */
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.fact {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+.fact.is-good b { color: var(--success); }
+.fact.is-warn b { color: var(--cpp-amber); }
+.fact.is-bad b { color: var(--danger); }
+
+/* The few words that name a figure, under it. */
+.stack { display: inline-grid; justify-items: start; gap: 1px; min-width: 0; }
+.stack > :first-child { line-height: 1.1; }
+
+.cap {
+  color: var(--text-2);
+  font: 700 12px / 1.15 var(--font-ui);
+  letter-spacing: 0;
+}
+
+.ring-fact .cap { white-space: nowrap; }
+.ring-fact { display: inline-grid; justify-items: center; gap: 2px; text-align: center; }
+
+.meter-named { display: grid; gap: 3px; min-width: 0; }
+
+/* Gauges ----------------------------------------------------------------------- */
+
+.meter,
+.compare-row {
+  display: grid;
+  grid-template-columns: 22px minmax(70px, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+}
+
+.meter-track {
+  position: relative;
+  height: 10px;
+  border-radius: 5px;
+  background: #e9ecdf;
+}
+
+.meter-track i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+
+.meter-track > i:first-child { border-radius: 5px; }
+
+.meter-cost .zone { opacity: 0.34; }
+.meter-cost.is-good .zone-good,
+.meter-cost.is-warn .zone-warn,
+.meter-cost.is-bad .zone-bad { opacity: 1; }
+.meter-cost .zone-good { background: var(--cpp-green); border-radius: 5px 0 0 5px; }
+.meter-cost .zone-warn { background: var(--cpp-amber); border-inline: 2px solid var(--card); }
+.meter-cost .zone-bad { background: var(--cpp-red); border-radius: 0 5px 5px 0; }
+
+.meter-cost .needle {
+  top: -4px;
+  bottom: -4px;
+  width: 6px;
+  margin-left: -3px;
+  border: 2px solid var(--card);
+  border-radius: 4px;
+  box-sizing: content-box;
+  background: var(--text);
+}
+
+.meter-cash .spend {
+  border-radius: 5px;
+  background: repeating-linear-gradient(-55deg, #f6c25a 0 4px, #fbe3b0 4px 8px);
+}
+
+.meter-cash .keep {
+  border-radius: 5px;
+  background: var(--cpp-green);
+}
+
+.meter-cash.is-bad .spend { background: repeating-linear-gradient(-55deg, var(--danger) 0 4px, #f7b6c4 4px 8px); }
+.meter-cash.is-bad b,
+.meter-ports.is-bad b { color: var(--danger); }
+
+.meter-ports .room { border-radius: 5px; background: #cfe9e4; }
+.meter-ports .used { border-radius: 5px; background: var(--tone-underground); }
+.meter-ports.is-warn .used { background: var(--cpp-amber); }
+.meter-ports.is-bad .used { background: var(--danger); }
+.meter-ports .adding { border-radius: 5px; background: repeating-linear-gradient(-55deg, #8fd6c9 0 4px, #dff3ef 4px 8px); }
+
+.compare { display: grid; gap: 6px; }
+.compare-row { grid-template-columns: 22px minmax(70px, 1fr) auto 16px; }
+.compare-row .used { border-radius: 5px; background: #c5c9bd; }
+.compare-row.is-best .used { background: var(--cpp-green); }
+.compare-none { grid-column: 2 / -1; color: var(--text-2); font-weight: 700; font-size: 13px; }
+
+.dots {
+  display: grid;
+  grid-template-columns: repeat(8, 14px);
+  gap: 5px;
+}
+
+.dots i {
+  height: 14px;
+  border: 2px solid #c5c9bd;
+  border-radius: 50%;
+}
+
+.dots i.on { border-color: var(--tone-underground); background: var(--tone-underground); }
+.dots.is-warn i.on { border-color: var(--cpp-amber); background: var(--cpp-amber); }
+.dots.is-bad i.on { border-color: var(--danger); background: var(--danger); }
+.dots i.new { border-style: dashed; border-color: var(--tone-underground); }
+
+/* A share of the whole. */
+.ring {
+  display: inline-grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: radial-gradient(circle closest-side, var(--card) 76%, transparent 78%), conic-gradient(var(--tone-underground) var(--share), #e1e6d6 0);
+  font-size: 12px;
+}
+
+/* Flags ------------------------------------------------------------------------ */
+
+.flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px 3px 4px;
+  border-radius: 14px;
+  background: var(--chip);
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.flag .pic { width: 20px; height: 20px; }
+.flag.is-good { background: var(--success-bg); }
+.flag.is-warn { background: #fff0cf; }
+.flag.is-bad { background: var(--danger-bg); color: var(--danger); }
+
+/* The map card ----------------------------------------------------------------- */
+
+.glance { display: grid; gap: 8px; }
+
+.glance-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.glance-head h3,
+.float-card .glance-head h3 {
+  margin: 0;
+  color: var(--text-2);
+  font: 700 13px / 1.2 var(--font-ui);
+}
+
+.float-card .glance-head { padding-right: 24px; }
+
+.meter b small {
+  color: var(--text-2);
+  font: 700 12px / 1 var(--font-ui);
+}
+
+.glance-big {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.1;
+}
+
+.glance-big.is-good { color: var(--success); }
+.glance-big.is-warn { color: var(--cpp-amber); }
+.glance-big.is-bad { color: var(--danger); }
+
+.glance-act {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.glance-act .pic { width: 20px; height: 20px; }
+
+.float-card.glance-card {
+  width: 236px;
+  max-width: calc(100vw - 16px);
+  padding: 10px 14px 10px 12px;
+}
+
+/* Under a drawing finger there is room for the figure, the homes and the gauges. */
+.float-card.glance-card.compact .glance-act,
+.float-card.glance-card.compact .card-more,
+.float-card.glance-card.compact .flag:not(.is-bad) { display: none; }
+
+.card-more {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 13px;
+  background: var(--chip);
+  color: var(--text-2);
+  font: 700 12px / 1 var(--font-ui);
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.card-more .icon { width: 16px; height: 16px; }
+.card-more kbd { display: none; font: inherit; }
+
+@media (hover: hover) and (pointer: fine) {
+  .card-more kbd { display: inline; }
+  .card-more .icon { display: none; }
+}
+
+@media (pointer: coarse) {
+  /* A bigger target than it looks. */
+  .card-more::before { content: ''; position: absolute; inset: -9px; }
+}
+
+/* Faces ------------------------------------------------------------------------ */
+
+/* A round badge with the figure standing in front of it: hat and hands reach out
+   past the circle, and the bottom follows its curve. scripts/characters.py cuts
+   the art for exactly this place: 1.6 badges wide, 1.3 high, bottoms level. */
+.face {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: 34px;
+  height: 34px;
+}
+
+.face::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  border: var(--ring-width, 2px) solid var(--ring, var(--who));
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--who) 16%, var(--card)), color-mix(in srgb, var(--who) 44%, var(--card)));
+}
+
+.face img {
+  position: absolute;
+  bottom: 0;
+  left: -30%;
+  width: 160%;
+  max-width: none;
+  height: 130%;
+  pointer-events: none;
+}
+
+/* The toy objects on the main buttons. */
+.toy { display: block; flex: none; object-fit: contain; pointer-events: none; }
+
+/* What needs the player: faces in a row under the top bar, each with its words -- */
+
+.tray {
+  position: absolute;
+  z-index: 9;
+  top: calc(var(--hud-bottom, 112px) + 14px);
+  left: 50%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px 10px;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.tray-alerts { display: contents; }
+
+/* Clear of a card open down the right side. */
+:has(> :is(.ideas-card, .olt-panel, .span-panel):not([hidden])) > .tray { max-width: max(230px, calc(100vw - 700px)); }
+
+.bubble {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 46px;
+  padding: 0 16px 0 0;
+  border: 0;
+  border-radius: 23px;
+  background: var(--card);
+  box-shadow: 0 3px 0 var(--shadow);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  pointer-events: auto;
+  animation: bubble-in 320ms cubic-bezier(0.2, 1.5, 0.5, 1);
+}
+
+.bubble-face { position: relative; display: block; width: 46px; height: 46px; }
+.bubble .face { --ring-width: 3px; width: 46px; height: 46px; }
+.bubble-words { display: grid; gap: 1px; }
+.bubble-words b { font: 600 15px / 1.15 var(--font-display); white-space: nowrap; }
+.bubble-words small { color: var(--text-2); font: 700 11.5px / 1.1 var(--font-ui); white-space: nowrap; }
+
+.bubble.is-danger { box-shadow: 0 0 0 2px var(--danger), 0 4px 0 1px var(--shadow); }
+.bubble.is-danger .face { --ring: var(--danger); }
+.bubble.is-danger .bubble-words b { color: var(--danger); }
+.bubble:hover { background: var(--hover); }
+
+.bubble:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.bubble-badge {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  width: 20px;
+  height: 20px;
+  padding: 4px;
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: 0 1px 3px rgb(35 48 58 / 35%);
+}
+
+.bubble-count {
+  position: absolute;
+  top: -5px;
+  right: -4px;
+  min-width: 13px;
+  padding: 3px 5px;
+  border: 2px solid var(--card);
+  border-radius: 12px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 13px;
+  line-height: 1;
+  text-align: center;
+}
+
+.bubble.is-warn .bubble-count { background: #a85b00; }
+
+@keyframes bubble-in {
+  from { opacity: 0; transform: scale(0.4); }
+}
+
+/* News: a face, a picture and a few words -------------------------------------- */
+
+.toast.toast-news {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding: 6px 16px 6px 7px;
+  border-radius: 26px;
+  font-size: 16px;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.toast-news .face { width: 38px; height: 38px; }
+.toast-news .pic { width: 26px; height: 26px; }
+.toast-news b { font: 600 17px / 1.1 var(--font-display); }
+
+.toast-news .toast-full {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.toast-news.open .toast-full {
+  position: static;
+  width: min(300px, 70vw);
+  height: auto;
+  padding: 2px 4px 4px;
+  overflow: visible;
+  clip-path: none;
+  font-size: 14px;
+}
+
+/* The next step, in words: what to do now, and what it needs --------------------- */
+
+.hint-card {
+  top: calc(var(--tray-bottom, 170px) + 12px);
+  gap: 12px;
+  max-width: min(640px, calc(100vw - 32px));
+  padding: 8px 10px 8px 14px;
+}
+
+.hint-words { display: grid; gap: 1px; min-width: 0; }
+.hint-count { color: var(--text-2); font: 700 12px / 1.2 var(--font-ui); }
+.hint-title { font: 600 18px / 1.15 var(--font-display); }
+.hint-how { color: var(--text-2); font: 700 14px / 1.3 var(--font-ui); }
+.hint-actions { display: flex; flex: none; gap: 6px; }
+.btn.hint-guide, .btn.hint-close { min-height: 44px; padding: 0 14px; border-radius: 22px; background: var(--chip); font: 700 14px / 1 var(--font-ui); white-space: nowrap; }
+.btn.hint-guide { background: var(--active); color: var(--active-text); }
+
+/* The button the next step needs. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-step='cable'] :is(.tool-aerial, .tool-underground),
+  [data-step='cabinet'] .tool-cabinet,
+  [data-step='play'] .speed[data-speed='1'] { animation: next-step 1.6s ease-in-out infinite; }
+}
+
+@keyframes next-step {
+  50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 55%, transparent); }
+}
+
+@media (max-width: 880px) {
+  /* The step takes the width under the bar; the faces stand down the left below it, each over its words. */
+  .hint-card { top: calc(var(--hud-bottom, 112px) + 8px); flex-wrap: wrap; gap: 6px 10px; padding: 8px 10px; }
+  .hint-words { flex: 1; }
+  .hint-actions { width: 100%; }
+  .hint-actions .btn { flex: 1; }
+
+  .tray {
+    top: calc(var(--hint-bottom, 112px) + 12px);
+    left: 6px;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 9px;
+    max-width: none;
+    transform: none;
+  }
+
+  .bubble {
+    flex-direction: column;
+    gap: 0;
+    width: 76px;
+    height: auto;
+    padding: 0;
+    border-radius: 14px;
+    background: none;
+    box-shadow: none;
+  }
+
+  .bubble:hover,
+  .bubble.is-danger { background: none; box-shadow: none; }
+  .bubble .face::before { box-shadow: 0 3px 0 var(--shadow); }
+
+  .bubble-words {
+    margin-top: 2px;
+    padding: 3px 6px 4px;
+    border-radius: 9px;
+    background: var(--card);
+    box-shadow: 0 2px 0 var(--shadow);
+    text-align: center;
+  }
+
+  .bubble-words b { font-size: 11.5px; line-height: 1.1; white-space: normal; }
+  .bubble-words small { display: none; }
+
+  /* Following a crew: their card has this place. */
+  :has(> .watch-card:not([hidden])) > .tray { display: none; }
+}
+
+/* Juno's card: where to build next ---------------------------------------------- */
+
+.face-big { --ring-width: 3px; width: 64px; height: 64px; }
+
+.ideas-card {
+  position: absolute;
+  z-index: 11;
+  top: calc(var(--hud-bottom, 112px) + 12px);
+  right: 12px;
+  width: 330px;
+  max-height: calc(100vh - var(--hud-bottom, 112px) - 24px);
+  padding: 12px;
+  overflow: auto;
+  border-radius: 24px;
+}
+
+.ideas-card[hidden] { display: none; }
+
+.ideas-body,
+.ideas-plan { display: grid; gap: 9px; }
+
+/* How much of the cash to plan with. */
+.ideas-spend {
+  display: grid;
+  gap: 2px;
+  padding: 7px 10px 4px;
+  border-radius: 16px;
+  background: var(--chip);
+}
+
+.ideas-spend[hidden] { display: none; }
+.ideas-spend-line { display: flex; align-items: center; gap: 6px; font: 700 14.5px / 1.2 var(--font-ui); }
+.ideas-spend-line > .num { font: 600 19px / 1 var(--font-display); }
+.ideas-spend-line > * { white-space: nowrap; }
+.ideas-spend-line > .cap { margin-left: auto; }
+
+.ideas-slider {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.ideas-slider::-webkit-slider-runnable-track {
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--active) 0 var(--fill, 50%), #cfd3c7 var(--fill, 50%) 100%);
+}
+
+.ideas-slider::-moz-range-track {
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--active) 0 var(--fill, 50%), #cfd3c7 var(--fill, 50%) 100%);
+}
+
+.ideas-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 30px;
+  height: 30px;
+  margin-top: -9px;
+  border: 5px solid var(--card);
+  border-radius: 50%;
+  background: var(--active);
+  box-shadow: 0 2px 5px rgb(35 48 58 / 40%);
+}
+
+.ideas-slider::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border: 5px solid var(--card);
+  border-radius: 50%;
+  background: var(--active);
+  box-shadow: 0 2px 5px rgb(35 48 58 / 40%);
+}
+
+.ideas-slider:focus-visible { border-radius: 12px; outline: 3px solid var(--focus); }
+
+.btn.ideas-nudge {
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--card);
+  font: 600 24px / 1 var(--font-display);
+}
+
+.btn.ideas-nudge:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.ideas-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-right: 36px;
+}
+
+.ideas-say {
+  margin: 0 0 3px;
+  font: 600 18px / 1.15 var(--font-display);
+}
+
+.btn.ideas-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+}
+
+.ideas-close svg { width: 18px; height: 18px; }
+
+/* Each area: how much of it is built, being built, and what the plan adds. */
+.ideas-areas { display: grid; gap: 4px; }
+.ideas-areas > header { display: flex; align-items: center; justify-content: space-between; min-height: 22px; }
+.ideas-areas h3 { margin: 0; font: 600 16px / 1.2 var(--font-display); }
+.btn.ideas-everywhere { min-height: 34px; padding: 0 12px; border-radius: 17px; background: var(--chip); font-size: 13.5px; }
+.btn.ideas-everywhere:hover { background: var(--hover); }
+
+.ideas-area {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 8px;
+  width: 100%;
+  padding: 6px 10px 5px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--chip);
+  color: var(--text);
+  font: 700 14.5px / 1.2 var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ideas-area:hover { background: var(--hover); }
+.ideas-area:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+.ideas-area[aria-pressed='true'] { box-shadow: inset 0 0 0 3px var(--text); }
+.ideas-area-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ideas-area-share { font: 600 15px / 1.15 var(--font-display); }
+.ideas-area > .cap { grid-column: 1 / -1; }
+
+.ideas-area-bar {
+  position: relative;
+  grid-column: 1 / -1;
+  height: 10px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: #d5d9cc;
+}
+
+.ideas-area-bar i { position: absolute; inset: 0 auto 0 0; border-radius: 5px; }
+.ideas-area-bar .is-plan { background: repeating-linear-gradient(-55deg, #43b3a2 0 5px, #bfe8e0 5px 10px); }
+.ideas-area-bar .is-building { background: var(--cpp-amber); }
+.ideas-area-bar .is-lit { background: var(--cpp-green); }
+
+.ideas-done { display: flex; align-items: center; gap: 6px; margin: 2px 0 0; font: 700 13.5px / 1.2 var(--font-ui); color: var(--text-2); }
+
+/* The two halves of the work. */
+.ideas-part { display: flex; align-items: center; gap: 8px; margin-top: 2px; font: 700 14.5px / 1.2 var(--font-ui); }
+.ideas-part > .stack { flex: 1; min-width: 0; }
+.ideas-part-n {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--text);
+  color: var(--card);
+}
+
+.ideas-steps {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.ideas-step,
+.ideas-more {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 34px;
+  padding: 3px 10px 3px 6px;
+  border: 0;
+  border-left: 5px solid var(--tone-underground);
+  border-radius: 10px;
+  background: var(--chip);
+  color: var(--text);
+  font: 700 14.5px / 1.2 var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ideas-step.is-aerial { border-left-color: var(--tone-aerial); }
+.ideas-step:hover,
+.ideas-more:hover { background: var(--hover); }
+.ideas-step:focus-visible,
+.ideas-more:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+.ideas-street { display: grid; gap: 1px; flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; }
+.ideas-street > span { overflow: hidden; text-overflow: ellipsis; }
+.ideas-more { justify-content: center; border-left-color: transparent; color: var(--text-2); }
+
+/* Cost, homes and customers on one line. */
+.ideas-gain { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 4px; }
+
+.ideas-needs {
+  padding-top: 8px;
+  border-top: 2px dashed var(--card-border);
+}
+
+/* In reach however long the list of streets is. */
+.ideas-actions {
+  position: sticky;
+  bottom: -12px;
+  display: flex;
+  gap: 8px;
+  margin-bottom: -12px;
+  padding: 6px 0 12px;
+  background: var(--card);
+}
+
+.btn.ideas-next { flex: 1; background: var(--chip); }
+.btn.ideas-next:hover { background: var(--hover); }
+.ideas-dots { display: inline-flex; gap: 3px; }
+.ideas-dots i { width: 7px; height: 7px; border-radius: 50%; background: #c5c9bd; }
+.ideas-dots i.on { background: var(--text); }
+
+.btn.ideas-build {
+  flex: 1.6;
+  background: var(--active);
+  color: var(--active-text);
+}
+
+.btn.ideas-build .icon { width: 20px; height: 20px; }
+.btn.ideas-build:disabled { background: var(--chip); color: var(--text-2); cursor: not-allowed; }
+
+/* The chips under the clock: a picture and a number each ------------------------ */
+
+.hud-stats .chip { min-width: 0; height: 42px; padding: 0 13px 0 8px; }
+.hud-stats .chip .num { line-height: 1.1; }
+.hud-stats .chip-cpp { padding-left: 12px; }
+.chip .pic { width: 22px; height: 22px; }
+
+/* The toy buttons carry their names. */
+.btn.icon-btn.hud-action,
+.btn.icon-btn.menu-button {
+  flex-direction: column;
+  gap: 1px;
+  width: auto;
+  min-width: 62px;
+  height: 56px;
+  padding: 0 8px;
+  border-radius: 18px;
+}
+
+.hud-name { font: 700 12px / 1.1 var(--font-ui); }
+
+/* One row on a phone: ports show once they run low, and what you owe lives in the Bank. */
+@media (max-width: 520px) {
+  .hud-stats .chip-pon.is-fine,
+  .hud-stats .chip-debt { display: none; }
+}
+/* Nothing being built: no chip about it. */
+.hud.idle .chip-building { display: none; }
+
+@media (max-width: 880px) {
+  .hud-stats .chip { height: 36px; padding: 0 8px 0 5px; }
+  .chip .cap { font-size: 10.5px; }
+  .hud-stats .chip-cpp { padding-left: 9px; }
+  .chip .pic { width: 19px; height: 19px; }
+
+  /* The red chips say the half that matters: how long the bank waits, and that cash is out. */
+  .chip-covenant.is-countdown :is(.chip-what, .chip-sep),
+  .hud-alert :is(.chip-sep, .chip-when) { display: none; }
+
+  /* The engineer's plan needs the whole map above his card: the tools come back when it closes. */
+  :has(> .ideas-card:not([hidden])) > :is(.view-controls, .tray, .toolbar, .panel) { display: none; }
+
+  .ideas-actions { bottom: -10px; margin-bottom: -10px; padding: 6px 0 10px; }
+
+  /* Along the bottom, over the report, with the plan in view above. */
+  .ideas-card {
+    top: auto;
+    right: 8px;
+    bottom: 8px;
+    left: 8px;
+    width: auto;
+    max-height: 52vh;
+    padding: 10px 12px;
+  }
+
+  .ideas-body,
+  .ideas-plan { gap: 7px; }
+  .face-big { width: 46px; height: 46px; }
+  .ideas-area { padding: 4px 10px; }
+}
+
+/* The report by the map: last month in pictures -------------------------------- */
+
+@media (min-width: 881px) {
+  .panel { width: 292px; }
+}
+
+.panel-row { min-width: 0; }
+
+.panel-big {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.panel-big > b { font-size: 25px; line-height: 1; }
+.panel-big.is-up > b { color: var(--success); }
+.panel-big.is-down > b { color: var(--danger); }
+
+.panel-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 15px;
+}
+
+.panel-flow-head { align-items: center; }
+.panel-flow-head .panel-bar { flex: 1; min-width: 0; height: 14px; }
+/* The same width in both rows, so the two bars share one scale. */
+.panel-flow-total { flex: 0 0 82px; text-align: right; white-space: nowrap; }
+
+.panel-legend { gap: 6px 14px; font-size: 14px; }
+/* One source: its amount is the bar's. */
+.panel-legend.is-single .num { display: none; }
+.panel-flow-label { flex: 0 0 66px; font-size: 13px; }
+.panel-money { gap: 10px; }
+
+/* Each amount sits beside its picture, on a tick of its bar's colour. */
+.panel-legend .panel-source {
+  width: 19px;
+  height: 19px;
+  padding: 0 0 4px;
+  background: linear-gradient(var(--seg), var(--seg)) bottom / 100% 3px no-repeat;
+}
+
+.panel-source.seg-bills { --seg: var(--success); }
+.panel-source.seg-borrowed,
+.panel-source.seg-loans { --seg: var(--tone-aerial); }
+.panel-source.seg-otherIn { --seg: var(--tone-info); }
+.panel-source.seg-running { --seg: var(--text-2); }
+.panel-source.seg-building { --seg: var(--crew); }
+
+.panel-people {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+  cursor: pointer;
+}
+
+.panel-customers { position: relative; display: block; }
+
+.btn.panel-link.panel-see-customers {
+  /* The row is the button; its words are for screen readers. */
+  position: absolute;
+  inset: -4px 0;
+  background: none;
+  font-size: 0;
+}
+
+.panel-bank-line { display: flex; align-items: center; gap: 6px; }
+.btn.panel-link.panel-bank { margin: 0; text-decoration: none; }
+
+.mtd { display: flex; align-items: center; }
+.mtd-label { flex: 1; margin-right: 8px; font-size: 13px; }
+.mtd .pic { margin-right: 6px; }
+.mtd .cap { margin-left: 4px; white-space: pre; }
+
+.btn.panel-books { gap: 8px; font: 700 15px / 1 var(--font-ui); }
+
+@media (max-width: 880px), (max-height: 500px) {
+  /* Closed, it is one strip: the month, the cash and which way it went, the customers, the bank. */
+  .panel:not(.expanded) {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 4px 2px 12px;
+  }
+
+  .panel:not(.expanded) .panel-title { flex: none; margin: 0; }
+  .panel:not(.expanded) .panel-toggle { width: auto; margin: 0; padding: 0 10px; gap: 6px; }
+  .panel:not(.expanded) .panel-title-text { display: none; }
+
+  .panel:not(.expanded) .panel-body {
+    display: flex;
+    flex: 1;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .panel:not(.expanded) .panel-big > b { font-size: 19px; }
+  .panel:not(.expanded) .panel-left,
+  .panel:not(.expanded) .panel-people .fact.is-bad,
+  .panel:not(.expanded) .panel-people .ring-fact { display: none; }
+  .panel:not(.expanded) .cap { font-size: 11px; white-space: nowrap; }
+  .panel:not(.expanded) .panel-people .fact .pic { width: 19px; height: 19px; }
+
+  /* The bank is its picture, marked when something is wrong (the top bar has the words); a tap opens it. */
+  .panel:not(.expanded) .panel-bank-line { position: relative; flex: none; }
+  .panel:not(.expanded) .panel-bank { position: absolute; inset: -11px -6px; min-height: 44px; overflow: hidden; color: transparent; background: none; font-size: 1px; }
+  .panel:not(.expanded) .panel-bank-line:has(.tone-warn, .tone-danger)::after {
+    content: '!';
+    position: absolute;
+    top: -5px;
+    right: -6px;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background: var(--danger);
+    color: #fff;
+    font: 800 11px / 15px var(--font-ui);
+    text-align: center;
+    pointer-events: none;
+  }
+  .panel:not(.expanded) .panel-big,
+  .panel:not(.expanded) .panel-people { flex: none; }
+}
+
+/* A phone on its side: the view buttons have the right edge, so the month goes
+   on the left, and the faces stand in a row under the bar. */
+@media (max-height: 500px) {
+  .panel:not(.expanded) { flex-direction: row; width: max-content; padding: 2px 14px 2px 4px; }
+  .panel:not(.expanded) .panel-body { gap: 16px; }
+  .tray { top: calc(var(--hud-bottom, 112px) + 8px); flex-direction: row; align-items: flex-start; }
+}
+
+/* Panels: pictures first, the sentences behind the "?" --------------------------- */
+
+.sheet:not(.with-words) .words {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.icon-btn.explain-button { flex: none; width: var(--touch); height: var(--touch); background: var(--chip); font: 700 19px / 1 var(--font-display); }
+.icon-btn.explain-button:hover { background: var(--hover); }
+.icon-btn.explain-button[aria-pressed='true'],
+.icon-btn.explain-button[aria-pressed='true']:hover { background: var(--text-2); color: var(--card); box-shadow: none; }
+
+/* Phones and narrow tablets: the clock, the five doors across the whole width, then the figures in a row: cash first, each over its name. */
+@media (max-width: 680px), (max-width: 880px) and (min-height: 501px) {
+  .hud, .hud.alerting { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 6px; }
+  .hud-when { flex: 1; }
+  .hud-actions { display: grid; flex: 1 0 100%; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; order: 1; }
+  .btn.icon-btn.hud-action { width: 100%; min-width: 0; }
+  .hud-money { order: 2; padding: 0 4px 0 8px; }
+  .hud-money .hud-cash { font-size: 17px; line-height: 1.15; }
+  .hud-money .cap { font-size: 10.5px; }
+  .hud .hud-stats { flex: 1 1 0; flex-wrap: wrap; justify-content: space-between; order: 3; gap: 2px 6px; min-width: 0; padding: 0 4px 2px 0; }
+  .hud-stats .chip:not(.chip-warn) { height: auto; padding: 0; background: none; }
+  .hud-stats .chip:not(.chip-warn) > .pic { display: none; }
+  /* How many customers: the report strip along the bottom says. */
+  .hud-stats .chip-subs, .hud-stats .cpp-dot { display: none; }
+  .hud-stats .chip-warn { flex: none; }
+  .hud.alerting .hud-stats { flex: 1 0 calc(100% - 110px); }
+  .hud .hud-alert { order: 4; margin: 0 auto; }
+
+  /* News keeps clear of the faces down the left. */
+  .toasts { left: calc(50% + 42px); max-width: calc(100vw - 100px); }
+  .toast-news .face ~ .pic { display: none; }
+}
+
+/* The smallest phones: the date whole, the names smaller. */
+@media (max-width: 360px) {
+  .hud-name { font-size: 10.5px; }
+  .hud .speed { min-width: 34px; padding: 0 5px; }
+  .hud-actions ~ .menu-button .hud-name, .menu-button .hud-name { display: none; }
+  .hud .hud-company { font-size: 11px; white-space: nowrap; }
+  .hud .hud-date { overflow: visible; font-size: 13px; }
+  .hud .hud-town, .panel:not(.expanded) .mtd-label { display: none; }
+  .hud-stats .cap { font-size: 10px; }
+  .toolbar .tool { min-width: 0; padding: 0 3px; }
+  .toolbar .tool-name { font-size: 9px; }
+  .panel:not(.expanded) .panel-body { gap: 4px; }
+  .panel:not(.expanded) .panel-toggle { padding: 0 6px; }
+  .panel:not(.expanded) .panel-people .fact .pic { display: none; }
+  .panel:not(.expanded) .panel-big > b { font-size: 16px; }
+}
+
+/* Sideways phones: no height to spare. The bar goes back to one row of pictures and figures, and the next step to one line. */
+@media (min-width: 681px) and (max-height: 500px) {
+  .hud .hud-name, .hud .cap { display: none; }
+  .btn.icon-btn.hud-action, .btn.icon-btn.menu-button { width: 44px; min-width: 44px; height: 44px; }
+  .hud-stats .chip { height: 30px; }
+  .hint-card { width: max-content; max-width: calc(100vw - 480px); min-width: 300px; right: auto; left: 50%; flex-wrap: nowrap; padding: 5px 6px 5px 12px; transform: translateX(-50%); }
+  .hint-card .hint-face, .hint-card .hint-how, .hint-card .hint-count { display: none; }
+  .hint-card .hint-title { font-size: 15px; }
+  .hint-actions { width: auto; }
+  .hint-actions .btn { flex: none; }
+}
+
+/* A wide but short window: the tools start under the bar, and the view controls stand beside them. */
+@media (min-width: 881px) and (max-height: 640px) {
+  .toolbar { top: calc(var(--hud-bottom, 100px) + 8px); gap: 3px; transform: none; }
+  .toolbar .tool { height: 40px; min-height: 40px; }
+}
+
+@media (min-width: 881px) and (max-height: 500px) {
+  .toolbar { gap: 1px; padding-block: 5px; }
+  .toolbar .tool { height: 38px; min-height: 38px; }
+  /* The warning takes a third row: the tools stand beside the bar, pictures only. */
+  .hud.alerting ~ .toolbar { top: 50%; transform: translateY(-50%); }
+  .hud.alerting ~ .toolbar .tool { justify-content: center; width: 38px; padding: 0; }
+  .hud.alerting ~ .toolbar :is(.tool-name, kbd) { display: none; }
+  .tray { left: 212px; justify-content: flex-start; transform: none; }
+}
+
+/* A phone held sideways: Juno beside the plan, the tools away until they are done. */
+@media (min-width: 620px) and (max-height: 500px) {
+  .ideas-card {
+    top: calc(var(--hud-bottom, 82px) + 6px);
+    right: 8px;
+    bottom: 8px;
+    left: auto;
+    width: 330px;
+    max-height: none;
+    padding: 8px 12px;
+  }
+
+  .ideas-head > .face-big { width: 40px; height: 40px; }
+}

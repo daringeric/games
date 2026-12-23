@@ -5,6 +5,7 @@ import { dateOf, formatMonth, MONTH_LENGTHS } from './calendar';
 import { closeCustomersMonth, referralCreditsDue } from './customers';
 import { closeDebtMonth, estimateNextDebtService, reviewDebt, totalDebt } from './debt';
 import { promosRunningBetween, reviewIncumbent } from './incumbent';
+import { closeMarketingMonth } from './marketing';
 import { CAPEX_CATEGORIES, FINANCING_CATEGORIES, operatingCashFlow, REPAIR_TRAILING_MONTHS, trailingRepairs } from './metrics';
 import { checkMilestones } from './milestones';
 import { ponPortsUsed } from './network';
@@ -216,6 +217,7 @@ export function monthOperatingCashFlow(state: GameState): number {
  *      line (overhead.postCustomerOverhead, support at the game's level),
  *      churn, accrual reset (round 4: tier moves, price steps, outage and
  *      incumbent churn);
+ *      marketing.closeMarketingMonth (the month's result per channel);
  *      round 4c/4d: customers.closeCustomersMonth (referral credits,
  *      happiness memory, the month's customer figures: report.customers);
  *      then weather.closeWeatherMonth (the month's outage totals, reset);
@@ -259,6 +261,8 @@ export function closeMonth(state: GameState, passings: number, rng: Rng): Monthl
   const fixedOverhead = closeOverhead(state, lastDay, label);
 
   const sales = closeSalesMonth(state, rng, MONTH_LENGTHS[ended.month - 1] as number, lastDay);
+  // The marketing mix: the month's result per channel, for the dollars just posted.
+  closeMarketingMonth(state, sales.marketing, lastDay);
   // Round 4c/4d: referral credits, happiness memory, the month's customer figures (before weather resets the month's outages).
   const customers = closeCustomersMonth(state, lastDay);
   const weather = closeWeatherMonth(state);

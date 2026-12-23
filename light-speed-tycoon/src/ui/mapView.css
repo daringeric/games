@@ -1,0 +1,281 @@
+/* Getting around the 3D map (viewControls.ts) and watching a job (jobWatch.ts). */
+
+.view-controls {
+  position: absolute;
+  z-index: 9;
+  bottom: 12px;
+  left: 12px;
+  display: grid;
+  grid-template-columns: repeat(5, 40px);
+  gap: 4px;
+  padding: 6px;
+  border-radius: 22px;
+}
+
+.view-stops {
+  display: flex;
+  grid-column: 1 / -1;
+  grid-row: 1;
+  gap: 4px;
+}
+
+.btn.view-stop {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  padding: 0;
+  font: 700 14px / 1 var(--font-ui);
+}
+
+.btn.view-button {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+}
+
+.view-button svg {
+  width: 20px;
+  height: 20px;
+}
+
+.view-needle {
+  display: grid;
+  place-items: center;
+}
+
+.view-compass svg {
+  width: 26px;
+  height: 26px;
+}
+
+.chip-building:disabled {
+  color: inherit;
+  cursor: default;
+  opacity: 1;
+}
+
+.chip-building:disabled:hover {
+  background: var(--chip);
+}
+
+.watch-card {
+  position: absolute;
+  z-index: 9;
+  /* Where the next step sits, which it covers. */
+  top: calc(var(--tray-bottom, 112px) + 12px);
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 32px);
+  padding: 8px 8px 8px 18px;
+  border-radius: 22px;
+  transform: translateX(-50%);
+}
+
+.watch-card[hidden],
+.watch-card [hidden] {
+  display: none;
+}
+
+/* The next step waits underneath. */
+:has(> .watch-card:not([hidden])) > .hint-card {
+  visibility: hidden;
+}
+
+.watch-words {
+  width: 300px;
+  min-width: 0;
+}
+
+.watch-title,
+.watch-status {
+  overflow: hidden;
+  margin: 0;
+  font-weight: 700;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.watch-title {
+  font-size: 15px;
+}
+
+.watch-status {
+  color: var(--text-2);
+  font-size: 13.5px;
+}
+
+.watch-bar {
+  display: block;
+  overflow: hidden;
+  height: 6px;
+  margin-top: 5px;
+  border-radius: 3px;
+  background: var(--chip);
+}
+
+.watch-bar-fill {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: 3px;
+  background: #f59e0b;
+}
+
+.btn.watch-button {
+  flex: none;
+  height: 40px;
+  padding: 0 14px;
+  background: var(--chip);
+  font: 700 14px / 1 var(--font-ui);
+  white-space: nowrap;
+}
+
+.btn.watch-stop {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  background: var(--chip);
+}
+
+.watch-stop svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* Too short for the toolbar and these one above the other. */
+@media (min-width: 881px) and (max-height: 640px) {
+  .view-controls {
+    left: 212px;
+  }
+}
+
+/* Phones: fingers zoom and turn; the stops stand down the right side, with the way back to north once turned. */
+@media (max-width: 880px) {
+  .view-controls {
+    top: calc(var(--hint-bottom, 112px) + 10px);
+    right: 8px;
+    bottom: auto;
+    left: auto;
+    display: flex;
+    flex-direction: column;
+    padding: 4px;
+    border-radius: 18px;
+  }
+
+  .view-stops {
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .btn.view-stop {
+    flex: none;
+    width: 54px;
+    height: 44px;
+    font-size: 13px;
+  }
+
+  .view-zoom,
+  .view-turn,
+  .view-controls:not(.turned) .view-compass {
+    display: none;
+  }
+
+  .btn.view-compass {
+    align-self: center;
+    width: 44px;
+    height: 44px;
+  }
+
+  .watch-card {
+    right: 8px;
+    left: 8px;
+    max-width: none;
+    /* The job and the way out on one line; how it is going and the buttons under it. */
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    gap: 0 8px;
+    padding: 6px 8px 10px 14px;
+    transform: none;
+  }
+
+  .watch-words {
+    display: contents;
+  }
+
+  .watch-title {
+    grid-area: 1 / 1 / 2 / 3;
+  }
+
+  .watch-status {
+    grid-area: 2 / 1;
+    white-space: normal;
+  }
+
+  .watch-bar {
+    grid-area: 3 / 1;
+  }
+
+  .watch-play {
+    grid-area: 2 / 2 / 4 / 3;
+  }
+
+  .watch-next {
+    grid-area: 2 / 3 / 4 / 4;
+  }
+
+  /* Panned away: the way back takes the other buttons' place. */
+  .watch-recentre {
+    grid-area: 2 / 2 / 4 / 4;
+  }
+
+  .watch-play:has(~ .watch-recentre:not([hidden])),
+  .watch-recentre:not([hidden]) ~ .watch-next {
+    display: none;
+  }
+
+  .btn.watch-stop {
+    grid-area: 1 / 3;
+    justify-self: end;
+  }
+
+  .btn.watch-button {
+    height: 44px;
+    padding: 0 10px;
+    font-size: 13px;
+  }
+
+  .btn.watch-stop {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+/* Short landscape phones have no room below the HUD for a column. */
+@media (max-width: 880px) and (max-height: 500px) {
+  .view-controls {
+    top: calc(var(--hud-bottom, 112px) + 8px);
+  }
+
+  .view-stops {
+    flex-direction: row;
+  }
+}
+
+/* Street names lie on the map, under every panel. */
+.street-names {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  font-family: var(--font-ui);
+  pointer-events: none;
+}
+
+.street-names[hidden] {
+  display: none;
+}

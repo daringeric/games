@@ -1,12 +1,11 @@
-/* The month-end summary (round 4c/4d, spec G: "Summary B + next step") and the
-   advisor's Show me highlight. ui-summary workstream; ui-briefing and
+/* The month-end summary (pictures first: glance.css has the shared pieces) and
+   the advisor's Show me highlight. ui-summary workstream; ui-briefing and
    briefing-advisor-polish before. Imported by main.ts after style.css, so
    rules here may override its sheet rules (style.css itself is frozen).
    Colors and sizes come from the theme variables themeCss.ts publishes
    (--card, --text, --success, --active, --cpp-amber, --radius, --touch, ...),
-   never literals; tints are color-mix() of those. Layout and hierarchy follow
-   the owner's mockup (SummaryMoney.dc.html): a centered card on a desktop,
-   one column on a phone, the footer always in view. */
+   never literals; tints are color-mix() of those. A centered card on a
+   desktop, one column on a phone, the footer always in view. */
 
 /* The sheet ----------------------------------------------------------------- */
 
@@ -16,11 +15,11 @@
 }
 
 .briefing .sheet-head {
-  padding: 26px 18px 6px 30px;
+  padding: 22px 18px 6px 26px;
 }
 
-/* The dialog's name ("July 2029 briefing") is for screen readers; the kicker
-   and the headline say it on screen. */
+/* The dialog's name ("July 2029 briefing") is for screen readers; the month
+   says it on screen. */
 .briefing .sheet-title {
   position: absolute;
   width: 1px;
@@ -30,71 +29,64 @@
   white-space: nowrap;
 }
 
-.briefing-kicker {
-  margin: 0 0 6px;
-  color: var(--text-2);
-  font: 800 13px / 1.3 var(--font-ui);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  overflow-wrap: anywhere;
+/* The accountant, the month, how much cash moved and what is left. */
+.briefing-hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
 }
 
-.briefing .sheet-subtitle.briefing-headline {
+.briefing-hero .face-big {
+  width: 84px;
+  height: 84px;
+}
+
+.briefing-hero-text {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.briefing-kicker {
+  margin: 0;
+  color: var(--text-2);
+  font: 700 15px / 1.2 var(--font-ui);
+}
+
+.briefing-hero-change {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 8px;
   margin: 0;
-  color: var(--text);
-  font: 600 32px / 1.12 var(--font-display);
+  font: 600 40px / 1 var(--font-display);
 }
 
-/* The tone rules repeat the base rule's selector so they outrank its plain
-   text color (a bare .briefing-headline.tone-warn lost to it). */
-.briefing .sheet-subtitle.briefing-headline.tone-warn {
-  color: color-mix(in srgb, var(--cpp-amber) 72%, var(--text));
-}
+.briefing-hero-change b { font: inherit; white-space: nowrap; }
+.briefing-hero-change .cap { align-self: end; padding-bottom: 5px; white-space: nowrap; }
+.briefing-hero-arrow { font-size: 0.6em; }
+.briefing-hero.is-good .briefing-hero-change { color: var(--success); }
+.briefing-hero.is-warn .briefing-hero-change { color: color-mix(in srgb, var(--cpp-amber) 78%, var(--text)); }
+.briefing-hero.is-bad .briefing-hero-change { color: var(--danger); }
 
-.briefing .sheet-subtitle.briefing-headline.tone-danger {
-  color: var(--danger);
-}
-
-.briefing-headline-icon {
-  flex: none;
-  width: 0.9em;
-  height: 0.9em;
-  margin-top: 0.12em;
-}
-
-.briefing-headline-icon svg {
-  width: 100%;
-  height: 100%;
-}
-
-.briefing-health {
-  display: inline-flex;
+.briefing-hero-facts {
   align-items: center;
-  gap: 6px;
-  margin: 10px 0 0;
-  padding: 4px 12px 4px 8px;
-  border-radius: var(--pill);
-  background: color-mix(in srgb, var(--cpp-amber) 16%, var(--card));
-  color: var(--text);
-  font: 800 14px / 1.3 var(--font-ui);
+  font-size: 16px;
 }
 
-.briefing-health.health-danger {
-  background: var(--danger-bg);
-  color: var(--danger);
-}
+/* Over the books it steps back: the figures have the room. */
+.briefing[data-mode='books'] .briefing-hero .face-big { width: 48px; height: 48px; }
+.briefing[data-mode='books'] .briefing-hero-change { font-size: 24px; }
+.briefing[data-mode='books'] .briefing-hero :is(.briefing-hero-facts, .flags) { display: none; }
 
-.briefing-health.health-ok {
-  background: var(--chip);
-}
-
-.briefing-health-icon {
-  width: 18px;
-  height: 18px;
-}
+/* The fuel gauge. */
+.briefing-gauge { display: inline-flex; width: 42px; }
+.briefing-gauge svg { width: 100%; height: auto; }
+.briefing-gauge path { fill: none; stroke-width: 7; }
+.briefing-gauge circle { fill: var(--text); }
+.briefing-gauge .gauge-low { stroke: var(--cpp-red); }
+.briefing-gauge .gauge-mid { stroke: var(--cpp-amber); }
+.briefing-gauge .gauge-high { stroke: var(--cpp-green); }
+.briefing-gauge .gauge-needle { stroke: var(--text); stroke-width: 3.6; stroke-linecap: round; }
 
 /* Something needs the player: the heading carries the accent. */
 .briefing.briefing-attention .sheet-head {
@@ -104,8 +96,8 @@
 .briefing .sheet-body {
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  padding: 12px 30px 22px;
+  gap: 16px;
+  padding: 12px 26px 18px;
 }
 
 .briefing .sheet-body > * {
@@ -166,25 +158,22 @@
   gap: 8px;
 }
 
-.briefing-money-head,
-.briefing-cash-head {
+.briefing-money-head {
   display: flex;
-  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   gap: 2px 12px;
 }
 
-.sheet.briefing .briefing-money-title,
-.sheet.briefing .briefing-cash-title {
-  color: var(--text);
-  font: 800 17px / 1.25 var(--font-ui);
+.sheet.briefing .briefing-money-title {
+  color: var(--text-2);
+  font: 700 15px / 1.2 var(--font-ui);
   letter-spacing: 0;
   text-transform: none;
 }
 
 .briefing-money-total {
-  font: 600 24px / 1.1 var(--font-display);
+  font: 600 22px / 1.1 var(--font-display);
 }
 
 .briefing-money-total.total-in {
@@ -201,16 +190,18 @@
 }
 
 /* One bar per side on one shared scale (the larger total is the full width;
-   the segments' widths are set inline); no track behind it, as in the mockup. */
+   the segments' widths are set inline); no track behind it. */
 .briefing-bar {
   display: flex;
-  height: 34px;
+  height: 38px;
 }
 
 .briefing-seg {
   display: flex;
   flex: none;
   align-items: center;
+  justify-content: center;
+  container-type: inline-size;
   min-width: 0;
   overflow: hidden;
   box-shadow: inset -2px 0 0 var(--card);
@@ -229,16 +220,22 @@
   border-radius: 10px;
 }
 
-.briefing-seg-label {
-  padding: 0 14px;
-  overflow: hidden;
-  color: var(--active-text);
-  font: 700 15px / 1 var(--font-ui);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* A disc behind the picture: it reads on every segment color. */
+.briefing-seg .pic {
+  width: 26px;
+  height: 26px;
+  padding: 3px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: var(--card);
 }
 
-/* Segment and swatch colors: the legend's words always name them too. */
+/* Too narrow for its picture: the amount under the bar has it. */
+@container (max-width: 29px) {
+  .briefing-seg .pic { display: none; }
+}
+
+/* Segment and swatch colors: a picture and an amount always go with them. */
 .seg-bills {
   background: var(--success);
 }
@@ -264,136 +261,92 @@
   background: var(--tone-aerial);
 }
 
-.briefing-swatch {
-  flex: none;
-  width: 12px;
-  height: 12px;
-  border-radius: 3px;
-}
-
-.briefing-in-legend {
+/* What each part came to: its color, its picture and the amount. */
+.briefing-in-legend,
+.briefing-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 18px;
+  gap: 6px 8px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.briefing-in-legend li {
+.briefing-part-chip {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: color-mix(in srgb, var(--text) 85%, var(--text-2));
-  font-size: 14px;
-  font-weight: 700;
-}
-
-/* Money out's legend: three groups side by side, each a button opening its lines. */
-.briefing-legend {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-  margin: 4px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.briefing-group-item {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.briefing-group {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  width: 100%;
   min-height: var(--touch);
-  margin: -6px;
-  padding: 6px;
-  box-sizing: content-box;
+  box-sizing: border-box;
+  padding: 4px 12px 4px 16px;
+  overflow: hidden;
   border: 0;
   border-radius: 12px;
-  background: transparent;
+  background: var(--chip);
   color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
+  font: 700 16px / 1.2 var(--font-ui);
 }
 
-.briefing-group:hover:not(:disabled) {
-  background: var(--hover);
+.briefing-in-legend .briefing-part-chip { min-height: 36px; }
+.briefing-part-chip b { font: 600 17px / 1.2 var(--font-display); }
+
+.briefing-swatch {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 8px;
 }
 
-.briefing-group:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 0;
-}
+.briefing-group { cursor: pointer; }
+.briefing-group:hover { background: var(--hover); }
+.briefing-group:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
 
-.briefing-group:disabled {
-  cursor: default;
-}
-
-.briefing-group-name {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: color-mix(in srgb, var(--text) 85%, var(--text-2));
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 1.25;
-}
+/* The buttons share a row; the lines one opens go under them, across. */
+.briefing-group-item { display: contents; }
+.briefing-group-lines { order: 1; }
 
 .briefing-chevron {
   flex: none;
   width: 6px;
   height: 6px;
   margin-left: 2px;
-  border-right: 2px solid currentColor;
-  border-bottom: 2px solid currentColor;
+  border-right: 2px solid var(--text-2);
+  border-bottom: 2px solid var(--text-2);
   transform: rotate(45deg) translate(-1px, -1px);
   transition: transform 120ms ease;
 }
 
-.briefing-group[aria-expanded='true'] .briefing-chevron {
-  transform: rotate(-135deg) translate(-1px, -1px);
-}
-
-.briefing-group:disabled .briefing-chevron {
-  display: none;
-}
-
-.briefing-group-total {
-  font: 600 20px / 1.2 var(--font-display);
-}
-
-.briefing-group-sub,
-.briefing-group-note {
-  color: var(--text-2);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.35;
-}
-
-.briefing-group-note {
-  font-weight: 800;
-}
+.briefing-chevron.is-side { transform: rotate(-45deg); }
+.briefing-group[aria-expanded='true'] .briefing-chevron { transform: rotate(-135deg) translate(-1px, -1px); }
 
 .briefing-group-lines {
   display: grid;
-  gap: 3px;
-  margin: 4px 0 0;
-  padding: 8px 10px;
+  flex: 1 0 100%;
+  gap: 6px;
+  box-sizing: border-box;
+  padding: 10px 14px;
   border-radius: 12px;
   background: var(--chip);
 }
 
 .briefing-group-lines[hidden] {
   display: none;
+}
+
+.briefing-group-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 15px;
+}
+
+.briefing-group-note {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.35;
 }
 
 .briefing-line {
@@ -419,26 +372,11 @@
   color: var(--danger);
 }
 
-/* The cash card */
-.briefing-cash {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 18px 20px;
-  border-radius: 20px;
-  background: var(--page);
-}
-
-.briefing-cash-left {
-  color: var(--text-2);
-  font-size: 15px;
-  font-weight: 700;
-}
-
+/* What the cash did, in sentences (the full books). */
 .briefing-cash-line {
   margin: 0;
   color: color-mix(in srgb, var(--text) 85%, var(--text-2));
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
   line-height: 1.45;
 }
@@ -448,44 +386,42 @@
   font-weight: 800;
 }
 
-/* The customers line */
-.briefing-customers {
+/* The customers: one row, one tap to their panel. */
+.briefing-people {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 4px 12px;
-  margin: 0;
-  color: color-mix(in srgb, var(--text) 85%, var(--text-2));
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 1.4;
-}
-
-.briefing-customers-icon {
-  flex: none;
-  width: 22px;
-  height: 22px;
-  color: var(--text-2);
-}
-
-.briefing-customers-text {
-  flex: 1 1 260px;
-  min-width: 0;
-}
-
-.briefing-customers-text b {
+  justify-content: space-between;
+  gap: 4px 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 4px 16px 4px 12px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--chip);
   color: var(--text);
-  font-weight: 800;
+  font: 600 17px / 1.2 var(--font-display);
+  cursor: pointer;
 }
 
-.btn.briefing-link {
-  min-width: 0;
-  padding: 0 4px;
-  color: var(--success);
-  font: 800 15px / 1.2 var(--font-ui);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+.briefing-people:hover { background: var(--hover); }
+.briefing-people:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+.briefing-people .fact { font-size: 18px; }
+.briefing-people .fact > .pic { width: 28px; height: 28px; }
+
+.share-ring {
+  position: relative;
+  display: inline-grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
 }
+
+.share-ring > span:first-child { position: absolute; inset: 0; }
+.share-ring svg { display: block; width: 100%; height: 100%; }
+.share-ring circle { fill: none; stroke-width: 6; }
+.share-ring .ring-all { stroke: color-mix(in srgb, var(--text-2) 28%, var(--card)); }
+.share-ring .ring-share { stroke: var(--accent); }
+.share-ring .pic { width: 20px; height: 20px; }
 
 /* Needs attention */
 .briefing-attention-list {
@@ -523,15 +459,9 @@
   background: var(--danger-bg);
 }
 
-.briefing-alert-icon {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  color: color-mix(in srgb, var(--cpp-amber) 72%, var(--text));
-}
-
-.alert-danger .briefing-alert-icon {
-  color: var(--danger);
+.briefing-alert .briefing-alert-icon {
+  width: 26px;
+  height: 26px;
 }
 
 .briefing-alert-text {
@@ -555,56 +485,79 @@
 .briefing-card {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
 }
 
 .briefing-card-main {
-  padding: 16px 18px;
+  padding: 14px 16px;
   border-radius: 20px;
   background: color-mix(in srgb, var(--cpp-amber) 14%, var(--card));
 }
 
-.briefing-card-text {
+/* The face, what they say and the figure; the reasons open under them, across. */
+.briefing-card-top {
+  position: relative;
   display: flex;
   flex: 1 1 auto;
-  flex-direction: column;
-  gap: 4px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  min-width: 0;
+  padding-right: 34px;
+}
+
+.briefing-card-text {
+  display: grid;
+  flex: 1 1 0;
+  gap: 3px;
   min-width: 0;
 }
 
 .sheet.briefing .briefing-step-label {
-  color: color-mix(in srgb, var(--cpp-amber) 55%, var(--text));
-  font: 800 13px / 1.3 var(--font-ui);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  color: color-mix(in srgb, var(--cpp-amber) 45%, var(--text));
+  font: 700 14px / 1.2 var(--font-ui);
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .sheet.briefing .briefing-card-title {
   margin: 0;
   color: var(--text);
-  font: 600 19px / 1.25 var(--font-display);
+  font: 600 19px / 1.2 var(--font-display);
 }
 
-.briefing-card-why {
-  margin: 0;
-  color: color-mix(in srgb, var(--text) 85%, var(--text-2));
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.4;
-}
+.briefing-card-facts { align-items: center; }
+.briefing-card-facts .fact { font-size: 17px; }
+.briefing-card-facts .briefing-card-pic { width: 30px; height: 30px; }
 
-.briefing-card-detail summary {
-  display: inline-flex;
-  align-items: center;
-  min-height: 32px;
-  color: var(--text-2);
-  font-size: 13.5px;
-  font-weight: 800;
+/* The "?" sits in the card's corner; open, its reasons take a row of their own. */
+.briefing-card-detail { flex: 0 0 0; }
+.briefing-card-detail[open] { flex: 0 0 100%; margin-right: -34px; }
+
+.briefing-card-detail > summary {
+  position: absolute;
+  top: -10px;
+  right: -10px;
+  display: grid;
+  place-items: center;
+  width: var(--touch);
+  height: var(--touch);
   cursor: pointer;
 }
 
+.briefing-card-detail > summary span {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--text-2);
+  font: 800 15px / 1 var(--font-ui);
+}
+
 .briefing-card-detail p {
-  margin: 2px 0 0;
+  margin: 0 0 4px;
   color: color-mix(in srgb, var(--text) 85%, var(--text-2));
   font-size: 14px;
   font-weight: 600;
@@ -666,21 +619,18 @@
   cursor: pointer;
 }
 
-.briefing-tips-summary::before,
-.briefing-card-detail > summary::before {
+.briefing-tips-summary::after {
   content: '';
   flex: none;
   width: 6px;
   height: 6px;
-  margin-right: 4px;
   border-right: 2px solid currentColor;
   border-bottom: 2px solid currentColor;
   transform: rotate(-45deg);
   transition: transform 120ms ease;
 }
 
-.briefing-tips[open] > .briefing-tips-summary::before,
-.briefing-card-detail[open] > summary::before {
+.briefing-tips[open] > .briefing-tips-summary::after {
   transform: rotate(45deg);
 }
 
@@ -714,20 +664,18 @@
   font-size: 16px;
 }
 
-.briefing-card-tip .briefing-card-why {
-  font-size: 14px;
-}
-
 .briefing-card-tip .btn.briefing-show {
   padding: 0 16px;
   font-size: 15px;
 }
 
 .briefing-snoozed {
+  display: flex;
+  align-items: center;
+  gap: 5px;
   margin: 0;
   color: var(--text-2);
-  font-size: 12.5px;
-  font-weight: 800;
+  font-size: 14px;
 }
 
 /* The footer: See the full books / Back, and Continue, always in view. */
@@ -735,7 +683,7 @@
   justify-content: space-between;
   align-items: center;
   gap: 12px 16px;
-  padding: 14px 30px 22px;
+  padding: 14px 26px 20px;
 }
 
 .btn.briefing-books-open,
@@ -788,29 +736,45 @@
   font-weight: 800;
 }
 
-/* How often it shows: a compact select. */
+/* How often it shows: three pictures. */
 .briefing-frequency {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 10px 0 0;
+  border: 0;
+  border-top: 1px dashed var(--card-border);
 }
 
-.briefing-frequency label {
-  color: var(--text-2);
-  font: 800 12px / 1.2 var(--font-ui);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+.briefing-frequency legend {
+  float: left;
+  grid-column: 1 / -1;
+  padding: 0;
+  font: 600 16px / 1.2 var(--font-display);
 }
 
-.briefing .field.briefing-frequency-select {
-  width: auto;
-  max-width: 100%;
-  min-height: var(--touch);
-  padding: 0 8px;
-  font-size: 15px;
-  font-weight: 700;
+.briefing-often {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 4px;
+  min-height: 72px;
+  padding: 6px 4px;
+  border: 3px solid transparent;
+  border-radius: 16px;
+  background: var(--chip);
+  font: 700 14px / 1.15 var(--font-ui);
+  text-align: center;
+  cursor: pointer;
 }
+
+.briefing-often .pic { width: 32px; height: 32px; }
+.briefing-often:hover { background: var(--hover); }
+.briefing-often:has(:checked) { border-color: var(--active); background: var(--card); }
+.briefing-often:has(:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 /* Tiles: four a row on a desktop, two on a phone. */
 .briefing-tiles {
@@ -1088,71 +1052,64 @@
 
 @media (prefers-reduced-motion: reduce) {
   .briefing-chevron,
-  .briefing-tips-summary::before,
-  .briefing-card-detail > summary::before {
+  .briefing-tips-summary::after {
     transition: none;
   }
 }
 
-/* Phones: one column, the legend stacks, the footer stays in view. */
+/* Phones: one column, the footer stays in view. */
 @media (max-width: 560px) {
   .briefing .sheet-head {
-    padding: 16px 10px 4px 18px;
+    padding: 14px 10px 4px 16px;
   }
 
-  .briefing .sheet-subtitle.briefing-headline {
-    font-size: 25px;
+  .briefing-hero { gap: 12px; }
+
+  .briefing-hero .face-big {
+    width: 72px;
+    height: 72px;
+    /* Room for a hand that reaches out of the circle. */
+    margin-left: 6px;
   }
+
+  .briefing-hero-change { font-size: 34px; }
 
   .briefing .sheet-body {
-    gap: 14px;
-    padding: 8px 18px 14px;
+    gap: 12px;
+    padding: 8px 16px 12px;
   }
 
-  .briefing-legend {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
+  /* Three amounts share a row. */
+  .briefing-part-chip {
+    flex: 1 1 auto;
+    gap: 5px;
+    padding: 4px 6px 4px 13px;
   }
 
-  .briefing-group {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: baseline;
-    gap: 0 12px;
-  }
+  .briefing-part-chip b { font-size: 16px; }
+  .briefing-part-chip .pic { width: 20px; height: 20px; }
+  .briefing-group .briefing-chevron { display: none; }
 
-  .briefing-group-name {
-    grid-column: 1;
-  }
-
-  .briefing-group-total {
-    grid-column: 2;
-    grid-row: 1;
-    font-size: 18px;
-  }
-
-  .briefing-group-sub,
-  .briefing-group-note {
-    grid-column: 1 / -1;
-  }
-
-  .briefing-cash {
-    padding: 14px 16px;
-  }
+  .briefing-hero-change { flex-wrap: wrap; row-gap: 2px; }
+  .briefing-people { padding: 6px 10px; }
+  .briefing-people .cap { white-space: normal; }
+  .briefing-people .share-fact .cap { max-width: 62px; }
+  .briefing-people .fact { font-size: 17px; }
+  .briefing-people .fact > .pic { display: none; }
+  .share-ring { flex: none; }
 
   .briefing-card {
     flex-direction: column;
     align-items: stretch;
-    gap: 10px;
+    gap: 8px;
   }
 
   .briefing-card-main {
-    padding: 14px 16px;
+    padding: 12px 14px;
   }
 
   .briefing-card-actions {
     flex-direction: row;
-    flex-wrap: wrap;
     align-items: center;
   }
 
@@ -1161,7 +1118,8 @@
   }
 
   .briefing .sheet-actions {
-    padding: 10px 18px 14px;
+    flex-wrap: nowrap;
+    padding: 10px 16px 14px;
     gap: 10px;
   }
 
@@ -1169,7 +1127,7 @@
   .btn.briefing-back {
     flex: 1 1 auto;
     min-height: 48px;
-    padding: 0 14px;
+    padding: 0 12px;
     font-size: 15px;
   }
 
@@ -1177,7 +1135,7 @@
     flex: 1 1 auto;
     min-width: 120px;
     min-height: 52px;
-    padding: 0 20px;
+    padding: 0 16px;
     font-size: 19px;
   }
 }

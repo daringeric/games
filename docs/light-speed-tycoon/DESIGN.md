@@ -29,8 +29,8 @@ A fun-first city-builder/tycoon where you are a fiber builder and provider. The 
 | Right-of-way | Aerial: pole attachment app, make-ready delay, pole rent. Underground: permit delay, higher $/ft, rock zones |
 | Goal | Sandbox with optional milestones; lose on insolvency (three month closes in a row below $0) or loan default (a payment missed while the credit line is frozen, after repeated covenant breaches or an earlier missed payment) |
 | Pacing | Real-time, 1 tick = 1 day, pause/1x/2x/4x, monthly close with P&L |
-| Platform | Browser, TypeScript + PixiJS |
-| Look | **Toy Town**: chunky, sunny top-down vector map with candy-tube fiber, heat-map overlays (chosen over the Lightwave and Field Print directions) |
+| Platform | Browser, TypeScript + three.js (PixiJS until the map became 3D) |
+| Look | **Toy Town**: chunky, sunny 3D toy town seen from a bird's-eye angle, with candy-tube fiber and heat-map overlays (chosen over the Lightwave and Field Print directions; a flat top-down map until the 3D map, below) |
 
 ## Network model
 
@@ -78,7 +78,7 @@ Home · MDU demarc + building router · SMB
 
 ## Technical defaults (Claude's call, revisit if needed)
 
-- **Stack:** Vite + TypeScript + PixiJS; Vitest for the sim; Playwright for UI checks.
+- **Stack:** Vite + TypeScript + three.js; Vitest for the sim; Playwright for UI checks.
 - **Architecture:** pure-TS simulation core with no rendering dependencies, run on a fixed daily tick; renderer and UI read sim state. Keeps the sim unit-testable and deterministic.
 - **Determinism:** seeded RNG for map generation and events, so a seed reproduces a game.
 - **City representation:** street graph (intersections + segments) over a tile grid; parcels attach to segments; cable is placed on segments.
@@ -444,8 +444,85 @@ The round-4c/4d review found 22 bugs. Each fix has a test that failed before it 
 
 **Test and harness changes.** The incumbent-answer experiment picks a promo the game has not already answered (answering an answered promo played exactly like ignoring it); the campaign experiment averages three replicates like the other noisy comparisons; the UI purity fixture runs its campaign once the area's streets are all lit (a campaign now boosts only those).
 
+## The marketing mix (settled)
+
+Owner feedback: "When you put money into marketing, it actually hardly does anything at all." It was true: marketing only spread awareness, and in a town that knew the company a year at $0 a month and a year at $12,000 both brought 97 signups. Marketing is now a mix the player tunes (`marketing.ts`).
+
+- **Six channels**, whole dollars a month each (`setMarketingMix`; `setMarketing` still sets the total and scales the mix):
+
+| Channel | Character | Flop / weak / solid / hit |
+|---|---|---|
+| Door hangers | cheap and steady, best on newly lit streets | 5 / 20 / 65 / 10 |
+| Door-to-door team | strong but pricey, best where few homes signed up | 10 / 20 / 50 / 20 |
+| Postcards | average, very steady | 2 / 13 / 80 / 5 |
+| Social ads | up and down, wears out fast | 20 / 25 / 30 / 25 |
+| Local radio | paid for the whole town, good once you pass much of it | 10 / 25 / 50 / 15 |
+| Town events | often flop, sometimes a big hit, best with happy customers | 35 / 15 / 20 / 30 |
+
+- **Each town has a hidden taste.** Every town likes some channels and not others (dealt from its seed, so there are always favorites), drifting a little each month. The player learns it from results; no quote, tip or report reads it.
+- **Each month is rolled.** A channel flops, does poorly, does well or is a hit, at the published odds. The result shows when the month closes. No pop-ups.
+- **No channel wins alone.** Each has diminishing returns and wears out when used hard (it recovers at rest), so a mix beats all-in, and all-in on the town's favorite beats a mix of channels it dislikes.
+- **What marketing does.** It spreads awareness as before; it speeds up switching among homes that know you; and months of it lift the final take rate a little (about 2 points at a normal budget, 5 at most), as long as customers are happy. Mostly it gets you to the same 40–55% sooner.
+- **One yardstick.** A channel's verdict (great, good, fair, poor) and a campaign's "pays" both compare the price of a customer with what a customer brings in 12 months (`customerWorth`): fair pays it back once, good twice, great four times. The advisor's levers use the same 12 months (18 before).
+- **Credit** is for customers who would not have joined soon without marketing, so the report does not flatter it.
+- **Neighborhood campaigns** stay, and get a rolled result too (half to one and a half times the strength, 1 on average).
+- **Saves.** Older saves spread their budget over the default mix and start with an empty history.
+
+**What it does now**, on the save the complaint came from (28 months in, 769 homes passed, 250 customers; a year at each budget, splitters added as cabinets fill):
+
+| Budget a month | Signups before | Signups now | Customers at year end now | $ per extra customer (quote) |
+|---|---|---|---|---|
+| $0 | 97 | 77 | 279 | – |
+| $500 | 97 | 96 | 294 | $326 |
+| $1,500 | 97 | 119 | 315 | $399 |
+| $3,000 | 97 | 133 | 325 | $566 |
+| $6,000 | 97 | 141 | 319 | $923 |
+| $12,000 | 97 | 150 | 320 | $1,629 |
+
+Five replays each. At $3,000 a month a mix that suits the town costs $535–600 per extra customer and the two worst channels $857–1,252. Played on for five years without building, the town ends at 47% take at $3,000 a month and 41% at $0; at $0 it reaches in five years about what $1,500 a month reaches in one.
+
+**Values that moved.**
+- **Switching without marketing** 1/525 → 1/1000 a day (`SWITCH_BASE_PER_DAY`). As long as homes switched just as fast without marketing, no budget could matter. About $2 a home a month brings a street that knows you back to the old speed.
+- **The advisor's payback** for growth levers 18 → 12 months (`GROWTH_PAYBACK_MONTHS`), the same horizon as the verdicts.
+- **Forecasts** no longer count word of mouth on streets that have no customer yet; a new town's marketing forecast used to run about a fifth high.
+
+**The opening.** Twelve small new towns (two streets at the CO, everything left as it starts) have 109 customers between them after a year, 70 before. A big first build left at the starting $500 a month opens slower than before, because the same money is spread over more homes: following the advisor's builds, 130–140 customers after a year on three towns against 172–186; at $2,000 a month 209–251 against 172–200. The advisor suggests a raise from about day 64, and Belle says so in the Marketing window.
+
+**What it did not reach** (two of the older balance targets, kept as they are and failing):
+
+- **A 5% higher price** should keep at least 85% of the default prices' value at month 60 on every tuning town. Four do (89–100%); seed 424242 keeps 82.6% (88.9% before).
+- **Great support under many outages** should beat Good over three years on 4 of 5 tuning towns; it does on 1. Over twelve replays it is even with Good on three towns and behind on two (by $16,000 and $40,000). It was close to even before, too (see round 4c/4d above). The cause is not established.
+
+About 25 nearby settings of the new constants were tried; each missed at least one target on the five tuning towns.
+
+## The 3D map (settled)
+
+Owner decisions: the map is real 3D, seen from a bird's-eye angle (not straight down), and zooms smoothly down to a crew at work.
+
+- **Where the cable is.** Poles stand at the curb, on the south side of east-west streets and the east side of north-south ones; buried cable runs along the opposite curb. A pole carrying the player's fiber wears a purple collar. Cable no longer runs down the middle of the street.
+- **Symbols.** Shape and color say what: circle, purple = overhead; square, teal = underground; hexagon = cabinet. The ring says how it is going: amber fills as the crew works; dashed grey with a clipboard = waiting on a permit; red with a bolt = out of service. Cable is amber until it is live.
+- **Three distances.** Town, Street and Crew stops, with everything between on the wheel or a pinch. From far away buildings, trees and poles are simple stand-ins, so phones keep up; picture quality also steps down by itself on a slow device.
+- **Watching a crew.** The "in progress" chip, or a click on a job's symbol, flies to the crew and slows the clock to about 15 seconds a block. Esc, zooming out or moving away ends it and gives the old speed back.
+- **Clicks.** An order is still made at street level, exactly as before; with Inspect, a click on a building's walls or roof counts as that building.
+
+## Pictures first, the cast, and marketing (settled)
+
+Owner decisions: far less text, but a few words beside every picture; an opening guide that goes step by step; faces under the top bar; what is happening is shown, not described; fewer boxes popping up, and each one readable at a glance; an engineer who says where to build next by cost per passing, with a banker, an accountant and others beside them; and a marketing section where the player finds the mix that works.
+
+- **A picture, a figure and its name.** A first view is pictures, numbers, bars and rings, and every one of them carries a caption of one to three words (`Fact.cap` in `src/ui/glance.ts` is required). The first version had pictures alone; players could not tell what they meant. Every full sentence still exists: behind the ? button in a panel (it is remembered), behind the + button or the D key on a map card, and always for a screen reader. Tests hold word budgets: a map card 22 words with its captions, a news bubble 5, and a cap on each panel's first view.
+- **News, not text boxes.** Things that happen are a bubble with a face, a picture and at most five words. Things that need the player (an outage, a full cabinet, a missed payment) are faces with a badge and a few words, one per person, in a row under the top bar (down the left on a phone), and stay until dealt with. The month summary opens by itself only when there is real trouble; the report strip always shows the month.
+- **The cast.** Juno (engineer), Penny (accountant: the money that runs the company), Sterling (banker: loans), Gus (crew chief), Belle (customers and marketing) and Rex (the cable company). Each speaks for one subject, with a face that shows the mood. They are drawn in code until painted art lands: `characters.md` has the image prompts, and `scripts/characters.py` cuts a sheet into the game.
+- **Juno's ideas** rank real builds from the advisor by cost per home passed, with the streets to follow, aerial or underground, homes reached, and the shopping list (cable, cabinet, splitters, make-ready). The route is drawn on the map, and one button orders it.
+- **Dial Juno in.** "Spend up to" is a slider from 10% to 100% of the cash (half at first, kept between visits), and the plan on the card and the map grows and shrinks with it. The core comes first: a line card if the CO is out of ports, the cabinet, and its cable to the CO. Then street after street, the cheapest homes first, each within $1,000 a home. With money left the next best area joins the plan, up to six. When nothing good fits, Juno shows the smallest good build and how far over budget it is; when a plan leaves too little to hook up homes and pay the bills until its customers pay for it (`buildTrough`), he says how much to keep.
+- **Areas.** An area is every home in a cabinet's reach that no other cabinet serves. Each one is listed with how much of it is built, being built and added by the plan, and what it costs to finish. A tap plans that one alone, to 100% if the money is there, whatever its last streets cost.
+- **The Marketing window** (the megaphone, `src/ui/marketingPanel.ts`). At the top what is spent a month, the customers it should bring and what each costs, how many homes are still to win, and any splitters needed to fit them. One row per channel: a slider that applies when let go, its odds as a bar, its last six months as marks (flop, weak, solid, hit), the forecast, and once two months have shown something a verdict (great buy, good buy, so-so, waste) with what a customer really cost lately. Belle names the worst or the best of them, or says that few homes are left and new streets are the way to grow. "Move to what works" splits the same money by what the months have shown. Under the mix, a campaign for each area. The advisor's marketing tips open it.
+- **How to play.** A full pop-up opens the first time somebody plays: the chain from the CO to a paying customer, then seven steps in the order they have to happen (cable, cabinet, clock, homes, money, customers, the next block), each with a picture of the real map, what to do, and what has to be there first, and the team at the end. The menu opens it again. Its figures come from `balance.ts`, and `scripts/guide-pictures.mjs` retakes its pictures.
+- **The next step.** Until the company has 25 customers, a card under the faces names the one thing to do next, says how, and opens the guide at that step; the button it needs pulses. It moves on as the player does it, and stays away once closed.
+- **Campaigns start where you see the area.** Each area's row in Customers has a button with the campaign's price and the customers it should bring. One press starts it, the row says when it ends, and the panel stays open for the next area.
+- **Lit means connected.** A street glows only while its fiber traces back to the CO, and the map draws that whole path, shared feeder included.
+
 ## Open questions (for later milestones)
 
 - Core router/DWDM interaction depth in M2: abstract "wave slots" vs explicit add/drop channel planning.
 - RFQ win-probability formula and how competitor bids are shown.
-- Audio, tutorial/onboarding.
+- Audio.

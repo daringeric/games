@@ -1,10 +1,11 @@
 // The span panel, opened by clicking a live cable span with the inspect tool:
-// what the span is and what it cost, how exposed its street is to storms
-// (round 4b), whether it is out of service or being rebuilt, the storms that
-// hit it, its expected storm repairs as aerial and as underground plant, its
-// pole rent, and for aerial spans the button that rebuilds it underground
-// (convertSpan) at quoteConvert's price (with the street's exposure), with
-// the reasons when it cannot. A non-modal dialog like the OLT panel: the map
+// how long it is, what it cost, its pole rent and how exposed its street is as
+// pictures and figures; whether it is out of service or being rebuilt as a
+// flag; a year of repairs overhead and underground as two bars; and for
+// aerial spans the button that rebuilds it underground (convertSpan) at
+// quoteConvert's price, with the cash it leaves, or why it cannot. Every other
+// fact (the storms that hit it, outages, dates, the permit) is behind
+// "Details". A non-modal dialog like the OLT panel: the map
 // keeps running behind it; Esc, a map press (routed by MapControls) or the
 // close button shuts it.
 //
@@ -16,11 +17,18 @@ import { outageImpact, quoteConvert } from '../sim/network';
 import { polesOnSegment } from '../sim/streets';
 import type { CableMethod, CableSpan, Command, CommandResult, GameState, SpanId, StormRisk } from '../sim/types';
 import { stormAreaName, stormLabel, stormRisk } from '../sim/weather';
-import { el, icon, setText } from './dom';
+import { METHOD_PIC } from './cardGlance';
+import { el, setText } from './dom';
+import type { News } from './events';
 import { cashAfterRow, creditHint, fundsOf } from './funding';
 import { METHOD_LABEL, formatDayRange, formatFeet, formatMoney, formatStage, plural } from './format';
+import { cashMeterEl, compareEl, factEl, pic, shortProblem } from './glance';
+import type { Fact, Flag } from './glance';
 import { ICONS } from './icons';
-import { EXPOSURE_LABEL, exposureRow, outageText, rebuildText, spanPoleRent, stormRiskText } from './tools';
+import { detailsEl, ignoreOpeningTap, revealWhenOpened } from './mapPanel';
+import './smallPanels.css';
+import { TapFlag, refusalNews, sentences } from './tapFlag';
+import { EXPOSURE_LABEL, exposureRow, outageText, rebuildText, spanPoleRent, stormRiskText, streetExposure } from './tools';
 import type { CardRow } from './tools';
 
 /** One storm that hit the span (newest first). */
@@ -41,6 +49,8 @@ export interface SpanRiskRow {
   repairs: string;
   /** "$340/yr" (the table cell) */
   repairsShort: string;
+  /** Expected repairs, dollars a year (the bar). */
+  repairsPerYear: number;
   /** Days out of service: "1.6/yr" */
   daysOut: string;
   /** The span is this method today. */
@@ -57,16 +67,23 @@ export interface SpanRebuildModel {
   rows: CardRow[];
   /** How the credit line could cover it when cash is short. */
   credit?: string;
+  /** What the panel draws: cash now and after, how long it takes, what it saves. */
+  cash: { before: number; after: number };
+  facts: Fact[];
 }
 
 export interface SpanPanelModel {
   span: SpanId;
   /** "Cable on Elm St" */
   title: string;
+  /** The street alone: "Elm St" */
+  street: string;
   method: CableMethod;
   facts: CardRow[];
-  /** Red: out of service (with who is cut off); info: the underground rebuild under way. */
-  status: { tone: 'danger' | 'info'; text: string }[];
+  /** The facts that lead, as pictures. */
+  glance: Fact[];
+  /** Red: out of service (with who is cut off); info: the underground rebuild under way. `short`: it in a few words. */
+  status: { tone: 'danger' | 'info'; text: string; short: string }[];
   history: SpanStormEntry[];
   risk: SpanRiskRow[];
   /** Aerial spans: the rebuild-underground action. Null for underground spans. */
@@ -92,6 +109,7 @@ function riskRow(method: CableMethod, risk: StormRisk, current: CableMethod): Sp
     outages: outagesText(risk.outagesPerYear),
     repairs: stormRiskText(risk.repairCostPerYear),
     repairsShort: risk.repairCostPerYear < 1 ? 'under $1/yr' : `${formatMoney(risk.repairCostPerYear)}/yr`,
+    repairsPerYear: risk.repairCostPerYear,
     daysOut: daysText(risk.outageDaysPerYear),
     current: method === current,
   };
@@ -131,11 +149,19 @@ export function spanPanelModel(state: GameState, spanId: SpanId): SpanPanelModel
     exposureRow(state, segment.id),
   ];
 
+  const exposure = streetExposure(state, segment.id);
+  const glance: Fact[] = [
+    { pic: 'ruler', value: formatFeet(segment.lengthFt), cap: 'length', label: 'long' },
+    { pic: 'coin', value: formatMoney(span.cost), cap: 'you paid', label: 'paid for it' },
+    span.method === 'aerial' ? { pic: 'pole', value: `${formatMoney(spanPoleRent(state, span))}/mo`, cap: 'pole rent', label: `pole rent, ${plural(poles, 'pole')}` } : { pic: 'noPoles', value: '$0', cap: 'pole rent', label: 'no poles underground' },
+    { pic: exposure === 'sheltered' ? 'shield' : 'storm', value: EXPOSURE_LABEL[exposure], cap: 'to storms', label: 'to storms', ...(exposure === 'exposed' ? { tone: 'bad' as const } : {}) },
+  ];
+
   const status: SpanPanelModel['status'] = [];
   const outage = outageText(state, span);
-  if (outage) status.push({ tone: 'danger', text: outage });
+  if (outage) status.push({ tone: 'danger', text: outage, short: `Down for ${plural(span.outage?.daysLeft ?? 0, 'day')}` });
   const rebuilding = rebuildText(span);
-  if (rebuilding) status.push({ tone: 'info', text: `Being rebuilt underground: ${rebuilding.toLowerCase()}. The aerial cable serves until then.` });
+  if (rebuilding) status.push({ tone: 'info', text: `Being rebuilt underground: ${rebuilding.toLowerCase()}. The aerial cable serves until then.`, short: `Burying: ${plural(Math.max(0, span.conversion?.stageDaysLeft ?? 0), 'day')}` });
 
   const risk = [riskRow('aerial', stormRisk(state, segment, 'aerial'), span.method), riskRow('underground', stormRisk(state, segment, 'underground'), span.method)];
 
@@ -160,14 +186,21 @@ export function spanPanelModel(state: GameState, spanId: SpanId): SpanPanelModel
         cashAfterRow(funds, quote.cost),
       ],
       credit: quote.ok ? undefined : creditHint(funds, quote.cost),
+      cash: { before: funds.cash, after: funds.cash - quote.cost },
+      facts: [
+        { pic: 'calendar', value: formatDayRange(quote.permitDaysMin + quote.constructDays, quote.permitDaysMax + quote.constructDays), cap: 'to rebuild', label: 'for the permit and the digging' },
+        { pic: 'pole', value: `+${formatMoney(quote.poleRentSaved)}/mo`, cap: 'rent saved', label: 'pole rent saved', tone: 'good' },
+      ],
     };
   }
 
   return {
     span: span.id,
     title: `Cable on ${segment.name}`,
+    street: segment.name,
     method: span.method,
     facts,
+    glance,
     status,
     history: stormHistory(state, span),
     risk,
@@ -185,30 +218,34 @@ export interface SpanPanelDeps {
   /** The game in play when the button is pressed. */
   getState(): GameState;
   dispatch(cmd: Command): CommandResult;
-  toast(message: string, ok: boolean): void;
+  toast(message: string, ok: boolean, news?: News): void;
   /** Called whenever the panel opens (MapControls closes the other map panels: one shows at a time). */
   onOpen?(): void;
 }
-
-const BOLT_ICON =
-  '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"/></svg>';
 
 let panelIds = 0;
 
 export class SpanPanel {
   readonly root: HTMLElement;
-  private readonly title: HTMLElement;
+  private readonly picture = el('span', { class: 'span-pic' });
+  private readonly street = el('span');
+  private readonly glance = el('div', { class: 'facts span-glance' });
+  private readonly danger = new TapFlag('span-danger');
+  private readonly info = new TapFlag('span-info');
+  private readonly compare = el('div', { class: 'span-compare' });
   private readonly facts: HTMLElement;
-  private readonly status: HTMLElement;
   private readonly history: HTMLUListElement;
   private readonly historyEmpty: HTMLElement;
   private readonly risk: HTMLTableSectionElement;
   private readonly rebuildBox: HTMLElement;
+  private readonly rebuildGlance = el('div', { class: 'span-rebuild-glance' });
+  private readonly rebuildDetails: HTMLElement;
   private readonly rebuildRows: HTMLElement;
   private readonly button: HTMLButtonElement;
-  private readonly blockers: HTMLUListElement;
-  private readonly credit: HTMLElement;
+  private readonly price = el('span', { class: 'num' });
+  private readonly blocked = new TapFlag('span-blocked');
   private readonly underground: HTMLElement;
+  private readonly opened: () => void;
   private spanId: SpanId | null = null;
   private game: GameState | null = null;
   private key = '';
@@ -224,16 +261,14 @@ export class SpanPanel {
     });
     // Built once and updated in place (the clock runs behind a non-modal
     // panel): a rebuild every game day would drop focus and lose clicks.
-    this.title = el('h2', { class: 'span-title', attrs: { id: titleId } });
     this.facts = el('dl', { class: 'span-facts' });
-    this.status = el('div', { class: 'span-status' });
     this.history = el('ul', { class: 'span-history', attrs: { 'data-testid': 'span-history' } });
     this.historyEmpty = el('p', { class: 'span-empty', text: 'No storm has damaged it in the last two years.' });
     this.risk = el('tbody');
     const riskTable = el('table', { class: 'span-risk', attrs: { 'data-testid': 'span-risk' } }, [
       el('thead', {}, [
         el('tr', {}, [
-          el('th', { text: 'As', attrs: { scope: 'col' } }),
+          el('th', { text: 'Method', attrs: { scope: 'col' } }),
           el('th', { text: 'Outages', attrs: { scope: 'col' } }),
           el('th', { text: 'Days out', attrs: { scope: 'col' } }),
           el('th', { text: 'Repairs', attrs: { scope: 'col' } }),
@@ -241,32 +276,37 @@ export class SpanPanel {
       ]),
       this.risk,
     ]);
+    this.button = el(
+      'button',
+      {
+        class: 'btn span-convert',
+        attrs: { type: 'button', 'data-testid': 'span-convert' },
+        on: { click: () => this.convert() },
+      },
+      [pic('ground'), el('span', { text: 'Rebuild underground' }), el('span', { class: 'visually-hidden', text: ': ' }), this.price],
+    );
+    this.rebuildBox = el('div', { class: 'span-rebuild' }, [this.button, this.rebuildGlance, this.blocked.root]);
     this.rebuildRows = el('dl', { class: 'span-facts span-rebuild-rows' });
-    this.button = el('button', {
-      class: 'btn span-convert',
-      attrs: { type: 'button', 'data-testid': 'span-convert' },
-      on: { click: () => this.convert() },
-    });
-    this.blockers = el('ul', { class: 'blockers' });
-    this.credit = el('p', { class: 'card-credit', attrs: { hidden: '' } });
-    this.rebuildBox = el('div', { class: 'span-rebuild' }, [
-      el('h3', { class: 'span-sub', text: 'Rebuild underground' }),
-      this.rebuildRows,
-      this.button,
-      this.blockers,
-      this.credit,
-    ]);
+    this.rebuildDetails = el('div', { class: 'span-rebuild' }, [el('h3', { class: 'span-sub', text: 'Rebuild underground' }), this.rebuildRows]);
     this.underground = el('p', { class: 'span-empty', text: 'Underground: no pole rent, and storms rarely reach it (an excavator can still cut it).' });
-    const body = el('div', { class: 'span-body' }, [
+    const more = detailsEl('span-details', [
       this.facts,
-      this.status,
       el('h3', { class: 'span-sub', text: 'Storm history' }),
       this.history,
       this.historyEmpty,
       el('h3', { class: 'span-sub', text: 'Expected storm damage' }),
       riskTable,
-      this.rebuildBox,
+      this.rebuildDetails,
       this.underground,
+    ]);
+    const body = el('div', { class: 'span-body' }, [
+      this.danger.root,
+      this.info.root,
+      this.glance,
+      el('h3', { class: 'span-sub span-compare-title' }, [pic('wrench'), 'Repairs a year']),
+      this.compare,
+      this.rebuildBox,
+      more,
     ]);
     this.root = el(
       'section',
@@ -274,8 +314,17 @@ export class SpanPanel {
         class: 'span-panel pill-card',
         attrs: { role: 'dialog', 'aria-labelledby': titleId, 'data-testid': 'span-panel', tabindex: '-1', hidden: '' },
       },
-      [el('header', { class: 'span-head' }, [icon(BOLT_ICON, 'icon span-icon'), this.title, close]), body],
+      [
+        el('header', { class: 'span-head' }, [
+          this.picture,
+          el('h2', { class: 'span-title', attrs: { id: titleId } }, [el('span', { class: 'visually-hidden', text: 'Cable on ' }), this.street]),
+          close,
+        ]),
+        body,
+      ],
     );
+    revealWhenOpened(more, this.root);
+    this.opened = ignoreOpeningTap(this.root);
   }
 
   get isOpen(): boolean {
@@ -291,6 +340,7 @@ export class SpanPanel {
     this.deps.onOpen?.();
     this.spanId = span;
     this.root.hidden = false;
+    this.opened();
     this.update(state, true);
     if (this.isOpen) this.root.focus({ preventScroll: true });
   }
@@ -323,13 +373,15 @@ export class SpanPanel {
   }
 
   private render(model: SpanPanelModel): void {
-    setText(this.title, model.title);
+    setText(this.street, model.street);
     this.root.dataset.method = model.method;
+    if (this.changed('method', model.method)) this.picture.replaceChildren(pic(METHOD_PIC[model.method], 'pic-big', METHOD_LABEL[model.method]));
+    if (this.changed('glance', model.glance)) this.glance.replaceChildren(...model.glance.map(factEl));
     if (this.changed('facts', model.facts)) this.facts.replaceChildren(...model.facts.map(factRow));
-    if (this.changed('status', model.status)) {
-      this.status.replaceChildren(
-        ...model.status.map((s) => el('p', { class: `span-note span-note-${s.tone}`, text: s.text, attrs: { 'data-testid': `span-${s.tone}` } })),
-      );
+    for (const [tone, tap] of [['danger', this.danger], ['info', this.info]] as const) {
+      const s = model.status.find((x) => x.tone === tone);
+      const flag: Flag | null = s ? { pic: tone === 'danger' ? 'down' : 'digger', text: s.short, tone: tone === 'danger' ? 'bad' : 'plain', detail: s.text } : null;
+      tap.set(flag);
     }
     if (this.changed('history', model.history)) {
       this.history.replaceChildren(
@@ -350,18 +402,29 @@ export class SpanPanel {
         ),
       );
     }
+    if (this.changed('compare', model.risk)) {
+      this.compare.replaceChildren(
+        compareEl({
+          kind: 'compare',
+          unit: 'a year in repairs',
+          options: model.risk.map((r) => ({ pic: METHOD_PIC[r.method], label: r.label.toLowerCase(), value: Math.round(r.repairsPerYear), text: formatMoney(r.repairsPerYear) })),
+        }),
+      );
+    }
     const rebuild = model.rebuild;
-    this.rebuildBox.hidden = rebuild === null;
+    const rebuilding = model.status.some((x) => x.tone === 'info');
+    this.rebuildBox.hidden = rebuild === null || rebuilding;
+    this.rebuildDetails.hidden = rebuild === null;
     this.underground.hidden = rebuild !== null;
     if (rebuild) {
       if (this.changed('rebuildRows', rebuild.rows)) this.rebuildRows.replaceChildren(...rebuild.rows.map(factRow));
-      setText(this.button, rebuild.label);
+      setText(this.price, rebuild.label.slice(rebuild.label.indexOf('$')));
       if (this.button.disabled !== !rebuild.ok) this.button.disabled = !rebuild.ok;
-      this.blockers.hidden = rebuild.ok;
-      if (this.changed('blockers', rebuild.reasons)) this.blockers.replaceChildren(...rebuild.reasons.map((r) => el('li', { text: r })));
-      const credit = rebuild.credit ?? '';
-      setText(this.credit, credit);
-      this.credit.hidden = credit === '';
+      if (this.changed('rebuildGlance', [rebuild.cash, rebuild.facts])) {
+        this.rebuildGlance.replaceChildren(cashMeterEl(rebuild.cash.before, rebuild.cash.after), el('div', { class: 'facts' }, rebuild.facts.map(factEl)));
+      }
+      const [first] = rebuild.reasons;
+      this.blocked.set(first === undefined ? null : { ...shortProblem(first), detail: sentences([...rebuild.reasons, rebuild.credit ?? '']) });
     }
   }
 
@@ -375,9 +438,14 @@ export class SpanPanel {
     if (result.ok) {
       const conversion = after.network.spans.find((s) => s.id === span)?.conversion;
       const timing = conversion ? `: city permit ${plural(conversion.stageDaysLeft, 'day')}, then ${plural(conversion.constructDays, 'day')} of digging` : '';
-      this.deps.toast(`Underground rebuild ordered on ${street} for ${formatMoney(result.cost)}${timing}${cutOffNote(after, span)}`, true);
+      this.deps.toast(`Underground rebuild ordered on ${street} for ${formatMoney(result.cost)}${timing}${cutOffNote(after, span)}`, true, {
+        who: 'crew',
+        mood: 'friendly',
+        pic: 'digger',
+        text: 'Going underground',
+      });
     } else {
-      this.deps.toast(result.reason, false);
+      this.deps.toast(result.reason, false, refusalNews(result.reason, 'crew'));
     }
     this.update(after, true);
   }

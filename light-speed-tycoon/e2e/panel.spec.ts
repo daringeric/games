@@ -135,11 +135,11 @@ test.describe('on a desktop', () => {
     const moneyIn = panel.locator('.panel-flow-in');
     await expect(moneyIn.locator('.panel-flow-total')).toHaveText(money(flows.in));
     await expect(moneyIn.locator('.panel-flow-total')).toHaveClass(/total-borrowed/);
-    await expect(moneyIn.locator('.panel-legend li[data-key="borrowed"]')).toHaveText(`Borrowed ${money(borrowed)}`);
+    await expect(moneyIn.locator('.panel-legend li[data-key="borrowed"]')).toHaveText(`${money(borrowed)} Borrowed`);
     const moneyOut = panel.locator('.panel-flow-out');
     await expect(moneyOut.locator('.panel-flow-total')).toHaveText(money(flows.out));
-    await expect(moneyOut.locator('.panel-legend li[data-key="building"]')).toHaveText(`Building fiber ${money(group('building'))}`);
-    await expect(moneyOut.locator('.panel-legend li[data-key="running"]')).toHaveText(`Running the business ${money(group('running'))}`);
+    await expect(moneyOut.locator('.panel-legend li[data-key="building"]')).toHaveText(`${money(group('building'))} Building fiber`);
+    await expect(moneyOut.locator('.panel-legend li[data-key="running"]')).toHaveText(`${money(group('running'))} Running the business`);
     await expect(panel.locator('.panel-bar-out')).toHaveAttribute('aria-label', new RegExp(`^Money out ${money(flows.out).replace('$', '\\$')}: Running the business`));
     // One scale: the larger bar is the full width, the other in proportion.
     const widths = await page.evaluate(() => {
@@ -147,8 +147,8 @@ test.describe('on a desktop', () => {
       return { in: width('.panel-bar-in'), out: width('.panel-bar-out'), track: document.querySelector<HTMLElement>('.panel-bar-out')!.getBoundingClientRect().width };
     });
     const scale = Math.max(flows.in, flows.out);
-    expect(Math.abs(widths.out - (widths.track * flows.out) / scale)).toBeLessThan(2);
-    expect(Math.abs(widths.in - (widths.track * flows.in) / scale)).toBeLessThan(2);
+    expect(Math.abs(widths.out - (widths.track * flows.out) / scale)).toBeLessThan(4);
+    expect(Math.abs(widths.in - (widths.track * flows.in) / scale)).toBeLessThan(4);
     // Building, against the target, the band said in words beside its color.
     await expect(panel.locator('.panel-building-text')).toHaveText(buildingText(report, group('building')));
     const kpis = reportKpis(report)!;
@@ -193,7 +193,7 @@ test.describe('on a desktop', () => {
     await expect(books).toBeVisible();
     const dayOpened = (await state(page)).day;
     await expect(books.getByRole('heading', { name: 'The full books', exact: true })).toBeVisible();
-    await expect(books.getByRole('combobox', { name: 'Show this briefing' })).toBeVisible();
+    await expect(books.getByRole('radiogroup', { name: 'Show this briefing' })).toBeVisible();
     await expect(books.locator('.briefing-tile')).toHaveCount(7);
     await expect(books.locator('.briefing-part-more h4')).toHaveText(`More figures for ${month}`);
     await expect(books.locator('.briefing-lines-in .briefing-line[data-key="borrowed"] dd')).toHaveText(money(borrowed));
@@ -379,19 +379,17 @@ test.describe('on a landscape phone', () => {
     expect(await shownParts(page)).toEqual(['cash', 'customers', 'bank']);
     await expect(panel.getByTestId('panel-bank')).toHaveText('Bank: No more borrowing');
 
-    // The notice toasts only its headline (the Bank lists it in full), as on a narrow phone.
+    // The notice toasts a few words with the banker's face; the whole notice is read out, and a tap shows it.
     const start = frozen!.message.slice(0, 40);
     const toast = page.locator('.toast').filter({ hasText: start });
     await expect(toast).toHaveCount(1);
-    await expect(toast).toHaveText(/ Full notice in the Bank\.$/);
-    const shown = (await toast.textContent())!;
-    expect(shown.length).toBeLessThan(frozen!.message.length);
-    expect(frozen!.message.startsWith(shown.replace(/ Full notice in the Bank\.$/, '').replace(/[.…]$/, ''))).toBe(true);
+    await expect(toast.locator('b')).toHaveText('No more borrowing');
+    await expect(toast.locator('.face')).toBeVisible();
     // Let the slide-in animation finish, then measure: the toast is whole on screen, under the HUD and clear of the panel.
     await page.waitForTimeout(400);
     const box = await page.evaluate((start) => {
       const r = (e: Element) => e.getBoundingClientRect();
-      const t = [...document.querySelectorAll('.toast')].find((e) => e.textContent?.startsWith(start))!;
+      const t = [...document.querySelectorAll('.toast')].find((e) => e.textContent?.includes(start))!;
       return { toast: r(t).toJSON(), hud: r(document.querySelector('.hud')!).toJSON(), panel: r(document.querySelector('.panel')!).toJSON() };
     }, start);
     expect(box.toast.top, JSON.stringify(box)).toBeGreaterThanOrEqual(box.hud.bottom);

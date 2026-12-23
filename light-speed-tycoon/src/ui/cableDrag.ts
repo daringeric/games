@@ -1,5 +1,5 @@
 // Drag-to-draw cable: the corners a press-and-drag has visited and the street
-// route through them. Pure (no DOM, no Pixi) so it unit-tests against
+// route through them. Pure (no DOM, no three.js) so it unit-tests against
 // hand-built states; tools.ts owns one while a drag is under way.
 
 import { cableRoute } from '../sim/network';

@@ -1,0 +1,81 @@
+/* Interactive telecom field terms: subtle dotted underline inline, and a
+   lightweight Toy Town popover bubble voiced by Gus or Juno on click/tap. */
+
+.field-term {
+  display: inline;
+  padding: 0;
+  border: 0;
+  border-bottom: 2px dotted color-mix(in srgb, var(--active) 72%, transparent);
+  border-radius: 2px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  text-align: inherit;
+  cursor: help;
+}
+
+.field-term:hover,
+.field-term[aria-expanded='true'] {
+  border-bottom-style: solid;
+  border-bottom-color: var(--active);
+  background: color-mix(in srgb, var(--active) 12%, transparent);
+}
+
+.field-term:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.term-popover {
+  position: fixed;
+  z-index: 950;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: min(310px, calc(100vw - 24px));
+  padding: 10px 12px;
+  border: 2px solid var(--card-border);
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: 0 10px 26px rgb(35 48 58 / 24%);
+  color: var(--text);
+  font: 600 13.5px / 1.4 var(--font-ui);
+  text-align: left;
+}
+
+.term-popover .face {
+  --ring-width: 2.5px;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  margin-top: 2px;
+}
+
+.term-popover-body {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.term-popover-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.term-popover-head b {
+  font: 600 15px / 1.2 var(--font-display);
+}
+
+.term-popover-who {
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.term-popover p {
+  margin: 0;
+  color: var(--text);
+}

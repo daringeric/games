@@ -74,7 +74,9 @@
 // support and lineup rules cover the new levers; cashRunway never lends into
 // a network that cannot break even. While cash burns the summary always has
 // a next step: firstBuild until something is lit, then growCustomers (with
-// a lever, or what more customers would do) beside the rest.
+// a lever, or what more customers would do) beside the rest. It also says
+// when marketing money would do more in another channel (mixMove), from the
+// closed months' results only.
 //
 // Cost: advise() runs at every close (the briefing), so the heavy reads are
 // bounded: expand and firstBuild price at most EXPAND_PRICE_MAX corners
@@ -146,6 +148,7 @@ import {
   happinessReport,
   marketingAwarenessPerDay,
   quoteCampaign,
+  quoteMarketingMix,
   quoteSupport,
   switchRate,
 } from './customers';
@@ -173,6 +176,7 @@ import {
 } from './debt';
 import { estimateCashAtClose, formatMoney, groupThousands, monthlyBurn, monthlyPoleRent, runwayMonths } from './finance';
 import { activePromos, bestIncumbentAnswer } from './incumbent';
+import { channelSpec, currentMix, expectedPulls, marketingReport, marketingSwitchFactor, marketingTargetFactor, mixTotal, streetPull } from './marketing';
 import { costPerPassing, cppBand, operatingCashFlow, passingsWeightedRate, REPAIR_TRAILING_MONTHS, reportKpis, trailingRepairs } from './metrics';
 import { getService, orderFees, outageImpact, outageService, plannedService, ponPortsUsed, quoteConvert, quoteOltCard, quoteSplitter } from './network';
 import { fixedCostsPerMonth, fixedOverheadLines, perCustomerCost } from './overhead';
@@ -228,6 +232,7 @@ import type {
   MoneyLineKey,
   NodeId,
   MonthlyReport,
+  MarketingMix,
   Notice,
   NoticeKind,
   ParcelId,
@@ -555,7 +560,8 @@ export function planFor(state: GameState, id: AdviceId): AdvicePlan | null {
  * `pricing:<tierId>`, `redCpp`, `expand:node:<id>`, and the rule id alone for
  * paymentShort, loansCalled, covenantCure, frozenSweep and cashRunway. Round
  * 4c/4d: `lineup:<tierId>` (the cheapest tier it puts back),
- * `support:<level>` (the level it suggests), `growCustomers:<lever>` and
+ * `support:<level>` (the level it suggests), `growCustomers:<lever>`
+ * (`growCustomers:mix`: move marketing money between channels) and
  * `growCustomers:campaign:<cabinet>` (`growCustomers:hint` for the card with
  * no lever), `firstBuild:node:<id>` (`firstBuild` while the first cabinet
  * is being built).
@@ -569,7 +575,7 @@ export const ADVICE_KEYS = {
   expand: (node: NodeId) => `expand:node:${node}`,
   lineup: (tier: TierId) => `lineup:${tier}`,
   support: (level: SupportLevel) => `support:${level}`,
-  growCustomers: (lever: 'marketing' | 'referrals' | 'hint' | 'campaign', cabinet?: CabinetId) =>
+  growCustomers: (lever: 'marketing' | 'mix' | 'referrals' | 'hint' | 'campaign', cabinet?: CabinetId) =>
     lever === 'campaign' ? `growCustomers:campaign:${cabinet ?? 0}` : `growCustomers:${lever}`,
   firstBuild: (node: NodeId) => `firstBuild:node:${node}`,
 } as const;
@@ -879,9 +885,10 @@ function demandWaiting(state: GameState, service: ServiceSnapshot, subscribed: M
     row.subscribed += sub;
     row.open += Math.max(0, parcel.units - sub);
   }
+  const lift = marketingTargetFactor(state);
   const waiting = new Map<CabinetId, number>();
   for (const [segment, row] of perSegment) {
-    const target = Math.max(0, Math.ceil(row.target - segmentOffset(state.seed, segment)));
+    const target = Math.max(0, Math.ceil(row.target * lift - segmentOffset(state.seed, segment)));
     const gap = Math.min(row.open, target - row.subscribed);
     if (gap > 0) waiting.set(row.cabinet, (waiting.get(row.cabinet) ?? 0) + gap);
   }
@@ -951,7 +958,7 @@ function costs(amount: number): string {
   return `Costs ${money(amount)}.`;
 }
 
-const PANEL_LABEL: Record<AdvicePanel, string> = { pricing: 'Open Pricing', bank: 'Open Bank', olt: 'Open OLT', customers: 'Open Customers' };
+const PANEL_LABEL: Record<AdvicePanel, string> = { pricing: 'Open Pricing', bank: 'Open Bank', olt: 'Open OLT', customers: 'Open Customers', marketing: 'Open Marketing' };
 
 /** The severity of a priority's band. */
 export function severityOf(priority: number): AdviceSeverity {
@@ -1001,6 +1008,7 @@ const BANK: AdviceAction = { kind: 'openPanel', panel: 'bank' };
 const PRICING: AdviceAction = { kind: 'openPanel', panel: 'pricing' };
 const OLT: AdviceAction = { kind: 'openPanel', panel: 'olt' };
 const CUSTOMERS: AdviceAction = { kind: 'openPanel', panel: 'customers' };
+const MARKETING: AdviceAction = { kind: 'openPanel', panel: 'marketing' };
 
 /** Financing a FundingHint suggests: its wording and its commands (the draw first: fundingHint prices the loan with it). */
 interface Funding {
@@ -1089,7 +1097,7 @@ function paymentShortRule(state: GameState, r: Readings): AdvicePlan | null {
   const close = closeLabel(r.closeDay());
   const short = service - projected;
   const lead =
-    `The ${close} close owes about ${money(service)} in loan payments, but cash there is projected at ${money(projected)}: ` +
+    `About ${money(service)} in loan payments is due on ${close}, while cash is projected at ${money(projected)}: ` +
     `${money(short)} short.`;
   // The month's outflows to the close as the "cost": the hint's shortfall is then the payment + cushion - projected cash.
   let funding = fundingOf(fundingHint(state, Math.max(0, state.finance.cash - projected)));
@@ -1265,7 +1273,7 @@ function covenantCureRule(state: GameState, r: Readings): AdvicePlan | null {
       title = [`Pay back all ${money(option.amount)} you owe`, 'Pay back everything you owe'];
       commands = repayAllCommands(state);
       why = !inTime
-        ? ['Only paying back everything you owe stops the bank asking for every loan back.', 'Only paying back everything stops the bank asking for it.']
+        ? ['Only paying back everything you owe stops the bank from calling every loan.', 'Only paying back everything stops the bank from calling them.']
         : [`You fail the bank's checks, and paying back everything you owe clears them.`];
     } else if (option.kind === 'repayCredit') {
       title = [`Pay back ${money(option.amount)} of emergency cash`, 'Pay back emergency cash'];
@@ -1292,11 +1300,11 @@ function covenantCureRule(state: GameState, r: Readings): AdvicePlan | null {
     ? "Beyond the borrowing suggested above (it covers the payment and stays inside the bank's limits), hold off on new borrowing and keep your profit growing"
     : 'Hold off on new borrowing and keep your profit growing';
   const detail =
-    `At today's figures ${checksInWords(m)}: you pass the bank's checks, but only just, and a weak month or more borrowing would fail them at the ${close} close. ` +
+    `At today's figures ${checksInWords(m)}: you barely pass the bank's checks, and a weak month or more borrowing would fail them at the ${close} close. ` +
     `${hold}; paying back debt widens the margin.`;
   const why: Wording = r.claims.newDebt
-    ? [`You pass the bank's checks only just: borrow nothing beyond the payment above.`]
-    : [`You pass the bank's checks only just: hold off on new borrowing.`];
+    ? [`You barely pass the bank's checks: borrow nothing beyond the payment above.`]
+    : [`You barely pass the bank's checks: hold off on new borrowing.`];
   return plan(makeAdvice('covenantCure', ADVICE_PRIORITY.covenantCureAtRisk, "Keep clear of the bank's limits", why, BANK, 'covenantCure', { detail }));
 }
 
@@ -1339,7 +1347,7 @@ function frozenSweepRule(state: GameState, r: Readings): AdvicePlan | null {
       ? 'The bank asks for every loan back next month'
       : `Get back to borrowing within ${months(left)}`;
   const why: Wording = !canCure
-    ? ['Too little time is left to get borrowing back: only paying back everything stops the bank.', 'Only paying back everything stops the bank asking.']
+    ? ['Too little time is left to get borrowing back: only paying back everything stops the bank.', 'Only paying back everything stops the bank from calling.']
     : left <= 0
       ? ['The bank asks for every loan back at the next month close unless you pay back what you owe.']
       : [
@@ -1365,6 +1373,7 @@ function frozenSweepRule(state: GameState, r: Readings): AdvicePlan | null {
 function matureMonthlyFlow(state: GameState, r: Readings): number {
   const planned = plannedService(state);
   const rates = new Map<string, number>();
+  const lift = marketingTargetFactor(state);
   let units = 0;
   for (const [segment, cabinet] of planned.servingCabinet) {
     for (const id of parcelsServedBy(state.city, segment)) {
@@ -1373,7 +1382,7 @@ function matureMonthlyFlow(state: GameState, r: Readings): number {
       const key = `${cabinet}:${parcel.kind}`;
       let rate = rates.get(key);
       if (rate === undefined) {
-        rate = stateTakeRate(state, parcel.kind, cabinet);
+        rate = stateTakeRate(state, parcel.kind, cabinet) * lift;
         rates.set(key, rate);
       }
       units += Math.max(parcel.units * rate, r.subscribed().get(id) ?? 0);
@@ -1621,7 +1630,7 @@ function addOltCardRule(state: GameState, r: Readings): AdvicePlan | null {
   const priority = needer ? ADVICE_PRIORITY.addOltCardNeeded : ADVICE_PRIORITY.addOltCardNearlyFull;
   const commands: Command[] = paid ? [...paid.commands, { type: 'addOltCard' }] : [];
   const situation = needer
-    ? 'A cabinet needs a port at the central office and none is free'
+    ? 'A cabinet needs a port at the central office and none are free'
     : free <= 0
       ? 'The central office has no free port for new cabinets'
       : `${groupThousands(used)} of the ${groupThousands(olt.ponPorts)} ports at the central office are in use`;
@@ -2009,7 +2018,7 @@ function matureTake(state: GameState, r: Readings): { units: number; actual: num
   }
   const target = passingsWeightedRate([...groups.values()]);
   if (mature <= 0 || target === null) return null;
-  return { units: mature, actual: subs / mature, target };
+  return { units: mature, actual: subs / mature, target: target * marketingTargetFactor(state) };
 }
 
 /** `pricing` with tier `id` at `price` (a copy). */
@@ -2128,10 +2137,10 @@ function lineupRule(state: GameState, r: Readings): AdvicePlan | null {
   const who =
     fixed.length > 0
       ? `no plan suits the ${fixed.map((d) => SEGMENT_WORDS[d.segment] ?? d.segment).join(' and ')} households (${pct(share)} of homes): their price limit is below every tier you offer, so they never sign up`
-      : 'the price-conscious households find every tier you offer dearer than they like, so far fewer of them sign up';
+      : 'the price-conscious households find every tier you offer pricier than they like, so far fewer of them sign up';
   const detail =
     `With ${names} not offered, ${who}. Offering ${prices} again lifts your target take rate for homes from ${pct(takeNow)} to ${pct(takeNext)}` +
-    `${more > 0 ? `: about ${count(more, 'more home', 'more homes')} of those you pass` : ''}. Customers on the dearer tiers keep their plans.`;
+    `${more > 0 ? `: about ${count(more, 'more home', 'more homes')} of those you pass` : ''}. Customers on the pricier tiers keep their plans.`;
   const offer = `offer ${first.name} at ${money(marketPrice(first.id))} again`;
   const why: Wording =
     fixed.length > 0
@@ -2450,9 +2459,9 @@ export function monthlyInstallPace(state: GameState): number {
   return Math.max(0, Math.round((-(installs + lastInstalls) * DAYS_PER_MONTH) / days));
 }
 
-/** Share of a street's gap that switches within a month at awareness `awareness` and deal `deal` (customers.switchRate, compounded over the month's days). */
-function monthShare(awareness: number, deal: number): number {
-  const rate = switchRate(awareness, deal, 1, 1, 1);
+/** Share of a street's gap that switches within a month at awareness `awareness`, deal `deal` and marketing pull `pull` (customers.switchRate, compounded over the month's days). */
+function monthShare(awareness: number, deal: number, pull: number): number {
+  const rate = switchRate(awareness, deal, 1, 1, 1, marketingSwitchFactor(pull, awareness));
   const days = Math.round(DAYS_PER_MONTH);
   let open = 1;
   for (let d = 0; d < days; d++) open *= 1 - rate;
@@ -2477,6 +2486,9 @@ export function plannedInstallPace(state: GameState, subscribed: ReadonlyMap<Par
   const planned = plannedService(state);
   const lit = getService(state).litSegments;
   const deals = dealFactors(state.sales.pricing, INCUMBENT_PRICE, state.sales.promo);
+  const lift = marketingTargetFactor(state);
+  // The channels' plain pull (no street fit): an estimate over streets of every age.
+  const pull = mixTotal(expectedPulls(state));
   const rate = new Map<string, number>();
   const shares = new Map<string, number>();
   let total = 0;
@@ -2488,13 +2500,13 @@ export function plannedInstallPace(state: GameState, subscribed: ReadonlyMap<Par
       const key = `${cabinet}:${parcel.kind}`;
       let take = rate.get(key);
       if (take === undefined) {
-        take = stateTakeRate(state, parcel.kind, cabinet);
+        take = stateTakeRate(state, parcel.kind, cabinet) * lift;
         rate.set(key, take);
       }
       const shareKey = `${awareness}:${parcel.kind}`;
       let share = shares.get(shareKey);
       if (share === undefined) {
-        share = monthShare(awareness, deals[parcel.kind]);
+        share = monthShare(awareness, deals[parcel.kind], pull);
         shares.set(shareKey, share);
       }
       const sub = subscribed.get(id) ?? 0;
@@ -2510,8 +2522,9 @@ export function plannedInstallPace(state: GameState, subscribed: ReadonlyMap<Par
  * The share of a new area's target signups made within `months` (round
  * 4c/4d: the switching model, customers.ts model 1-2, played day by day on a
  * freshly lit street: awareness from AWARENESS_ON_LIT growing by
- * customers.awarenessGainPerDay with today's marketing over `passings`,
- * households inside the target switching at customers.switchRate with the
+ * customers.awarenessGainPerDay with the pull expected of today's marketing
+ * mix over `passings` (marketing.expectedPulls and its fit on a street that
+ * age), households inside the target switching at customers.switchRate with the
  * households' deal, customers.dealFactor at cable's standard price, and the
  * intro promo's boost while the street is young, customers.
  * PROMO_BOOST_YOUNG_DAYS; no word of mouth or campaign). Arithmetic only.
@@ -2524,15 +2537,17 @@ export function rampShare(state: GameState, passings: number, months: number): n
 function rampShares(state: GameState, passings: number, months: number): number[] {
   const days = Math.max(0, Math.round(months * DAYS_PER_MONTH));
   const promo = state.sales.promo;
-  const gain = awarenessGainPerDay(marketingAwarenessPerDay(state.sales.marketingPerMonth, passings), 0, 0, false);
+  const pulls = expectedPulls(state, undefined, passings);
+  const target = stateTakeRate(state, 'home');
   const deal = dealFactor(state.sales.pricing, 'home', INCUMBENT_PRICE, promo);
   const boost = promoSignupFactor(promo);
   let awareness = AWARENESS_ON_LIT;
   let open = 1;
   const shares = [0];
   for (let d = 0; d < days; d++) {
-    open *= 1 - switchRate(awareness, deal, 1, 1, d < PROMO_BOOST_YOUNG_DAYS ? boost : 1);
-    awareness += (1 - awareness) * Math.min(1, gain);
+    const pull = streetPull(pulls, { age: d, take: target * (1 - open), happyShare: 0 });
+    open *= 1 - switchRate(awareness, deal, 1, 1, d < PROMO_BOOST_YOUNG_DAYS ? boost : 1, marketingSwitchFactor(pull, awareness));
+    awareness += (1 - awareness) * Math.min(1, awarenessGainPerDay(marketingAwarenessPerDay(pull, 1), 0, 0, false));
     shares.push(1 - open);
   }
   return shares;
@@ -3103,7 +3118,7 @@ interface SignedUp {
   passings: number;
   /** Subscribed units there. */
   units: number;
-  /** Their target units (sales.stateTakeRate per kind and cabinet). */
+  /** Their target units (sales.stateTakeRate per kind and cabinet, with marketing's lift). */
   target: number;
 }
 
@@ -3127,7 +3142,20 @@ function signedUp(state: GameState, service: ServiceSnapshot, subscribed: Readon
     units += subscribed.get(id) ?? 0;
     target += parcel.units * rate;
   }
-  return { passings, units, target };
+  return { passings, units, target: target * marketingTargetFactor(state) };
+}
+
+/**
+ * Homes on lit streets still likely to sign up at today's prices (their target
+ * less the ones signed up, whole units), and whether that is few: marketing
+ * cannot win more than these, new streets can. `lit`: any home can buy at all.
+ * For the Marketing window. Pure.
+ */
+export function homesToWin(state: GameState): { left: number; few: boolean; lit: boolean } {
+  const subscribed = new Map<ParcelId, number>();
+  for (const account of state.sales.accounts) subscribed.set(account.parcel, accountUnits(account));
+  const signed = signedUp(state, getService(state), subscribed);
+  return { left: Math.max(0, Math.round(signed.target - signed.units)), few: signed.passings > 0 && !underSigned(signed), lit: signed.passings > 0 };
 }
 
 /** What growthWith found: the options (cheapest per customer first), the new-fiber option on its own, a customer's monthly margin, and a marketing cut worth making. */
@@ -3315,6 +3343,48 @@ function optionPhrase(state: GameState, option: GrowthOption): string {
 }
 
 /**
+ * growCustomers' free step: marketing money to move. The channel with a
+ * `poor` verdict that gets the most money, and the one with a `great` or
+ * `good` verdict that costs least per customer (marketing.marketingReport:
+ * closed months only, nothing hidden), when moving all the poor one's money
+ * there, or else half of it, signs at least GROW_MIN_CUSTOMERS more over
+ * CUSTOMER_QUOTE_MONTHS as customers.quoteMarketingMix sees it. Null
+ * otherwise, or while snoozed. Open Marketing.
+ */
+function mixMove(state: GameState, r: Readings): AdvicePlan | null {
+  if (state.sales.marketingPerMonth <= 0) return null;
+  const rows = marketingReport(state).channels.filter((c) => c.spend > 0 && c.average !== null);
+  const poor = rows.filter((c) => c.verdict === 'poor').sort((a, b) => b.spend - a.spend)[0];
+  const good = rows.filter((c) => c.verdict === 'great' || c.verdict === 'good').sort((a, b) => (a.average?.costPerCustomer ?? 0) - (b.average?.costPerCustomer ?? 0))[0];
+  if (!poor || !good) return null;
+  const now = quoteMarketingMix(state, currentMix(state)).signupsPerMonth;
+  // All of it, half or a quarter, whichever signs the most: the good channel wears out too.
+  let best: { amount: number; mix: MarketingMix; more: number } | null = null;
+  for (const part of [1, 2, 4]) {
+    const amount = Math.floor(poor.spend / part);
+    if (amount <= 0) continue;
+    const mix = { ...currentMix(state) };
+    mix[poor.channel] -= amount;
+    mix[good.channel] += amount;
+    const more = (quoteMarketingMix(state, mix).signupsPerMonth - now) * CUSTOMER_QUOTE_MONTHS;
+    if (more >= GROW_MIN_CUSTOMERS && (!best || more > best.more)) best = { amount, mix, more };
+  }
+  if (!best || r.passOver({ key: ADVICE_KEYS.growCustomers('mix'), severity: severityOf(ADVICE_PRIORITY.growCustomers) })) return null;
+  const { amount, mix, more } = best;
+  const from = channelSpec(poor.channel).name.toLowerCase();
+  const to = channelSpec(good.channel).name.toLowerCase();
+  const dear = poor.average?.costPerCustomer ?? null;
+  const cheap = money(good.average?.costPerCustomer ?? 0);
+  const brought = dear === null ? `${capitalize(from)} barely signed anyone up; ${to} brought customers at ${cheap} each.` : `Customers cost ${money(dear)} with ${from} versus ${cheap} with ${to}.`;
+  const why: Wording = [brought, 'One kind of marketing works better here than another.'];
+  const detail =
+    `${brought} ` +
+    `Moving ${money(amount)} a month should sign ${aboutHomes(more)} more in ${CUSTOMER_QUOTE_MONTHS} months for the same money.`;
+  const title: Wording = [`Move ${money(amount)} from ${from} to ${to}`, `Move money from ${from} to ${to}`, `Put more into ${to}`, 'Change your marketing mix'];
+  return plan(makeAdvice('growCustomers', ADVICE_PRIORITY.growCustomers, title, why, MARKETING, ADVICE_KEYS.growCustomers('mix'), { detail }), [{ type: 'setMarketingMix', mix }]);
+}
+
+/**
  * growCustomers (round 4c/4d, spec I.6): lit areas under-signed (their
  * subscribed units below GROW_UNDER_SIGNED_SHARE of their target, with at
  * least GROW_MIN_GAP_UNITS to go) and a lever (marketing, a campaign,
@@ -3331,7 +3401,8 @@ function optionPhrase(state: GameState, option: GrowthOption): string {
  * and that more customers is how the burn ends (Open Customers), so a burning
  * company always has a next step. Not while installs are paused or an
  * earlier suggestion is about cash running short. Show me: the campaign's
- * cabinet, else Open Customers.
+ * cabinet, else Open Marketing or Open Customers. Moving marketing money from a channel that
+ * does poorly to one that does well (mixMove) comes first of all: it is free.
  */
 function growCustomersRule(state: GameState, r: Readings): AdvicePlan | null {
   if (state.sales.installsPaused || r.claims.cashShort) return null;
@@ -3342,6 +3413,8 @@ function growCustomersRule(state: GameState, r: Readings): AdvicePlan | null {
   const burning = r.runway() !== null;
   const marketing = state.sales.marketingPerMonth;
   if (!under && !burning && marketing <= 0) return null;
+  const moved = mixMove(state, r);
+  if (moved) return moved;
   const growth = r.growth();
   const best = under ? (growth.options[0] ?? null) : null;
   const lead = `Your lit streets are ${pct(take)} signed up`;
@@ -3350,7 +3423,7 @@ function growCustomersRule(state: GameState, r: Readings): AdvicePlan | null {
     const vs = growth.build && growth.build !== best && growth.build.costPerCustomer !== null ? `, cheaper than new fiber at about ${money(growth.build.costPerCustomer)} per customer` : '';
     const alternatives = others.length > 0 ? ` Next best: ${others.join('; ')}.` : '';
     const detail =
-      `${lead} (${groupThousands(signed.units)} of the ${groupThousands(signed.passings)} homes you pass; about ${groupThousands(Math.round(signed.target))} would at your prices). ` +
+      `${lead} (${groupThousands(signed.units)} of the ${groupThousands(signed.passings)} homes you pass; about ${groupThousands(Math.round(signed.target))} would sign up at your prices). ` +
       `${capitalize(optionPhrase(state, best))}${vs}.${alternatives}`;
     const n = aboutHomes(best.customers);
     let title: Wording;
@@ -3373,6 +3446,7 @@ function growCustomersRule(state: GameState, r: Readings): AdvicePlan | null {
       const to = state.sales.marketingPerMonth + step;
       title = [`Raise marketing to ${money(to)} a month`, 'Raise your marketing budget'];
       why = [`${lead}: ${money(step)} more marketing a month signs ${n} more a year.`, `${money(step)} more marketing a month signs ${n} more a year.`];
+      action = MARKETING;
       key = ADVICE_KEYS.growCustomers('marketing');
       extra = EXPAND_RESERVE_MONTHS * step;
       spend = extra;
@@ -3401,7 +3475,7 @@ function growCustomersRule(state: GameState, r: Readings): AdvicePlan | null {
       lost >= 1
         ? [`Marketing is doing little now: ${money(step)} a month less loses only ${aboutHomes(lost)} a year.`, `${money(step)} a month less marketing loses only ${aboutHomes(lost)} a year.`]
         : [`The last ${money(step)} a month of marketing signs hardly anyone now.`, 'Your marketing signs hardly anyone now.'];
-    const advice = makeAdvice('growCustomers', ADVICE_PRIORITY.growCustomers, [`Cut marketing to ${money(to)} a month`, 'Cut your marketing budget'], why, CUSTOMERS, ADVICE_KEYS.growCustomers('marketing'), { detail });
+    const advice = makeAdvice('growCustomers', ADVICE_PRIORITY.growCustomers, [`Cut marketing to ${money(to)} a month`, 'Cut your marketing budget'], why, MARKETING, ADVICE_KEYS.growCustomers('marketing'), { detail });
     return plan(advice, [{ type: 'setMarketing', perMonth: to }]);
   }
   if (!burning || (best && best.lever === 'build')) return null;
@@ -3409,9 +3483,9 @@ function growCustomersRule(state: GameState, r: Readings): AdvicePlan | null {
   const mature = r.mature();
   const detail =
     `${lead} (${groupThousands(signed.units)} of the ${groupThousands(signed.passings)} homes you pass). Homes switch over months as they hear of you and their neighbors sign up, ` +
-    `so the bills grow on their own; signed up to their target, your streets would bring in about ${money(mature)} a month after running costs. ` +
+    `so customer bills grow on their own; signed up to their target, your streets would bring in about ${money(mature)} a month after running costs. ` +
     'The Customers panel shows why the rest have not switched and what each lever would do.';
-  const why: Wording = [`${lead}: more customers is how you stop burning cash.`, 'More customers is how you stop burning cash.'];
+  const why: Wording = [`${lead}: signing up more customers stops the burn.`, 'Signing up more customers is how you stop burning cash.'];
   return plan(makeAdvice('growCustomers', ADVICE_PRIORITY.growCustomersHint, 'Sign up more homes on your streets', why, CUSTOMERS, ADVICE_KEYS.growCustomers('hint'), { detail }));
 }
 

@@ -1,5 +1,7 @@
-// Milestones: the scorecard in order, with the date each was achieved or a
-// short progress hint toward it.
+// Milestones: a shelf of trophies, gold when earned, grey inside a progress
+// ring when not, with a title of a few words. A tap (or the tooltip) says what
+// each takes, the date it was earned or how far there is to go; screen readers
+// have that all along.
 //
 // Owner: ui-economy workstream.
 
@@ -19,9 +21,12 @@ import { subscriberUnits } from '../sim/sales';
 import type { GameState, MilestoneId } from '../sim/types';
 import { openSheet } from './confirm';
 import type { Sheet } from './confirm';
-import { el, icon } from './dom';
+import { el } from './dom';
 import { formatMoney, formatNumber, formatPercent, formatSignedMoney } from './format';
-import { ICONS } from './icons';
+import { pic } from './glance';
+import type { PictureId } from './pictures';
+import { toy } from './toys';
+import './smallPanels.css';
 
 export interface MilestoneRow {
   id: MilestoneId;
@@ -33,7 +38,21 @@ export interface MilestoneRow {
   when: string;
   /** Where the player stands today, for milestones not yet achieved; null once achieved. */
   progress: string | null;
+  /** How far along, 0..1 (1 once achieved): the ring. */
+  share: number;
+  /** `progress` as one figure: "778/1,000"; '' once achieved. */
+  figure: string;
 }
+
+/** What each trophy is about, as a picture. */
+const MILESTONE_PIC: Readonly<Record<MilestoneId, PictureId>> = {
+  firstLight: 'house',
+  passings1000UnderTarget: 'crew',
+  subscribers100: 'people',
+  cashFlowPositive: 'cash',
+  subscribers1000: 'tower',
+  takeRate30: 'happy',
+};
 
 /** Progress toward a milestone from today's figures (milestones are judged at month close). */
 function progressHint(id: MilestoneId, state: GameState, passings: number, subscribers: number): string {
@@ -60,6 +79,36 @@ function progressHint(id: MilestoneId, state: GameState, passings: number, subsc
   }
 }
 
+/** The ring's share and its figure: for a milestone with two conditions, the one furthest from done. */
+function progressRing(id: MilestoneId, state: GameState, passings: number, subscribers: number): Pick<MilestoneRow, 'share' | 'figure'> {
+  const ring = (share: number, figure: string) => ({ share: Math.min(1, Math.max(0, share)), figure });
+  const of = (n: number, goal: number) => ring(n / goal, `${formatNumber(n)}/${formatNumber(goal)}`);
+  switch (id) {
+    case 'firstLight':
+      return of(Math.min(1, passings), 1);
+    case 'passings1000UnderTarget': {
+      const cpp = passings > 0 ? state.finance.capex.osp / passings : 0;
+      const cost = cpp > CPP_TARGET ? CPP_TARGET / cpp : 1;
+      return cost < passings / EFFICIENT_PASSINGS ? ring(cost, `${formatMoney(cpp)}/home`) : of(passings, EFFICIENT_PASSINGS);
+    }
+    case 'subscribers100':
+      return of(subscribers, FIRST_SUBSCRIBERS);
+    case 'subscribers1000':
+      return of(subscribers, MANY_SUBSCRIBERS);
+    case 'cashFlowPositive': {
+      const last = state.finance.reports.at(-1);
+      if (!last) return ring(0, formatMoney(0));
+      const flow = operatingCashFlow(last);
+      const revenue = last.totals.revenue ?? 0;
+      return ring(flow > 0 ? 1 : revenue / Math.max(1, revenue - flow), `${formatSignedMoney(flow)}/mo`);
+    }
+    case 'takeRate30': {
+      const rate = passings > 0 ? subscribers / passings : 0;
+      return passings / FAVORITE_PASSINGS < rate / FAVORITE_TAKE_RATE ? of(passings, FAVORITE_PASSINGS) : ring(rate / FAVORITE_TAKE_RATE, `${formatPercent(rate)}/${formatPercent(FAVORITE_TAKE_RATE)}`);
+    }
+  }
+}
+
 /** Every milestone in MILESTONES order, with its achievement date or today's progress. */
 export function milestoneRows(state: GameState): MilestoneRow[] {
   const passings = getService(state).passings;
@@ -73,6 +122,7 @@ export function milestoneRows(state: GameState): MilestoneRow[] {
       day: record ? record.day : null,
       when: record ? formatDate(record.day) : 'Not yet',
       progress: record ? null : progressHint(def.id, state, passings, subscribers),
+      ...(record ? { share: 1, figure: '' } : progressRing(def.id, state, passings, subscribers)),
     };
   });
 }
@@ -96,30 +146,70 @@ export class MilestonesPanel {
     const done = rows.filter((r) => r.day !== null).length;
     const sheet = openSheet({
       title: 'Milestones',
-      subtitle: `${done} of ${rows.length} achieved. Each is judged at a month close.`,
       className: 'milestones',
       onClose: () => {
         if (this.sheet === sheet) this.sheet = null;
       },
     });
     this.sheet = sheet;
+    sheet.dialog.querySelector('.sheet-title')?.append(
+      el('span', { class: 'milestone-count', attrs: { title: `${done} of ${rows.length} earned` } }, [
+        el('b', { class: 'num', text: `${done}/${rows.length}`, attrs: { 'aria-hidden': 'true' } }),
+        el('span', { class: 'visually-hidden', text: `: ${done} of ${rows.length} achieved. Each is judged at a month close.` }),
+      ]),
+    );
+    // One line under the shelf for the trophy tapped: its own words, not a copy for screen readers (each tile has them).
+    const detail = el('div', { class: 'milestone-detail', attrs: { 'aria-hidden': 'true', hidden: '' } });
+    const tiles = rows.map((row) => milestoneTile(row));
+    for (const [i, row] of rows.entries()) {
+      tiles[i]!.addEventListener('click', () => {
+        const opening = tiles[i]!.getAttribute('aria-pressed') !== 'true';
+        for (const [k, tile] of tiles.entries()) tile.setAttribute('aria-pressed', String(opening && k === i));
+        detail.hidden = !opening;
+        detail.replaceChildren(
+          el('p', { class: 'milestone-desc', text: row.description }),
+          el('p', {}, [pic(row.day !== null ? 'check' : 'clock', 'pic-small'), row.progress ?? row.when]),
+        );
+      });
+    }
     sheet.body.append(
-      el(
-        'ol',
-        { class: 'milestone-list' },
-        rows.map((row) =>
-          el('li', { class: `milestone ${row.day !== null ? 'achieved' : 'pending'}`, attrs: { 'data-milestone': row.id } }, [
-            icon(ICONS.trophy, 'icon milestone-icon'),
-            el('div', { class: 'milestone-text' }, [
-              el('h3', { class: 'milestone-title', text: row.title }),
-              el('p', { class: 'milestone-desc', text: row.description }),
-              row.progress ? el('p', { class: 'milestone-progress', text: row.progress }) : null,
-            ]),
-            el('span', { class: 'milestone-when', text: row.when }),
-          ]),
-        ),
-      ),
+      el('ol', { class: 'trophies' }, rows.map((row, i) => el('li', { attrs: { 'data-milestone': row.id } }, [tiles[i]!]))),
+      detail,
     );
     sheet.dialog.querySelector<HTMLButtonElement>('.sheet-close')?.focus();
   }
+}
+
+const RING = 2 * Math.PI * 34;
+
+/** How each is earned, in a few plain words (its whole rule is a tap away). */
+const MILESTONE_HOW: Readonly<Record<MilestoneId, string>> = {
+  firstLight: 'Light your first home',
+  passings1000UnderTarget: `Pass ${formatNumber(EFFICIENT_PASSINGS)} homes at ${formatMoney(CPP_TARGET)} each or less`,
+  subscribers100: `Reach ${formatNumber(FIRST_SUBSCRIBERS)} customers`,
+  cashFlowPositive: 'Earn more in a month than running the business costs',
+  subscribers1000: `Reach ${formatNumber(MANY_SUBSCRIBERS)} customers`,
+  takeRate30: `Win ${formatPercent(FAVORITE_TAKE_RATE)} of the homes you pass (at least ${formatNumber(FAVORITE_PASSINGS)})`,
+};
+
+function milestoneTile(row: MilestoneRow): HTMLButtonElement {
+  const earned = row.day !== null;
+  const ring = earned
+    ? ''
+    : `<svg viewBox="0 0 76 76"><circle class="ring-track" cx="38" cy="38" r="34"/><circle class="ring-done" cx="38" cy="38" r="34" stroke-dasharray="${(row.share * RING).toFixed(1)} ${RING.toFixed(1)}" transform="rotate(-90 38 38)"/></svg>`;
+  return el('button', { class: `trophy ${earned ? 'is-earned' : 'is-pending'}`, attrs: { type: 'button', 'aria-pressed': 'false', title: row.description } }, [
+    el('span', { class: 'trophy-disc' }, [
+      el('span', { class: 'trophy-ring', html: ring, attrs: { 'aria-hidden': 'true' } }),
+      toy('trophy', 'trophy-cup'),
+      pic(MILESTONE_PIC[row.id], 'trophy-about'),
+    ]),
+    el('span', { class: 'milestone-title', text: row.title }),
+    el('span', { class: 'milestone-how', text: MILESTONE_HOW[row.id], attrs: { 'aria-hidden': 'true' } }),
+    earned ? pic('check', 'trophy-check') : el('span', { class: 'trophy-figure num', text: row.figure, attrs: { 'aria-hidden': 'true' } }),
+    el('span', { class: 'visually-hidden' }, [
+      el('span', { text: `: ${row.description} ` }),
+      el('span', { class: 'milestone-when', text: row.when }),
+      row.progress ? el('span', { class: 'milestone-progress', text: ` ${row.progress}` }) : null,
+    ]),
+  ]);
 }

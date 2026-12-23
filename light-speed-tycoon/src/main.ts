@@ -24,17 +24,24 @@ import './ui/startScreen.css';
 // Round 4c/4d: the Customers dashboard and the HUD additions.
 import './ui/customers.css';
 import './ui/hud.css';
-import { Application } from 'pixi.js';
+// The 3D map's own controls and the card for watching a job.
+import './ui/mapView.css';
+// The pictures, gauges and flags cards, bubbles and panels are made of.
+import './ui/glance.css';
+import './ui/marketing.css';
 import { buildBriefing } from './sim/advisor';
-import { MONTH_ABBR, dateOf } from './sim/calendar';
+import { MONTH_ABBR, dateOf, formatDate } from './sim/calendar';
 import { newGame } from './sim/game';
-import type { AdviceAction, Briefing, GameState } from './sim/types';
+import type { AdviceAction, Briefing, CabinetId, GameState } from './sim/types';
 import { Camera } from './render/camera';
 import type { Insets } from './render/camera';
+import { MapView, NoWebGLError } from './render/mapView';
 import { Scene } from './render/scene';
 import { toyTown } from './render/theme';
 import type { Theme } from './render/theme';
-import { BankPanel, isBankNotice, noticeHeadline } from './ui/bankPanel';
+import { AlertTray } from './ui/alertTray';
+import { preloadCast } from './ui/cast';
+import { BankPanel } from './ui/bankPanel';
 import {
   BriefingPreference,
   BriefingSheet,
@@ -47,17 +54,24 @@ import {
 } from './ui/briefing';
 import { confirmDialog } from './ui/confirm';
 import { CustomersPanel } from './ui/customersPanel';
-import { installDebugHook, searchWithoutSeed, showsFirstLaunchStart } from './ui/debugHook';
+import { graphicsParam, installDebugHook, searchWithoutSeed, showsFirstLaunchStart } from './ui/debugHook';
 import { el } from './ui/dom';
+import { NOTICE_ALERT, newsOf } from './ui/events';
+import { formatMoney } from './ui/format';
 import { GameOverDialog } from './ui/gameOverDialog';
 import { Hud } from './ui/hud';
+import { Guide, guideSeen, showsFirstGuide } from './ui/guide';
+import { IdeasPanel } from './ui/ideasPanel';
 import { MapControls } from './ui/mapControls';
+import { MarketingPanel } from './ui/marketingPanel';
 import { Menu } from './ui/menu';
 import { MilestonesPanel } from './ui/milestonesPanel';
-import { HintCard, Toasts, noticeTone } from './ui/overlays';
+import { Toasts, noticeTone } from './ui/overlays';
+import { NextStepCard } from './ui/nextStep';
 import { ReportPanel, monthClosedMessage, monthClosedTone } from './ui/panel';
 import { PricingPanel } from './ui/pricingPanel';
 import { RateCard } from './ui/rateCard';
+import { JobWatch } from './ui/jobWatch';
 import { GameSession, describeGame, latestNoticeId, replaceTitle } from './ui/session';
 import { StartScreen } from './ui/startScreen';
 import type { StartChoice } from './ui/startScreen';
@@ -72,18 +86,16 @@ import {
   removeSave,
   writeSave,
 } from './ui/storage';
+import { StreetNames } from './ui/streetNames';
 import { applyThemeCss } from './ui/themeCss';
+import { ViewControls } from './ui/viewControls';
 
-const HINT = 'Lay fiber out from the CO, then drop a cabinet to light homes.';
-/**
- * Screens where a full debt notice toast would cover most of the map: narrow
- * phones, and short landscape screens, where the room between the HUD and
- * the collapsed report panel (two rows once it shows the bank's word) is
- * shorter than a full notice.
- */
-const NARROW_TOASTS = '(max-width: 600px), (max-height: 500px)';
 /** How long "Show me" takes to glide the map to the place (instant with reduced motion). */
 const SHOW_ME_GLIDE_MS = 450;
+
+function reducedMotion(): boolean {
+  return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
 
 function randomSeed(): number {
   // The UI may use Math.random to pick a seed; the sim itself never does.
@@ -149,7 +161,7 @@ function welcome(state: GameState): string {
 /** The autosave this boot resumed, so a failed boot can offer to discard it. */
 let resumedFrom: string | null = null;
 
-/** Let the web fonts arrive before Pixi rasterizes map text, but never block boot for long. */
+/** Let the web fonts arrive before the map draws its lettering, but never block boot for long. */
 async function waitForFonts(theme: Theme): Promise<void> {
   try {
     await Promise.race([
@@ -176,26 +188,21 @@ async function boot(): Promise<void> {
   const session = new GameSession(opening.state);
   await waitForFonts(theme);
 
-  const app = new Application();
-  await app.init({
-    resizeTo: window,
-    background: theme.board.background,
-    // Dense screens are smooth enough without MSAA, which is costly at 2x.
-    antialias: (window.devicePixelRatio || 1) < 2,
-    autoDensity: true,
-    resolution: Math.min(2, window.devicePixelRatio || 1),
-    preference: 'webgl',
-    autoStart: false,
-  });
-  app.canvas.setAttribute('aria-label', 'Town map');
-  root.append(app.canvas);
+  const view = new MapView(theme, 'Town map', graphicsParam(window.location.search));
+  const streetNames = new StreetNames();
+  root.append(view.canvas, streetNames.root);
 
-  const scene = new Scene(app, theme);
+  const scene = new Scene(view.stage, theme);
+  view.onRestored(() => scene.invalidate());
   const camera = new Camera();
   const toasts = new Toasts();
-  const hint = new HintCard(HINT);
-  // Round 4c/4d: the pricing panel links to the Customers dashboard's marketing lever (customers is built below; the link runs later).
-  const pricing = new PricingPanel(session, toasts, { marketing: () => customers.open({ section: 'marketing' }) });
+  // How to play: by itself the first time, then from the menu or the next step's "Show me how".
+  const pointing = () => ({ touch: window.matchMedia('(pointer: coarse)').matches, narrow: window.innerWidth <= 880 });
+  const guide = new Guide({ pointing, onOpen: () => session.interrupt(), onClose: () => session.resume() });
+  const hint = new NextStepCard({ guide: (page) => guide.open(page) });
+  // Pricing links to Marketing (openMarketing is set below; the link runs later).
+  const pricing = new PricingPanel(session, toasts, { marketing: () => openMarketing() });
+  const marketing = new MarketingPanel(session, toasts);
   const bank = new BankPanel(session, toasts);
   const milestones = new MilestonesPanel(() => session.state);
   const rateCard = new RateCard();
@@ -206,6 +213,8 @@ async function boot(): Promise<void> {
     milestones: () => milestones.open(),
     bank: () => bank.open(),
     customers: () => customers.open(),
+    marketing: () => marketing.open(),
+    crews: () => watch.watchNext(),
   });
   // The report panel's links: the Customers dashboard, the Bank, and the full books for its month (customers and openBooks are set up below; the links run later).
   const panel = new ReportPanel({
@@ -213,23 +222,71 @@ async function boot(): Promise<void> {
     bank: () => bank.open(),
     books: () => openBooks(),
   });
-  const controls = new MapControls({ canvas: app.canvas, camera, theme, scene, session, toasts, hint });
+  const controls = new MapControls({
+    canvas: view.canvas,
+    camera,
+    theme,
+    scene,
+    session,
+    toasts,
+    watch: (work) => watch.watch(work),
+    stopWatching: () => ideas.close() || watch.stop(),
+  });
+  // Getting around the map, and following a crew (mapFocus and fitInsets are set up below; both run later).
+  const viewControls = new ViewControls({
+    camera,
+    focus: () => mapFocus(),
+    town: () => ({ bounds: scene.townBounds(session.state.city), insets: fitInsets() }),
+  });
+  const watch = new JobWatch({ camera, session, workAt: (work) => scene.workAt(work), focus: () => mapFocus() });
+  // The faces at the edge of the map: what needs the player, and the engineer's ideas (both run later).
+  preloadCast();
+  const tray = new AlertTray({ go: (action) => showMe(action), ideas: () => ideas.toggle() });
+  const ideas = new IdeasPanel(session, toasts, {
+    show: (overlay) => {
+      controls.plan = overlay;
+    },
+    frame: (segments) => frameStreets(segments),
+    onOpen: () => {
+      controls.pickTool('inspect');
+      controls.reset();
+      watch.stop();
+    },
+  });
   const toolbar = controls.toolbar;
-  root.append(hud.root, toolbar.root, panel.root, hint.root, toasts.root, controls.card.root);
+  root.append(hud.root, toolbar.root, panel.root, tray.root, ideas.root, hint.root, watch.root, viewControls.root, toasts.root, controls.card.root);
 
   /** A map point (grid units) in CSS client pixels. */
   const worldToClient = (x: number, y: number) => {
     const p = camera.worldToScreen(x * theme.cell, y * theme.cell);
-    const r = app.canvas.getBoundingClientRect();
+    const r = view.canvas.getBoundingClientRect();
     return { x: p.x + r.left, y: p.y + r.top };
   };
 
   // Cards that sit under the HUD (the tip, the short-screen toolbar, the menu) follow its height.
-  const publishHudBottom = () =>
-    document.documentElement.style.setProperty('--hud-bottom', `${Math.round(hud.root.getBoundingClientRect().bottom)}px`);
+  // Below it, on a wide screen: the faces, then the next step. On a phone: the next step, then the faces.
+  const publishHudBottom = () => {
+    const bottomOf = (e: HTMLElement) => (e.getClientRects().length > 0 ? e.getBoundingClientRect().bottom : 0);
+    const hudBottom = Math.round(hud.root.getBoundingClientRect().bottom);
+    const narrow = window.innerWidth <= 880;
+    const set = (name: string, px: number) => document.documentElement.style.setProperty(name, `${Math.round(px)}px`);
+    set('--hud-bottom', hudBottom);
+    set('--tray-bottom', narrow ? hudBottom : Math.max(hudBottom, bottomOf(tray.root)));
+    set('--hint-bottom', Math.max(hudBottom, bottomOf(hint.root), bottomOf(watch.root)));
+  };
   hud.update(session);
   publishHudBottom();
-  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(publishHudBottom).observe(hud.root);
+  if (typeof ResizeObserver !== 'undefined') {
+    const cards = new ResizeObserver(publishHudBottom);
+    for (const card of [hud.root, tray.root, hint.root, watch.root]) cards.observe(card);
+  }
+  /** What to do next, and the button it needs marked. Not over the start screen's preview of a town. */
+  const updateNextStep = () => {
+    if (previewing) hint.root.hidden = true;
+    else hint.update(session.state, session.speed === 0, pointing());
+    const step = hint.current?.id ?? '';
+    if (root.dataset['step'] !== step) root.dataset['step'] = step;
+  };
 
   // Toasts keep clear of the report panel (it grows when opened or when a month closes) and the toolbar.
   const box = (e: HTMLElement) => {
@@ -280,7 +337,7 @@ async function boot(): Promise<void> {
       session.replace(state);
     } catch (err) {
       session.replace(previous);
-      toasts.show(`Could not open that game: ${err instanceof Error ? err.message : String(err)}`, false);
+      toasts.show(`Could not open that game: ${err instanceof Error ? err.message : String(err)}`, false, undefined, { pic: 'warn', text: 'Could not open that game' });
       return false;
     }
     if (!keepKey) {
@@ -288,7 +345,7 @@ async function boot(): Promise<void> {
       autosaveKey = AUTOSAVE_KEY;
     }
     setPreviewing(false);
-    toasts.show(message, true);
+    toasts.show(message, true, undefined, { pic: 'house', text: session.state.company.name });
     return true;
   };
   /**
@@ -321,7 +378,13 @@ async function boot(): Promise<void> {
   };
   const loadSave = (saved: GameState) => replaceGame(saved, 'Saved game loaded');
   /** Ask before anything replaces the game in play; it is autosaved over, so there's no undo. */
-  const confirmReplace = (confirmLabel: string, detail: string) => confirmDialog({ title: replaceTitle(session.state), detail, confirmLabel });
+  const confirmReplace = (confirmLabel: string, detail: string, next?: GameState) =>
+    confirmDialog({
+      title: replaceTitle(session.state),
+      detail,
+      confirmLabel,
+      facts: next ? [{ pic: 'house', value: next.company.name, cap: 'takes over', label: 'takes over' }, { pic: 'calendar', value: formatDate(next.day), cap: 'date', label: 'where it is' }] : [],
+    });
   const menu = new Menu(hud.menuButton, {
     newGame: () => {
       const current = session.state.company.name;
@@ -336,19 +399,27 @@ async function boot(): Promise<void> {
     save: () => {
       // A bankrupt town would overwrite the save the game-over dialog offers to go back to.
       if (session.isOver) {
-        toasts.show('This town is bankrupt, so it was not saved over your last save. Export it to keep it.', 'warn');
+        const defaulted = session.state.gameOver?.reason === 'default';
+        toasts.show(
+          defaulted
+            ? 'This company defaulted on its loans, so it was not saved over your last save. Export it to keep it.'
+            : 'This company is bankrupt, so it was not saved over your last save. Export it to keep it.',
+          'warn',
+          undefined,
+          { who: 'accountant', mood: 'worried', pic: 'stop', text: defaulted ? 'Defaulted: not saved' : 'Bankrupt: not saved' },
+        );
         return;
       }
       const ok = writeSave(SAVE_KEY, session.state);
-      toasts.show(ok ? 'Game saved' : 'Could not save: browser storage is unavailable', ok);
+      toasts.show(ok ? 'Game saved' : 'Could not save: browser storage is unavailable', ok, undefined, { pic: ok ? 'check' : 'warn', text: ok ? 'Game saved' : 'Could not save' });
     },
     load: () => {
       const saved = readSave(SAVE_KEY);
       if (!saved) {
-        toasts.show('No saved game yet', false);
+        toasts.show('No saved game yet', false, undefined, { pic: 'stop', text: 'No saved game yet' });
         return;
       }
-      void confirmReplace('Load saved game', `Your current game will be replaced by your last save: ${describeGame(saved)}.`).then((yes) => {
+      void confirmReplace('Load saved game', `Your current game will be replaced by your last save: ${describeGame(saved)}.`, saved).then((yes) => {
         if (yes) loadSave(saved);
       });
     },
@@ -356,14 +427,15 @@ async function boot(): Promise<void> {
     importFile: (file) => {
       importSave(file).then(
         (state) =>
-          confirmReplace('Open imported game', `Your current game will be replaced by ${describeGame(state)} from ${file.name}.`).then((yes) => {
+          confirmReplace('Open imported game', `Your current game will be replaced by ${describeGame(state)} from ${file.name}.`, state).then((yes) => {
             if (yes) replaceGame(state, `Imported ${state.company.name} (${state.city.name})`);
           }),
-        (err: unknown) => toasts.show(`Could not import: ${err instanceof Error ? err.message : 'unreadable file'}`, false),
+        (err: unknown) => toasts.show(`Could not import: ${err instanceof Error ? err.message : 'unreadable file'}`, false, undefined, { pic: 'warn', text: 'Could not import' }),
       );
     },
     briefing: () => reopenBriefing(),
     rateCard: () => rateCard.open(),
+    guide: () => guide.open(),
   });
   hud.root.append(menu.root);
 
@@ -375,11 +447,15 @@ async function boot(): Promise<void> {
       return;
     }
     controls.reset();
+    ideas.close();
+    watch.stop();
     pricing.close();
     bank.close();
     customers.close();
+    marketing.close();
     milestones.close();
     rateCard.close();
+    guide.close();
     briefing.dismiss();
     if (menu.isOpen) menu.close();
     gameOver.show(over, session.state.company.name, {
@@ -387,12 +463,12 @@ async function boot(): Promise<void> {
         ? () => {
             const saved = readSave(SAVE_KEY);
             if (saved) loadSave(saved);
-            else toasts.show('Your last save could not be read', false);
+            else toasts.show('Your last save could not be read', false, undefined, { pic: 'warn', text: 'Save could not be read' });
           }
         : undefined,
       startNewTown,
       exportGame: () => exportSave(session.state),
-    });
+    }, session.state.finance.cash);
   };
 
   const fitCamera = () => {
@@ -419,7 +495,7 @@ async function boot(): Promise<void> {
   /** The middle of the map area the HUD, toolbar and report leave free, in canvas pixels. */
   const mapFocus = () => {
     const insets = fitInsets();
-    const r = app.canvas.getBoundingClientRect();
+    const r = view.canvas.getBoundingClientRect();
     return {
       x: insets.left + Math.max(0, r.width - insets.left - insets.right) / 2,
       y: insets.top + Math.max(0, r.height - insets.top - insets.bottom) / 2,
@@ -431,21 +507,45 @@ async function boot(): Promise<void> {
       if (action.panel === 'pricing') pricing.open();
       else if (action.panel === 'bank') bank.open();
       else if (action.panel === 'customers') customers.open();
+      else if (action.panel === 'marketing') marketing.open();
       else controls.olt.open(session.state);
       return;
     }
     const point = actionPoint(session.state, action);
     if (!point) {
-      toasts.show('That place is no longer on the map.', 'warn');
+      toasts.show('That place is no longer on the map.', 'warn', undefined, { pic: 'pin', text: 'No longer there' });
       return;
     }
-    const still = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const still = reducedMotion();
     const focus = mapFocus();
     camera.glideTo(point.x * theme.cell, point.y * theme.cell, performance.now(), still ? 0 : SHOW_ME_GLIDE_MS, focus.x, focus.y);
     highlight.show(point.x, point.y);
   };
+  /** Glide the map so these streets fill the room left by the HUD, the toolbar and the engineer's card. */
+  const frameStreets = (segments: readonly number[]) => {
+    const { city } = session.state;
+    const ends = segments.flatMap((id) => {
+      const s = city.segments[id];
+      return s ? [city.nodes[s.a], city.nodes[s.b]] : [];
+    });
+    const xs = ends.flatMap((n) => (n ? [n.x * theme.cell] : []));
+    const ys = ends.flatMap((n) => (n ? [n.y * theme.cell] : []));
+    if (xs.length === 0) return;
+    const pad = 2 * theme.cell;
+    const x = Math.min(...xs) - pad;
+    const y = Math.min(...ys) - pad;
+    const target = { x, y, w: Math.max(...xs) + pad - x, h: Math.max(...ys) + pad - y };
+    const insets = fitInsets();
+    const card = box(ideas.root);
+    // Beside the card on a wide screen, above it on a phone.
+    if (card && card.right - card.left > window.innerWidth * 0.6) insets.bottom = Math.max(insets.bottom, window.innerHeight - card.top + 8);
+    else if (card) insets.right = Math.max(insets.right, window.innerWidth - card.left + 12);
+    camera.glideToFit(insets, target, performance.now(), reducedMotion() ? 0 : SHOW_ME_GLIDE_MS, true);
+  };
   // Round 4c/4d: the Customers dashboard. Its "Show me" glides the map like an advice's (the game stays as it is).
-  const customers = new CustomersPanel(session, toasts, { showMe: (action) => showMe(action) });
+  /** The Marketing panel, at an area's campaign when one is given. */
+  const openMarketing = (cabinet?: CabinetId) => marketing.open(cabinet);
+  const customers = new CustomersPanel(session, toasts, { showMe: (action) => showMe(action), marketing: openMarketing });
   const briefing = new BriefingSheet({
     preference: briefingPref,
     // Continue (or Esc, or the backdrop): back to the speed the player had.
@@ -455,7 +555,7 @@ async function boot(): Promise<void> {
       session.setSpeed(0);
       showMe(action);
     },
-    onStoreFailed: () => toasts.show('Browser storage is unavailable, so that choice lasts until you reload.', 'warn'),
+    onStoreFailed: () => toasts.show('Browser storage is unavailable, so that choice lasts until you reload.', 'warn', undefined, { pic: 'warn', text: 'Kept until you reload' }),
     // Round 4b: snoozes and the shown-suggestions record go through the session like every command.
     dispatch: (cmd) => session.dispatch(cmd),
     rebuild: (span) => buildBriefing(session.state, span),
@@ -476,7 +576,7 @@ async function boot(): Promise<void> {
     }
     if (!last) {
       const now = dateOf(state.day);
-      toasts.show(`No briefing yet: the first one comes at the month close on ${MONTH_ABBR[now.month % 12]} 1.`, 'warn');
+      toasts.show(`No briefing yet: the first one comes at the month close on ${MONTH_ABBR[now.month % 12]} 1.`, 'warn', undefined, { who: 'accountant', pic: 'calendar', text: `First one: ${MONTH_ABBR[now.month % 12]} 1` });
       return;
     }
     const span = briefingPref.frequency === 'quarterly' && last.month % QUARTER_MONTHS === 0 ? QUARTER_MONTHS : 1;
@@ -512,26 +612,31 @@ async function boot(): Promise<void> {
       openBriefing(due);
       return;
     }
-    toasts.show(monthClosedMessage(report), monthClosedTone(report), 'month');
+    toasts.show(monthClosedMessage(report), monthClosedTone(report), 'month', { who: 'accountant', mood: report.net >= 0 ? 'delighted' : 'thinking', pic: 'calendar', text: `${MONTH_ABBR[report.month - 1]}: ${report.net === 0 ? 'no change' : `${report.net > 0 ? 'up' : 'down'} ${formatMoney(Math.abs(report.net))}`}` });
   });
   session.onNotice((notice) => {
     // The game-over dialog says it in full; a toast behind it would only repeat it.
     if (notice.kind === 'gameOver') return;
     // The open briefing lists the close's notices; later ones toast as usual.
     if (briefing.isOpen && !briefing.booksOnly && notice.id <= briefingNotices) return;
-    // On a phone (or a short landscape screen) a full debt notice covers most of the map: toast its headline, the Bank lists it in full.
-    const narrow = typeof window.matchMedia === 'function' && window.matchMedia(NARROW_TOASTS).matches;
-    toasts.show(narrow && isBankNotice(notice.kind) ? noticeHeadline(notice.message) : notice.message, noticeTone(notice));
+    // A face at the edge of the map already says it: its count goes up instead.
+    const standing = NOTICE_ALERT[notice.kind];
+    if (standing && tray.has(standing)) return;
+    toasts.show(notice.message, noticeTone(notice), undefined, newsOf(notice, session.state));
   });
   session.onGameOver(showGameOver);
   session.onReplaced(() => {
     // The replace already paused the game: close the briefing without resuming.
     briefing.dismiss();
+    guide.close();
     highlight.clear();
     controls.reset();
+    ideas.close();
+    watch.stop();
     pricing.close();
     bank.close();
     customers.close();
+    marketing.close();
     milestones.close();
     scene.sync(session.state);
     fitCamera();
@@ -556,7 +661,7 @@ async function boot(): Promise<void> {
     setSpeed: (speed) => session.setSpeed(speed),
     worldToScreen: worldToClient,
     screenToWorld: (x, y) => {
-      const r = app.canvas.getBoundingClientRect();
+      const r = view.canvas.getBoundingClientRect();
       const p = camera.screenToWorld(x - r.left, y - r.top);
       return { x: p.x / theme.cell, y: p.y / theme.cell };
     },
@@ -568,11 +673,17 @@ async function boot(): Promise<void> {
     customersOpen: () => customers.isOpen,
   });
 
+  scene.setQuality(view.currentQuality);
   scene.sync(session.state);
   controls.pickTool('inspect');
   fitCamera();
   // A game autosaved at the close that ended it opens on its game-over dialog.
   showGameOver();
+
+  /** The guide opens by itself for somebody who has not seen it. */
+  const firstGuide = () => {
+    if (!session.isOver && showsFirstGuide(window.location.search, guideSeen())) guide.open();
+  };
 
   // Round 4b: no game to resume. The map behind the start screen shows the
   // town on offer (a paused preview, never autosaved); Start puts the game in
@@ -600,31 +711,46 @@ async function boot(): Promise<void> {
           }
           autosave();
           hint.show();
+          firstGuide();
         },
       });
-    hint.hide();
     offerFirstGame();
+  } else {
+    firstGuide();
   }
 
   let last = performance.now();
+  let quality = view.currentQuality;
   const frame = (now: number) => {
     session.update((now - last) / 1000);
     last = now;
     const state = session.state;
-    scene.sync(state);
+    scene.sync(state, session.dayFraction);
     controls.update(state);
     hud.update(session);
     panel.update(state);
     bank.update(session);
     customers.update(session);
+    marketing.update(session);
+    tray.update(session);
+    updateNextStep();
+    ideas.update();
+    watch.update(now);
     camera.step(now);
+    viewControls.update();
     scene.applyCamera(camera);
+    streetNames.update(state.city, camera, theme.cell, (x, y) => scene.standingAt(x, y) !== null);
     highlight.update();
-    scene.animate(now);
+    scene.animate(now, session.dayFraction);
     counters.frames++;
     if (scene.takeDirty()) {
       counters.renders++;
-      app.render();
+      view.render(camera, scene.takeShadowsDirty(), now);
+      if (view.currentQuality !== quality) {
+        // A slow device: fewer full models too.
+        quality = view.currentQuality;
+        scene.setQuality(quality);
+      }
     }
     window.requestAnimationFrame(frame);
   };
@@ -638,7 +764,9 @@ boot().catch((err: unknown) => {
   ]);
   // A saved town that breaks the game would break every visit: offer a way past it.
   const saved = resumedFrom;
-  if (saved !== null) {
+  if (err instanceof NoWebGLError) {
+    message.append(el('p', { class: 'boot-error-detail', text: 'Turn on graphics acceleration in the browser’s settings, or open the game in another browser. Your saved town is safe.' }));
+  } else if (saved !== null) {
     message.append(
       el('p', { class: 'boot-error-detail', text: 'If your saved town is the trouble, you can discard it and start over.' }),
       el('button', {

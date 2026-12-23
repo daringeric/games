@@ -17,6 +17,8 @@
 import type { Camera } from '../render/camera';
 import { costOverlayThresholds, EXPOSURE_BANDS } from '../render/cityLayer';
 import type { CostOverlayMode } from '../render/cityLayer';
+import type { OverlaySpec } from '../render/overlay';
+import type { Pin } from '../render/pins';
 import type { Scene } from '../render/scene';
 import type { Theme } from '../render/theme';
 import type { Command, ExposureBand, GameState } from '../sim/types';
@@ -26,10 +28,10 @@ import { formatPerFt } from './format';
 import { Input } from './input';
 import { OltPanel } from './oltPanel';
 import { SpanPanel } from './spanPanel';
-import type { HintCard, Toasts } from './overlays';
+import type { Toasts } from './overlays';
 import type { GameSession } from './session';
 import { Toolbar } from './toolbar';
-import { ToolController } from './tools';
+import { ToolController, problemNews } from './tools';
 import type { ToolId, ToolOutcome } from './tools';
 
 export interface MapControlsDeps {
@@ -39,7 +41,10 @@ export interface MapControlsDeps {
   scene: Scene;
   session: GameSession;
   toasts: Toasts;
-  hint: HintCard;
+  /** Watch the work a symbol stands for being built (the inspect tool, on a click). */
+  watch?(work: NonNullable<Pin['work']>): boolean;
+  /** Stop watching (or put the engineer's card away); false when there was nothing to put away. */
+  stopWatching?(): boolean;
 }
 
 /** The game menu as far as map input needs it: Esc and a map press close it first. */
@@ -52,7 +57,7 @@ export interface MenuLike {
 export const EXPOSURE_LEGEND: Record<ExposureBand, string> = {
   sheltered: 'sheltered · fewer storms',
   moderate: 'moderate',
-  exposed: 'exposed · tree-lined, rural, wooded, edge',
+  exposed: 'exposed · tree-lined, rural, wooded, town edge',
 };
 
 const MODE_LABEL: Record<CostOverlayMode, string> = {
@@ -83,9 +88,14 @@ export class MapControls {
    * press reports its position, then held there until the pointer moves.
    */
   private cardHold: 'next' | { x: number; y: number } | null = null;
+  /** The tap being handled put its own card away: nothing is pointed at after it. */
+  private putAway = false;
   private input: Input | null = null;
   private costOverlay = false;
   private exposureOverlay = false;
+
+  /** Shown on the map while no tool is in use: the engineer's idea (ideasPanel.ts). */
+  plan: OverlaySpec | null = null;
 
   constructor(private readonly deps: MapControlsDeps) {
     this.toolbar = new Toolbar(
@@ -96,14 +106,14 @@ export class MapControls {
     this.olt = new OltPanel({
       getState: () => deps.session.state,
       dispatch: (cmd) => deps.session.dispatch(cmd),
-      toast: (message, ok) => deps.toasts.show(message, ok),
+      toast: (message, ok, news) => deps.toasts.show(message, ok, undefined, news),
       // One map panel at a time, however it was opened (the map, or the briefing's "Open OLT").
       onOpen: () => this.span.close(),
     });
     this.span = new SpanPanel({
       getState: () => deps.session.state,
       dispatch: (cmd) => deps.session.dispatch(cmd),
-      toast: (message, ok) => deps.toasts.show(message, ok),
+      toast: (message, ok, news) => deps.toasts.show(message, ok, undefined, news),
       onOpen: () => this.olt.close(),
     });
     this.legendMode = el('span', { class: 'cost-legend-mode' });
@@ -123,12 +133,30 @@ export class MapControls {
   /** Start routing pointer and keyboard input to the map (once, after the menu exists). */
   attachInput(menu: MenuLike): void {
     if (this.input) return;
-    const { canvas, camera, theme, session } = this.deps;
+    const { canvas, camera, theme, scene, session } = this.deps;
     const tools = this.tools;
     const pointer = this.pointer;
     const dispatch = (cmd: Command) => session.dispatch(cmd);
     this.input = new Input(canvas, camera, theme.cell, {
+      aim: (screen) => {
+        // Building tools aim at the ground: a corner behind a rooftop is still that corner.
+        if (tools.tool !== 'inspect' && tools.tool !== 'remove') return null;
+        const at = scene.pinAt(screen.x, screen.y)?.pick ?? (tools.tool === 'inspect' ? scene.standingAt(screen.x, screen.y) : null);
+        return at && { x: at.x / theme.cell, y: at.y / theme.cell };
+      },
+      // The inspect card is about what was tapped, so it goes once the map moves under it. A quote stays: the next tap orders it.
+      mapMoved: () => {
+        if (tools.tool !== 'inspect') return;
+        tools.clearHover();
+        pointer.onMap = false;
+      },
       hover: (grid, screen, touch) => {
+        if (this.putAway) {
+          this.putAway = false;
+          tools.clearHover();
+          pointer.onMap = false;
+          return;
+        }
         if (touch !== undefined) tools.touch = touch;
         pointer.x = screen.x;
         pointer.y = screen.y;
@@ -139,11 +167,21 @@ export class MapControls {
         if (grid) tools.hoverAt(grid.x, grid.y);
         else tools.clearHover();
       },
-      click: (grid, touch) => {
+      click: (grid, touch, screen) => {
         tools.touch = touch;
+        const work = tools.tool === 'inspect' ? scene.pinAt(screen.x, screen.y)?.work : undefined;
+        if (work && this.deps.watch?.(work)) {
+          this.span.close();
+          this.pointer.onMap = false;
+          this.cardHold = 'next';
+          return;
+        }
         // A map press puts the span panel away (a press on a span opens that one again below).
         this.span.close();
+        const before = touch && pointer.onMap ? tools.inspected(session.state) : null;
         this.report(touch ? tools.tap(session.state, dispatch, grid.x, grid.y) : tools.click(session.state, dispatch, grid.x, grid.y));
+        // A finger has no way to point elsewhere: a second tap on the same thing puts its card away.
+        this.putAway = before !== null && before === tools.inspected(session.state);
       },
       dragStart(start, pick, touch) {
         tools.touch = touch;
@@ -175,7 +213,7 @@ export class MapControls {
           this.span.close();
           return true;
         }
-        return tools.cancel();
+        return tools.cancel() || (this.deps.stopWatching?.() ?? false);
       },
       escape: () => {
         if (tools.tool !== 'inspect') this.pickTool('inspect');
@@ -186,6 +224,7 @@ export class MapControls {
       togglePause: () => session.togglePause(),
       toggleOverlay: () => this.toggleCostOverlay(),
       toggleExposureOverlay: () => this.toggleExposureOverlay(),
+      toggleDetails: () => this.card.toggleDetails(),
     });
   }
 
@@ -202,8 +241,7 @@ export class MapControls {
       this.pointer.onMap = false;
       this.cardHold = 'next';
     }
-    if (outcome.message) this.deps.toasts.show(outcome.message, outcome.ok);
-    if (outcome.ok && outcome.message) this.deps.hint.hide();
+    if (outcome.message) this.deps.toasts.show(outcome.message, outcome.ok, 'order', outcome.news ?? (outcome.ok ? undefined : problemNews(outcome.message)));
   }
 
   get tool(): ToolId {
@@ -277,7 +315,8 @@ export class MapControls {
     let top = '';
     if (bar.height > 0 && bar.top > window.innerHeight / 2) {
       const hud = document.querySelector('.hud')?.getBoundingClientRect();
-      if (hud && hud.height > 0) top = `${Math.round(hud.bottom + 8)}px`;
+      const watch = document.querySelector('.watch-card')?.getBoundingClientRect();
+      if (hud && hud.height > 0) top = `${Math.round(Math.max(hud.bottom, watch?.bottom ?? 0) + 8)}px`;
     }
     for (const legend of shown) if (legend.style.top !== top) legend.style.top = top;
   }
@@ -304,7 +343,7 @@ export class MapControls {
   update(state: GameState): void {
     this.mount();
     const view = this.tools.view(state);
-    this.deps.scene.setOverlay(view.overlay);
+    this.deps.scene.setOverlay(this.plan && this.tools.tool === 'inspect' ? this.plan : view.overlay);
     const { pointer } = this;
     this.card.render(pointer.onMap ? view.card : null, pointer.x, pointer.y, window.innerWidth, window.innerHeight, this.cardSafeArea());
     this.olt.update(state);

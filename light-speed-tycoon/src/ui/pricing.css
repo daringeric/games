@@ -1,42 +1,75 @@
-/* Round 4: pricing panel changes: grandfathering, the intro promo, tier retirement and incumbent promo previews (sim-pricing workstream;
-   round 4b additions at the end: pricing-balance workstream).
-   Imported by main.ts after style.css and mapTools.css, so rules here may
-   override theirs; style.css itself is frozen for round 4. Colors and sizes come
-   from the theme variables themeCss.ts publishes (--card, --text, --accent,
-   --danger, --radius, --touch, ...), never literals. */
+/* The pricing panel (pricingPanel.ts): plan cards on one price scale, who buys,
+   terms, and what the edit would do. Imported by main.ts after style.css and
+   mapTools.css, so rules here may override theirs. Colors and sizes come from
+   the theme variables themeCss.ts publishes, never literals. */
 
-/* Hints under the round-4 controls run to a sentence or two: read them left to right. */
-.pricing .grandfather-hint,
-.pricing .promo-hint {
-  text-align: left;
+.pricing .sheet-body {
+  display: grid;
+  align-content: start;
+  gap: 12px;
 }
 
-.pricing .mult-field .per,
-.pricing .promo-fields .per {
-  color: var(--text-2);
-  font-size: 13px;
+.pricing .sheet-body > .visually-hidden { margin: 0; }
+.pricing .sheet-body > [hidden] { display: none; }
+.pricing .sheet-hint { margin: 0; color: var(--danger); }
+.pricing .sheet-error { margin: 0; }
+
+.pricing ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-/* Intro promo: a switch, then "[20] % off for [3] mo". */
-.pricing .promo-toggle {
-  display: inline-flex;
+/* What a part means, behind its "?" (dialogs.css draws the button) ------------------ */
+
+.pricing .explain li + li { margin-top: 4px; }
+
+.part-head {
+  display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
   min-height: var(--touch);
-  cursor: pointer;
 }
 
-.pricing .promo-fields {
+.pricing .part-head h3 { margin: 0; }
+
+/* A number between a minus and a plus ------------------------------------------- */
+
+.stepper {
   display: inline-flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+}
+
+.pricing .step-button {
+  width: var(--touch);
+  padding: 0;
+  background: var(--hover);
+}
+
+.pricing .step-button svg { width: 18px; height: 18px; }
+
+.step-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0 4px;
+}
+
+.pricing .per {
+  color: var(--text-2);
+  font-size: 14px;
   font-weight: 800;
 }
 
-.pricing .promo-fields .field {
-  width: 64px;
+.pricing .field {
+  width: 54px;
+  padding: 0 4px;
+  font-weight: 800;
+  text-align: center;
+  appearance: textfield;
 }
+
+.pricing .field::-webkit-inner-spin-button { display: none; }
 
 .pricing .field:disabled {
   border-style: dashed;
@@ -45,175 +78,433 @@
   cursor: not-allowed;
 }
 
-/* Today's subscribers: who keeps what until when, then MRR now / after / cancellations. */
-.pricing-impact .impact-lines,
-.incumbent-promos .incumbent-list {
-  margin: 0;
-  padding-left: 18px;
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 1.4;
+/* The shelf --------------------------------------------------------------------- */
+
+.plan-shelf,
+.rival-card { --pad: 12px; }
+
+.plan-shelf .part-head { margin-bottom: 4px; }
+
+.plan-shelf .explain { margin-bottom: 10px; }
+
+.plans {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
 }
 
-.pricing-impact .impact-lines li + li,
-.incumbent-promos .incumbent-list li + li {
-  margin-top: 4px;
+.plan {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  padding: 6px var(--pad) 8px;
+  border: 2px solid var(--card-border);
+  border-radius: 14px;
+}
+
+.plan-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.plan-offer {
+  display: grid;
+  width: var(--touch);
+  height: var(--touch);
+  margin: 0 -10px 0 -11px;
+  place-items: center;
+  cursor: pointer;
+}
+
+.plan-title {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.plan-name { font: 600 17px / 1.15 var(--font-display); }
+
+/* Down and up, the same for the cable company and for you. */
+.speeds {
+  display: inline-flex;
+  gap: 10px;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.2;
+}
+
+.speed-way { white-space: nowrap; }
+.speed-way small { font: inherit; opacity: 0.8; }
+.plan-count { white-space: nowrap; }
+.plans-key { display: flex; align-items: center; gap: 8px; margin: -4px 0 8px; color: var(--text-2); font-size: 13px; font-weight: 700; }
+.plans-key i { flex: none; width: 4px; height: 16px; border-radius: 2px; background: #4b5560; }
+.speed-way i { margin-right: 2px; font-style: normal; font-weight: 800; }
+
+.plan.is-off { border-style: dashed; }
+.plan.is-off .plan-name,
+.plan.is-off .plan-speed,
+.plan.is-off .price-track { opacity: 0.45; }
+
+/* Left of the line is cheaper than cable, right of it dearer. */
+.price-track {
+  position: relative;
+  height: 10px;
+  margin: 4px 0;
+  border-radius: 5px;
+  background: linear-gradient(to right, var(--success-bg) calc(var(--cable) * 100%), var(--danger-bg) 0);
+}
+
+.price-track i { position: absolute; }
+
+.track-cable {
+  top: -5px;
+  bottom: -5px;
+  left: calc(var(--cable) * 100%);
+  width: 4px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: var(--text-2);
+}
+
+.track-was,
+.track-price {
+  top: 50%;
+  width: 20px;
+  height: 20px;
+  margin: -10px 0 0 -10px;
+  border: 3px solid var(--card);
+  border-radius: 50%;
+  background: var(--cpp-amber);
+  box-shadow: 0 0 0 1px var(--card-border);
+}
+
+.is-cheaper .track-price { background: var(--success); }
+.is-dearer .track-price { background: var(--danger); }
+
+.track-was {
+  border: 2px dashed var(--text-2);
+  background: var(--card);
+  box-shadow: none;
+}
+
+.plan-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 28px;
+}
+
+.plan-people {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+}
+
+.plan-people .pic { width: 24px; height: 24px; }
+.plan-people .used,
+.segment-bar .used { border-radius: 5px; background: var(--accent); }
+.pricing .plan-promo[hidden] { display: none; }
+
+/* Who buys ---------------------------------------------------------------------- */
+
+.who-signs-up .take-rates { justify-items: start; }
+.who-signs-up .take-rate dd { font-size: 18px; }
+
+.segment-bars {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.segment-bar {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 20px 40px;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+}
+
+.segment-bar .pic { width: 24px; height: 24px; }
+.segment-bar .pic-small { width: 20px; height: 20px; }
+.segment-bar b { text-align: right; }
+.segment-bar.is-out b,
+.segment-out { color: var(--danger); }
+.who-signs-up .explain { margin-top: 10px; }
+
+/* Terms ------------------------------------------------------------------------- */
+
+.terms {
+  position: relative;
+  display: grid;
+  gap: 4px;
+}
+
+.term {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-height: 48px;
+}
+
+.term > .pic { width: 28px; height: 28px; }
+
+.term-label {
+  flex: 1;
+  font: 600 16px / 1.2 var(--font-display);
+}
+
+.promo-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--touch);
+  cursor: pointer;
+}
+
+.promo-fields {
+  display: inline-flex;
+  align-items: center;
+}
+
+.pricing .promo-fields[hidden] { display: none; }
+.promo-verdict { margin-left: 10px; }
+
+.pricing .pricing-marketing-value {
+  flex: 1;
+  font: 600 16px / 1.2 var(--font-display);
+}
+
+.pricing .btn.pricing-marketing-link {
+  padding: 0 16px;
+  background: var(--hover);
+}
+
+.pricing .btn.pricing-marketing-link[hidden] { display: none; }
+
+/* What the edit would do: stays above Apply ------------------------------------- */
+
+.pricing-impact {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 4px 12px 4px 20px;
+  border-top: 1px dashed var(--card-border);
+  background: var(--chip);
+}
+
+.effect-facts { justify-content: space-between; }
+.effect-facts .fact { font-size: 18px; }
+.effect-facts .fact .pic { width: 28px; height: 28px; }
+
+.pricing-impact .explain:not(.visually-hidden) {
+  grid-column: 1 / -1;
+  max-height: 34vh;
+  padding: 8px 0;
+  overflow-y: auto;
 }
 
 .impact-figures {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
-  margin: 10px 0 0;
-  padding-top: 8px;
-  border-top: 1px dashed var(--card-border);
+  margin: 4px 0 0;
 }
 
 .impact-figure dt {
   color: var(--text-2);
   font-size: 12px;
-  font-weight: 700;
 }
 
 .impact-figure dd {
   margin: 0;
-  font-size: 17px;
+  font-size: 16px;
   overflow-wrap: anywhere;
 }
 
-/* The incumbent's promos: a warning tint, so a local price war stands out. */
-.incumbent-promos {
-  border: 2px dashed var(--danger);
-  background: var(--danger-bg);
-}
-
-.incumbent-promos h3 {
-  color: var(--danger);
-}
-
-.pricing .preview[hidden] {
-  display: none;
-}
-
-/* Round 4b (pricing-balance): the intro promo's "when it pays" line, who signs up, and the retention offer. */
-.pricing .promo-advice {
-  text-align: left;
-  color: var(--text);
-  font-weight: 700;
-}
-
-.pricing .promo-advice[hidden] {
-  display: none;
-}
-
-.who-signs-up .segment-list {
-  margin: 0;
-  padding-left: 18px;
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 1.4;
-}
-
-.who-signs-up .segment-list li + li {
-  margin-top: 4px;
-}
-
-/* A segment no plan suits: they will not sign up, so it reads as a warning. */
-.who-signs-up .segment-out {
-  color: var(--danger);
-}
-
-.incumbent-promos .incumbent-row {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-}
-
-.incumbent-promos .retention-line {
+.impact-note {
   color: var(--text-2);
   font-size: 13px;
-  overflow-wrap: anywhere;
 }
 
-.incumbent-promos .retention-answer,
-.incumbent-promos .retention-answer:hover {
-  min-height: var(--touch);
-  max-width: 100%;
-  margin-top: 2px;
+/* Who you are up against -------------------------------------------------------- */
+
+.rival-card {
+  position: relative;
+  display: grid;
+  gap: 10px;
+  margin: 20px 0 8px;
+  padding: 10px 8px 10px 16px;
+  border-radius: 18px;
+  background: #2C343B;
+  color: #FFFFFF;
+}
+
+/* Points at the cable company's line on every price scale below. */
+.rival-card::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: calc(var(--pad) + 2px + var(--cable) * (100% - 2 * var(--pad) - 4px));
+  border: 10px solid transparent;
+  border-top-color: #2C343B;
+  border-bottom: 0;
+  transform: translateX(-10px);
+}
+
+.rival-offer {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 18px;
+}
+
+.rival-boss { margin-top: -10px; }
+
+.rival-boss .face {
+  --ring: #B6E334;
+  --ring-width: 3px;
+  display: block;
+  width: 84px;
+  height: 84px;
+}
+
+.rival-sells {
+  display: grid;
+  justify-items: start;
+  gap: 3px;
+}
+
+.pricing .rival-sells h3 {
+  margin: 0;
+  color: #C9D1D6;
+  font: 800 13px / 1.2 var(--font-ui);
+}
+
+.rival-plan { font: 600 22px / 1.1 var(--font-display); }
+.rival-card .rival-offer .speeds { color: #FFFFFF; font-size: 15px; }
+
+.rival-price {
+  margin: 0;
+  color: #C9D1D6;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.rival-price b {
+  color: #D3F56A;
+  font: 600 30px / 1 var(--font-display);
+}
+
+.rival-card > .explain:not(.visually-hidden) {
+  margin-right: 8px;
+  color: var(--text);
+}
+
+/* The local promos ---------------------------------------------------------------- */
+
+.incumbent-promos {
+  position: relative;
+  margin-right: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--danger-bg);
+  color: var(--text);
+}
+
+.incumbent-list {
+  display: grid;
+  gap: 10px;
+}
+
+.incumbent-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.rival-place {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 14px;
+  line-height: 1.2;
+}
+
+.pricing .retention-answer,
+.pricing .retention-answer:hover {
   background: var(--active);
   color: var(--active-text);
   box-shadow: 0 3px 0 var(--active-shadow);
-  white-space: normal;
-  text-align: left;
 }
 
-.incumbent-promos .retention-answer:disabled,
-.incumbent-promos .retention-answer:disabled:hover {
+.pricing .retention-answer:disabled,
+.pricing .retention-answer:disabled:hover {
+  padding: 0 10px;
   border: 2px dashed var(--card-border);
   background: var(--hover);
   color: var(--text-2);
   box-shadow: none;
+  font-size: 14px;
   cursor: not-allowed;
   transform: none;
 }
 
-@media (max-width: 480px) {
-  .pricing .promo-fields .field {
-    width: 56px;
-  }
-
-  .impact-figure dd {
-    font-size: 15px;
-  }
-}
-
-/* Round 4c/4d (ui-customers): the marketing budget is read-only here, with a
-   link to the Customers dashboard where it is set; and the note under the
-   impact figures saying the "after" figure counts the expected cancellations. */
-.pricing .pricing-marketing-now {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px 10px;
-}
-
-.pricing .pricing-marketing-value {
-  font: 600 var(--fs-num) / 1.2 var(--font-display);
-}
-
-.pricing .btn.pricing-marketing-link {
-  min-height: var(--touch);
-  padding: 0 16px;
-  border: 2px solid var(--card-border);
+.incumbent-promos .explain:not(.visually-hidden) {
+  margin-top: 8px;
   background: var(--card);
-  color: var(--success);
-  font: 800 15px / 1.2 var(--font-ui);
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 
-.pricing .btn.pricing-marketing-link:hover {
-  background: var(--hover);
+.incumbent-promos .explain-button {
+  display: flex;
+  margin: 0 -9px -8px auto;
 }
 
-.pricing .btn.pricing-marketing-link[hidden] {
-  display: none;
+.retention-line { color: var(--text-2); }
+
+@media (max-width: 480px) {
+  .promo-row { padding-bottom: 6px; }
+  .promo-row .promo-fields { flex: 0 0 100%; padding-left: 32px; }
+  .pricing-impact { padding-left: 14px; }
+  .plan-shelf,
+  .rival-card { --pad: 10px; }
+  .plan-head { gap: 5px; }
+  .plan-head .speeds { gap: 5px; font-size: 12.5px; white-space: nowrap; }
+  .promo-toggle { min-width: 0; }
+  .rival-card { padding-left: 12px; }
+  .rival-offer { column-gap: 8px; }
+  .rival-boss { margin-right: 8px; }
+  .rival-offer .explain-button { margin-inline: -8px -4px; }
+  /* The arrows say the speed already. */
+  .plan-head .plan-speed { display: none; }
+  .rival-boss .face { width: 72px; height: 72px; }
+  .rival-plan { font-size: 20px; }
+  .rival-price b { font-size: 26px; }
+  .effect-facts .fact { gap: 3px; font-size: 16px; }
 }
 
-.pricing .pricing-marketing-hint {
-  text-align: left;
+/* Smaller phones: the price goes under the plan's name. */
+@media (max-width: 379px) {
+  .pricing .sheet-body { grid-template-columns: minmax(0, 1fr); }
+  .rival-offer { min-width: 0; }
+  .plan-head { flex-wrap: wrap; }
+  .plan-head .stepper { margin-left: auto; }
+  .plan-title { flex: 1 0 calc(100% - var(--touch)); }
+  .rival-card { padding-left: 10px; }
+  .rival-boss { margin-right: 4px; }
+  .rival-boss .face { width: 56px; height: 56px; }
+  .rival-plan { font-size: 18px; }
+  .rival-price b { font-size: 22px; }
 }
 
-.pricing-impact .impact-note {
-  margin: 8px 0 0;
-  color: var(--text-2);
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1.4;
-}
-
-.pricing-impact .impact-note[hidden] {
-  display: none;
+/* A landscape phone: less air round the edges, more of the plans. */
+@media (max-height: 500px) {
+  .pricing .sheet-head { padding: 6px 8px 0 16px; }
+  .pricing-impact { padding-block: 0; }
+  .pricing .sheet-actions { padding: 6px 14px 9px; }
 }

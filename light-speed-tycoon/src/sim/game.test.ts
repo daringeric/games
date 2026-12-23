@@ -27,6 +27,7 @@ import { generateCity } from './citygen';
 import { COMPANY_NAME_MAX, defaultCompanyName } from './company';
 import { newDebt, rateOf } from './debt';
 import { applyCommand, newGame, runDays, tick } from './game';
+import { newMarketing } from './marketing';
 import { getService, layCable, quoteCable } from './network';
 import { deriveSeed, Rng, withRng } from './rng';
 import { hashState } from './save';
@@ -196,7 +197,7 @@ describe('newGame', () => {
       seed: 42,
       company: { name: defaultCompanyName(city.name), difficulty: DEFAULT_DIFFICULTY },
       day: 0,
-      rng: { events: deriveSeed(42, 'events'), sales: deriveSeed(42, 'sales'), weather: deriveSeed(42, 'weather') },
+      rng: { events: deriveSeed(42, 'events'), sales: deriveSeed(42, 'sales'), weather: deriveSeed(42, 'weather'), marketing: deriveSeed(42, 'marketing') },
       nextId: 1,
       city,
       network: {
@@ -210,6 +211,7 @@ describe('newGame', () => {
       debt: newDebt(),
       sales: newSales(),
       customers: newCustomers(),
+      marketing: newMarketing(42, MARKETING_DEFAULT_PER_MONTH),
       weather: newWeather(),
       advisor: newAdvisorState(),
       milestones: [],
@@ -755,7 +757,7 @@ describe('the daily tick, round 2', () => {
     addLivePlant(state);
     state.sales.marketingPerMonth = MARKETING_MAX_PER_MONTH;
     // Round 4c/4d: everybody on the lit streets knows you already, so a month signs people up.
-    state.customers.streets = [...getService(state).litSegments].sort((a, b) => a - b).map((segment) => ({ segment, litDay: 0, awareness: AWARENESS_PPM }));
+    state.customers.streets = [...getService(state).litSegments].sort((a, b) => a - b).map((segment) => ({ segment, litDay: 0, awareness: AWARENESS_PPM, organic: AWARENESS_PPM }));
     expect(state.sales.month.marketingDollarDays).toBe(0);
     // Days 1..30's customers and sales steps alone, run by hand on a copy.
     const stepOnly = structuredClone(state);

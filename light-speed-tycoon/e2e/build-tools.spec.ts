@@ -93,8 +93,8 @@ test('Esc mid-drag orders nothing', async ({ page }) => {
   await page.mouse.move(points[1]!.x, points[1]!.y, { steps: 8 });
   await page.mouse.move(points[2]!.x, points[2]!.y, { steps: 8 });
   const card = page.locator('.float-card');
-  await expect(card).toContainText('Release to order');
-  await expect(card).toContainText('Cost per passing');
+  await expect(card).toContainText('Let go to order');
+  await expect(card).toContainText('per home passed');
   await page.keyboard.press('Escape');
   await page.mouse.up();
   await page.waitForTimeout(100);
@@ -120,8 +120,15 @@ test('cabinet tool: coverage card, then splitters, then removal refunds it', asy
   // Hovering an empty corner previews what a cabinet there would cover.
   await page.mouse.move(p.x, p.y);
   const card = page.locator('.float-card');
-  await expect(card).toContainText('Passings');
+  await expect(card).toContainText('homes passed');
+  await expect(card).toContainText('per home passed');
+  await expect(card).not.toContainText('Cost per passing');
+
+  // D shows every figure, and D again puts them away.
+  await page.keyboard.press('d');
   await expect(card).toContainText('Cost per passing');
+  await page.keyboard.press('d');
+  await expect(card).not.toContainText('Cost per passing');
 
   // Place it, then click it again: a second splitter, one more PON port in use.
   const before = await snapshot(page);
@@ -130,7 +137,7 @@ test('cabinet tool: coverage card, then splitters, then removal refunds it', asy
   const placed = await snapshot(page);
   const cabinet = placed.cabinets.find((c) => c.node === corner)!;
   expect(cabinet.splitters).toBe(1);
-  await expect(card).toContainText('Add a splitter');
+  await expect(card).toContainText('More ports');
   await page.mouse.click(p.x, p.y);
   await expect.poll(async () => (await snapshot(page)).cabinets.find((c) => c.node === corner)?.splitters).toBe(2);
   const split = await snapshot(page);
@@ -142,7 +149,7 @@ test('cabinet tool: coverage card, then splitters, then removal refunds it', asy
   const refund = Math.round(permitting.cost * CABINET_CANCEL_REFUND);
   await page.keyboard.press('x');
   await page.mouse.move(p.x + 1, p.y);
-  await expect(card).toContainText('Remove cabinet');
+  await expect(card).toContainText(`+$${refund.toLocaleString('en-US')}`);
   await page.mouse.click(p.x, p.y);
   await expect.poll(async () => (await snapshot(page)).cabinets.some((c) => c.node === corner)).toBe(false);
   const removed = await snapshot(page);
@@ -164,21 +171,30 @@ test('clicking the CO opens the OLT panel, which adds line cards', async ({ page
   await expect(panel).toBeVisible();
   await expect(panel).toHaveAttribute('role', 'dialog');
   const before = await snapshot(page);
-  await expect(panel.getByTestId('olt-ports')).toHaveText(`0 of ${before.ponPorts}`);
+  // Its ports as dots: every one free, and a row more that the next line card would add.
+  await expect(panel.getByTestId('olt-ports')).toHaveText(`0/${before.ponPorts}`);
+  const dots = panel.getByRole('img', { name: `0 of ${before.ponPorts} ports in use at the CO` });
+  await expect(dots.locator('i')).toHaveCount(before.ponPorts + OLT_PORTS_PER_CARD);
+  await expect(dots.locator('i.new')).toHaveCount(OLT_PORTS_PER_CARD);
+  await expect(panel.getByTestId('olt-cash-after')).toContainText('cash left after this');
+  // Card counts and the technology are one click away.
+  await expect(panel.getByTestId('olt-cards')).toBeHidden();
+  await panel.getByTestId('olt-details').locator('summary').click();
+  await expect(panel.getByTestId('olt-cards')).toHaveText(/^1 of \d+$/);
   await panel.getByRole('button', { name: /Add line card/ }).click();
   await expect.poll(async () => (await snapshot(page)).ponPorts).toBe(before.ponPorts + OLT_PORTS_PER_CARD);
   const after = await snapshot(page);
   expect(after.cards).toBe(before.cards + 1);
   // Read back from state: every card brings the same number of ports.
   expect(after.ponPorts - before.ponPorts).toBe(after.ponPorts / after.cards);
-  await expect(panel.getByTestId('olt-ports')).toHaveText(`0 of ${after.ponPorts}`);
+  await expect(panel.getByTestId('olt-ports')).toHaveText(`0/${after.ponPorts}`);
 
   // Esc closes it; the close button does too.
   await page.keyboard.press('Escape');
   await expect(panel).toBeHidden();
   await page.mouse.click(p.x, p.y);
   await expect(panel).toBeVisible();
-  await panel.getByRole('button', { name: 'Close OLT panel' }).click();
+  await panel.getByRole('button', { name: 'Close the central office' }).click();
   await expect(panel).toBeHidden();
   expect(errors).toEqual([]);
 });
@@ -240,6 +256,35 @@ test('the OLT panel keeps focus, presses and its scrolled cabinet list while the
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   expect(await list.evaluate((el) => el.scrollTop)).toBe(scrolled);
   expect(errors).toEqual([]);
+});
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test('the tap that opens the OLT panel never presses the button it lands on', async ({ page }) => {
+    const errors = watchErrors(page);
+    await open(page, '/?seed=12345');
+    await page.getByRole('button', { name: 'Got it' }).tap();
+    const co = await page.evaluate(() => window.__lst!.getState().city.coNode);
+    const p = await nodeOnScreen(page, co);
+    const panel = page.getByTestId('olt-panel');
+    const button = panel.getByTestId('olt-add-card');
+    // Test-only: hold the button where the CO is, so the finger that opens the panel is over it.
+    await page.addStyleTag({ content: `[data-testid="olt-add-card"] { position: fixed !important; z-index: 99; left: ${p.x - 60}px; top: ${p.y - 30}px; width: 120px !important; }` });
+    const cards = () => page.evaluate(() => window.__lst!.getState().network.olt.cards);
+    const before = await cards();
+    await page.touchscreen.tap(p.x, p.y);
+    await expect(panel).toBeVisible();
+    const box = (await button.boundingBox())!;
+    expect(p.x).toBeGreaterThan(box.x);
+    expect(p.x).toBeLessThan(box.x + box.width);
+    await page.evaluate(() => new Promise((r) => setTimeout(r, 400)));
+    expect(await cards()).toBe(before);
+    // The next tap, begun on it, does buy the card.
+    await button.tap();
+    await expect.poll(cards).toBe(before + 1);
+    expect(errors).toEqual([]);
+  });
 });
 
 test('the cost overlay switch flips with a click or the O key', async ({ page }) => {
@@ -324,6 +369,8 @@ test('an aerial quote card shows the storm-risk line: band, repairs a year and d
     return seg ? [city.coNode, seg.a === city.coNode ? seg.b : seg.a] : null;
   });
   expect(ends, 'a poled street out of the CO on screen').not.toBeNull();
+  // The full figures.
+  await page.keyboard.press('d');
   await page.keyboard.press('a');
   const [from, to] = await Promise.all(ends!.map((n) => nodeOnScreen(page, n)));
   await page.mouse.click(from!.x, from!.y);
@@ -390,9 +437,10 @@ test.describe('drawing on a wide screen', () => {
     await page.mouse.move(a.x, a.y);
     await page.mouse.down();
     await page.mouse.move(a.x + (b.x - a.x) * 0.3, a.y + (b.y - a.y) * 0.3, { steps: 12 });
-    await expect(page.locator('.float-card')).toContainText('Drag along the streets');
+    // Nothing under way yet, so no card in the way.
+    await expect(page.locator('.float-card')).toBeHidden();
     await page.mouse.move(b.x, b.y, { steps: 28 });
-    await expect(page.locator('.float-card')).toContainText('1 span');
+    await expect(page.locator('.float-card')).toContainText('for 420 ft of cable');
     await page.mouse.up();
     await expect.poll(async () => (await snapshot(page)).spans.length).toBe(before.spans.length + 1);
     expect((await snapshot(page)).spans.slice(before.spans.length).map((s) => s.segment)).toEqual([water]);
@@ -404,6 +452,7 @@ test.describe('drawing on a wide screen', () => {
     await open(page, '/?seed=1');
     await page.evaluate(() => document.fonts.ready);
     await page.getByRole('button', { name: 'Got it' }).click();
+    await page.keyboard.press('d');
     await page.keyboard.press('a');
     const points = await Promise.all([143, 142, 141, 140].map((n) => nodeOnScreen(page, n)));
     await page.mouse.move(points[0]!.x, points[0]!.y);
@@ -448,7 +497,7 @@ test.describe('on a touch phone', () => {
         finger = { x: from.x + ((to.x - from.x) * i) / 10, y: from.y + ((to.y - from.y) * i) / 10 };
         await touch(cdp, 'touchMove', [finger]);
       }
-      await expect(page.locator('.float-card')).toContainText('two fingers cancel');
+      await expect(page.locator('.float-card')).toContainText('Aerial');
       const { card, hud, toolbar } = await layout(page);
       const covered = card!.left <= finger.x && finger.x <= card!.right && card!.top <= finger.y && finger.y <= card!.bottom;
       expect(covered, `card ${JSON.stringify(card)} over the finger at ${finger.x}, ${finger.y}`).toBe(false);
@@ -573,6 +622,9 @@ test('a storm outage shows on the map and on the span card, until repairs finish
   await page.keyboard.press('i');
   await page.mouse.move(live.mid.x, live.mid.y);
   const card = page.locator('.float-card');
+  await expect(card).toContainText('Down');
+  await expect(card).toContainText('3 days to repair');
+  await page.keyboard.press('d');
   await expect(card).toContainText('Out of service: storm damage, 3 days to repair');
   await expect(card).toContainText('Storm risk');
 
@@ -595,6 +647,11 @@ test('the span panel shows a span’s storm exposure and rebuilds it underground
   await expect(panel).toBeVisible();
   await expect(panel).toHaveAttribute('role', 'dialog');
   await expect(panel).toContainText(`Cable on ${live.name}`);
+  // Pictures and two bars first; the storms, dates and permit one click away.
+  await expect(panel.locator('.span-compare .compare-row')).toHaveCount(2);
+  await expect(panel.getByTestId('span-risk')).toBeHidden();
+  await panel.getByTestId('span-details').locator('summary').click();
+  await expect(panel.getByTestId('span-risk')).toBeVisible();
   await expect(panel).toContainText('Storm history');
   await expect(panel).toContainText(/Storm exposure\s*(Sheltered|Moderate|Exposed)/);
   await expect(panel).toContainText('Street exposure');
@@ -619,8 +676,10 @@ test('the span panel shows a span’s storm exposure and rebuilds it underground
   expect(after.cost).toBe(quote.cost0 + after.conversionCost);
   await expect(page.locator('.toast-ok').last()).toContainText(`Underground rebuild ordered on ${live.name}`);
   // The panel follows: the rebuild is under way, the button can't order a second one.
+  await expect(panel.getByTestId('span-info')).toContainText('Burying');
   await expect(panel.getByTestId('span-info')).toContainText('Being rebuilt underground');
   await expect(button).toBeDisabled();
+  await expect(button).toBeHidden();
   await expect.poll(() => page.evaluate(() => window.__lst!.stats().rebuildSpans)).toBe(1);
 
   // Esc closes it; once the rebuild is done the span is underground and pays no pole rent.

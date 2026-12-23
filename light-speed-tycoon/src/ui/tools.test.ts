@@ -328,7 +328,7 @@ describe('cabinet tool', () => {
     expect(row(view.card, 'Cost')).toBe(formatMoney(quote.cost));
 
     const outcome = tools.click(state, dispatcher(state), 4.3, 1.8);
-    expect(outcome).toEqual({ ok: true, message: `Cabinet ordered at ${cornerLabel(state, 5)} for ${formatMoney(quote.cost)}` });
+    expect(outcome).toMatchObject({ ok: true, message: `Cabinet ordered at ${cornerLabel(state, 5)} for ${formatMoney(quote.cost)}` });
     expect(state.network.cabinets.map((c) => c.node)).toEqual([5]);
   });
 
@@ -433,7 +433,7 @@ describe('remove tool', () => {
     expect(row(view.card, 'Refund')).toBe(formatMoney(refund));
     expect(view.card?.hint).toMatch(/fees and make-ready are kept/);
     const outcome = tools.click(state, dispatcher(state), 2, 0.2);
-    expect(outcome?.message).toBe(`Cable on 1st St cancelled, ${formatMoney(refund)} refunded`);
+    expect(outcome?.message).toBe(`Cable on 1st St canceled, ${formatMoney(refund)} refunded`);
     expect(state.network.spans).toEqual([]);
     expect(state.finance.cash).toBe(cash + refund);
   });
@@ -500,7 +500,7 @@ describe('remove tool', () => {
     const { dispatch, commands } = recorder(state);
     const outcome = tools.click(state, dispatch, 4.2, 2.1);
     expect(commands).toEqual([{ type: 'removeCabinet', cabinet: cabinet.id }]);
-    expect(outcome?.message).toBe(`Cabinet at ${cornerLabel(state, 5)} cancelled, ${formatMoney(quote.refund)} refunded`);
+    expect(outcome?.message).toBe(`Cabinet at ${cornerLabel(state, 5)} canceled, ${formatMoney(quote.refund)} refunded`);
     expect(state.network.cabinets).toEqual([]);
     expect(state.finance.cash).toBe(cash + quote.refund);
   });
@@ -591,7 +591,7 @@ describe('inspect tool', () => {
     const expected = accountAt(state, 2) ? 'Subscriber' : 'Passed, ready for service';
     expect(row(tools.view(state).card, 'Fiber')).toBe(expected);
     tools.hoverAt(0.1, 0.1);
-    expect(row(tools.view(state).card, 'Cabinet here')).toMatch(/Active/);
+    expect(row(tools.view(state).card, 'Cabinet here')).toBe('Lit');
 
     // An apartment building counts its subscribing units.
     const mdus = newGame(7, { city: makeGridCity({ parcelKinds: (p) => (p.id === 2 ? { kind: 'mdu', units: 12 } : undefined) }) });

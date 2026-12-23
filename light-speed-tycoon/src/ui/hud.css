@@ -81,7 +81,7 @@ button.hud-company:focus-visible {
 
 /* Phones: a long company name takes a second line before it is cut short
    (the date column has room for two lines beside the speed buttons). */
-@media (max-width: 600px) {
+@media (max-width: 680px) {
   button.hud-company {
     display: -webkit-box;
     max-width: 100%;

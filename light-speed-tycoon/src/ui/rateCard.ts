@@ -3,6 +3,9 @@
 // (round 4) the rules of storms, pricing and a frozen credit line, and
 // (round 4c/4d) the running costs that grow with the company: the base, per
 // customer (each support level's cost), per cabinet and per mile of cable.
+// It opens on what a build needs at a glance (rateGlance): a foot of cable each
+// way as bars, then a picture and a price for the rest. Every rate with its
+// note is in rateCardSections, a tap on its section away.
 //
 // Owner: ui-economy workstream; round 4c/4d's running costs: ui-summary workstream.
 
@@ -125,6 +128,11 @@ import {
   formatRatio,
   plural,
 } from './format';
+import { pic } from './glance';
+import { TELECOM_TERMS, annotateTerms, closeTermPopover } from './glossary';
+import { revealWhenOpened } from './mapPanel';
+import type { PictureId } from './pictures';
+import './smallPanels.css';
 
 export interface RateRow {
   label: string;
@@ -147,23 +155,23 @@ export function rateCardSections(): RateSection[] {
     {
       title: 'Cable',
       rows: [
-        { label: 'Aerial strand and lash', value: formatPerFt(AERIAL_COST_PER_FT), note: 'Needs poles; make-ready extra' },
+        { label: 'Aerial strand and lash', value: formatPerFt(AERIAL_COST_PER_FT), note: 'Support wire + fiber hung on utility poles; make-ready extra' },
         {
           label: 'Aerial with make-ready',
           value: `≈ ${formatPerFt(AERIAL_COST_PER_FT + MAKE_READY_COST_PER_POLE / POLE_SPACING_FT)}`,
           note: `A pole every ${formatFeet(POLE_SPACING_FT)}`,
         },
-        { label: 'Underground bore', value: formatPerFt(UNDERGROUND_COST_PER_FT), note: 'Any street, no poles needed' },
-        { label: 'Rock surcharge', value: `+${formatPerFt(UNDERGROUND_ROCK_SURCHARGE_PER_FT)}`, note: 'Underground through rocky ground' },
+        { label: 'Underground bore', value: formatPerFt(UNDERGROUND_COST_PER_FT), note: 'Directional drilling under streets; no poles needed, safe from storms' },
+        { label: 'Rock surcharge', value: `+${formatPerFt(UNDERGROUND_ROCK_SURCHARGE_PER_FT)}`, note: 'Extra cost to bore through rocky ground' },
       ],
     },
     {
       title: 'Per order and per pole',
       rows: [
-        { label: 'Make-ready', value: `${formatMoney(MAKE_READY_COST_PER_POLE)} per pole`, note: 'Aerial: utility work on each pole' },
-        { label: 'Engineering', value: `${formatMoney(ENGINEERING_FEE)} per order`, note: 'Every cable order' },
-        { label: 'Pole attachment application', value: `${formatMoney(PERMIT_FEE_AERIAL)} per order`, note: 'Aerial orders' },
-        { label: 'City excavation permit', value: `${formatMoney(PERMIT_FEE_UNDERGROUND)} per order`, note: 'Underground orders' },
+        { label: 'Make-ready', value: `${formatMoney(MAKE_READY_COST_PER_POLE)} per pole`, note: 'Aerial: utility crews shifting wires on each pole to make room for fiber' },
+        { label: 'Engineering', value: `${formatMoney(ENGINEERING_FEE)} per order`, note: 'Route design fee on every cable order' },
+        { label: 'Pole attachment application', value: `${formatMoney(PERMIT_FEE_AERIAL)} per order`, note: 'Utility permit for aerial orders' },
+        { label: 'City excavation permit', value: `${formatMoney(PERMIT_FEE_UNDERGROUND)} per order`, note: 'City permit for underground orders' },
       ],
     },
     {
@@ -174,21 +182,21 @@ export function rateCardSections(): RateSection[] {
           value: formatMoney(CABINET_COST),
           note: `Plus ${plural(CABINET_START_SPLITTERS, 'starter splitter')}; passes homes within ${formatFeet(CABINET_REACH_FT)} along cable`,
         },
-        { label: `Splitter (1:${SPLIT_RATIO})`, value: formatMoney(SPLITTER_COST), note: `${formatNumber(SPLIT_RATIO)} subscriber ports; uses one OLT PON port` },
-        { label: 'OLT line card', value: formatMoney(OLT_CARD_COST), note: `+${formatNumber(OLT_PORTS_PER_CARD)} PON ports at the CO` },
-        { label: 'Cabinet reach', value: formatFeet(CABINET_REACH_FT), note: 'Measured along live cable' },
+        { label: `Splitter (1:${SPLIT_RATIO})`, value: formatMoney(SPLITTER_COST), note: `Serves ${formatNumber(SPLIT_RATIO)} customers in a cabinet; uses 1 OLT PON port` },
+        { label: 'OLT line card', value: formatMoney(OLT_CARD_COST), note: `+${formatNumber(OLT_PORTS_PER_CARD)} PON ports in your CO’s Optical Line Terminal` },
+        { label: 'Cabinet reach', value: formatFeet(CABINET_REACH_FT), note: 'Measured along live cable from the cabinet' },
       ],
     },
     {
       title: 'Connections',
       rows: [
-        { label: 'Home install', value: formatMoney(INSTALL_COST_HOME), note: 'Drop, ONT and install' },
-        { label: 'Business install', value: formatMoney(INSTALL_COST_SMB), note: 'Drop, ONT and install for a shop or office' },
-        { label: 'Apartment unit', value: formatMoney(INSTALL_COST_MDU_UNIT), note: 'Each subscribing apartment' },
+        { label: 'Home install', value: formatMoney(INSTALL_COST_HOME), note: 'Drop line from street to home, indoor ONT box, and install' },
+        { label: 'Business install', value: formatMoney(INSTALL_COST_SMB), note: 'Drop line, indoor ONT box, and install for a shop or office' },
+        { label: 'Apartment unit', value: formatMoney(INSTALL_COST_MDU_UNIT), note: 'In-building wiring and ONT for each subscribing apartment' },
         {
           label: 'Building router',
           value: formatMoney(MDU_ROUTER_COST),
-          note: `Once per apartment building; the whole building rides on ${plural(MDU_PORTS_PER_BUILDING, 'splitter port')}`,
+          note: `Once per apartment building at the demarc; the whole building rides on ${plural(MDU_PORTS_PER_BUILDING, 'splitter port')}`,
         },
       ],
     },
@@ -197,7 +205,7 @@ export function rateCardSections(): RateSection[] {
     {
       title: 'Cost per passing',
       rows: [
-        { label: 'Target', value: formatMoney(CPP_TARGET), note: 'Outside-plant spend per home passed' },
+        { label: 'Target', value: formatMoney(CPP_TARGET), note: 'Outside-plant (OSP) build spend per home passed' },
         { label: 'Green', value: `up to ${formatMoney(CPP_TARGET)}`, band: 'green' },
         { label: 'Amber', value: `up to ${formatMoney(amber)}`, band: 'amber' },
         { label: 'Red', value: `above ${formatMoney(amber)}`, band: 'red' },
@@ -207,6 +215,7 @@ export function rateCardSections(): RateSection[] {
     frozenLineSection(),
     stormSection(),
     pricingSection(),
+    fieldGlossarySection(),
   ];
 }
 
@@ -274,7 +283,7 @@ export function customersSection(): RateSection {
       {
         label: 'Neighborhood campaign',
         value: `${formatMoney(CAMPAIGN_COST_PER_UNIT)} a home`,
-        note: `Per home not signed up in a cabinet's area, at least ${formatMoney(CAMPAIGN_COST_MIN)}; set it on the Customers dashboard`,
+        note: `Per home not signed up in a cabinet's area, at least ${formatMoney(CAMPAIGN_COST_MIN)}; start one in Customers or Marketing`,
       },
       {
         label: 'Campaign length',
@@ -367,7 +376,7 @@ export function pricingSection(): RateSection {
       { label: 'After an intro promo', value: `${formatPercent(PROMO_STEP_SHARE)} of that`, note: 'When a new subscriber’s promo price ends' },
       {
         label: 'Retired tier churn',
-        value: `${formatPercentFine(TIER_RETIRE_CHURN_BASE)} + ${formatPercentFine(TIER_RETIRE_CHURN_PER_RISE * RISE_STEP)} per ${formatPercent(RISE_STEP)} dearer`,
+        value: `${formatPercentFine(TIER_RETIRE_CHURN_BASE)} + ${formatPercentFine(TIER_RETIRE_CHURN_PER_RISE * RISE_STEP)} per ${formatPercent(RISE_STEP)} pricier`,
         note: `Subscribers on a tier you stop offering move to the nearest-priced tier at the next close; at most ${formatPercent(TIER_RETIRE_CHURN_MAX)} cancel`,
       },
       {
@@ -391,6 +400,18 @@ export function pricingSection(): RateSection {
         note: 'For your subscribers in that area while the promo runs',
       },
     ],
+  };
+}
+
+/** Field glossary: every fiber-ISP term used in the game, in plain English. */
+export function fieldGlossarySection(): RateSection {
+  return {
+    title: 'Field glossary',
+    rows: TELECOM_TERMS.map((t) => ({
+      label: t.term,
+      value: t.group,
+      note: t.plain,
+    })),
   };
 }
 
@@ -482,6 +503,67 @@ export function financingSection(): RateSection {
   return { title: 'Financing', rows };
 }
 
+export interface RateTile {
+  pic: PictureId;
+  /** The rate's own label in rateCardSections, whose value it shows. */
+  label: string;
+  /** "$1,500" */
+  price: string;
+  /** "per order", "/mo", or '' */
+  per: string;
+}
+
+export interface RateBar {
+  pic: PictureId;
+  label: string;
+  /** Dollars a foot. */
+  perFt: number;
+}
+
+/** What the card opens on: the ways to lay a foot of cable, and the prices a build plan turns on. */
+export function rateGlance(): { cable: RateBar[]; tiles: RateTile[] } {
+  const rows = rateCardSections().flatMap((s) => s.rows);
+  const tile = (pic: PictureId, label: string): RateTile => {
+    const value = rows.find((r) => r.label === label)?.value ?? '';
+    const [, price = value, per = ''] = /^(\$[\d,.]+)\s*(.*)$/.exec(value) ?? [];
+    return { pic, label, price, per };
+  };
+  return {
+    cable: [
+      { pic: 'air', label: 'Aerial', perFt: AERIAL_COST_PER_FT + MAKE_READY_COST_PER_POLE / POLE_SPACING_FT },
+      { pic: 'ground', label: 'Underground bore', perFt: UNDERGROUND_COST_PER_FT },
+      { pic: 'rock', label: 'Through rock', perFt: UNDERGROUND_COST_PER_FT + UNDERGROUND_ROCK_SURCHARGE_PER_FT },
+    ],
+    tiles: [
+      tile('cabinet', 'Cabinet'),
+      tile('co', 'OLT line card'),
+      tile('houseCustomer', 'Home install'),
+      tile('ruler', 'Engineering'),
+      tile('wrench', 'Make-ready'),
+      tile('splitter', `Splitter (1:${SPLIT_RATIO})`),
+      tile('shop', 'Base overhead'),
+      tile('people', 'Per customer'),
+      tile('pole', 'Pole rent'),
+    ],
+  };
+}
+
+/** Each section's picture, by title (rateCardSections). */
+export const RATE_SECTION_PIC: Readonly<Record<string, PictureId>> = {
+  Cable: 'ground',
+  'Per order and per pole': 'ruler',
+  Equipment: 'cabinet',
+  Connections: 'houseCustomer',
+  'Running costs': 'calendar',
+  Customers: 'people',
+  'Cost per passing': 'house',
+  Financing: 'bank',
+  'Frozen line and loan rules': 'stop',
+  'Storms and dig-ins': 'storm',
+  Pricing: 'tag',
+  'Field glossary': 'bulb',
+};
+
 export class RateCard {
   private sheet: Sheet | null = null;
 
@@ -497,34 +579,62 @@ export class RateCard {
     if (this.sheet?.isOpen) return;
     const sheet = openSheet({
       title: 'Rate card',
-      subtitle: 'What everything costs. Quotes itemize these for each order.',
       className: 'rate-card',
       onClose: () => {
+        closeTermPopover();
         if (this.sheet === sheet) this.sheet = null;
       },
     });
     this.sheet = sheet;
-    for (const section of rateCardSections()) {
-      sheet.body.append(
-        el('section', { class: 'rate-section' }, [
-          el('h3', { text: section.title }),
-          el(
-            'dl',
-            {},
-            section.rows.map((row) =>
-              el('div', { class: 'rate-row' }, [
-                el('dt', {}, [
-                  row.band ? el('span', { class: `band-swatch cpp-bg-${row.band}`, attrs: { 'aria-hidden': 'true' } }) : null,
-                  el('span', { text: row.label }),
-                  row.note ? el('small', { text: row.note }) : null,
-                ]),
-                el('dd', { class: 'num', text: row.value }),
-              ]),
-            ),
-          ),
-        ]),
-      );
-    }
+    const { cable, tiles } = rateGlance();
+    const dearest = Math.max(...cable.map((c) => c.perFt));
+    const sections = rateCardSections().map(sectionEl);
+    sheet.body.append(
+      el('p', { class: 'visually-hidden', text: 'What everything costs. Quotes itemize these for each order.' }),
+      el(
+        'dl',
+        { class: 'rate-bars' },
+        cable.map((c) =>
+          el('div', { class: 'rate-bar' }, [
+            pic(c.pic),
+            el('dt', {}, annotateTerms(c.label)),
+            el('dd', {}, [
+              el('span', { class: 'meter-track', attrs: { 'aria-hidden': 'true' } }, [el('i', { attrs: { style: `left:0;width:${((c.perFt / dearest) * 100).toFixed(1)}%` } })]),
+              el('b', { class: 'num' }, [formatMoney(c.perFt), el('small', { text: '/ft' })]),
+            ]),
+          ]),
+        ),
+      ),
+      el(
+        'dl',
+        { class: 'rate-tiles' },
+        tiles.map((t) => el('div', { class: 'rate-tile' }, [pic(t.pic, 'pic-big'), el('dt', {}, annotateTerms(t.label)), el('dd', { class: 'num' }, [t.price, t.per ? el('small', { text: t.per }) : null])])),
+      ),
+      el('div', { class: 'rate-sections' }, sections),
+    );
+    for (const section of sections) revealWhenOpened(section, sheet.body);
     sheet.dialog.querySelector<HTMLButtonElement>('.sheet-close')?.focus();
   }
+}
+
+/** A section shut to its picture and name; every rate in it with its note inside. */
+function sectionEl(section: RateSection): HTMLElement {
+  const isGlossary = section.title === 'Field glossary';
+  return el('details', { class: 'rate-section' }, [
+    el('summary', {}, [pic(RATE_SECTION_PIC[section.title] ?? 'coin'), el('h3', { text: section.title })]),
+    el(
+      'dl',
+      {},
+      section.rows.map((row) =>
+        el('div', { class: 'rate-row' }, [
+          el('dt', {}, [
+            row.band ? el('span', { class: `band-swatch cpp-bg-${row.band}`, attrs: { 'aria-hidden': 'true' } }) : null,
+            el('span', {}, isGlossary ? [row.label] : annotateTerms(row.label)),
+            row.note ? el('small', {}, isGlossary ? [row.note] : annotateTerms(row.note)) : null,
+          ]),
+          el('dd', { class: 'num', text: row.value }),
+        ]),
+      ),
+    ),
+  ]);
 }

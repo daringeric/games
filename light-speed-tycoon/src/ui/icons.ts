@@ -14,7 +14,12 @@ export const ICONS = {
   pause: svg('<path d="M9 6v12M15 6v12" stroke-width="3"/>'),
   menu: svg('<path d="M5 7h14M5 12h14M5 17h14"/>'),
   home: svg('<path d="M4 11l8-6 8 6"/><path d="M6.5 10v9h11v-9"/>'),
+  check: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`,
   crew: svg('<path d="M12 4l7 15H5z"/><path d="M8.6 13h6.8"/>'),
+  plus: svg('<path d="M12 5v14M5 12h14"/>'),
+  minus: svg('<path d="M5 12h14"/>'),
+  turnLeft: svg('<path d="M6 9.5A7.5 7.5 0 1 1 5 14"/><path d="M5.2 4.5L6 9.7l5-.9"/>'),
+  turnRight: svg('<path d="M18 9.5A7.5 7.5 0 1 0 19 14"/><path d="M18.8 4.5L18 9.7l-5-.9"/>'),
   close: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
   spark: svg('<path d="M12 3v5M12 16v5M3 12h5M16 12h5"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/>'),
   // Round 2: shared by the map tools (layers, chip) and the economy panels (users, coins, tag, trophy, warning).

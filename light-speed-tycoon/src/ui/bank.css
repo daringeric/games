@@ -1,21 +1,25 @@
-/* The Bank, round 4c/4d (spec H, "Bank C: health first"): the health status,
-   the two checks with their bars, Borrow more (amount chips, Other amount,
-   5 or 7 years, the live preview), Pay back and Emergency cash opening in
-   place, "What happens if I slip?" and the bank's messages.
+/* The Bank at a glance: Sterling with the health word and the gauge, what is
+   owed as one bar, the next payment, the Borrow and Pay back buttons with the
+   panes they open (amounts, the slider, before and after), and the
+   disclosures (the checks, the steps down, the letters).
    Imported by main.ts after style.css, so rules here may override its older
-   .bank-* rules; style.css itself is frozen. Colors and sizes come from the
-   theme variables themeCss.ts publishes (--card, --text, --success, --danger,
-   --cpp-amber, --radius, --touch, ...), never literals. Containers carry
-   is-ok / is-warn / is-danger (not style.css's tone-*, which colors every
-   number inside). */
+   .bank-* rules; glance.css (pictures, facts, meters, flags) comes after.
+   Colors and sizes come from the theme variables themeCss.ts publishes, but
+   for the pictures' own shades named below. Containers carry is-ok / is-warn /
+   is-danger (not style.css's tone-*, which colors every number inside). */
 
 .sheet.bank {
-  width: min(600px, calc(100vw - 24px));
+  width: min(520px, calc(100vw - 24px));
+  /* The bank picture's purple and the life ring's coral: loans and emergency cash. */
+  --loan: #6547db;
+  --credit: #e8553a;
+  --credit-light: #ffc6b8;
+  --empty: #e2e8d6;
 }
 
 .bank .sheet-head {
   align-items: center;
-  padding: 14px 14px 4px 24px;
+  padding: 10px 12px 0 22px;
 }
 
 .bank .sheet-title.bank-eyebrow {
@@ -23,12 +27,41 @@
   font: 800 13px / 1.3 var(--font-ui);
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  overflow-wrap: anywhere;
 }
 
 .bank .sheet-body {
-  gap: 18px;
-  padding: 6px 24px 22px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 12px;
+  padding: 4px 22px 20px;
+}
+
+/* What was just done, over the top of whatever the sheet is scrolled to; takes no room of its own. */
+.bank-done {
+  position: sticky;
+  z-index: 3;
+  top: 8px;
+  justify-self: center;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 48px;
+  margin-bottom: -60px;
+  padding: 0 20px;
+  border-radius: var(--pill);
+  background: var(--success);
+  box-shadow: 0 4px 14px rgb(35 48 58 / 35%);
+  color: var(--card);
+  font-size: 20px;
+  pointer-events: none;
+}
+
+.bank-done .pic { width: 28px; height: 28px; border-radius: 50%; background: var(--card); }
+
+/* The display values below would win over the hidden attribute. */
+.bank [hidden] {
+  display: none !important;
 }
 
 /* The tone colors every container below picks from. */
@@ -47,19 +80,62 @@
   --bank-tone-bg: var(--danger-bg);
 }
 
-/* 1. Health status ----------------------------------------------------------- */
+.bank-card {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px 16px;
+  border-radius: 20px;
+  background: var(--chip);
+}
+
+/* 1. Health ------------------------------------------------------------------- */
 
 .bank-health {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 16px;
+  min-width: 0;
+  padding: 14px 18px 8px;
+  border-radius: 24px;
+  background: var(--bank-tone-bg, var(--chip));
+}
+
+.bank-face .face {
+  --ring-width: 4px;
+  display: block;
+  width: 112px;
+  height: 112px;
+}
+
+.bank-health .gauge {
+  justify-self: center;
+  width: min(100%, 200px);
+}
+
+.sheet .bank-health-title {
+  grid-column: 1 / -1;
   display: flex;
   align-items: center;
-  gap: 16px;
-  min-width: 0;
+  justify-content: center;
+  gap: 10px;
+  margin: 2px 0 0;
+  color: var(--text);
+  font: 600 38px / 1 var(--font-display);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.bank-health-word.is-long {
+  font-size: 28px;
+  line-height: 1.1;
 }
 
 .bank-health-icon {
   flex: none;
-  width: 56px;
-  height: 56px;
+  width: 38px;
+  height: 38px;
 }
 
 .bank-health-icon svg {
@@ -68,13 +144,8 @@
   height: 100%;
 }
 
-.bank-health-icon .hi-ring {
-  fill: var(--bank-tone-bg, var(--chip));
-}
-
-.bank-health-icon .hi-shape {
-  fill: var(--bank-tone, var(--text-2));
-}
+.bank-health-icon .hi-ring { fill: var(--card); }
+.bank-health-icon .hi-shape { fill: var(--bank-tone, var(--text-2)); }
 
 .bank-health-icon .hi-mark {
   fill: none;
@@ -84,122 +155,638 @@
   stroke-linejoin: round;
 }
 
-.bank-health-icon .hi-dot {
-  fill: var(--card);
+.bank-health-icon .hi-dot { fill: var(--card); }
+
+.bank-health .bank-say {
+  grid-column: 1 / -1;
+  justify-self: center;
 }
 
-.bank-health-text {
+.bank-say .tap-mark { display: none; }
+.bank-say .tap-words { font-size: 16px; }
+.bank-say > summary { justify-content: center; }
+.bank-say .tap-body { text-align: center; }
+
+/* The gauge: five steps, a pointer, and in a preview where it was. */
+.gauge {
+  position: relative;
+  padding-bottom: 6px;
+}
+
+.gauge-dial,
+.gauge-dial svg {
+  display: block;
+  width: 100%;
+}
+
+.gauge-step {
+  fill: none;
+  stroke-width: 24;
+  opacity: 0.36;
+}
+
+.gauge-step.is-now { opacity: 1; }
+.gauge-good { stroke: var(--success); }
+.gauge-watch { stroke: #e9b949; }
+.gauge-warning { stroke: var(--cpp-amber); }
+.gauge-penalty { stroke: #d8502f; }
+.gauge-frozen { stroke: var(--danger); }
+
+.gauge-needle,
+.gauge-was {
+  transform-box: view-box;
+  transform-origin: 100px 100px;
+  transition: transform 420ms cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+
+.gauge-needle { fill: var(--text); stroke: var(--text); stroke-width: 3; stroke-linejoin: round; }
+
+.gauge-was {
+  visibility: hidden;
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 7;
+  stroke-linecap: round;
+  stroke-dasharray: 1 12;
+}
+
+.gauge.has-was .gauge-was { visibility: visible; }
+.gauge-hub { fill: var(--text); stroke: var(--card); stroke-width: 4; }
+
+.gauge .gauge-end {
+  position: absolute;
+  bottom: 0;
+  left: 10%;
+  width: 11%;
+  height: auto;
+  aspect-ratio: 1;
+  transform: translateX(-50%);
+}
+
+.gauge .gauge-end:last-child { left: 90%; }
+
+/* A flag that opens to its sentence ----------------------------------------- */
+
+.tap-flag { min-width: 0; }
+
+.tap-flag > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--touch);
+  color: var(--text);
+  font: 700 17px / 1.2 var(--font-ui);
+  cursor: pointer;
+  list-style: none;
+}
+
+.tap-flag > summary::-webkit-details-marker { display: none; }
+
+.tap-flag > summary:focus-visible {
+  border-radius: 12px;
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.tap-mark { display: inline-flex; flex: none; }
+.tap-mark .pic { width: 26px; height: 26px; }
+.tap-words { min-width: 0; }
+
+.tap-more {
+  flex: none;
   display: grid;
-  gap: 2px;
-  min-width: 0;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1.5px var(--card-border);
+  color: var(--text-2);
+  font: 800 12px / 1 var(--font-ui);
 }
 
-.sheet .bank-health-title {
-  margin: 0;
-  color: var(--text);
-  font: 600 34px / 1.05 var(--font-display);
-  letter-spacing: 0;
-  text-transform: none;
+.tap-flag[open] .tap-more {
+  background: var(--text-2);
+  color: var(--card);
 }
 
-.bank-health-sentence {
+.tap-body {
+  display: grid;
+  gap: 6px;
+  padding: 0 0 8px;
+}
+
+.tap-body p {
   margin: 0;
   color: var(--text);
-  font-size: 16px;
+  font-size: 14.5px;
   font-weight: 600;
   line-height: 1.4;
 }
 
-/* The verified cure (or how it steps back), with its button. */
+/* The way back, and what the bank is doing ----------------------------------- */
+
 .bank-cure {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 14px;
-  padding: 12px 14px;
-  border-left: 4px solid var(--accent);
-  border-radius: 14px;
-  background: var(--chip);
-}
-
-.bank-cure[hidden] {
-  display: none;
-}
-
-.bank-cure-text {
-  flex: 1 1 240px;
-  margin: 0;
-  color: var(--text);
-  font-size: 15px;
-  font-weight: 700;
-  line-height: 1.45;
+  gap: 6px;
+  box-shadow: inset 0 0 0 2px var(--accent);
 }
 
 .bank .btn.bank-cure-action {
-  flex: none;
-  min-height: 48px;
-  padding: 0 18px;
-  border: 2px solid var(--text);
-  background: var(--card);
+  width: 100%;
+  min-height: 52px;
+  margin-top: 6px;
   white-space: normal;
   line-height: 1.15;
 }
 
-/* The next payment the close won't have the cash for. */
-.bank-attention {
-  margin: 0;
-  padding: 10px 14px;
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--cpp-amber) 14%, var(--card));
-  box-shadow: inset 0 0 0 2px var(--cpp-amber);
-  color: var(--text);
-  font-size: 14.5px;
-  font-weight: 700;
-  line-height: 1.4;
-}
-
-/* No more borrowing: the sweep and the countdown, or the called loans. */
 .bank-frozen {
-  display: grid;
-  gap: 8px;
-  padding: 12px 14px;
-  border-radius: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0 14px;
+  padding-block: 6px;
   background: var(--bank-tone-bg, var(--chip));
   box-shadow: inset 0 0 0 2px var(--bank-tone, var(--card-border));
 }
 
-.bank-frozen[hidden] {
-  display: none;
-}
+.bank-frozen .tap-flag[open] { grid-column: 1 / -1; }
 
-.bank-frozen-lines,
 .bank-frozen-due {
-  display: grid;
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin: 0;
-  padding: 0 0 0 20px;
+  padding: 0;
+  list-style: none;
+}
+
+.bank-frozen-due li {
+  flex: 1 1 90px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 0 6px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  background: var(--card);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.bank-frozen-due b { grid-column: 1 / -1; }
+
+/* 2. What is owed, and the next payment --------------------------------------- */
+
+.bank-owe-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 0;
+  color: var(--text-2);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.bank-owe-total {
   color: var(--text);
-  font-size: 14.5px;
+  font-size: 26px;
+  line-height: 1;
+}
+
+.bank-owe-bar {
+  display: flex;
+  gap: 3px;
+  height: 22px;
+  overflow: hidden;
+  border-radius: 11px;
+  background: var(--empty);
+}
+
+.bank-owe-bar i { min-width: 4px; }
+.bank-owe-bar .is-loan { background: var(--loan); }
+.bank-owe-bar .is-credit { background: repeating-linear-gradient(-55deg, var(--credit) 0 7px, var(--credit-light) 7px 12px); }
+
+.bank-owe-facts { gap: 4px 22px; }
+.bank-owe-facts .fact { font-size: 17px; }
+.bank-owe-facts .pic { width: 26px; height: 26px; }
+
+.bank-payment {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: var(--touch);
+  padding-top: 10px;
+  border-top: 2px dashed var(--card-border);
+}
+
+.bank-payment > .pic,
+.bank-payment-ok .pic { width: 28px; height: 28px; }
+.bank-payment-amount { font-size: 19px; }
+
+.bank-payment-when {
+  flex: 1;
+  color: var(--text-2);
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.bank-payment-ok { display: inline-flex; }
+.bank-payment .tap-flag > summary { font-weight: 800; }
+.bank-payment .tap-flag[open] { flex-basis: 100%; }
+
+/* 3. The two big buttons ------------------------------------------------------ */
+
+.bank-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.bank .btn.bank-big {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: center;
+  align-items: center;
+  justify-items: start;
+  gap: 1px 10px;
+  min-height: 78px;
+  padding: 8px 12px;
+  border: 3px solid var(--card-border);
+  border-radius: 22px;
+  background: var(--card);
+  box-shadow: 0 4px 0 var(--shadow);
+  text-align: left;
+}
+
+.bank .btn.bank-big:hover { background: var(--hover); }
+.bank-big .pic-big { grid-row: 1 / span 2; }
+.bank-big > span:not(.pic) { align-self: end; font: 600 20px / 1.1 var(--font-display); }
+.bank-big > span:not(.pic):nth-last-child(2):has(+ small[hidden]) { grid-row: 1 / span 2; align-self: center; }
+.bank-big small { align-self: start; white-space: nowrap; color: var(--text-2); font: 700 13px / 1.2 var(--font-ui); }
+
+.bank .btn.bank-big[aria-expanded='true'] {
+  border-color: var(--text);
+  background: var(--hover);
+  box-shadow: none;
+}
+
+/* The pane a button opens */
+
+.bank-pane {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px 16px;
+  border-radius: 22px;
+  background: var(--chip);
+}
+
+.bank-side,
+.bank-builder {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+
+.bank-tabs {
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 18px;
+  background: var(--empty);
+}
+
+.bank .btn.bank-tab,
+.bank .btn.bank-tab:hover {
+  min-height: var(--touch);
+  padding: 0 8px;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--text);
+  box-shadow: none;
+  font: 700 15px / 1.1 var(--font-ui);
+}
+
+.bank .btn.bank-tab[aria-pressed='true'] {
+  background: var(--card);
+  box-shadow: 0 2px 0 var(--shadow);
+}
+
+/* How much */
+
+.bank-amount-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+}
+
+.bank-big-amount {
+  /* Centred over the slider, whatever the pencil takes. */
+  margin-left: 52px;
+  flex: 1;
+  font-size: 34px;
+  line-height: 1;
+  text-align: center;
+}
+
+.bank .btn.bank-chip-other {
+  flex: none;
+  background: var(--card);
+  box-shadow: inset 0 0 0 2px var(--card-border);
+}
+
+.bank .btn.bank-chip-other[aria-pressed='true'] { box-shadow: inset 0 0 0 3px var(--text); }
+.bank-other { flex: 1; }
+.bank-other .bank-money { display: flex; }
+
+.bank-slider {
+  --track: linear-gradient(
+    90deg,
+    var(--success) 0 var(--good, 100%),
+    #e9b949 var(--good, 100%) var(--safe, 100%),
+    var(--danger) var(--safe, 100%) 100%
+  );
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: var(--touch);
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.bank-slider::-webkit-slider-runnable-track {
+  height: 14px;
+  border-radius: 7px;
+  background: var(--track);
+}
+
+.bank-slider::-moz-range-track {
+  height: 14px;
+  border-radius: 7px;
+  background: var(--track);
+}
+
+.bank-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 32px;
+  height: 32px;
+  margin-top: -9px;
+  border: 5px solid var(--card);
+  border-radius: 50%;
+  background: var(--text);
+  box-shadow: 0 2px 5px rgb(35 48 58 / 40%);
+}
+
+.bank-slider::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border: 5px solid var(--card);
+  border-radius: 50%;
+  background: var(--text);
+  box-shadow: 0 2px 5px rgb(35 48 58 / 40%);
+}
+
+.bank-slider:focus-visible {
+  border-radius: 12px;
+  outline: 3px solid var(--focus);
+}
+
+.bank-chips {
+  display: flex;
+  gap: 8px;
+}
+
+.bank .btn.bank-chip,
+.bank .btn.bank-year {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 46px;
+  padding: 0 4px;
+  border: 2px solid var(--card-border);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--text);
+  box-shadow: none;
+  font: 600 17px / 1 var(--font-display);
+}
+
+.bank .btn.bank-chip:hover,
+.bank .btn.bank-year:hover { background: var(--hover); }
+
+.bank .btn.bank-chip[aria-pressed='true'],
+.bank .btn.bank-year[aria-checked='true'] {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--card);
+}
+
+.bank .bank-years {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  background: none;
+}
+
+.bank-years .pic { width: 30px; height: 30px; }
+
+/* What it does: the pointer, the cash, the payment, before and after */
+
+.outcome {
+  display: grid;
+  grid-template-columns: 116px minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 14px;
+  padding: 10px 14px;
+  border-radius: 18px;
+  background: var(--card);
+}
+
+/* Already on a white card: no second inset, so the words keep one line. */
+.bank-loan .outcome.is-good { padding: 0; }
+.outcome.is-warn { box-shadow: inset 0 0 0 2px var(--cpp-amber); }
+.outcome.is-bad { background: var(--danger-bg); box-shadow: inset 0 0 0 2px var(--danger); }
+.outcome .gauge { grid-row: 1; }
+.outcome-flag { grid-column: 2; }
+.outcome .gauge[hidden] + .outcome-flag { grid-column: 1 / -1; }
+.outcome-flag > summary { font: 600 19px / 1.15 var(--font-display); }
+.outcome-flag[open] { grid-column: 1 / -1; }
+.outcome-figures { grid-column: 1 / -1; display: grid; gap: 6px; }
+.outcome-figures .facts:empty { display: none; }
+.outcome-figures .fact { font-size: 17px; }
+
+.cash-change {
+  display: grid;
+  grid-template-columns: 22px minmax(40px, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+}
+
+.cash-change .was { color: var(--text-2); }
+.cash-change i { border-radius: 5px; }
+.cash-change .kept { background: var(--cpp-green); }
+.cash-change .moved { background: repeating-linear-gradient(-55deg, var(--cpp-green) 0 4px, #d8f0df 4px 8px); }
+.cash-change.is-out .moved { background: repeating-linear-gradient(-55deg, #f6c25a 0 4px, #fbe3b0 4px 8px); }
+
+.bank .btn.bank-borrow-go,
+.bank .btn.bank-go {
+  width: 100%;
+  min-height: 54px;
+  font: 600 20px / 1.1 var(--font-display);
+}
+
+/* Emergency cash */
+
+.bank-credit-meter {
+  display: grid;
+  grid-template-columns: 26px minmax(60px, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
+}
+
+.bank-credit-meter .pic { width: 26px; height: 26px; }
+.bank-credit-meter .meter-track { height: 14px; border-radius: 7px; background: var(--empty); }
+.bank-credit-meter .used { border-radius: 7px; background: repeating-linear-gradient(-55deg, var(--credit) 0 7px, var(--credit-light) 7px 12px); }
+
+.bank .bank-form { gap: 10px; }
+.bank-form .bank-money { display: flex; }
+
+.bank .btn.bank-preset {
+  min-height: var(--touch);
+  border: 2px solid var(--card-border);
+  border-radius: 14px;
+  background: var(--card);
+  font: 600 15.5px / 1.1 var(--font-display);
+}
+
+/* Pay back: one card each */
+
+.bank .bank-loans { gap: 10px; }
+
+.bank .bank-loan {
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: var(--card);
+}
+
+.bank-loan-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 16px;
+}
+
+.bank-loan-head strong { flex: 1; }
+.bank-loan-head .bank-loan-pic { width: 30px; height: 30px; }
+.bank-loan-balance { font-size: 21px; }
+.bank-loan-track { height: 10px; background: #d9d0ff; }
+.bank-loan-track .paid { left: 0; border-radius: 5px; background: var(--success); }
+.bank-loan .facts { justify-content: space-between; }
+
+.bank-loan-note {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 13px;
   font-weight: 700;
   line-height: 1.4;
 }
 
-.bank-frozen-due {
-  margin-top: 6px;
-  padding-left: 24px;
-  font-variant-numeric: tabular-nums;
+.bank .btn.bank-prepay-open {
+  border: 2px solid var(--card-border);
+  border-radius: 14px;
+  background: var(--card);
+  font: 700 15px / 1.1 var(--font-ui);
 }
 
-/* 2. The two checks ---------------------------------------------------------- */
+.bank .btn.bank-prepay-open[aria-expanded='true'] {
+  border-color: var(--text);
+  background: var(--hover);
+}
+
+.bank-empty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+}
+
+.bank-empty .pic { width: 28px; height: 28px; }
+
+/* 4. One tap away -------------------------------------------------------------- */
+
+/* Side by side while closed; the one that opens takes the row. */
+.bank-mores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.bank-mores > .bank-more {
+  flex: 1 1 auto;
+  min-width: 0;
+  border-radius: 16px;
+  background: var(--chip);
+}
+
+.bank-mores > .bank-more[open] { flex-basis: 100%; }
+.bank-mores > .bank-more > summary { padding: 0 12px; justify-content: center; }
+.bank-mores > .bank-more[open] > summary { justify-content: flex-start; }
+.bank-mores > .bank-more > :not(summary) { margin-inline: 14px; }
+.bank-mores > .bank-more > :last-child:not(summary) { margin-bottom: 12px; }
+
+.bank-more > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--touch);
+  color: var(--text);
+  font: 700 14.5px / 1.1 var(--font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+  list-style: none;
+}
+
+.bank-more > summary::-webkit-details-marker { display: none; }
+
+.bank-more > summary:focus-visible {
+  border-radius: 14px;
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.bank-more-chevron {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: 0 2px 0 4px;
+  border-right: 2.5px solid var(--text-2);
+  border-bottom: 2.5px solid var(--text-2);
+  transform: rotate(-45deg);
+  transition: transform 120ms ease;
+}
+
+.bank-more[open] > summary .bank-more-chevron { transform: rotate(45deg); }
+
+/* The two checks */
 
 .bank .bank-checks {
   display: grid;
-  gap: 22px;
-  margin: 0;
-  padding: 18px 20px;
-  border-radius: 20px;
-  background: var(--chip);
+  gap: 18px;
 }
+
+.bank-checks > .bank-note { color: var(--text); font-size: 14.5px; }
 
 .bank .bank-check {
   display: grid;
@@ -214,14 +801,12 @@
 .bank-check-sentence {
   margin: 0;
   color: var(--text);
-  font-size: 17px;
+  font-size: 15.5px;
   font-weight: 600;
-  line-height: 1.45;
+  line-height: 1.4;
 }
 
-.bank-check-sentence b {
-  font-weight: 800;
-}
+.bank-check-sentence b { font-weight: 800; }
 
 .bank-bar {
   position: relative;
@@ -241,13 +826,8 @@
   background: var(--success);
 }
 
-.bank-check[data-status='near'] .bank-bar-fill {
-  background: var(--cpp-amber);
-}
-
-.bank-check[data-status='over'] .bank-bar-fill {
-  background: var(--danger);
-}
+.bank-check[data-status='near'] .bank-bar-fill { background: var(--cpp-amber); }
+.bank-check[data-status='over'] .bank-bar-fill { background: var(--danger); }
 
 .bank-bar-marker {
   position: absolute;
@@ -282,9 +862,7 @@
 }
 
 /* The bar's end is in its label for a screen reader; on screen it would crowd the limit. */
-.bank-scale-end {
-  display: none;
-}
+.bank-scale-end { display: none; }
 
 .bank-check-status {
   justify-self: start;
@@ -295,9 +873,7 @@
 }
 
 .bank-check[data-status='pass'] .bank-check-status,
-.bank-check[data-status='none'] .bank-check-status {
-  display: none;
-}
+.bank-check[data-status='none'] .bank-check-status { display: none; }
 
 .bank-check[data-status='near'] .bank-check-status {
   background: color-mix(in srgb, var(--cpp-amber) 16%, var(--card));
@@ -309,260 +885,15 @@
   color: var(--danger);
 }
 
-/* The quiet disclosures: what the bank counts, how the rate is set, the slip ladder, the messages. */
-.bank-more > summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: var(--touch);
-  color: var(--text-2);
-  font-size: 14.5px;
-  font-weight: 800;
-  cursor: pointer;
-  list-style: none;
-}
+.bank-count { margin-top: -8px; }
+.bank-count .bank-fig { border-top: 1px dashed var(--card-border); }
 
-.bank-more > summary::-webkit-details-marker {
-  display: none;
-}
-
-.bank-more > summary:focus-visible {
-  border-radius: 10px;
-  outline: 3px solid var(--focus);
-  outline-offset: 2px;
-}
-
-.bank-more-chevron {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  margin: 0 4px 0 2px;
-  border-right: 2.5px solid currentColor;
-  border-bottom: 2.5px solid currentColor;
-  transform: rotate(-45deg);
-  transition: transform 120ms ease;
-}
-
-.bank-more[open] > summary .bank-more-chevron {
-  transform: rotate(45deg);
-}
-
-.bank-count {
-  margin-top: -10px;
-}
-
-.bank-count .bank-figs {
-  padding-top: 4px;
-}
-
-.bank-count .bank-fig {
-  border-top: 1px dashed var(--card-border);
-}
-
-/* 3. Borrow more ------------------------------------------------------------- */
-
-.bank .bank-borrow {
-  gap: 12px;
-  padding-top: 0;
-  border-top: 0;
-}
-
-.sheet .bank-heading {
-  margin: 0;
-  color: var(--text);
-  font: 800 16px / 1.25 var(--font-ui);
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-.bank-why {
-  margin: 0;
-  color: var(--text);
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.45;
-}
-
-.bank-builder {
-  display: grid;
-  gap: 12px;
-  min-width: 0;
-}
-
-.bank-builder[hidden] {
-  display: none;
-}
-
-.bank-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.bank .btn.bank-chip {
-  flex: 1 1 96px;
-  min-height: 48px;
-  padding: 0 10px;
-  border: 2px solid var(--card-border);
-  border-radius: 14px;
-  background: var(--card);
-  color: var(--text);
-  font: 600 18px / 1 var(--font-display);
-  box-shadow: none;
-}
-
-.bank .btn.bank-chip:hover {
-  background: var(--hover);
-}
-
-.bank .btn.bank-chip[aria-pressed='true'] {
-  border-color: var(--text);
-  background: var(--text);
-  color: var(--card);
-  box-shadow: none;
-}
-
-.bank .btn.bank-chip-other {
-  flex: 1 1 120px;
-  font: 700 15px / 1 var(--font-ui);
-}
-
-.bank-other {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-}
-
-.bank-other[hidden] {
-  display: none;
-}
-
-.bank-other .bank-money {
-  flex: 1 1 160px;
-}
-
-.bank-up-to {
-  color: var(--text-2);
-  font-size: 13.5px;
-  font-weight: 700;
-}
-
-.bank .bank-years {
-  display: flex;
-  flex: none;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 0;
-  background: none;
-}
-
-.bank-years-label {
-  margin-right: 2px;
-  color: var(--text-2);
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.bank .btn.bank-year {
-  flex: none;
-  min-height: var(--touch);
-  padding: 0 14px;
-  border: 2px solid var(--card-border);
-  background: var(--card);
-  font: 700 14px / 1 var(--font-ui);
-  box-shadow: none;
-}
-
-.bank .btn.bank-year[aria-checked='true'] {
-  border-color: var(--text);
-  background: var(--text);
-  color: var(--card);
-  box-shadow: none;
-}
-
-/* The live preview lines (borrowing, emergency cash, paying back, paying off a loan). */
-.bank-preview {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  margin: 0;
-  padding: 12px 14px;
-  border-radius: 16px;
-  background: var(--bank-tone-bg, var(--chip));
-}
-
-.bank-preview[hidden] {
-  display: none;
-}
-
-.bank-preview-mark {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  margin-top: 2px;
-}
-
-.bank-preview-mark svg {
-  display: block;
-}
-
-.bank-preview-mark .pv-shape {
-  fill: var(--bank-tone, var(--text-2));
-}
-
-.bank-preview-mark .pv-mark {
-  fill: none;
-  stroke: var(--card);
-  stroke-width: 2.2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.bank-preview-mark .pv-dot {
-  fill: var(--card);
-}
-
-.bank-preview-text {
-  flex: 1;
-  min-width: 0;
-  color: var(--text);
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.45;
-}
-
-.bank-preview.is-danger .bank-preview-text {
-  font-weight: 800;
-}
-
-/* Same-month loans a new loan re-prices. */
-.bank-repriced {
-  display: grid;
-  gap: 4px;
-  margin: 0;
-  padding: 10px 14px 10px 30px;
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--cpp-amber) 12%, var(--card));
-  color: var(--text);
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 1.4;
-}
-
-.bank-repriced[hidden] {
-  display: none;
-}
-
-.bank-rate-details .bank-rate-rows,
-.bank-line-rate .bank-rate-rows {
-  margin-bottom: 8px;
-}
+/* How the rate is set */
 
 .bank-detail-lines {
   display: grid;
   gap: 6px;
+  margin-top: 8px;
 }
 
 .bank-detail-lines p {
@@ -573,243 +904,85 @@
   line-height: 1.45;
 }
 
-/* 4. The actions and the two panes ----------------------------------------- */
-
-.bank-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  margin-top: -4px;
-}
-
-.bank .btn.bank-borrow-go {
-  min-height: 52px;
-  padding: 0 26px;
-  font: 600 19px / 1.1 var(--font-display);
-}
-
-.bank .btn.bank-borrow-go[hidden] {
-  display: none;
-}
-
-.bank .btn.bank-toggle {
-  min-height: 48px;
-  padding: 0 18px;
-  border: 2px solid var(--card-border);
-  background: var(--card);
-  font: 700 15px / 1.1 var(--font-ui);
-}
-
-.bank .btn.bank-toggle[aria-expanded='true'] {
-  border-color: var(--text);
-  background: var(--hover);
-}
-
-.bank-pane {
-  display: grid;
-  gap: 12px;
-  min-width: 0;
-  padding: 16px 18px;
-  border-radius: 20px;
-  background: var(--chip);
-}
-
-.bank-pane[hidden] {
-  display: none;
-}
-
-.bank-slot:empty {
-  display: none;
-}
-
-.bank-credit-summary,
-.bank-repay-head {
-  margin: 0;
-  color: var(--text);
-  font-size: 15.5px;
-  font-weight: 700;
-  line-height: 1.4;
-}
-
-.bank-repay[hidden],
-.bank-form[hidden] {
-  display: none;
-}
-
-.bank-pane .bank-preview {
-  background: var(--bank-tone-bg, var(--card));
-}
-
-.bank .bank-loans {
-  gap: 10px;
-}
-
-.bank .bank-loan {
-  gap: 8px;
-  background: var(--card);
-}
-
-.bank-loan-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.bank-loan-line {
-  margin: 0;
-  color: var(--text);
-  font-size: 15px;
-  font-weight: 700;
-  line-height: 1.4;
-}
-
-.bank-loan-note {
-  margin: 0;
-  color: var(--text-2);
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1.4;
-}
-
-.bank .btn.bank-prepay-open {
-  min-height: var(--touch);
-  font-size: 14px;
-}
-
-.bank .bank-prepay[hidden] {
-  display: none;
-}
-
-/* 5. What happens if I slip? and 6. the bank's messages ---------------------- */
-
-.bank-slip,
-.bank-messages {
-  padding-top: 10px;
-  border-top: 2px solid var(--card-border);
-}
-
-.bank-messages[hidden] {
-  display: none;
-}
-
-.bank-slip > summary,
-.bank-messages > summary {
-  color: var(--text);
-  font-size: 16px;
-}
+/* The steps down: a colored edge each, the player's marked. */
 
 .bank-ladder {
   display: grid;
-  gap: 6px;
-  margin: 4px 0 10px;
-  padding: 0 0 0 24px;
-  color: var(--text-2);
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.5;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.bank-step strong {
-  color: var(--text);
-}
-
-.bank-step.is-current {
-  margin-left: -8px;
-  padding: 6px 10px;
+.bank-step {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  padding: 0 10px;
+  border-left: 6px solid var(--danger);
   border-radius: 12px;
-  background: color-mix(in srgb, var(--cpp-amber) 16%, var(--card));
-  box-shadow: inset 0 0 0 2px var(--cpp-amber);
-  color: var(--text);
+  background: var(--card);
 }
 
-.bank-step[data-step='penalty'].is-current,
-.bank-step[data-step='frozen'].is-current,
-.bank-step[data-step='called'].is-current {
-  background: var(--danger-bg);
-  box-shadow: inset 0 0 0 2px var(--danger);
+.bank-step[data-step='warning'] { border-left-color: var(--cpp-amber); }
+.bank-step[data-step='penalty'] { border-left-color: #d8502f; }
+.bank-step.is-current { box-shadow: 0 0 0 3px var(--text); }
+
+.bank-step small {
+  color: var(--text-2);
+  font: 700 13px / 1.2 var(--font-ui);
 }
+
+.bank-step .tap-words { flex: 1; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 10px; font-size: 15.5px; }
+.bank-step .tap-more { background: var(--chip); }
 
 .bank-here {
-  display: inline-block;
+  align-self: center;
   margin-left: 8px;
-  padding: 1px 8px;
+  padding: 4px 10px;
   border-radius: var(--pill);
   background: var(--text);
   color: var(--card);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 800;
-  vertical-align: 1px;
 }
 
-.bank-slip .bank-note {
-  font-size: 14px;
-}
-
-.bank-slip .bank-note + .bank-note {
-  margin-top: 6px;
-}
-
-.bank-messages .bank-notice-list {
+.bank-slip-rules {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
   margin-top: 4px;
 }
+
+.bank-slip-rules .tap-flag > summary { font-size: 14.5px; }
+.bank-slip-rules .tap-flag[open] { flex-basis: 100%; }
 
 /* Phones ---------------------------------------------------------------------- */
 
 @media (max-width: 480px) {
-  .bank .sheet-head {
-    padding: 12px 10px 2px 16px;
-  }
+  .bank .sheet-head { padding: 8px 10px 0 18px; }
+
+  .bank-done { margin-bottom: -58px; }
 
   .bank .sheet-body {
-    gap: 16px;
-    padding: 4px 14px 16px;
+    gap: 10px;
+    padding: 2px 12px 14px;
   }
 
-  .bank-health {
-    gap: 12px;
+  .bank-health { padding: 12px 14px 6px; }
+
+  .bank-face .face {
+    width: 96px;
+    height: 96px;
   }
 
-  .bank-health-icon {
-    width: 48px;
-    height: 48px;
-  }
-
-  .sheet .bank-health-title {
-    font-size: 27px;
-  }
-
-  .bank-health-sentence {
-    font-size: 15px;
-  }
-
-  .bank .bank-checks {
-    gap: 18px;
-    padding: 14px 14px;
-  }
-
-  .bank-check-sentence {
-    font-size: 16px;
-  }
-
-  .bank .btn.bank-chip {
-    flex-basis: 84px;
-    font-size: 17px;
-  }
-
-  .bank .btn.bank-chip-other {
-    flex-basis: 100%;
-  }
-
-  .bank-actions .btn {
-    flex: 1 1 auto;
-  }
-
-  .bank .btn.bank-borrow-go {
-    flex-basis: 100%;
-  }
-
-  .bank-pane {
-    padding: 14px 12px;
-  }
+  .bank-pane { padding: 12px; }
+  .outcome { padding: 8px 12px; }
+  .bank .btn.bank-big { gap: 1px 8px; padding: 8px 9px; }
+  .bank .bank-big .pic-big { width: 38px; height: 38px; }
+  .bank-mores { gap: 6px; }
+  .bank-mores > .bank-more > summary { padding: 0 8px; }
 }
+
+.bank-payment-ok { display: inline-flex; align-items: center; gap: 4px; }

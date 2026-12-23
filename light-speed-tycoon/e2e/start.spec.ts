@@ -13,6 +13,13 @@ import { DIFFICULTY_LEVELS } from '../src/sim/balance';
 import { COMPANY_NAME_MAX, defaultCompanyName } from '../src/sim/company';
 import { formatMoney } from '../src/ui/format';
 import { currentGame, open, openWithStart, startCompany, startScreen, watchErrors, withDebug, withStart } from './helpers';
+import { visibleWords } from './words';
+
+/** The most words the start screen may show on opening (it was 89). */
+const START_WORDS_MAX = 52;
+/** The menu (it was 53), and a confirm or game-over dialog. */
+const MENU_WORDS_MAX = 14;
+const DIALOG_WORDS_MAX = 24;
 
 const levelCash = (id: string) => DIFFICULTY_LEVELS.find((l) => l.id === id)!.startCash;
 const speedOf = (page: Page) => page.locator('.speed[aria-pressed="true"]').getAttribute('data-speed');
@@ -105,6 +112,8 @@ test('a first launch opens on the start screen and starts the company chosen the
   await name.fill('   ');
   await expect(start).toBeDisabled();
   await expect(message).toHaveText('Give your company a name.');
+  // Hidden while the name is fine, on screen once it is not.
+  expect((await message.boundingBox())!.height).toBeGreaterThan(10);
   await expect(name).toHaveAttribute('aria-invalid', 'true');
   await forceName(page, 'x'.repeat(COMPANY_NAME_MAX + 1));
   await expect(start).toBeDisabled();
@@ -120,13 +129,27 @@ test('a first launch opens on the start screen and starts the company chosen the
   await name.fill('Heron Broadband Co-op');
   await expect(start).toBeEnabled();
   await expect(name).toHaveAttribute('aria-invalid', 'false');
+  expect((await message.boundingBox())!.height).toBeLessThanOrEqual(1);
 
   // Seed round is preselected; the arrow keys move the selection.
   const card = (label: string) => screen.getByRole('radio', { name: new RegExp(label) });
   await expect(screen.getByRole('radiogroup')).toBeVisible();
   await expect(screen.getByRole('radio')).toHaveCount(DIFFICULTY_LEVELS.length);
   await expect(card('Seed round')).toHaveAttribute('aria-checked', 'true');
-  for (const level of DIFFICULTY_LEVELS) await expect(card(level.name)).toContainText(level.feel);
+  // Each card shows its cash as coins and a figure; its sentence is read out, and opens with the "?".
+  for (const level of DIFFICULTY_LEVELS) {
+    await expect(card(level.name)).toContainText(level.feel);
+    await expect(card(level.name)).toContainText(formatMoney(level.startCash));
+    await expect(card(level.name).locator('.start-coins svg')).toBeVisible();
+  }
+  const feel = card('Seed round').locator('.start-card-feel');
+  expect((await feel.boundingBox())!.height).toBeLessThanOrEqual(1);
+  const about = screen.getByRole('button', { name: 'About the difficulties' });
+  await about.click();
+  await expect(about).toHaveAttribute('aria-expanded', 'true');
+  expect((await feel.boundingBox())!.height).toBeGreaterThan(10);
+  await about.click();
+  expect((await feel.boundingBox())!.height).toBeLessThanOrEqual(1);
   await card('Seed round').focus();
   await page.keyboard.press('ArrowRight');
   await expect(card('Bootstrapped')).toHaveAttribute('aria-checked', 'true');
@@ -184,12 +207,32 @@ test('New game asks to replace the company, then the start screen; Esc and Back 
 
   const menuButton = page.getByRole('button', { name: 'Menu' });
   const screen = startScreen(page);
+  // The menu: seven pictures with a word or two; what each does is its tooltip, and read out.
+  await menuButton.click();
+  const menuWords = await visibleWords(page.locator('.menu'));
+  expect(menuWords.length, menuWords.join(' ')).toBeLessThanOrEqual(MENU_WORDS_MAX);
+  for (const item of await page.getByRole('menuitem').all()) {
+    await expect(item.locator('.pic svg')).toBeVisible();
+    await expect(item).toContainText((await item.getAttribute('title'))!);
+    expect((await item.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+  await page.keyboard.press('Escape');
+
   const openNewGame = async () => {
     await menuButton.click();
     await page.getByRole('menuitem', { name: /New game/ }).click();
     const confirm = page.getByRole('dialog', { name: `Replace ${ours.name}?` });
     await expect(confirm).toBeVisible();
     await expect(confirm).toContainText(ours.name);
+    // A face and the question; what would happen, in full, is behind the "?".
+    await expect(confirm.locator('.face svg, .face img')).toBeVisible();
+    const words = await visibleWords(confirm);
+    expect(words.length, words.join(' ')).toBeLessThanOrEqual(DIALOG_WORDS_MAX);
+    const detail = confirm.locator('.confirm-detail');
+    expect((await confirm.locator('.explain').boundingBox())!.height).toBeLessThanOrEqual(1);
+    await confirm.getByRole('button', { name: 'About this' }).click();
+    expect((await detail.boundingBox())!.height).toBeGreaterThan(10);
+    await expect(confirm).toHaveAccessibleDescription(await detail.innerText());
     await confirm.getByRole('button', { name: 'Start a new town' }).click();
     await expect(screen).toBeVisible();
     await expect(screen.getByLabel('Company name')).toBeFocused();
@@ -203,7 +246,8 @@ test('New game asks to replace the company, then the start screen; Esc and Back 
   expect(await page.evaluate(() => window.__lst!.getState().day)).toBe(day);
   await page.keyboard.press('Escape');
   await expect(screen).toBeHidden();
-  expect(await speedOf(page)).toBe('2');
+  // The speed buttons follow on the next frame.
+  await expect.poll(() => speedOf(page)).toBe('2');
   await page.evaluate(() => window.__lst!.setSpeed(0));
   const kept = await currentGame(page);
   expect(kept.seed).toBe(before.seed);
@@ -257,6 +301,12 @@ test('a game over offers the start screen, and Esc goes back to the game-over di
   await expect(over).toBeVisible();
   const ended = await currentGame(page);
   const screen = startScreen(page);
+  // A face, how it ended and how long it lasted; the whole story opens with the "?".
+  await expect(over.locator('.face')).toBeVisible();
+  const words = await visibleWords(over);
+  expect(words.length, words.join(' ')).toBeLessThanOrEqual(DIALOG_WORDS_MAX);
+  await over.getByRole('button', { name: 'About the end' }).click();
+  expect(await over.innerText()).toContain(await page.evaluate(() => window.__lst!.getState().gameOver!.message));
 
   await over.getByRole('button', { name: 'Start a new town' }).click();
   await expect(screen).toBeVisible();
@@ -355,6 +405,8 @@ test.describe('on a phone', () => {
     await page.evaluate(() => document.fonts.ready);
     const screen = startScreen(page);
     await expect(screen).toBeVisible();
+    const words = await visibleWords(screen);
+    expect(words.length, words.join(' ')).toBeLessThanOrEqual(START_WORDS_MAX);
     // The logo banner: loaded, 110-150 px tall, across the card above the heading.
     await bannerLogo(page);
     const banner = await bannerLayout(page);
@@ -382,11 +434,12 @@ test.describe('on a phone', () => {
     expect(fit.right).toBeGreaterThanOrEqual(0);
     const start = screen.getByRole('button', { name: 'Start', exact: true });
     await expect(start).toBeInViewport({ ratio: 1 });
-    // Every difficulty card is reachable too.
+    // Every difficulty card is reachable too, and holds its own words.
     for (const radio of await screen.getByRole('radio').all()) {
       const box = (await radio.boundingBox())!;
       expect(box.x).toBeGreaterThanOrEqual(0);
       expect(box.x + box.width).toBeLessThanOrEqual(390);
+      expect(await radio.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
     }
 
     // Tab from the name field to Start, then Enter starts.
@@ -443,15 +496,17 @@ test.describe('the logo banner', () => {
   });
 
   // Laptop screens: 1280x800, a 1366x768 screen's or a 1024x768 one's full
-  // height, and 1280x720 (about what a 1536x864 screen leaves under the browser's
-  // bars, and Playwright's own desktop size). The form's spacing tightens and the
+  // height, 1280x720 (about what a 1536x864 screen leaves under the browser's
+  // bars, and Playwright's own desktop size) and 1366x657. The form's spacing tightens and the
   // banner gives up height as the screen does, so the whole card still fits, the
   // town row included, with the banner never under 140 px.
   for (const { width, height, min, max } of [
     { width: 1280, height: 800, min: 160, max: 210 },
     { width: 1366, height: 768, min: 160, max: 210 },
     { width: 1024, height: 768, min: 160, max: 210 },
-    { width: 1280, height: 720, min: 140, max: 209 },
+    { width: 1280, height: 720, min: 160, max: 210 },
+    // A 1366x768 screen less the browser's bars.
+    { width: 1366, height: 657, min: 140, max: 209 },
   ]) {
     test(`fits the whole card on a ${width}x${height} laptop screen, the banner ${min}-${max} px tall`, async ({ page }) => {
       const errors = watchErrors(page);
@@ -477,9 +532,9 @@ test.describe('the logo banner', () => {
   }
 
   test('on a shorter laptop screen keeps a 140 px banner and scrolls the form under it, Start in view', async ({ page }) => {
-    // 1366x657: a 1366x768 screen less the browser's bars. Too short for the whole card.
+    // Too short for the whole card.
     const errors = watchErrors(page);
-    await page.setViewportSize({ width: 1366, height: 657 });
+    await page.setViewportSize({ width: 1366, height: 560 });
     await openWithStart(page, '/');
     await page.evaluate(() => document.fonts.ready);
     await bannerLogo(page);
@@ -487,7 +542,7 @@ test.describe('the logo banner', () => {
     expect(banner.img.height).toBeGreaterThanOrEqual(139.5);
     expect(banner.img.height).toBeLessThanOrEqual(141);
     expect(banner.dialog.top).toBeGreaterThanOrEqual(0);
-    expect(banner.dialog.bottom).toBeLessThanOrEqual(657);
+    expect(banner.dialog.bottom).toBeLessThanOrEqual(560);
     expect(banner.sideways).toBeLessThanOrEqual(0);
     const screen = startScreen(page);
     const start = screen.getByRole('button', { name: 'Start', exact: true });

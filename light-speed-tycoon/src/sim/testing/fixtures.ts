@@ -165,6 +165,8 @@ export interface TestStateOptions {
   rngSales?: number;
   /** Override rng.weather (default 24680). */
   rngWeather?: number;
+  /** Override rng.marketing (default 13579). */
+  rngMarketing?: number;
 }
 
 /**
@@ -174,7 +176,7 @@ export interface TestStateOptions {
  */
 export function makeTestState(city: City = makeGridCity(), opts: TestStateOptions = {}): GameState {
   const state = newGame(opts.seed ?? 1, { city });
-  state.rng = { events: opts.rngEvents ?? 12345, sales: opts.rngSales ?? 54321, weather: opts.rngWeather ?? 24680 };
+  state.rng = { events: opts.rngEvents ?? 12345, sales: opts.rngSales ?? 54321, weather: opts.rngWeather ?? 24680, marketing: opts.rngMarketing ?? 13579 };
   return state;
 }
 

@@ -53,8 +53,16 @@ describe('spanPanelModel', () => {
       ['aerial', true, stormRiskText(stormRisk(state, seg, 'aerial').repairCostPerYear)],
       ['underground', false, stormRiskText(stormRisk(state, seg, 'underground').repairCostPerYear)],
     ]);
+    // The pictures say the same: length, price, rent and exposure, and the repairs as two bars.
+    expect(model.street).toBe('1st St');
+    expect(model.glance.map((f) => f.pic).slice(0, 3)).toEqual(['ruler', 'coin', 'pole']);
+    expect(model.glance[1]!.value).toBe(model.facts.find((f) => f.label === 'Paid')!.value);
+    expect(model.glance[2]!.value).toBe(model.facts.find((f) => f.label === 'Pole rent')!.value);
+    expect(model.glance[3]!.value).toBe(model.facts.find((f) => f.label === 'Storm exposure')!.value);
+    expect(model.risk.map((r) => r.repairsPerYear)).toEqual([stormRisk(state, seg, 'aerial').repairCostPerYear, stormRisk(state, seg, 'underground').repairCostPerYear]);
     const quote = quoteConvert(state, span.id);
     expect(model.rebuild).toMatchObject({ label: `Rebuild underground: ${formatMoney(quote.cost)}`, ok: true, reasons: [] });
+    expect(model.rebuild?.cash).toEqual({ before: state.finance.cash, after: state.finance.cash - quote.cost });
     expect(model.rebuild?.rows.find((r) => r.label === 'Pole rent saved')?.value).toBe(`${formatMoney(quote.poleRentSaved)}/mo`);
     expect(model.rebuild?.rows.find((r) => r.label === 'Repairs avoided')?.value).toBe(`about ${formatMoney(quote.repairsAvoidedPerYear)} a year`);
   });
@@ -87,8 +95,8 @@ describe('spanPanelModel', () => {
       { when: formatDate(300), text: `Squall near ${stormAreaName(state.city, { x: 2, y: 0 })}` },
     ]);
     expect(model.status).toEqual([
-      { tone: 'danger', text: `Out of service: storm damage, 2 days to repair, ${formatMoney(1_500)}; 1 subscriber cut off` },
-      { tone: 'info', text: 'Being rebuilt underground: crews digging, 3 days left. The aerial cable serves until then.' },
+      { tone: 'danger', text: `Out of service: storm damage, 2 days to repair, ${formatMoney(1_500)}; 1 subscriber cut off`, short: 'Down for 2 days' },
+      { tone: 'info', text: 'Being rebuilt underground: crews digging, 3 days left. The aerial cable serves until then.', short: 'Burying: 3 days' },
     ]);
     expect(model.rebuild?.ok).toBe(false);
     expect(model.rebuild?.reasons).toEqual(['The cable on 1st St is already being rebuilt underground']);
@@ -101,6 +109,7 @@ describe('spanPanelModel', () => {
     expect(model.method).toBe('underground');
     expect(model.rebuild).toBeNull();
     expect(model.facts.find((f) => f.label === 'Pole rent')?.value).toBe('None');
+    expect(model.glance[2]).toMatchObject({ pic: 'noPoles', value: '$0' });
     expect(model.risk.find((r) => r.current)?.method).toBe('underground');
   });
 
@@ -112,6 +121,7 @@ describe('spanPanelModel', () => {
     const model = spanPanelModel(state, span.id)!;
     expect(exposureBand(segmentExposure(state.city, 0))).toBe('exposed');
     expect(model.facts.find((f) => f.label === 'Storm exposure')).toEqual({ label: 'Storm exposure', value: 'Exposed', tone: 'exposed', sub: 'storms hit here more' });
+    expect(model.glance[3]).toMatchObject({ value: 'Exposed', tone: 'bad' });
     const quote = quoteConvert(state, span.id);
     expect(quote.exposure).toBe('exposed');
     expect(model.rebuild?.rows.find((r) => r.label === 'Street exposure')).toEqual({ label: 'Street exposure', value: 'Exposed', tone: 'exposed', sub: 'where burying pays most' });

@@ -3,13 +3,36 @@
 // logo. The logo heads the card, outside the role="menu" list: it is not an
 // item, never takes focus, and the arrow keys move through the items alone.
 //
+// Each item is a picture and a word or two; what it does is its tooltip (and
+// read out).
+//
 // Owner: ui-economy workstream.
 
+import './menu.css';
 import { el } from './dom';
+import { pic } from './glance';
 import { logoImage } from './logo';
 
 /** The width the menu's logo is drawn at (style.css .menu-logo: its height times the logo's aspect ratio). */
 const LOGO_SIZES = '(max-height: 500px) 76px, 98px';
+
+/** Pictures only the menu needs, in the flat style of pictures.ts. */
+const picture = (body: string) => `<svg viewBox="0 0 32 32" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+const TRAY = '<path d="M5 18v6.4a3 3 0 003 3h16a3 3 0 003-3V18" fill="none" stroke="#5B6B8C" stroke-width="3.2"/>';
+const DRAWN = {
+  newTown: picture(
+    '<path d="M4 15h15v11a1.5 1.5 0 01-1.5 1.5h-12A1.5 1.5 0 014 26z" fill="#F6EBD3"/><path d="M2.6 15.6l8.9-8.4 8.9 8.4" fill="#F6B93B" stroke="#F6B93B" stroke-width="2.4"/><path d="M9.4 20h4.2v7.5H9.4z" fill="#D9951A"/><circle cx="24" cy="9" r="7" fill="#2E9E5B"/><path d="M24 5.6v6.8M20.6 9h6.8" stroke="#fff" stroke-width="2.4"/>',
+  ),
+  save: picture(
+    '<path d="M4 7a3 3 0 013-3h15.4L28 9.6V25a3 3 0 01-3 3H7a3 3 0 01-3-3z" fill="#8B6CFF"/><path d="M10 4h11v7.4a1.4 1.4 0 01-1.4 1.4h-8.2A1.4 1.4 0 0110 11.4z" fill="#F6EBD3"/><path d="M17 6h2.4v4.4H17z" fill="#6547DB"/><path d="M8.6 18.4A1.4 1.4 0 0110 17h12a1.4 1.4 0 011.4 1.4V28H8.6z" fill="#fff"/><path d="M12 21h8M12 24.4h5" stroke="#B9B4AA" stroke-width="1.8"/>',
+  ),
+  load: picture(
+    '<path d="M3 8a2.4 2.4 0 012.4-2.4h7l3 3.4h11.2A2.4 2.4 0 0129 11.4V24a2.6 2.6 0 01-2.6 2.6H5.6A2.6 2.6 0 013 24z" fill="#D9951A"/><path d="M3 14h26l-1.4 10.4a2.6 2.6 0 01-2.6 2.2H5.6A2.6 2.6 0 013 24z" fill="#F6B93B"/><path d="M16 24v-6M13 20.4l3-3 3 3" fill="none" stroke="#fff" stroke-width="2.6"/>',
+  ),
+  importFile: picture(`<path d="M16 14.4V4M11.6 8l4.4-4.4L20.4 8" fill="none" stroke="#6547DB" stroke-width="3.2"/>${TRAY}`),
+} as const;
+
+const drawn = (id: keyof typeof DRAWN) => el('span', { class: 'pic', html: DRAWN[id], attrs: { 'aria-hidden': 'true' } });
 
 export interface MenuActions {
   newGame(): void;
@@ -20,6 +43,8 @@ export interface MenuActions {
   /** Round 4: reopen the latest month-end briefing. */
   briefing(): void;
   rateCard(): void;
+  /** The step-by-step guide. */
+  guide(): void;
 }
 
 export class Menu {
@@ -39,12 +64,12 @@ export class Menu {
       this.fileInput.value = '';
       if (file) actions.importFile(file);
     });
-    const item = (label: string, detail: string, run: () => void) =>
+    const item = (image: HTMLElement, label: string, detail: string, run: () => void) =>
       el(
         'button',
         {
           class: 'btn menu-item',
-          attrs: { type: 'button', role: 'menuitem' },
+          attrs: { type: 'button', role: 'menuitem', title: detail },
           on: {
             click: () => {
               this.close();
@@ -52,20 +77,21 @@ export class Menu {
             },
           },
         },
-        [el('span', { class: 'menu-label', text: label }), el('span', { class: 'menu-detail', text: detail })],
+        [image, el('span', { class: 'menu-label', text: label }), el('span', { class: 'menu-detail visually-hidden', text: detail })],
       );
     this.root = el('div', { class: 'menu pill-card' }, [
       // Lazy: the menu starts hidden (and may never open in a resumed game), so
       // its logo file is fetched the first time the menu is shown, not at boot.
       el('div', { class: 'menu-brand' }, [logoImage('menu-logo', LOGO_SIZES, { loading: 'lazy' })]),
       el('div', { class: 'menu-items', attrs: { role: 'menu', 'aria-label': 'Game menu' } }, [
-        item('New game', 'A new company in a fresh town', actions.newGame),
-        item('Save', 'Keep this game in your browser', actions.save),
-        item('Load', 'Go back to your last save', actions.load),
-        item('Export', 'Download the game as a file', actions.exportFile),
-        item('Import', 'Open a downloaded game file', () => this.fileInput.click()),
-        item('Latest briefing', 'Last month at a glance, with advice', actions.briefing),
-        item('Rate card', 'What cable, gear and installs cost', actions.rateCard),
+        item(pic('bulb'), 'How to play', 'The game step by step', actions.guide),
+        item(drawn('newTown'), 'New game', 'A new company in a fresh town', actions.newGame),
+        item(drawn('save'), 'Save', 'Keep this game in your browser', actions.save),
+        item(drawn('load'), 'Load', 'Go back to your last save', actions.load),
+        item(pic('release'), 'Export', 'Download the game as a file', actions.exportFile),
+        item(drawn('importFile'), 'Import', 'Open a downloaded game file', () => this.fileInput.click()),
+        item(pic('calendar'), 'Latest briefing', 'Last month at a glance, with advice', actions.briefing),
+        item(pic('tag'), 'Rate card', 'What cable, gear and installs cost', actions.rateCard),
       ]),
       this.fileInput,
     ]);

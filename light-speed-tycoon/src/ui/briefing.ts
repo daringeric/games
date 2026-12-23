@@ -3,26 +3,22 @@
 // and a sheet shows how the period went; Continue picks the game up at the
 // speed the player had.
 //
-// Round 4c/4d (spec G, the owner's pick "Summary B + next step"): the first
-// view shows only the figures a player acts on, in plain words, top to
-// bottom: a header (the period and the company) and a one-line headline
-// chosen from the period's story; money in as one bar split by source;
-// money out as one stacked bar in three groups (running the business,
-// building fiber, loan payments), each group a button that opens its lines;
-// both bars on one scale; the cash card (went up or down, what is left, how
-// long it lasts or what building cost); the customers line with "See
-// customers"; at most two "Needs attention" lines with their buttons; and
-// the advisor's top card as "Your next step" (Show me / Not now) with the
-// rest behind "N more tips". Everything the round-4b briefing had that is
-// no longer on the first view is one tap away in "See the full books": the
-// glance tiles, the itemized money, every notice, the look ahead and the
-// frequency select, and (since the report panel became a small summary too)
-// "More figures" for the latest month: the KPIs, operations and bank figures
-// the panel used to list (panel.reportRows), each trade term beside its plain
-// meaning. The report panel opens these books on their own (openBooks): not
-// a month-end briefing, Close returns to the game. No jargon on the first
-// view (no leverage, covenant, DSCR, ARR, OCF, bps or ×); debt is never
-// success green.
+// The first view is read in three seconds (the owner: fewer words, more
+// pictures): the accountant's face with a mood to match, the month, how much
+// cash moved (an arrow, a sign and a color) and what is left; money in and
+// money out as two thick bars on one scale, each part a picture and an
+// amount (a tap on an amount opens its lines); the customers as people,
+// joined, left and a ring for the share of homes; a fuel gauge only while the
+// business burns cash; and one next step, said by the person whose job it is,
+// with the figure that matters and one button. Every sentence that left the
+// screen is still there for screen readers, and everything else is one tap
+// away in "See the full books": what needs attention, the glance tiles, the
+// itemized money, every notice, the look ahead, how often this shows, and
+// "More figures" for the latest month (panel.reportRows), each trade term
+// beside its plain meaning. The report panel opens these books on their own
+// (openBooks): not a month-end briefing, Close returns to the game. No jargon
+// on the first view (no leverage, covenant, DSCR, ARR, OCF, bps or ×); debt
+// is never success green.
 //
 // The data is advisor.buildBriefing (pure sim: Briefing.story, money, cash,
 // attention, advice); this file only turns it into words (summaryView, pure
@@ -30,8 +26,8 @@
 // figure) and DOM (BriefingSheet). Snoozes go through deps.dispatch
 // (snoozeAdvice), and a close-time briefing records what it showed
 // (noteAdviceShown) once per report. How often it shows is a per-browser
-// preference (localStorage 'lst:briefing'), never game state: every month
-// (default), every quarter, or only when something needs attention. Pages
+// preference (localStorage 'lst:briefing'), never game state: every month,
+// every quarter, or only at real trouble (default: troubles()). Pages
 // opened with ?debug=1 (every e2e test) start with it off unless the URL
 // asks for it with ?briefing=1 (the stored preference) or
 // ?briefing=<frequency>; the debug hook's setBriefing switches it too.
@@ -44,6 +40,7 @@ import { MONTH_ABBR, dateOf, formatDate } from '../sim/calendar';
 import { healthLevel } from '../sim/debt';
 import type {
   AdviceAction,
+  AdviceId,
   AdviceSeverity,
   AttentionItem,
   BankHealthLevel,
@@ -63,11 +60,15 @@ import type {
   MonthlyReport,
   Notice,
 } from '../sim/types';
+import { faceEl } from './cast';
+import type { CastId, Mood } from './cast';
 import { openSheet } from './confirm';
 import type { Sheet } from './confirm';
 import { DEBUG_PARAM } from './debugHook';
 import { el, icon } from './dom';
 import { formatMaybeMoney, formatMoney, formatMonthLong, formatNumber, formatPercent, formatPoints, formatSignedMoney, plural } from './format';
+import { factEl, flagEl, pic, stackEl } from './glance';
+import type { Fact, Flag, GlanceTone } from './glance';
 import { HEALTH_TONE, HEALTH_WORD, healthTitleOf } from './health';
 import type { HealthTone } from './health';
 import { ICONS } from './icons';
@@ -76,23 +77,25 @@ import type { ToastTone } from './overlays';
 // panel.ts imports this module's view model too: both use each other's exports only inside functions.
 import { reportRows, subscriberMovements } from './panel';
 import type { ReportRow } from './panel';
+import type { PictureId } from './pictures';
 
 // ---------------------------------------------------------------------------
 // The preference: how often the briefing shows
 // ---------------------------------------------------------------------------
 
-/** How often the briefing shows (the sheet's radio group). */
+/** How often the briefing shows (the sheet's picture tiles). */
 export type BriefingFrequency = 'monthly' | 'quarterly' | 'attention';
 /** A page's setting: a frequency, or 'off' (debug pages and tests, unless asked). */
 export type BriefingSetting = BriefingFrequency | 'off';
 
 export const BRIEFING_FREQUENCIES: readonly BriefingFrequency[] = ['monthly', 'quarterly', 'attention'];
-export const FREQUENCY_LABEL: Readonly<Record<BriefingFrequency, string>> = {
-  monthly: 'Every month',
-  quarterly: 'Every quarter',
-  attention: 'Only when something needs attention',
+/** Each choice as the sheet shows it: a picture, a word or two, and the whole of it as its tooltip. */
+export const FREQUENCY_LABEL: Readonly<Record<BriefingFrequency, { pic: PictureId; text: string; detail: string }>> = {
+  monthly: { pic: 'calendar', text: 'Monthly', detail: 'At every month close' },
+  quarterly: { pic: 'clock', text: 'Quarterly', detail: 'Every third month close: March, June, September and December' },
+  attention: { pic: 'warn', text: 'Only trouble', detail: 'Only when cash or the bank is in real trouble' },
 };
-export const DEFAULT_BRIEFING_FREQUENCY: BriefingFrequency = 'monthly';
+export const DEFAULT_BRIEFING_FREQUENCY: BriefingFrequency = 'attention';
 /** localStorage key of the preference. */
 export const BRIEFING_STORAGE_KEY = 'lst:briefing';
 /** URL parameter that turns briefings on for a debug page: '1' (the stored preference) or a frequency; '0' / 'off' turn them off. */
@@ -109,20 +112,57 @@ export function briefingSpan(setting: BriefingSetting): number {
   return setting === 'quarterly' ? QUARTER_MONTHS : 1;
 }
 
+/** Real trouble: what stops the game at a close when the player asked for trouble only. */
+export type Trouble =
+  /** Cash is below zero. */
+  | 'cashGone'
+  /** This close's loan payment was missed. */
+  | 'missedPayment'
+  /** The next loan payment is more than the cash expected then. */
+  | 'cannotPay'
+  /** The bank raised the interest, stopped the borrowing or called the loans, or its opinion got worse at this close. */
+  | 'bank'
+  /** Running the business empties the cash in under RUNWAY_TROUBLE_MONTHS months. */
+  | 'runway';
+
+export const RUNWAY_TROUBLE_MONTHS = 3;
+
+type TroubleFigures = Pick<Briefing, 'headline' | 'forward' | 'report' | 'previous'>;
+
+const STAGE_RANK: Readonly<Record<CovenantStage, number>> = { compliant: 0, warning: 1, penalty: 2, frozen: 3 };
+
+/**
+ * The trouble at a close, worst first; empty when it can wait. Money and the
+ * bank only: storms, full cabinets and the cable company's promos have their
+ * own faces on the map (events.ts), so they never stop the game.
+ */
+export function troubles(b: TroubleFigures): Trouble[] {
+  const out: Trouble[] = [];
+  if (b.headline.cash < 0) out.push('cashGone');
+  if (b.report.debt?.missedPayment) out.push('missedPayment');
+  if (b.forward.nextPayment > 0 && b.forward.projectedCash < 0) out.push('cannotPay');
+  const health = briefingHealth(b);
+  const now = STAGE_RANK[b.report.debt?.stage ?? 'compliant'];
+  const before = STAGE_RANK[b.previous?.debt?.stage ?? 'compliant'];
+  if (health.called || health.level === 'penalty' || health.level === 'frozen' || now > before) out.push('bank');
+  if (b.forward.runwayMonths !== null && b.forward.runwayMonths < RUNWAY_TROUBLE_MONTHS) out.push('runway');
+  return out;
+}
+
 /**
  * Whether the close of `report` gets a briefing at `setting`: monthly always;
  * quarterly at the close of a quarter's last month (Mar, Jun, Sep, Dec);
- * attention-only when the briefing says something needs attention (pass
- * null before building it: false); off never.
+ * attention-only at real trouble (troubles; pass null before building the
+ * briefing: false); off never.
  */
-export function briefingDue(report: Pick<MonthlyReport, 'month'>, briefing: Pick<Briefing, 'needsAttention'> | null, setting: BriefingSetting): boolean {
+export function briefingDue(report: Pick<MonthlyReport, 'month'>, briefing: TroubleFigures | null, setting: BriefingSetting): boolean {
   switch (setting) {
     case 'monthly':
       return true;
     case 'quarterly':
       return report.month % QUARTER_MONTHS === 0;
     case 'attention':
-      return briefing?.needsAttention === true;
+      return briefing !== null && troubles(briefing).length > 0;
     case 'off':
       return false;
   }
@@ -268,7 +308,7 @@ export function summaryKicker(b: Pick<Briefing, 'report' | 'span' | 'label'>, co
 export const STORY_HEADLINE: Readonly<Record<Exclude<BriefingStory, 'bank'>, string>> = {
   earned: 'You earned more than you spent',
   building: "You spent more than you earned, because you're building",
-  billsShort: "Your bills don't cover your running costs yet",
+  billsShort: "Customer bills don't cover your running costs yet",
 };
 
 /** The bank's health as the summary words it (the same words as the Bank and the HUD chip: ui/health.ts). */
@@ -367,7 +407,7 @@ export const MONEY_LINE_SHORT: Readonly<Record<MoneyLineKey, string>> = {
   install: 'installs',
   refund: 'refunds',
   interest: 'interest',
-  principal: 'paying back',
+  principal: 'loan payback',
 };
 
 /**
@@ -421,8 +461,6 @@ export interface BarSegment {
   value: string;
   /** Its length as a share of the shared scale (0..1). */
   share: number;
-  /** Its label is printed inside it (only the customer bills, alone and wide enough); otherwise a legend names it. */
-  inside: boolean;
 }
 
 export interface MoneyBar {
@@ -451,9 +489,6 @@ export interface MoneyGroupView {
   /** Its itemized lines, in MONEY_LINE_ORDER. */
   lines: MoneyLineView[];
 }
-
-/** Below this share of the scale a segment is too short to print its label inside. */
-export const BAR_LABEL_MIN_SHARE = 0.25;
 
 /** "$1,040 per home passed, target $1,000", or "No homes passed yet, target $1,000 each". */
 export function cppWords(cpp: number | null, target: number): string {
@@ -525,14 +560,11 @@ export function moneyBars(b: MoneyFigures): { scale: number; in: MoneyBar; out: 
     amount: l.amount,
     value: formatMoney(l.amount),
     share: share(l.amount),
-    inside: false,
   }));
-  const single = inSegments.length === 1 && inSegments[0]!.key === 'bills' && inSegments[0]!.share >= BAR_LABEL_MIN_SHARE;
-  if (single) inSegments[0]!.inside = true;
   const groups = moneyGroups(b);
   const outSegments: BarSegment[] = groups
     .filter((g) => g.total > 0)
-    .map((g) => ({ key: g.key, label: g.label, amount: g.total, value: g.value, share: share(g.total), inside: false }));
+    .map((g) => ({ key: g.key, label: g.label, amount: g.total, value: g.value, share: share(g.total) }));
   const describe = (name: string, total: number, segments: BarSegment[]) =>
     segments.length === 0 ? `${name} ${formatMoney(total)}.` : `${name} ${formatMoney(total)}: ${segments.map((s) => `${s.label} ${s.value}`).join(', ')}.`;
   return {
@@ -553,7 +585,8 @@ export function moneyBars(b: MoneyFigures): { scale: number; in: MoneyBar; out: 
       description: describe('Money out', money.out, outSegments),
       empty: money.out > 0 ? null : `Nothing went out this ${period}.`,
     },
-    inLegend: !single && inSegments.length > 0,
+    // Customer bills alone are the total itself.
+    inLegend: inSegments.length > 0 && !(inSegments.length === 1 && inSegments[0]!.key === 'bills'),
   };
 }
 
@@ -638,12 +671,12 @@ export function cashCard(b: Pick<Briefing, 'cash' | 'money' | 'story' | 'span'>)
       lines.push([{ text: "Building is your choice: without it you'd have made " }, { text: formatMoney(cash.withoutBuilding), strong: true }, { text: ` this ${period}.` }]);
     } else if (cash.withoutBuilding < 0) {
       lines.push([
-        { text: "Your bills don't cover your running costs yet: even without building you'd have lost " },
+        { text: "Customer bills don't cover your running costs yet: even without building you'd have lost " },
         { text: formatMoney(-cash.withoutBuilding), strong: true },
         { text: ` this ${period}.` },
       ]);
     } else {
-      lines.push([{ text: "Without building you'd have just broken even: your bills only just cover your running costs." }]);
+      lines.push([{ text: "Without building you'd have just broken even: customer bills barely cover your running costs." }]);
     }
   }
   return { headline, left, direction, lines };
@@ -726,11 +759,95 @@ export function attentionLine(item: AttentionItem): AttentionLine {
   return { kind: item.kind, text, button, action: item.action, tone };
 }
 
+/** The longest anyone may talk (docs/light-speed-tycoon/characters.md). */
+export const SAY_WORDS = 8;
+
+const wordCount = (text: string) => text.split(/\s+/).filter((w) => /[a-z\d]/i.test(w)).length;
+
+/** Who brings each kind of suggestion, what it is about, and what they say when its title is too long. */
+const STEP: Readonly<Record<AdviceId, { who: CastId; pic: PictureId; say: string }>> = {
+  paymentShort: { who: 'banker', pic: 'bank', say: 'Raise cash for the loan payment' },
+  loansCalled: { who: 'banker', pic: 'bank', say: 'Pay back what you owe' },
+  covenantCure: { who: 'banker', pic: 'bank', say: "Pass the bank's checks again" },
+  frozenSweep: { who: 'banker', pic: 'bank', say: 'Get your borrowing back' },
+  cashRunway: { who: 'accountant', pic: 'clock', say: 'Make your cash last' },
+  addSplitter: { who: 'engineer', pic: 'splitter', say: 'Add a splitter' },
+  addOltCard: { who: 'engineer', pic: 'dots', say: 'Add an OLT card' },
+  outages: { who: 'crew', pic: 'down', say: 'Cable is down' },
+  stormUnderground: { who: 'engineer', pic: 'ground', say: 'Put this cable underground' },
+  incumbentPromo: { who: 'rival', pic: 'megaphone', say: 'My cable is cheaper on your streets!' },
+  takeRate: { who: 'care', pic: 'house', say: 'Sign up more homes' },
+  pricing: { who: 'care', pic: 'tag', say: 'Change a plan price' },
+  lineup: { who: 'care', pic: 'tag', say: 'Offer a cheaper plan' },
+  support: { who: 'care', pic: 'happy', say: 'Change your support level' },
+  growCustomers: { who: 'care', pic: 'join', say: 'Sign up more homes' },
+  redCpp: { who: 'banker', pic: 'house', say: 'Build where homes cost less' },
+  firstBuild: { who: 'engineer', pic: 'cabinet', say: 'Light your first streets' },
+  expand: { who: 'engineer', pic: 'cabinet', say: 'Build your next cabinet' },
+};
+
+/** An advice title in at most SAY_WORDS words (the rival boasts instead): whole, else its first street only ("Elm St & 3rd Ave" is on the map anyway), else the kind's own words. */
+export function stepSays(a: Pick<Briefing['advice'][number], 'id' | 'title'>): string {
+  if (STEP[a.id].who === 'rival') return STEP[a.id].say;
+  if (wordCount(a.title) <= SAY_WORDS) return a.title;
+  const street = a.title.replace(/ & .*$/, '');
+  return wordCount(street) <= SAY_WORDS ? street : STEP[a.id].say;
+}
+
+/** What a suggestion costs each month rather than once. */
+const MONTHLY_COST = /^(support:|growCustomers:(marketing|referrals)$)/;
+
+/** The figure that matters for a suggestion: what it costs, else what it is about; null when a number says nothing. */
+export function stepFigure(a: Pick<Briefing['advice'][number], 'id' | 'key' | 'cost'>, b: StepFigures): Fact | null {
+  if (a.cost !== null && a.cost > 0) {
+    const monthly = MONTHLY_COST.test(a.key);
+    return { pic: 'coin', value: `${formatMoney(a.cost)}${monthly ? '/mo' : ''}`, cap: 'cost', label: monthly ? 'a month' : 'to do it' };
+  }
+  const { headline: h, forward: f } = b;
+  switch (a.id) {
+    case 'paymentShort':
+      return { pic: 'cash', value: formatMoney(f.projectedCash), cap: 'cash after payment', label: 'cash expected after the next loan payment', tone: f.projectedCash < 0 ? 'bad' : 'warn' };
+    case 'loansCalled':
+    case 'covenantCure':
+    case 'frozenSweep':
+      return { pic: 'cash', value: formatMoney(h.debt), cap: 'you owe', label: 'owed to the bank', tone: 'warn' };
+    case 'cashRunway':
+      return f.runwayMonths === null ? null : { pic: 'cash', value: shortMonths(f.runwayMonths), cap: 'cash lasts', label: 'until the cash is gone', tone: runwayTone(f.runwayMonths) };
+    case 'outages': {
+      const out = b.attention.find((i) => i.kind === 'outage')?.count ?? null;
+      return out === null ? null : { pic: 'air', value: formatNumber(out), cap: 'cables down', label: `cable ${out === 1 ? 'span' : 'spans'} out of service`, tone: 'bad' };
+    }
+    case 'takeRate':
+    case 'growCustomers':
+      return h.takeRate === null ? null : { pic: 'house', value: formatPercent(h.takeRate), cap: 'of homes buy', label: 'of the homes you pass buy from you' };
+    case 'redCpp':
+      return h.cpp === null ? null : { pic: 'coin', value: formatMoney(h.cpp), cap: 'cost per home', label: `per home passed; the target is ${formatMoney(h.cppTarget)}`, tone: 'warn' };
+    default:
+      return null;
+  }
+}
+
+type StepFigures = Pick<Briefing, 'headline' | 'forward' | 'attention'>;
+
+function stepMood(a: Pick<Briefing['advice'][number], 'id' | 'severity'>): Mood {
+  if (a.id === 'incumbentPromo') return 'delighted';
+  if (a.severity === 'urgent') return 'alarmed';
+  return a.severity === 'important' ? 'explaining' : 'friendly';
+}
+
 /** A suggestion as the summary shows it: the next step, or one of the more tips. */
 export interface StepCard {
-  /** Advice.key: what Not now snoozes. */
+  id: AdviceId;
+  /** Advice.key: what Later snoozes. */
   key: string;
   severity: AdviceSeverity;
+  who: CastId;
+  mood: Mood;
+  /** What it is about. */
+  pic: PictureId;
+  /** The title in at most SAY_WORDS words. */
+  say: string;
+  figure: Fact | null;
   title: string;
   why: string;
   /** The longer reasoning behind the card's own disclosure, or null. */
@@ -738,20 +855,26 @@ export interface StepCard {
   /** "Show me", "Open Pricing", ...: Advice.actionLabel. */
   actionLabel: string;
   action: AdviceAction;
-  /** Not now's tooltip: "Hide this for 3 months", or "until next month" for urgent advice. */
+  /** Later's tooltip: "Hide this for 3 months", or "until next month" for urgent advice. */
   snoozeHint: string;
 }
 
-/** How long Not now hides a suggestion: "Hide this for 3 months" (ADVICE_SNOOZE_MONTHS), or "Hide this until next month" (urgent: ADVICE_SNOOZE_URGENT_MONTHS). */
+/** How long Later hides a suggestion: "Hide this for 3 months" (ADVICE_SNOOZE_MONTHS), or "Hide this until next month" (urgent: ADVICE_SNOOZE_URGENT_MONTHS). */
 export function snoozeHint(severity: AdviceSeverity): string {
   const months = Math.max(1, severity === 'urgent' ? ADVICE_SNOOZE_URGENT_MONTHS : ADVICE_SNOOZE_MONTHS);
   return months === 1 ? 'Hide this until next month' : `Hide this for ${months} months`;
 }
 
-function stepCard(a: Briefing['advice'][number]): StepCard {
+function stepCard(a: Briefing['advice'][number], b: StepFigures): StepCard {
   return {
+    id: a.id,
     key: a.key,
     severity: a.severity,
+    who: STEP[a.id].who,
+    mood: stepMood(a),
+    pic: STEP[a.id].pic,
+    say: stepSays(a),
+    figure: stepFigure(a, b),
     title: a.title,
     why: a.why,
     detail: a.detail && a.detail.trim() ? a.detail : null,
@@ -768,28 +891,138 @@ export interface NextStepView {
   tips: StepCard[];
   /** "2 more tips" / "1 more tip", or null with none. */
   tipsLabel: string | null;
+  snoozed: number;
   /** "1 snoozed suggestion", or null with none. */
   snoozedText: string | null;
   /** Said instead of a card when there is no advice (never "Nothing pressing" while cash falls), else null. */
   empty: string | null;
+  /** The same in at most SAY_WORDS words, or null. */
+  emptySays: string | null;
 }
 
 /** "Your next step" and the more tips (spec G.7). */
-export function nextStep(b: Pick<Briefing, 'advice' | 'snoozed' | 'cash'>): NextStepView {
-  const cards = b.advice.map(stepCard);
+export function nextStep(b: Pick<Briefing, 'advice' | 'snoozed' | 'cash'> & StepFigures): NextStepView {
+  const cards = b.advice.map((a) => stepCard(a, b));
   const tips = cards.slice(1);
   let empty: string | null = null;
+  let emptySays: string | null = null;
   if (cards.length === 0) {
+    emptySays = b.cash.change < 0 ? 'No tips this time.' : 'Nothing pressing. Keep going!';
     empty = b.cash.change < 0 ? 'No suggestion right now. See the full books for where the money goes.' : 'Nothing pressing right now. Keep building and signing people up.';
   }
   return {
     next: cards[0] ?? null,
     tips,
     tipsLabel: tips.length > 0 ? plural(tips.length, 'more tip') : null,
+    snoozed: b.snoozed,
     snoozedText: b.snoozed > 0 ? plural(b.snoozed, 'snoozed suggestion') : null,
     empty,
+    emptySays,
   };
 }
+
+// --- The month at a glance -----------------------------------------------------
+
+/** "2 months", "3 years" from two years on, "<1 month". */
+function shortMonths(months: number): string {
+  if (months < 1) return '<1 month';
+  return months >= 24 ? plural(Math.round(months / 12), 'year') : plural(months, 'month');
+}
+
+const runwayTone = (months: number): GlanceTone => (months < RUNWAY_TROUBLE_MONTHS ? 'bad' : months <= 6 ? 'warn' : 'plain');
+
+/** The fuel gauge is full at a year of cash. */
+const GAUGE_FULL_MONTHS = 12;
+
+/** How long the cash lasts, drawn as a fuel gauge. */
+export interface FuelGauge {
+  /** Where the needle points (0 empty .. 1 full). */
+  at: number;
+  text: string;
+  label: string;
+  tone: GlanceTone;
+}
+
+/** The period in one look: the accountant's mood, the cash that moved, what is left and what to know about it. */
+export interface MonthLook {
+  mood: Mood;
+  direction: 'up' | 'down' | 'flat';
+  /** "+$1,200" / "-$4,479" / "$0" */
+  change: string;
+  /** Good, or bad; careful when the cash went into building, or only rose because it was borrowed. */
+  tone: GlanceTone;
+  left: Fact;
+  /** Why, in a word or two each: building, bills that do not cover the costs, the bank. */
+  flags: Flag[];
+  /** Only while running the business burns cash. */
+  fuel: FuelGauge | null;
+}
+
+/** The first view's top. Pure. */
+export function monthLook(b: Pick<Briefing, 'cash' | 'money' | 'story' | 'span'> & TroubleFigures): MonthLook {
+  const { cash } = b;
+  const trouble = troubles(b);
+  const health = briefingHealth(b);
+  const { direction } = cashHeadline(cash);
+  const borrowed = b.money.inLines.find((l) => l.key === 'borrowed')?.amount ?? 0;
+  const months = cash.runwayMonths;
+  const flags: Flag[] = [];
+  const headline = summaryHeadline(b);
+  if (trouble.includes('missedPayment')) flags.push({ pic: 'bank', text: 'Payment missed', tone: 'bad', detail: 'The loan payment at this close was missed' });
+  else if (trouble.includes('cannotPay')) flags.push({ pic: 'bank', text: 'Payment at risk', tone: 'bad', detail: `Not enough cash expected for the ${formatMoney(b.forward.nextPayment)} loan payment at the next month close` });
+  if (b.story === 'bank') flags.push({ pic: 'bank', text: health.called ? 'Loans called' : health.word, tone: health.tone === 'danger' ? 'bad' : 'warn', detail: `${headline.text}. ${health.text}` });
+  else if (flags.length > 0) {
+    // The payment is the news.
+  } else if (b.story === 'building') flags.push({ pic: 'digger', text: 'Building', tone: 'warn', detail: headline.text });
+  else if (b.story === 'billsShort') flags.push({ pic: 'people', text: 'Revenue too low', tone: 'warn', detail: headline.text });
+  const alarming = trouble.some((t) => t !== 'bank') || health.tone === 'danger';
+  return {
+    mood: alarming ? 'alarmed' : trouble.length > 0 || b.story === 'billsShort' || b.story === 'bank' ? 'worried' : b.story === 'building' ? 'explaining' : cash.change > 0 ? 'delighted' : 'friendly',
+    direction,
+    change: cash.change === 0 ? formatMoney(0) : formatSignedMoney(cash.change),
+    tone: direction === 'flat' ? 'plain' : direction === 'up' ? (cash.change > borrowed ? 'good' : 'plain') : b.story === 'building' ? 'warn' : 'bad',
+    left: { pic: 'cash', value: formatMoney(cash.end), cap: cash.end < 0 ? 'overdrawn' : 'cash left', label: cash.end < 0 ? 'overdrawn' : 'in the bank', ...(cash.end < 0 ? { tone: 'bad' as const } : {}) },
+    flags,
+    fuel:
+      months === null
+        ? null
+        : { at: Math.min(1, months / GAUGE_FULL_MONTHS), text: shortMonths(months), label: `At what running the business costs, your cash lasts ${months < 1 ? 'less than a month' : runwayPhrase(months)}`, tone: runwayTone(months) },
+  };
+}
+
+/** The customers in pictures: how many, who joined and left, and the share of homes. */
+export interface PeopleLook {
+  facts: Fact[];
+  /** Share of the homes you pass (0..1), or null with none passed. */
+  share: number | null;
+}
+
+/** Null without subscriber figures (an old report). A quarter has only its total change: one figure, joined or left. */
+export function peopleLook(b: Pick<Briefing, 'headline' | 'changes' | 'report' | 'span'>): PeopleLook | null {
+  const subs = b.headline.subscribers;
+  if (subs === null) return null;
+  const facts: Fact[] = [{ pic: 'people', value: formatNumber(subs), cap: subs === 1 ? 'customer' : 'customers', label: subs === 1 ? 'customer' : 'customers' }];
+  const joined = (n: number, label: string): Fact => ({ pic: 'join', value: `+${formatNumber(n)}`, cap: 'joined', label, tone: n > 0 ? 'good' : 'plain' });
+  const left = (n: number, label: string): Fact => ({ pic: 'leave', value: n > 0 ? `-${formatNumber(n)}` : '0', cap: 'left', label, tone: n > 0 ? 'bad' : 'plain' });
+  const stats = b.report.stats;
+  if (b.span === 1 && stats) {
+    facts.push(joined(stats.grossAdds, 'joined this month'), left(stats.churned + stats.lostService, 'left this month'));
+  } else {
+    const delta = b.changes.find((c) => c.key === 'subscribers')?.delta ?? null;
+    if (delta !== null) facts.push(delta < 0 ? left(-delta, `fewer than the ${periodOf(b)} before`) : joined(delta, `more than the ${periodOf(b)} before`));
+  }
+  return { facts, share: b.headline.takeRate };
+}
+
+/** A money line or group as a picture: people pay, crews run, diggers build, the bank lends and is paid. */
+export const MONEY_PIC: Readonly<Partial<Record<MoneyLineKey | MoneyGroupKey, PictureId>>> = {
+  bills: 'people',
+  borrowed: 'bank',
+  otherIn: 'refund',
+  running: 'wrench',
+  building: 'digger',
+  loans: 'bank',
+};
 
 // --- The full books ----------------------------------------------------------
 
@@ -1038,7 +1271,7 @@ function forwardRows(b: Briefing): ForwardRow[] {
     {
       key: 'runway',
       label: 'Cash lasts',
-      value: f.runwayMonths === null ? 'Not falling' : runwayPhrase(f.runwayMonths),
+      value: f.runwayMonths === null ? 'Not burning cash' : runwayPhrase(f.runwayMonths),
       detail: f.runwayMonths === null ? null : 'at what running the business costs each month',
       tone: f.runwayMonths === null ? null : f.runwayMonths <= 2 ? 'danger' : f.runwayMonths <= 6 ? 'warn' : null,
     },
@@ -1057,7 +1290,7 @@ function forwardRows(b: Briefing): ForwardRow[] {
       key: 'acceleration',
       label: 'Loans called',
       value: `everything due within ${plural(f.accelerationClosesLeft, 'close')}`,
-      detail: 'a close that cannot pay ends the game',
+      detail: 'if you cannot pay at month end, the game ends',
       tone: 'danger',
     });
   }
@@ -1095,14 +1328,18 @@ export interface SummaryView {
   kicker: string;
   period: PeriodWord;
   headline: SummaryHeadline;
+  look: MonthLook;
   bars: ReturnType<typeof moneyBars>;
   groups: MoneyGroupView[];
   cash: CashCardView;
   customers: Words | null;
+  people: PeopleLook | null;
+  /** Shown first in the full books. */
   attention: AttentionLine[];
   steps: NextStepView;
   books: BooksView;
-  needsAttention: boolean;
+  /** Real trouble at this close (troubles). */
+  trouble: Trouble[];
 }
 
 /** The whole summary for a briefing; `companyName` leads the header. Pure. */
@@ -1112,20 +1349,26 @@ export function summaryView(b: Briefing, companyName = ''): SummaryView {
     kicker: summaryKicker(b, companyName),
     period: periodOf(b),
     headline: summaryHeadline(b),
+    look: monthLook(b),
     bars: moneyBars(b),
     groups: moneyGroups(b),
     cash: cashCard(b),
     customers: customersLine(b),
+    people: peopleLook(b),
     attention: b.attention.map(attentionLine),
     steps: nextStep(b),
     books: booksView(b),
-    needsAttention: b.needsAttention,
+    trouble: troubles(b),
   };
 }
 
-/** Every string the first view shows (headline to footer, the group lines left closed and the more tips excepted), for the no-jargon check. */
+/** Every string of the first view, on screen or spoken (the group lines left closed and the more tips excepted), for the no-jargon check. */
 export function firstViewText(view: SummaryView): string[] {
-  const out: string[] = [view.kicker, view.headline.text];
+  const out: string[] = [view.kicker, view.headline.text, view.look.change];
+  const facts = [view.look.left, ...(view.people?.facts ?? []), ...(view.steps.next?.figure ? [view.steps.next.figure] : [])];
+  for (const f of facts) out.push(f.value, f.label);
+  for (const f of view.look.flags) out.push(f.text, f.detail ?? '');
+  if (view.look.fuel) out.push(view.look.fuel.text, view.look.fuel.label);
   if (view.headline.health) out.push(view.headline.health.text);
   for (const bar of [view.bars.in, view.bars.out]) {
     out.push(bar.value, bar.description);
@@ -1135,10 +1378,9 @@ export function firstViewText(view: SummaryView): string[] {
   for (const g of view.groups) out.push(g.label, g.value, g.sub, ...(g.note ? [g.note] : []));
   out.push(view.cash.headline, view.cash.left, ...view.cash.lines.map(wordsText));
   if (view.customers) out.push(wordsText(view.customers));
-  for (const a of view.attention) out.push(a.text, a.button);
-  const { next, tipsLabel, snoozedText, empty } = view.steps;
-  if (next) out.push(next.title, next.why, next.actionLabel);
-  for (const t of [tipsLabel, snoozedText, empty]) if (t) out.push(t);
+  const { next, tipsLabel, snoozedText, empty, emptySays } = view.steps;
+  if (next) out.push(next.say, next.title, next.why, next.actionLabel);
+  for (const t of [tipsLabel, snoozedText, empty, emptySays]) if (t) out.push(t);
   return out;
 }
 // ---------------------------------------------------------------------------
@@ -1266,14 +1508,41 @@ export type BriefingMode = 'summary' | 'books';
 
 const TONE_ICON: Readonly<Record<ToastTone, string>> = { ok: ICONS.spark, warn: ICONS.warning, err: ICONS.close };
 const ARROW: Readonly<Record<ChangeDirection, string>> = { up: '▲', down: '▼', flat: '•' };
-const ATTENTION_ICON: Readonly<Record<AttentionItem['kind'], string>> = {
-  bankStage: ICONS.bank,
-  bankWatch: ICONS.bank,
-  loansCalled: ICONS.bank,
-  outage: ICONS.storm,
-  storm: ICONS.storm,
-  cabinetFull: ICONS.cabinet,
+const ATTENTION_PIC: Readonly<Record<AttentionItem['kind'], PictureId>> = {
+  bankStage: 'bank',
+  bankWatch: 'bank',
+  loansCalled: 'bank',
+  outage: 'down',
+  storm: 'storm',
+  cabinetFull: 'cabinetFull',
 };
+
+/** The fuel gauge: red under three months, amber under six, green from there, and a needle. */
+function fuelEl(fuel: FuelGauge): HTMLElement {
+  const arc = (cls: string, from: number, to: number) => `<path class="${cls}" d="M5 24a19 19 0 0138 0" pathLength="100" stroke-dasharray="${to - from} 100" stroke-dashoffset="${-from}"/>`;
+  const low = (100 * RUNWAY_TROUBLE_MONTHS) / GAUGE_FULL_MONTHS;
+  return el('span', { class: `fact briefing-fuel${fuel.tone === 'plain' ? '' : ` is-${fuel.tone}`}`, attrs: { title: fuel.label } }, [
+    el('span', {
+      class: 'briefing-gauge',
+      attrs: { 'aria-hidden': 'true' },
+      html: `<svg viewBox="0 0 48 28">${arc('gauge-low', 0, low - 2)}${arc('gauge-mid', low, 2 * low - 2)}${arc('gauge-high', 2 * low, 100)}<g transform="rotate(${(fuel.at * 180 - 90).toFixed(0)} 24 24)"><path class="gauge-needle" d="M24 24V9"/></g><circle cx="24" cy="24" r="3.4"/></svg>`,
+    }),
+    stackEl(el('b', { class: 'num', text: fuel.text }), 'cash lasts'),
+    el('span', { class: 'visually-hidden', text: ` ${fuel.label}` }),
+  ]);
+}
+
+/** A share as a ring around a picture, the percentage, and the words that name it. `label` says in full what it is a share of. */
+export function shareRingEl(share: number, picture: PictureId, cap: string, label = ''): HTMLElement {
+  const full = (100 * Math.max(0, Math.min(1, share))).toFixed(1);
+  return el('span', { class: 'fact share-ring-fact', attrs: label ? { title: label } : {} }, [
+    el('span', { class: 'share-ring', attrs: { 'aria-hidden': 'true' } }, [
+      el('span', { html: `<svg viewBox="0 0 40 40"><circle class="ring-all" cx="20" cy="20" r="17"/><circle class="ring-share" cx="20" cy="20" r="17" pathLength="100" stroke-dasharray="${full} 100" transform="rotate(-90 20 20)"/></svg>` }),
+      pic(picture),
+    ]),
+    stackEl(el('b', { class: 'num', text: formatPercent(share) }), cap),
+  ]);
+}
 
 /** Ids for each render's headings and controls, unique on the page. */
 let renders = 0;
@@ -1299,8 +1568,6 @@ export class BriefingSheet {
   /** Reports whose close-time briefing recorded its suggestions (noteAdviceShown): never twice. */
   private readonly noted = new WeakSet<MonthlyReport>();
   private nextSection: HTMLElement | null = null;
-  /** Watches the money-in bar's inside label: when it no longer fits its segment, the legend names the segment instead. */
-  private labelFit: ResizeObserver | null = null;
 
   constructor(private readonly deps: BriefingSheetDeps) {}
 
@@ -1404,10 +1671,10 @@ export class BriefingSheet {
   }
 
   /**
-   * The header: the dialog's name (`name`: briefingTitle, or booksTitle for
-   * the books on their own; kept for screen readers and the tests, shown only
-   * to them), the period and company over the headline, and the bank's
-   * health under it when the bank leads.
+   * The header: the accountant's face with the month, how much cash moved and
+   * what is left. The dialog's name (`name`: briefingTitle, or booksTitle for
+   * the books on their own) and its description (the headline and the cash
+   * card's sentences) are for screen readers.
    */
   private header(sheet: Sheet, view: SummaryView, name: string): void {
     const heading = sheet.dialog.querySelector('.sheet-heading');
@@ -1415,26 +1682,27 @@ export class BriefingSheet {
     const subtitle = sheet.dialog.querySelector<HTMLElement>('.sheet-subtitle');
     if (!heading || !title || !subtitle) return;
     setTextOf(title, name);
-    let kicker = heading.querySelector<HTMLElement>('.briefing-kicker');
-    if (!kicker) {
-      kicker = el('p', { class: 'briefing-kicker' });
-      title.after(kicker);
-    }
-    setTextOf(kicker, view.kicker);
-    const { headline } = view;
-    subtitle.className = `sheet-subtitle briefing-headline${headline.tone ? ` tone-${headline.tone}` : ''}`;
-    subtitle.replaceChildren(
-      ...(headline.tone ? [icon(ICONS.warning, 'icon briefing-headline-icon')] : []),
-      el('span', { text: headline.text }),
+    const { headline, look } = view;
+    subtitle.className = 'sheet-subtitle briefing-headline visually-hidden';
+    setTextOf(subtitle, [headline.text, ...(headline.health ? [headline.health.text] : []), view.cash.headline, view.cash.left].join('. ').concat('.'));
+    heading.querySelector('.briefing-hero')?.remove();
+    const [period = '', company] = view.kicker.split(' · ');
+    subtitle.after(
+      el('div', { class: `briefing-hero is-${look.tone}` }, [
+        faceEl('accountant', look.mood, 'face-big'),
+        el('div', { class: 'briefing-hero-text' }, [
+          el('p', { class: 'briefing-kicker' }, [period, company ? el('span', { class: 'visually-hidden', text: ` · ${company}` }) : null]),
+          el('p', { class: 'briefing-hero-change', attrs: { title: headline.text } }, [
+            el('span', { class: 'briefing-hero-arrow', text: ARROW[look.direction], attrs: { 'aria-hidden': 'true' } }),
+            el('b', { class: 'num', text: look.change }),
+            el('small', { class: 'cap', text: look.direction === 'flat' ? 'no change in cash' : look.direction === 'up' ? 'more cash' : 'less cash', attrs: { 'aria-hidden': 'true' } }),
+          ]),
+          el('div', { class: 'facts briefing-hero-facts' }, [factEl(look.left), look.fuel ? fuelEl(look.fuel) : null]),
+          look.flags.length > 0 ? el('ul', { class: 'flags' }, look.flags.map(flagEl)) : null,
+        ]),
+      ]),
     );
-    heading.querySelector('.briefing-health')?.remove();
-    if (headline.health) {
-      const h = headline.health;
-      subtitle.after(
-        el('p', { class: `briefing-health health-${h.tone}` }, [icon(h.tone === 'ok' ? ICONS.spark : ICONS.warning, 'icon briefing-health-icon'), el('span', { text: h.text })]),
-      );
-    }
-    sheet.dialog.classList.toggle('briefing-attention', view.needsAttention);
+    sheet.dialog.classList.toggle('briefing-attention', view.trouble.length > 0);
   }
 
   /** Fill the body and the footer for the current mode; focus Continue (or, back from the books, the button that opened them; in the books, their heading). */
@@ -1453,9 +1721,7 @@ export class BriefingSheet {
       body.replaceChildren(
         this.moneyIn(view),
         this.moneyOut(view),
-        this.cash(view),
-        ...(view.customers ? [this.customers(view.customers)] : []),
-        ...(view.attention.length > 0 ? [this.attention(view)] : []),
+        ...(view.people ? [this.people(view.people, view.customers)] : []),
         this.nextSection,
       );
       const books = el('button', {
@@ -1509,12 +1775,12 @@ export class BriefingSheet {
     return `briefing-${name}-${this.renderId}`;
   }
 
+  /** A segment shows its picture where it is wide enough (briefing.css); the whole bar has its figures as its label. */
   private bar(bar: MoneyBar, kind: 'in' | 'out'): HTMLElement {
     const track = el('div', { class: `briefing-bar briefing-bar-${kind}`, attrs: { role: 'img', 'aria-label': bar.description } });
     for (const segment of bar.segments) {
-      const seg = el('span', { class: `briefing-seg seg-${segment.key}`, attrs: { 'data-key': segment.key } }, [
-        segment.inside ? el('span', { class: 'briefing-seg-label', text: segment.label }) : null,
-      ]);
+      const picture = MONEY_PIC[segment.key];
+      const seg = el('span', { class: `briefing-seg seg-${segment.key}`, attrs: { 'data-key': segment.key, title: `${segment.label} ${segment.value}` } }, [picture ? pic(picture) : null]);
       seg.style.width = percent(segment.share);
       track.append(seg);
     }
@@ -1532,135 +1798,84 @@ export class BriefingSheet {
   private moneyIn(view: SummaryView): HTMLElement {
     const id = this.id('in');
     const bar = view.bars.in;
-    const track = bar.empty ? null : this.bar(bar, 'in');
-    const label = track?.querySelector<HTMLElement>('.briefing-seg-label') ?? null;
-    // The legend, or (when the view puts the label inside its segment) a hidden
-    // fallback legend that takes over whenever that label would be cut short.
-    const legend =
-      view.bars.inLegend || label
+    return el('section', { class: 'briefing-money briefing-money-in', attrs: { 'aria-labelledby': id } }, [
+      this.moneyHead(id, 'Money in', bar.value, 'in', bar.segments.some((seg) => seg.key === 'borrowed')),
+      bar.empty ? el('p', { class: 'briefing-empty visually-hidden', text: bar.empty }) : this.bar(bar, 'in'),
+      // One source is the total itself; more are told apart by picture and amount.
+      view.bars.inLegend
         ? el(
             'ul',
             { class: 'briefing-in-legend' },
             bar.segments.map((s) =>
-              el('li', { attrs: { 'data-key': s.key } }, [
-                el('span', { class: `briefing-swatch seg-${s.key}`, attrs: { 'aria-hidden': 'true' } }),
-                el('span', { text: s.label }),
-                el('span', { class: 'num', text: s.value }),
+              el('li', { class: `briefing-part-chip chip-${s.key}`, attrs: { 'data-key': s.key, title: s.label } }, [
+                el('i', { class: `briefing-swatch seg-${s.key}`, attrs: { 'aria-hidden': 'true' } }),
+                pic(MONEY_PIC[s.key] ?? 'coin'),
+                el('span', { class: 'stack' }, [el('b', { class: 'num', text: s.value }), ' ', el('small', { class: 'cap', text: s.label })]),
               ]),
             ),
           )
-        : null;
-    this.labelFit?.disconnect();
-    this.labelFit = null;
-    if (label && legend && !view.bars.inLegend) {
-      legend.hidden = true;
-      this.fitLabel(label, legend);
-    }
-    return el('section', { class: 'briefing-money briefing-money-in', attrs: { 'aria-labelledby': id } }, [
-      this.moneyHead(id, 'Money in', bar.value, 'in', bar.segments.some((seg) => seg.key === 'borrowed')),
-      bar.empty ? el('p', { class: 'briefing-empty', text: bar.empty }) : track,
-      legend,
+        : null,
     ]);
   }
 
-  /**
-   * Text is never clipped: the inside label shows only while its segment is
-   * wide enough for it (a phone's 25-39% segment is not); otherwise it hides
-   * and the legend under the bar names the segment. Measured on layout and on
-   * every resize (a phone turning), from the label's own width.
-   */
-  private fitLabel(label: HTMLElement, legend: HTMLElement): void {
-    const fit = () => {
-      if (!label.isConnected) return;
-      label.hidden = false;
-      const clipped = label.scrollWidth > label.clientWidth + 0.5;
-      label.hidden = clipped;
-      legend.hidden = !clipped;
-    };
-    if (typeof ResizeObserver === 'undefined') {
-      requestAnimationFrame(fit);
-      return;
-    }
-    const segment = label.parentElement;
-    this.labelFit = new ResizeObserver(fit);
-    this.labelFit.observe(segment ?? label);
-  }
-
+  /** Money out: each part's picture and amount is a button that says what it is and opens its lines. */
   private moneyOut(view: SummaryView): HTMLElement {
     const id = this.id('out');
     const bar = view.bars.out;
+    const open = view.groups.filter((group) => group.total > 0);
     return el('section', { class: 'briefing-money briefing-money-out', attrs: { 'aria-labelledby': id } }, [
       this.moneyHead(id, 'Money out', bar.value, 'out'),
-      bar.empty ? el('p', { class: 'briefing-empty', text: bar.empty }) : this.bar(bar, 'out'),
-      el(
-        'ul',
-        { class: 'briefing-legend' },
-        view.groups.map((group) => {
-          const linesId = this.id(`lines-${group.key}`);
-          const lines = el(
-            'dl',
-            { class: 'briefing-group-lines', attrs: { id: linesId, hidden: '' } },
-            group.lines.map((line) =>
-              el('div', { class: 'briefing-line', attrs: { 'data-key': line.key } }, [
-                el('dt', { text: line.label }),
-                el('dd', { class: 'num', text: line.value }),
-              ]),
-            ),
-          );
-          const button = el(
-            'button',
-            {
-              class: 'briefing-group',
-              attrs: { type: 'button', 'aria-expanded': 'false', 'aria-controls': linesId, 'data-key': group.key },
-              on: {
-                click: () => {
-                  const open = button.getAttribute('aria-expanded') !== 'true';
-                  button.setAttribute('aria-expanded', String(open));
-                  lines.hidden = !open;
+      bar.empty ? el('p', { class: 'briefing-empty visually-hidden', text: bar.empty }) : this.bar(bar, 'out'),
+      open.length === 0
+        ? null
+        : el(
+            'ul',
+            { class: 'briefing-legend' },
+            open.map((group) => {
+              const linesId = this.id(`lines-${group.key}`);
+              const lines = el('div', { class: 'briefing-group-lines', attrs: { id: linesId, hidden: '' } }, [
+                el('p', { class: 'briefing-group-name' }, [pic(MONEY_PIC[group.key] ?? 'coin'), el('b', { text: group.label })]),
+                this.lineList(group.lines, 'briefing-lines-group'),
+                group.note ? el('p', { class: 'briefing-group-note', text: group.note }) : null,
+              ]);
+              const button = el(
+                'button',
+                {
+                  class: 'briefing-group briefing-part-chip',
+                  attrs: { type: 'button', 'aria-expanded': 'false', 'aria-controls': linesId, 'data-key': group.key, title: `${group.label}: ${group.sub}` },
+                  on: {
+                    click: () => {
+                      const opening = button.getAttribute('aria-expanded') !== 'true';
+                      button.setAttribute('aria-expanded', String(opening));
+                      lines.hidden = !opening;
+                    },
+                  },
                 },
-              },
-            },
-            [
-              el('span', { class: 'briefing-group-name' }, [
-                el('span', { class: `briefing-swatch seg-${group.key}`, attrs: { 'aria-hidden': 'true' } }),
-                el('span', { text: group.label }),
-                el('span', { class: 'briefing-chevron', attrs: { 'aria-hidden': 'true' } }),
-              ]),
-              el('span', { class: 'num briefing-group-total', text: group.value }),
-              el('span', { class: 'briefing-group-sub', text: group.sub }),
-              group.note ? el('span', { class: 'briefing-group-note', text: group.note }) : null,
-            ],
-          );
-          if (group.lines.length === 0) button.disabled = true;
-          return el('li', { class: `briefing-group-item group-${group.key}` }, [button, lines]);
-        }),
-      ),
+                [
+                  el('i', { class: `briefing-swatch seg-${group.key}`, attrs: { 'aria-hidden': 'true' } }),
+                  pic(MONEY_PIC[group.key] ?? 'coin'),
+                  el('span', { class: 'stack' }, [el('b', { class: 'num briefing-group-total', text: group.value }), ' ', el('small', { class: 'cap', text: group.label })]),
+                  el('span', { class: 'visually-hidden', text: `: ${group.sub}` }),
+                  el('span', { class: 'briefing-chevron', attrs: { 'aria-hidden': 'true' } }),
+                ],
+              );
+              return el('li', { class: `briefing-group-item group-${group.key}` }, [button, lines]);
+            }),
+          ),
     ]);
   }
 
-  private cash(view: SummaryView): HTMLElement {
-    const id = this.id('cash');
-    const c = view.cash;
-    return el('section', { class: `briefing-cash cash-${c.direction}`, attrs: { 'aria-labelledby': id } }, [
-      el('div', { class: 'briefing-cash-head' }, [
-        el('h3', { class: 'briefing-cash-title', text: c.headline, attrs: { id } }),
-        el('span', { class: 'num briefing-cash-left', text: c.left }),
-      ]),
-      ...c.lines.map((line) => el('p', { class: 'briefing-cash-line' }, wordsNodes(line))),
-    ]);
-  }
-
-  private customers(words: Words): HTMLElement {
-    return el('p', { class: 'briefing-customers' }, [
-      icon(ICONS.users, 'icon briefing-customers-icon'),
-      el('span', { class: 'briefing-customers-text' }, wordsNodes(words)),
-      el('button', {
-        class: 'btn briefing-link briefing-see-customers',
-        text: 'See customers',
-        attrs: { type: 'button' },
+  /** The customers: a row of pictures and figures that opens the Customers dashboard. */
+  private people(look: PeopleLook, words: Words | null): HTMLElement {
+    return el(
+      'button',
+      {
+        class: 'briefing-people',
+        attrs: { type: 'button', 'aria-label': `See customers: ${words ? wordsText(words) : ''}`.trim(), title: 'See customers' },
         on: { click: () => this.finish({ kind: 'action', action: SEE_CUSTOMERS }) },
-      }),
-    ]);
+      },
+      [...look.facts.map(factEl), look.share === null ? null : shareRingEl(look.share, 'houseCustomer', 'of homes passed', 'Share of the homes you pass that buy from you'), el('span', { class: 'briefing-chevron is-side', attrs: { 'aria-hidden': 'true' } })],
+    );
   }
 
   private attention(view: SummaryView): HTMLElement {
@@ -1672,7 +1887,7 @@ export class BriefingSheet {
         {},
         view.attention.map((line) =>
           el('li', { class: `briefing-alert alert-${line.tone}`, attrs: { 'data-kind': line.kind } }, [
-            icon(ATTENTION_ICON[line.kind], 'icon briefing-alert-icon'),
+            pic(ATTENTION_PIC[line.kind], 'briefing-alert-icon'),
             el('span', { class: 'briefing-alert-text', text: line.text }),
             el('button', {
               class: 'btn sheet-secondary briefing-alert-action',
@@ -1697,52 +1912,70 @@ export class BriefingSheet {
       onSnooze
         ? el('button', {
             class: 'btn briefing-snooze',
-            text: 'Not now',
-            attrs: { type: 'button', 'aria-label': `Not now: ${card.title}`, title: card.snoozeHint },
+            text: 'Later',
+            attrs: { type: 'button', 'aria-label': `Later: ${card.title}`, title: card.snoozeHint },
             on: { click: onSnooze },
           })
         : null,
     ]);
   }
 
-  /** "Your next step" and the more tips (Not now snoozes through deps.dispatch, then this section re-renders in place). */
+  /** Who says it, what they say (at most SAY_WORDS words) and the figure that matters; the reasons are behind the "?". */
+  private stepText(card: StepCard, label: HTMLElement | null): HTMLElement {
+    return el('div', { class: 'briefing-card-top' }, [
+      faceEl(card.who, card.mood, label ? 'face-big' : ''),
+      el('div', { class: 'briefing-card-text' }, [
+        label,
+        el('h4', { class: 'briefing-card-title', attrs: { title: card.title } }, [
+          el('span', { text: card.say, attrs: card.say === card.title ? {} : { 'aria-hidden': 'true' } }),
+          card.say === card.title ? null : el('span', { class: 'visually-hidden', text: card.title }),
+        ]),
+        el('div', { class: 'facts briefing-card-facts' }, [pic(card.pic, 'briefing-card-pic'), card.figure ? factEl(card.figure) : null]),
+      ]),
+      el('details', { class: 'briefing-card-detail' }, [
+        el('summary', { attrs: { 'aria-label': 'More about this', title: 'More about this' } }, [el('span', { text: '?', attrs: { 'aria-hidden': 'true' } })]),
+        el('p', { class: 'briefing-card-why', text: card.why }),
+        card.detail ? el('p', { text: card.detail }) : null,
+      ]),
+    ]);
+  }
+
+  /** "Your next step" and the more tips (Later snoozes through deps.dispatch, then this section re-renders in place). */
   private next(view: SummaryView, tipsOpen = false): HTMLElement {
     const id = this.id('next');
-    const { next, tips, tipsLabel, snoozedText, empty } = view.steps;
+    const { next, tips, tipsLabel, snoozedText, empty, emptySays } = view.steps;
     const canSnooze = this.deps.dispatch !== undefined && this.deps.rebuild !== undefined;
     const children: (Node | null)[] = [];
     if (next) {
       children.push(
         el('div', { class: `briefing-card briefing-card-main severity-${next.severity}`, attrs: { 'data-key': next.key } }, [
-          el('div', { class: 'briefing-card-text' }, [
-            el('h3', { class: 'briefing-step-label', text: 'Your next step', attrs: { id, tabindex: '-1' } }),
-            el('h4', { class: 'briefing-card-title', text: next.title }),
-            el('p', { class: 'briefing-card-why', text: next.why }),
-            next.detail
-              ? el('details', { class: 'briefing-card-detail' }, [el('summary', { text: 'More about this' }), el('p', { text: next.detail })])
-              : null,
-          ]),
+          this.stepText(next, el('h3', { class: 'briefing-step-label', text: 'Your next step', attrs: { id, tabindex: '-1' } })),
           this.stepActions(next, canSnooze ? () => this.snooze(next.key, 'main', 0) : null),
         ]),
       );
     } else {
-      children.push(el('h3', { class: 'briefing-step-label', text: 'Your next step', attrs: { id, tabindex: '-1' } }), el('p', { class: 'briefing-empty', text: empty ?? '' }));
+      children.push(
+        el('div', { class: 'briefing-card briefing-card-main' }, [
+          el('div', { class: 'briefing-card-top' }, [
+            faceEl('engineer', 'friendly', 'face-big'),
+            el('div', { class: 'briefing-card-text' }, [
+              el('h3', { class: 'briefing-step-label', text: 'Your next step', attrs: { id, tabindex: '-1' } }),
+              el('p', { class: 'briefing-card-title', text: emptySays ?? '', attrs: { title: empty ?? '' } }),
+              el('p', { class: 'briefing-empty visually-hidden', text: empty ?? '' }),
+            ]),
+          ]),
+        ]),
+      );
     }
     if (tipsLabel) {
       const details = el('details', { class: 'briefing-tips' }, [
-        el('summary', { class: 'briefing-tips-summary', text: tipsLabel }),
+        el('summary', { class: 'briefing-tips-summary', attrs: { 'aria-label': tipsLabel, title: tipsLabel } }, [pic('bulb'), el('b', { text: tipsLabel })]),
         el(
           'ol',
           { class: 'briefing-tip-list' },
           tips.map((card, index) =>
             el('li', { class: `briefing-card briefing-card-tip severity-${card.severity}`, attrs: { 'data-key': card.key } }, [
-              el('div', { class: 'briefing-card-text' }, [
-                el('h4', { class: 'briefing-card-title', text: card.title }),
-                el('p', { class: 'briefing-card-why', text: card.why }),
-                card.detail
-                  ? el('details', { class: 'briefing-card-detail' }, [el('summary', { text: 'More about this' }), el('p', { text: card.detail })])
-                  : null,
-              ]),
+              this.stepText(card, null),
               this.stepActions(card, canSnooze ? () => this.snooze(card.key, 'tip', index) : null),
             ]),
           ),
@@ -1751,11 +1984,11 @@ export class BriefingSheet {
       details.open = tipsOpen;
       children.push(details);
     }
-    if (snoozedText) children.push(el('p', { class: 'briefing-snoozed', text: snoozedText }));
+    if (snoozedText) children.push(el('p', { class: 'briefing-snoozed', attrs: { title: snoozedText } }, [pic('clock', 'pic-small'), el('span', { text: snoozedText })]));
     return el('section', { class: 'briefing-next', attrs: { 'aria-labelledby': id } }, children);
   }
 
-  /** Not now: the command, then "Your next step" re-rendered in place from a rebuilt briefing, focus kept nearby. */
+  /** Later: the command, then "Your next step" re-rendered in place from a rebuilt briefing, focus kept nearby. */
   private snooze(key: string, where: 'main' | 'tip', index: number): void {
     const entry = this.current;
     const shown = this.shown;
@@ -1765,7 +1998,6 @@ export class BriefingSheet {
     if (!fresh) return;
     this.shown = fresh;
     const view = summaryView(fresh, this.companyName);
-    entry.sheet.dialog.classList.toggle('briefing-attention', view.needsAttention);
     const wasOpen = this.nextSection?.querySelector<HTMLDetailsElement>('.briefing-tips')?.open ?? false;
     const section = this.next(view, where === 'tip' && wasOpen);
     this.nextSection?.replaceWith(section);
@@ -1790,12 +2022,13 @@ export class BriefingSheet {
         el('h3', { text: 'The full books', attrs: { id, tabindex: '-1' } }),
         books.comparedWith ? el('span', { class: 'briefing-vs', text: `▲▼ against ${books.comparedWith}` }) : null,
       ]),
-      this.frequency(),
+      ...(view.attention.length > 0 ? [this.attention(view)] : []),
       this.tiles(books),
-      this.booksMoney(books, quarter),
+      this.booksMoney(view, quarter),
       this.more(books),
       this.notices(books, quarter),
       this.forward(books),
+      this.frequency(),
     ]);
   }
 
@@ -1816,21 +2049,21 @@ export class BriefingSheet {
     ]);
   }
 
-  /** How often it shows, a compact select (kept in this browser). */
+  /** How often it shows: three pictures to pick from (kept in this browser). */
   private frequency(): HTMLElement {
-    const id = this.id('frequency');
-    const select = el(
-      'select',
-      { class: 'field briefing-frequency-select', attrs: { id, title: 'Kept in this browser. Reopen the latest briefing from the menu.' } },
-      BRIEFING_FREQUENCIES.map((frequency) => el('option', { text: FREQUENCY_LABEL[frequency], attrs: { value: frequency } })),
-    );
-    select.value = this.deps.preference.frequency;
-    select.addEventListener('change', () => {
-      const value = select.value;
-      if (!isBriefingFrequency(value)) return;
-      if (!this.deps.preference.choose(value)) this.deps.onStoreFailed?.();
-    });
-    return el('div', { class: 'briefing-frequency' }, [el('label', { text: 'Show this briefing', attrs: { for: id } }), select]);
+    const name = this.id('frequency');
+    return el('fieldset', { class: 'briefing-frequency', attrs: { role: 'radiogroup', title: 'Kept in this browser. Reopen the latest briefing from the menu.' } }, [
+      el('legend', { text: 'Show this briefing' }),
+      ...BRIEFING_FREQUENCIES.map((frequency) => {
+        const { pic: picture, text, detail } = FREQUENCY_LABEL[frequency];
+        const input = el('input', { class: 'visually-hidden', attrs: { type: 'radio', name, value: frequency } });
+        input.checked = this.deps.preference.frequency === frequency;
+        input.addEventListener('change', () => {
+          if (input.checked && !this.deps.preference.choose(frequency)) this.deps.onStoreFailed?.();
+        });
+        return el('label', { class: 'briefing-often', attrs: { title: detail } }, [input, pic(picture), el('span', { text }), el('span', { class: 'visually-hidden', text: `: ${detail}` })]);
+      }),
+    ]);
   }
 
   private tiles(books: BooksView): HTMLElement {
@@ -1879,7 +2112,8 @@ export class BriefingSheet {
     );
   }
 
-  private booksMoney(books: BooksView, quarter: boolean): HTMLElement {
+  private booksMoney(view: SummaryView, quarter: boolean): HTMLElement {
+    const { books } = view;
     const changes =
       books.changes.length === 0
         ? null
@@ -1911,6 +2145,7 @@ export class BriefingSheet {
         el('span', { text: 'Cash change' }),
         el('span', { class: `num${books.netNegative ? ' negative' : ''}`, text: books.net }),
       ]),
+      ...view.cash.lines.map((line) => el('p', { class: 'briefing-cash-line' }, wordsNodes(line))),
     ]);
   }
 

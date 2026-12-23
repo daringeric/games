@@ -1,4 +1,5 @@
-// Modal dialogs: the confirmation for actions that replace the town in play,
+// Modal dialogs: the confirmation for actions that replace the town in play
+// (a face, the question, the figures; the sentence behind a "?"),
 // and the shared sheet the pricing, milestones, rate card and game-over
 // dialogs are built on. Both use a native <dialog> opened with showModal(), so
 // the rest of the page is inert while one is open (focus stays inside it, and
@@ -11,12 +12,39 @@
 //
 // Owner: ui-economy workstream.
 
+import './dialogs.css';
+import { faceEl } from './cast';
+import type { CastId, Mood } from './cast';
 import { el, icon } from './dom';
+import { factEl, pic } from './glance';
+import type { Fact } from './glance';
 import { ICONS } from './icons';
 
+let explainIds = 0;
+
+/** Sentences behind a "?": always read out by a screen reader, shown by a tap. */
+export function explain(about: string, sentences: Node[]): { button: HTMLElement; block: HTMLElement } {
+  const block = el('div', { class: 'explain visually-hidden', attrs: { id: `explain-${++explainIds}` } }, sentences);
+  const button = el('button', { class: 'btn explain-button', attrs: { type: 'button', 'aria-expanded': 'false', 'aria-controls': block.id, 'aria-label': `About ${about}`, title: `About ${about}` } }, [
+    el('span', { text: '?', attrs: { 'aria-hidden': 'true' } }),
+  ]);
+  button.addEventListener('click', () => {
+    const open = block.classList.toggle('visually-hidden') === false;
+    button.setAttribute('aria-expanded', String(open));
+  });
+  return { button, block };
+}
+
 export interface ConfirmOptions {
+  /** The question: the one line on screen. */
   title: string;
+  /** What would happen, in full: behind the "?", and read out with the question. */
   detail: string;
+  /** The figures that matter, e.g. the game that would take over. */
+  facts?: Fact[];
+  /** Who asks (default: the engineer, whose town it is). */
+  who?: CastId;
+  mood?: Mood;
   confirmLabel: string;
   cancelLabel?: string;
 }
@@ -27,9 +55,17 @@ export function confirmDialog(opts: ConfirmOptions): Promise<boolean> {
     const ok = el('button', { class: 'btn confirm-ok', text: opts.confirmLabel, attrs: { type: 'button' } });
     const title = el('h2', { class: 'confirm-title', text: opts.title, attrs: { id: 'confirm-title' } });
     const detail = el('p', { class: 'confirm-detail', text: opts.detail, attrs: { id: 'confirm-detail' } });
+    const about = explain('this', [detail]);
     const dialog = el('dialog', { class: 'confirm pill-card', attrs: { 'aria-labelledby': 'confirm-title', 'aria-describedby': 'confirm-detail' } }, [
-      title,
-      detail,
+      el('div', { class: 'confirm-ask' }, [
+        faceEl(opts.who ?? 'engineer', opts.mood ?? 'worried', 'face-big'),
+        el('div', { class: 'confirm-words' }, [
+          title,
+          el('div', { class: 'facts' }, [...(opts.facts ?? []).map(factEl), el('span', { class: 'flag is-warn' }, [pic('warn'), "Can't be undone"])]),
+        ]),
+        about.button,
+      ]),
+      about.block,
       el('div', { class: 'confirm-actions' }, [cancel, ok]),
     ]);
 

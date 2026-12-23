@@ -111,16 +111,16 @@ export function wordHint(hint: FundingHint, cash: number): string | undefined {
       return undefined;
     case 'draw':
       return coversCost
-        ? `${keep}draw ${formatMoney(hint.draw)} from your credit line to keep one`
+        ? `${keep}draw ${formatMoney(hint.draw)} from your credit line to keep that cushion`
         : `Draw ${formatMoney(hint.draw)} from your credit line to afford it and keep a ${cushion} cushion`;
     case 'term':
       return coversCost
-        ? `${keep}${termLoanWords(hint)} in the Bank would keep one`
+        ? `${keep}${termLoanWords(hint)} in the Bank would keep that cushion`
         : `Take ${termLoanWords(hint)} in the Bank to afford it and keep a ${cushion} cushion (the credit line can't safely cover it)`;
     case 'drawAndTerm':
       return (
         `${coversCost ? keep : ''}${coversCost ? 'draw' : 'Draw'} ${formatMoney(hint.draw)} from your credit line and take ${termLoanWords(hint)} in the Bank ` +
-        `${coversCost ? 'to keep one' : `to afford it and keep a ${cushion} cushion`}`
+        `${coversCost ? 'to keep that cushion' : `to afford it and keep a ${cushion} cushion`}`
       );
     case 'short': {
       const parts: string[] = [];
@@ -134,7 +134,7 @@ export function wordHint(hint: FundingHint, cash: number): string | undefined {
       const most = hint.draw + hint.termLoan;
       const short = formatMoney(Math.max(0, hint.shortfall - most));
       return coversCost
-        ? `${keep}the most the bank can safely lend now is ${formatMoney(most)} (${parts.join(' and ')}), ${short} short of a full one`
+        ? `${keep}the most the bank can safely lend now is ${formatMoney(most)} (${parts.join(' and ')}), ${short} short of a full cushion`
         : `The most the bank can safely lend now is ${formatMoney(most)} (${parts.join(' and ')}): ${short} short of affording it with a ${cushion} cushion`;
     }
   }

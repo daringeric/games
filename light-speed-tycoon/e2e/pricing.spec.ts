@@ -18,6 +18,7 @@ import {
   INCUMBENT_DOWN_MBPS,
   INCUMBENT_PRICE,
   INCUMBENT_PROMO_DISCOUNT,
+  INCUMBENT_UP_MBPS,
   RETENTION_PERCENT_OFF,
   PROMO_MAX_MONTHS,
   PROMO_MAX_PERCENT_OFF,
@@ -82,7 +83,12 @@ test('the pricing panel previews and applies prices, shows a rejection, and link
   await pricingButton.click();
   const dialog = page.getByRole('dialog', { name: 'Pricing', exact: true });
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText(`Incumbent cable: ${INCUMBENT_DOWN_MBPS} Mbps for ${money(INCUMBENT_PRICE)}/mo`);
+  // Who you are up against, and what their price buys.
+  const rival = dialog.getByRole('region', { name: 'The cable company' });
+  await expect(rival).toBeVisible();
+  await expect(rival.locator('.rival-plan')).toHaveText(`${INCUMBENT_DOWN_MBPS} Mbps`);
+  await expect(rival.locator('.speeds')).toContainText(`${INCUMBENT_UP_MBPS} Mbps up`);
+  await expect(rival.locator('.rival-price')).toHaveText(`${money(INCUMBENT_PRICE)}/mo`);
   for (const tier of TIER_DEFAULTS) await expect(dialog.getByLabel(`${tier.name} price per month`)).toHaveValue(String(tier.price));
 
   // The preview follows the edits: a cheaper top tier raises the target take rate.
@@ -133,18 +139,14 @@ test('the pricing panel previews and applies prices, shows a rejection, and link
   await expect(dialog).toBeHidden();
   await expect(pricingButton).toBeFocused();
 
-  // "Change marketing" closes Pricing and opens the Customers dashboard at its marketing budget, ready to type.
+  // "Change marketing" closes Pricing and opens the Marketing panel.
   await pricingButton.click();
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: /Change marketing/ }).click();
   await expect(dialog).toBeHidden();
-  const customers = page.getByRole('dialog', { name: 'Customers' });
-  await expect(customers).toBeVisible();
-  const budget = customers.getByLabel('Marketing budget per month');
-  await expect(budget).toBeFocused();
-  await expect(budget).toHaveValue(String(startMarketing));
-  await expect(budget).toBeInViewport();
-  expect(await page.evaluate(() => window.__lst!.customersOpen())).toBe(true);
+  const marketing = page.getByRole('dialog', { name: 'Marketing' });
+  await expect(marketing).toBeVisible();
+  await expect(marketing.locator('.marketing-flow')).toContainText(`${money(startMarketing)}/mo`);
   expect(errors).toEqual([]);
 });
 
@@ -341,7 +343,7 @@ test('dropping the cheap tier warns that price-sensitive households won\'t sign 
   // Drop 500 Mbps: the cheapest plan is over what price-sensitive households pay.
   await dialog.getByLabel(`Offer ${TIER_DEFAULTS[0]!.name}`).uncheck();
   const warning = who.locator('.segment-out[data-segment="value"]');
-  await expect(warning).toHaveText(new RegExp(`^Price-sensitive households \\(${share}\\): only \\d+% sign up: no plan at or under ${escapeRe(limit)}$`));
+  await expect(warning).toHaveText(new RegExp(`^Price-sensitive households \\(${share}\\): only \\d+% sign up — no plan at or under ${escapeRe(limit)}$`));
   // Drop 1 Gig too: they won't sign up at all.
   await dialog.getByLabel(`Offer ${TIER_DEFAULTS[1]!.name}`).uncheck();
   await expect(warning).toHaveText(`Price-sensitive households (${share}) won't sign up: no plan at or under ${limit}`);

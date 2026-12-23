@@ -207,6 +207,7 @@ import {
 import { estimateMonthlyOverhead, fixedCostsPerMonth, overheadTotal, perCustomerCost } from '../overhead';
 import { difficultyLevel } from '../company';
 import { activePromos, areaTakeRates, bestIncumbentAnswer, incumbentPromoPrice } from '../incumbent';
+import { CHANNEL_IDS, channelPull, type ChannelPulls, defaultMix, marketingSwitchFactor, streetPull } from '../marketing';
 import { cppBand, reportKpis } from '../metrics';
 import {
   cableRoute,
@@ -226,6 +227,7 @@ import {
   cabinetPortCapacity,
   closeDayAfter,
   cabinetPortsUsed,
+  defaultPricing,
   installCost,
   installsPaused,
   monthlyRecurringRevenue,
@@ -752,22 +754,27 @@ function streetSubscribers(state: GameState, segment: SegmentId, rates: Readonly
 
 /**
  * Share of a freshly lit street's take-rate gap that switches within `days`
- * at a marketing budget of `perPassing` dollars per passing per month (the
- * marketing gain does not depend on the town's size at a fixed spend per
- * passing), at most 1: the customers model day by day (awareness from
- * AWARENESS_ON_LIT growing by time, marketing and word of mouth,
- * customers.awarenessGainPerDay; switching at customers.switchRate at the
- * deal factor `deal` and word of mouth from `happyShare` of its customers
- * happy), without campaigns or the intro promo.
+ * at a marketing budget of `perPassing` dollars per passing per month in the
+ * default mix (marketing.defaultMix; its channels do not depend on the
+ * town's size at a fixed spend per passing), at most 1: the customers model
+ * day by day (awareness from AWARENESS_ON_LIT growing by time, marketing and
+ * word of mouth, customers.awarenessGainPerDay; switching at
+ * customers.switchRate at the deal factor `deal`, word of mouth from
+ * `happyShare` of its customers happy and marketing's speed-up), without
+ * campaigns, the intro promo or wear.
  */
 export function installShare(days: number, perPassing: number, deal = 1, happyShare = 0): number {
-  const gain = awarenessGainPerDay(marketingAwarenessPerDay(perPassing * 1_000, 1_000), 0, happyShare, false);
+  const homes = 1_000;
+  const mix = defaultMix(Math.round(perPassing * homes));
+  const pulls = Object.fromEntries(CHANNEL_IDS.map((id) => [id, channelPull(id, mix[id], homes, homes)])) as ChannelPulls;
+  const target = targetTakeRate(defaultPricing(), 'home');
   const wom = womSwitchFactor(happyShare, false);
   let awareness = AWARENESS_ON_LIT;
   let left = 1;
   for (let d = 0; d < days; d++) {
-    left *= 1 - switchRate(awareness, deal, wom, 1, 1);
-    awareness += (1 - awareness) * Math.min(1, gain);
+    const pull = streetPull(pulls, { age: d, take: target * (1 - left), happyShare });
+    left *= 1 - switchRate(awareness, deal, wom, 1, 1, marketingSwitchFactor(pull, awareness));
+    awareness += (1 - awareness) * Math.min(1, awarenessGainPerDay(marketingAwarenessPerDay(pull, 1), 0, happyShare, false));
   }
   return Math.min(1, 1 - left);
 }
@@ -2514,13 +2521,15 @@ export const EXPERIMENT_REPLICATES = 3;
 
 /**
  * Test-only state edit: a copy of `state` for replicate `r` of an
- * experiment: replicate 0 as it stands, replicate r > 0 with its sales stream
- * (signups, tier choice, churn) re-seeded from r. The weather stream is kept,
- * so every replicate meets the same storms (the situation under test).
+ * experiment: replicate 0 as it stands, replicate r > 0 with its sales and
+ * marketing streams (signups, tier choice, churn; marketing results)
+ * re-seeded from r. The weather stream is kept, so every replicate meets the
+ * same storms (the situation under test).
  */
 export function replicateState(state: GameState, r: number): GameState {
   const copy = copyState(state);
   if (r > 0) copy.rng.sales = (copy.rng.sales ^ Math.imul(r, 0x9e3779b9)) >>> 0;
+  if (r > 0) copy.rng.marketing = (copy.rng.marketing ^ Math.imul(r, 0x9e3779b9)) >>> 0;
   return copy;
 }
 
@@ -2926,7 +2935,7 @@ export interface MarketingForecastCheck {
   month: number;
   /** quoteMarketing(today's budget).signupsPerMonth x CUSTOMER_QUOTE_MONTHS. */
   quoted: number;
-  /** Units connected (stats.grossAdds) over the next CUSTOMER_QUOTE_MONTHS closes, SMART operating its network with the same budget and no new areas. */
+  /** Units connected (stats.grossAdds) over the next CUSTOMER_QUOTE_MONTHS closes, SMART operating its network with the same budget and no new areas: the mean of EXPERIMENT_REPLICATES replicates (replicateState). */
   realized: number;
   /** Diagnostics: cabinets turning signups away at the start, passings at the start and the end. */
   fullAtStart: number;
@@ -2941,21 +2950,27 @@ export interface MarketingForecastCheck {
  * assumptions (customers.forecastCustomers: no new streets, so no new
  * areas; the same marketing per passing). Round 4c/4d fix: SMART adds
  * splitters as its cabinets fill, as the forecast now assumes (it no longer
- * stops at today's free ports).
+ * stops at today's free ports). Marketing mix: each month's results are
+ * rolled and the forecast is their expected value, so it is held against the
+ * mean of the experiments' replicates, not one roll of the dice.
  */
 export function marketingForecastCheck(seed: number, month: number): MarketingForecastCheck {
   const start = runBot(seed, smartBot(), month).state;
   const quote = quoteMarketing(start, start.sales.marketingPerMonth);
-  const run = runBot(seed, smartBot(OPERATOR_OPTIONS), CUSTOMER_QUOTE_MONTHS, { state: copyState(start) });
   let realized = 0;
-  for (const report of run.reports) realized += report.stats?.grossAdds ?? 0;
+  let passingsEnd = 0;
+  for (let r = 0; r < EXPERIMENT_REPLICATES; r++) {
+    const run = runBot(seed, smartBot(OPERATOR_OPTIONS), CUSTOMER_QUOTE_MONTHS, { state: replicateState(start, r) });
+    for (const report of run.reports) realized += (report.stats?.grossAdds ?? 0) / EXPERIMENT_REPLICATES;
+    if (r === 0) passingsEnd = run.reports.at(-1)?.passings ?? 0;
+  }
   return {
     month,
     quoted: quote.signupsPerMonth * CUSTOMER_QUOTE_MONTHS,
     realized,
     fullAtStart: start.sales.fullCabinets.length,
     passingsStart: getService(start).passings,
-    passingsEnd: run.reports.at(-1)?.passings ?? 0,
+    passingsEnd,
   };
 }
 
