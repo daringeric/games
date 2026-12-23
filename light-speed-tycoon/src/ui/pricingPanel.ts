@@ -35,6 +35,10 @@ import {
   GRANDFATHER_MONTHS_MAX,
   INCUMBENT_DOWN_MBPS,
   INCUMBENT_PRICE,
+  INCUMBENT_PROMO_DISCOUNT,
+  INCUMBENT_PROMO_MONTHS,
+  INCUMBENT_PROMO_TAKE_RATE,
+  INCUMBENT_UP_MBPS,
   PROMO_MAX_MONTHS,
   PROMO_MAX_PERCENT_OFF,
   RETENTION_PERCENT_OFF,
@@ -79,7 +83,8 @@ import type {
   TierSetting,
 } from '../sim/types';
 import { shareRingEl } from './briefing';
-import { faceEl } from './cast';
+import { CAST, faceEl } from './cast';
+import type { Mood } from './cast';
 import { explain, openSheet } from './confirm';
 import type { Sheet } from './confirm';
 import { el, icon, setText } from './dom';
@@ -126,9 +131,23 @@ export interface PricingPreview {
   promoPrices: Record<TierId, number> | null;
 }
 
-/** "The incumbent cable company: 300 Mbps for $75/mo" in the panel's words. */
+/** "The cable company: 300 Mbps down and 20 up for $75/mo": the dialog's description. */
 export function incumbentOffer(): string {
-  return `Incumbent cable: ${formatNumber(INCUMBENT_DOWN_MBPS)} Mbps for ${formatMoney(INCUMBENT_PRICE)}/mo`;
+  return `The cable company: ${formatNumber(INCUMBENT_DOWN_MBPS)} Mbps down and ${formatNumber(INCUMBENT_UP_MBPS)} up for ${formatMoney(INCUMBENT_PRICE)}/mo`;
+}
+
+/** How far under cable's price your cheapest plan has to be to make its boss think, then worry. */
+const RIVAL_THINKS = 0.2;
+const RIVAL_WORRIES = 0.35;
+
+/** How the cable boss takes the prices on the shelf: laughing when none beats cable's, smug at a small cut, worried by a deep one. */
+export function rivalMood(draft: PricingDraft): Mood {
+  const prices = draft.tiers.filter((t) => t.offered && inRange(t.price, TIER_PRICE_MIN, TIER_PRICE_MAX)).map((t) => t.price);
+  if (prices.length === 0) return 'delighted';
+  const cheapest = Math.min(...prices);
+  const under = 1 - cheapest / INCUMBENT_PRICE;
+  if (under <= 0) return 'delighted';
+  return under > RIVAL_WORRIES ? 'worried' : under > RIVAL_THINKS + 1e-9 ? 'thinking' : 'friendly';
 }
 
 /** The draft matching the game's current pricing and intro promo; grandfathering starts at the default. */
@@ -574,6 +593,17 @@ export function rivalFacts(row: IncumbentRow): Fact[] {
 /** Who each demand segment is, as a picture ('speed' is the panel's own drawing). */
 const SEGMENT_PIC: Readonly<Record<DemandSegmentId, PictureId | 'speed'>> = { value: 'coin', mainstream: 'people', speed: 'speed' };
 
+/** Down and up in Mbps, laid out the same for the cable company and for you. */
+function speedsEl(down: number, up: number): HTMLElement {
+  const one = (arrow: string, mbps: number, way: string) =>
+    el('span', { class: 'speed-way', attrs: { title: `${formatNumber(mbps)} Mbps ${way}` } }, [
+      el('i', { text: arrow, attrs: { 'aria-hidden': 'true' } }),
+      el('b', { class: 'num', text: mbps >= 1000 ? `${formatNumber(mbps / 1000)}G` : formatNumber(mbps), attrs: { 'aria-hidden': 'true' } }),
+      el('span', { class: 'visually-hidden', text: ` ${formatNumber(mbps)} Mbps ${way} ` }),
+    ]);
+  return el('span', { class: 'speeds' }, [one('↓', down, 'down'), one('↑', up, 'up')]);
+}
+
 /** One to three bars, taller for a faster plan. Same flat style as pictures.ts. */
 function speedPic(level: number, cls = '', label?: string): HTMLElement {
   const bars = [1, 2, 3].map((n) => `<rect x="${(n - 1) * 9 + 3.5}" y="${22 - n * 6}" width="7" height="${n * 6 + 5}" rx="2" fill="${n <= level ? 'var(--tone-underground)' : '#D5DADF'}"/>`);
@@ -759,7 +789,6 @@ export class PricingPanel {
       refresh();
     });
     return el('li', { class: 'incumbent-row', attrs: { 'data-cabinet': String(row.cabinet) } }, [
-      faceEl('rival', row.answered ? 'worried' : 'delighted', 'rival-face'),
       el('div', { class: 'rival-text' }, [el('b', { class: 'rival-place', text: row.place }), el('div', { class: 'facts' }, rivalFacts(row).map(factEl))]),
       button,
     ]);
@@ -805,7 +834,7 @@ export class PricingPanel {
         el('div', { class: 'plan-head' }, [
           el('label', { class: 'plan-offer' }, [offered]),
           speedPic(index + 1, 'plan-speed', `${formatNumber(tier.downMbps)}/${formatNumber(tier.upMbps)} Mbps`),
-          el('b', { class: 'plan-name', text: tier.name }),
+          el('span', { class: 'plan-title' }, [el('b', { class: 'plan-name', text: tier.name }), speedsEl(tier.downMbps, tier.upMbps)]),
           stepper(price, 5, `Lower the ${tier.name} price`, `Raise the ${tier.name} price`, '$'),
         ]),
         track,
@@ -814,12 +843,11 @@ export class PricingPanel {
       return { id: tier.id, name: tier.name, price, offered, root, track, people, promo, line: el('li') };
     });
     const about = explain('the plans', [
-      el('p', { text: `The line across the prices is the cable company: ${formatNumber(INCUMBENT_DOWN_MBPS)} Mbps for ${formatMoney(INCUMBENT_PRICE)}/mo.` }),
+      el('p', { text: `The line across the prices is the cable company’s: ${formatNumber(INCUMBENT_DOWN_MBPS)} Mbps for ${formatMoney(INCUMBENT_PRICE)}/mo.` }),
       el('ul', {}, cards.map((c) => c.line)),
     ]);
-    const cableMark = el('span', { class: 'cable-mark' }, [faceEl('rival', 'friendly'), el('b', { class: 'num', text: `Cable ${formatMoney(INCUMBENT_PRICE)}` })]);
     const shelf = el('section', { class: 'plan-shelf', attrs: { 'aria-label': 'Plans' } }, [
-      el('div', { class: 'shelf-head' }, [el('div', { class: 'shelf-scale', attrs: { 'aria-hidden': 'true' } }, [cableMark]), about.button]),
+      el('header', { class: 'part-head' }, [el('h3', { text: 'Your plans' }), about.button]),
       about.block,
       el('ul', { class: 'plans' }, cards.map((c) => c.root)),
     ]);
@@ -939,17 +967,35 @@ export class PricingPanel {
     ]);
     const impact = el('section', { class: 'pricing-impact', attrs: { 'aria-label': "Today's subscribers" } }, [effectAbout.block, effectFigures, effectAbout.button]);
 
-    // The incumbent's running promos lead: each has something to answer.
+    // Who you are up against leads: the offer every home compares yours with, then any local promo to answer.
+    const rivalFace = el('div', { class: 'rival-boss' });
+    let mood: Mood | null = null;
+    const offerAbout = explain('the cable company', [
+      el('p', { text: `${CAST.rival.name} runs the cable company, where your customers come from. Every home compares your plans with this one: ${formatNumber(INCUMBENT_DOWN_MBPS)} Mbps down, only ${formatNumber(INCUMBENT_UP_MBPS)} Mbps up.` }),
+      el('p', { text: `Where ${formatPercent(INCUMBENT_PROMO_TAKE_RATE)} of an area picks you, the price there can drop to ${formatMoney(INCUMBENT_PRICE - INCUMBENT_PROMO_DISCOUNT)} for ${INCUMBENT_PROMO_MONTHS} months to win people back.` }),
+    ]);
+    const offer = el('div', { class: 'rival-offer' }, [
+      rivalFace,
+      el('div', { class: 'rival-sells' }, [
+        el('h3', { text: 'Cable company' }),
+        el('b', { class: 'rival-plan', text: `${formatNumber(INCUMBENT_DOWN_MBPS)} Mbps` }),
+        speedsEl(INCUMBENT_DOWN_MBPS, INCUMBENT_UP_MBPS),
+      ]),
+      el('p', { class: 'rival-price' }, [el('b', { class: 'num', text: formatMoney(INCUMBENT_PRICE) }), el('span', { text: '/mo' })]),
+      offerAbout.button,
+    ]);
     const incumbentList = el('ul', { class: 'incumbent-list' });
     const incumbentLines = el('ul', { class: 'incumbent-lines' });
     const rivalAbout = explain('the cable company’s promos', [incumbentLines]);
     const incumbent = el('section', { class: 'incumbent-promos', attrs: { 'aria-label': 'Incumbent promos' } }, [incumbentList, rivalAbout.block, rivalAbout.button]);
 
+    const rival = el('section', { class: 'rival-card', attrs: { 'aria-label': 'The cable company' } }, [offer, offerAbout.block, incumbent]);
+
     const problems = el('p', { class: 'sheet-hint' });
     const error = el('p', { class: 'sheet-error', attrs: { role: 'alert' } });
     error.hidden = true;
 
-    sheet.body.append(incumbent, shelf, problems, error, segments, termList);
+    sheet.body.append(rival, shelf, problems, error, segments, termList);
     sheet.actions.before(impact);
 
     const read = (): PricingDraft => ({
@@ -964,7 +1010,12 @@ export class PricingPanel {
       const p = pricingPreview(base, now);
       const look = shelfLook(game, now);
       const place = (at: number) => `left:${(at * 100).toFixed(1)}%`;
-      shelf.style.setProperty('--cable', String(look.cable));
+      for (const part of [shelf, rival]) part.style.setProperty('--cable', String(look.cable));
+      const feels = rivalMood(now);
+      if (feels !== mood) {
+        mood = feels;
+        rivalFace.replaceChildren(faceEl('rival', feels));
+      }
       cards.forEach((card, index) => {
         const setting = now.tiers.find((t) => t.id === card.id) as TierSetting;
         const plan = look.plans[index]!;

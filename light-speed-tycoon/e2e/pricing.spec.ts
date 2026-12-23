@@ -18,6 +18,7 @@ import {
   INCUMBENT_DOWN_MBPS,
   INCUMBENT_PRICE,
   INCUMBENT_PROMO_DISCOUNT,
+  INCUMBENT_UP_MBPS,
   RETENTION_PERCENT_OFF,
   PROMO_MAX_MONTHS,
   PROMO_MAX_PERCENT_OFF,
@@ -82,7 +83,12 @@ test('the pricing panel previews and applies prices, shows a rejection, and link
   await pricingButton.click();
   const dialog = page.getByRole('dialog', { name: 'Pricing', exact: true });
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText(`Incumbent cable: ${INCUMBENT_DOWN_MBPS} Mbps for ${money(INCUMBENT_PRICE)}/mo`);
+  // Who you are up against, and what their price buys.
+  const rival = dialog.getByRole('region', { name: 'The cable company' });
+  await expect(rival).toBeVisible();
+  await expect(rival.locator('.rival-plan')).toHaveText(`${INCUMBENT_DOWN_MBPS} Mbps`);
+  await expect(rival.locator('.speeds')).toContainText(`${INCUMBENT_UP_MBPS} Mbps up`);
+  await expect(rival.locator('.rival-price')).toHaveText(`${money(INCUMBENT_PRICE)}/mo`);
   for (const tier of TIER_DEFAULTS) await expect(dialog.getByLabel(`${tier.name} price per month`)).toHaveValue(String(tier.price));
 
   // The preview follows the edits: a cheaper top tier raises the target take rate.

@@ -740,5 +740,5 @@
   white-space: nowrap;
 }
 
-.btn.explain-button { flex: none; width: var(--touch); height: var(--touch); background: var(--chip); font: 700 19px / 1 var(--font-display); }
-.btn.explain-button[aria-pressed='true'] { background: var(--tone-info); color: #fff; }
+.icon-btn.explain-button { flex: none; width: var(--touch); height: var(--touch); background: var(--chip); font: 700 19px / 1 var(--font-display); }
+.icon-btn.explain-button[aria-pressed='true'] { background: var(--tone-info); color: #fff; }

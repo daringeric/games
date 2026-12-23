@@ -16,6 +16,7 @@ import {
   RETENTION_PERCENT_OFF,
   INCUMBENT_DOWN_MBPS,
   INCUMBENT_PRICE,
+  INCUMBENT_UP_MBPS,
   INCUMBENT_PROMO_DISCOUNT,
   PROMO_MAX_MONTHS,
   PROMO_MAX_PERCENT_OFF,
@@ -57,6 +58,7 @@ import {
   incumbentLine,
   incumbentOffer,
   incumbentRows,
+  rivalMood,
   marketingLine,
   parseNumberField,
   pricingImpact,
@@ -175,7 +177,26 @@ describe('pricing preview', () => {
     expect(d).not.toHaveProperty('marketingPerMonth');
     expect(d.promo).toEqual({ enabled: false, ...PROMO_DRAFT_START });
     expect(draftFrom(pricing, { percentOff: 15, months: 2 }).promo).toEqual({ enabled: true, percentOff: 15, months: 2 });
-    expect(incumbentOffer()).toBe(`Incumbent cable: ${INCUMBENT_DOWN_MBPS} Mbps for ${formatMoney(INCUMBENT_PRICE)}/mo`);
+    expect(incumbentOffer()).toBe(`The cable company: ${INCUMBENT_DOWN_MBPS} Mbps down and ${INCUMBENT_UP_MBPS} up for ${formatMoney(INCUMBENT_PRICE)}/mo`);
+  });
+
+  it('shows the cable boss feeling the prices: the cheapest plan on sale decides', () => {
+    const at = (...prices: number[]) => {
+      const d = draftFrom(pricing);
+      d.tiers.forEach((t, i) => {
+        t.offered = i < prices.length;
+        t.price = prices[i] ?? TIER_PRICE_MIN;
+      });
+      return rivalMood(d);
+    };
+    expect(rivalMood(draftFrom(pricing))).toBe('friendly');
+    expect(at(INCUMBENT_PRICE, INCUMBENT_PRICE + 20)).toBe('delighted');
+    expect(at(INCUMBENT_PRICE - 1)).toBe('friendly');
+    expect(at(Math.round(INCUMBENT_PRICE * 0.7), INCUMBENT_PRICE + 20)).toBe('thinking');
+    expect(at(Math.round(INCUMBENT_PRICE * 0.6))).toBe('worried');
+    // Nothing on sale, or a price still being typed, is no threat.
+    expect(at()).toBe('delighted');
+    expect(at(0)).toBe('delighted');
   });
 
   it('shows the marketing budget read-only (the Customers dashboard sets it)', () => {

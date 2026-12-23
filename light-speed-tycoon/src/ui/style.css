@@ -1573,6 +1573,10 @@ body {
   flex-direction: column;
 }
 
+/* The panel itself takes the focus in Safari: its controls show a ring, not the whole panel. */
+.sheet:focus,
+.sheet:focus-visible { outline: none; }
+
 .sheet::backdrop {
   background: rgb(35 48 58 / 35%);
 }

@@ -80,41 +80,10 @@
 
 /* The shelf --------------------------------------------------------------------- */
 
-.plan-shelf { --pad: 12px; }
+.plan-shelf,
+.rival-card { --pad: 12px; }
 
-.shelf-head {
-  position: relative;
-  height: 40px;
-}
-
-.shelf-head .explain-button {
-  position: absolute;
-  top: -4px;
-  right: 0;
-}
-
-.shelf-scale {
-  position: absolute;
-  inset: 0 var(--pad);
-}
-
-.cable-mark {
-  position: absolute;
-  bottom: 2px;
-  left: calc(var(--cable) * 100%);
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 10px 2px 2px;
-  border-radius: var(--pill);
-  background: var(--text-2);
-  color: var(--card);
-  font-size: 14px;
-  white-space: nowrap;
-  transform: translateX(-17px);
-}
-
-.cable-mark .face { width: 30px; height: 30px; margin-right: 6px; }
+.plan-shelf .part-head { margin-bottom: 4px; }
 
 .plan-shelf .explain { margin-bottom: 10px; }
 
@@ -146,11 +115,26 @@
   cursor: pointer;
 }
 
-.plan-name {
+.plan-title {
+  display: grid;
   flex: 1;
+  gap: 2px;
   min-width: 0;
-  font: 600 17px / 1.15 var(--font-display);
 }
+
+.plan-name { font: 600 17px / 1.15 var(--font-display); }
+
+/* Down and up, the same for the cable company and for you. */
+.speeds {
+  display: inline-flex;
+  gap: 10px;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.2;
+}
+
+.speed-way { white-space: nowrap; }
+.speed-way i { margin-right: 2px; font-style: normal; font-weight: 800; }
 
 .plan.is-off { border-style: dashed; }
 .plan.is-off .plan-name,
@@ -342,14 +326,89 @@
   font-size: 13px;
 }
 
-/* The cable company's promos ---------------------------------------------------- */
+/* Who you are up against -------------------------------------------------------- */
+
+.rival-card {
+  position: relative;
+  display: grid;
+  gap: 10px;
+  margin: 20px 0 8px;
+  padding: 10px 8px 10px 16px;
+  border-radius: 18px;
+  background: #2C343B;
+  color: #FFFFFF;
+}
+
+/* Points at the cable company's line on every price scale below. */
+.rival-card::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: calc(var(--pad) + 2px + var(--cable) * (100% - 2 * var(--pad) - 4px));
+  border: 10px solid transparent;
+  border-top-color: #2C343B;
+  border-bottom: 0;
+  transform: translateX(-10px);
+}
+
+.rival-offer {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 18px;
+}
+
+.rival-boss { margin-top: -10px; }
+
+.rival-boss .face {
+  --ring: #B6E334;
+  --ring-width: 3px;
+  display: block;
+  width: 84px;
+  height: 84px;
+}
+
+.rival-sells {
+  display: grid;
+  justify-items: start;
+  gap: 3px;
+}
+
+.pricing .rival-sells h3 {
+  margin: 0;
+  color: #C9D1D6;
+  font: 800 13px / 1.2 var(--font-ui);
+}
+
+.rival-plan { font: 600 22px / 1.1 var(--font-display); }
+.rival-card .rival-offer .speeds { color: #FFFFFF; font-size: 15px; }
+
+.rival-price {
+  margin: 0;
+  color: #C9D1D6;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.rival-price b {
+  color: #D3F56A;
+  font: 600 30px / 1 var(--font-display);
+}
+
+.rival-card > .explain:not(.visually-hidden) {
+  margin-right: 8px;
+  color: var(--text);
+}
+
+/* The local promos ---------------------------------------------------------------- */
 
 .incumbent-promos {
   position: relative;
+  margin-right: 8px;
   padding: 8px 10px;
-  border: 2px dashed var(--danger);
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--danger-bg);
+  color: var(--text);
 }
 
 .incumbent-list {
@@ -359,12 +418,10 @@
 
 .incumbent-row {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
 }
-
-.rival-face { width: 44px; height: 44px; }
 
 .rival-place {
   display: block;
@@ -408,8 +465,30 @@
   .promo-row { padding-bottom: 6px; }
   .promo-row .promo-fields { flex: 0 0 100%; padding-left: 32px; }
   .pricing-impact { padding-left: 14px; }
-  .plan-shelf { --pad: 10px; }
+  .plan-shelf,
+  .rival-card { --pad: 10px; }
+  .rival-card { padding-left: 12px; }
+  .rival-offer { column-gap: 8px; }
+  .rival-boss { margin-right: 8px; }
+  .rival-offer .explain-button { margin-inline: -8px -4px; }
+  /* The arrows say the speed already. */
+  .plan-head .plan-speed { display: none; }
+  .rival-boss .face { width: 72px; height: 72px; }
+  .rival-plan { font-size: 20px; }
+  .rival-price b { font-size: 26px; }
   .effect-facts .fact { gap: 3px; font-size: 16px; }
+}
+
+/* The smallest phones: the price goes under the plan's name. */
+@media (max-width: 359px) {
+  .plan-head { flex-wrap: wrap; }
+  .plan-head .stepper { margin-left: auto; }
+  .plan-title { flex: 1 0 calc(100% - var(--touch)); }
+  .rival-card { padding-left: 10px; }
+  .rival-boss { margin-right: 4px; }
+  .rival-boss .face { width: 56px; height: 56px; }
+  .rival-plan { font-size: 18px; }
+  .rival-price b { font-size: 22px; }
 }
 
 /* A landscape phone: less air round the edges, more of the plans. */
