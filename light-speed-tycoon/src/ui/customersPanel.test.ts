@@ -1,39 +1,31 @@
 // The Customers dashboard's pure view model (customersPanel.ts, round 4c/4d
 // spec I.5): the header figures, the growth series and chart shapes from the
 // monthly reports, happiness in plain words, the reasons homes haven't
-// switched paired with their levers, area rows and the campaign button's
-// states, the levers' forecast lines (marketing, support, referral credits),
-// the marketing field's check against setMarketing (moved here with the
-// budget from pricingPanel.test.ts), and no jargon on any of it. Money is
-// checked against balance.ts constants and the sim's quotes, never literal
-// dollar amounts.
+// switched paired with their levers, area rows, support and referral
+// forecasts, and no jargon on any of it (the few words beside a picture
+// included). Money is checked against balance.ts constants and the sim's
+// quotes, never literal dollar amounts. Marketing: marketingPanel.test.ts.
 
 import { describe, expect, it } from 'vitest';
-import { CAMPAIGN_DAYS, CUSTOMER_QUOTE_MONTHS, MARKETING_MAX_PER_MONTH, REFERRAL_CREDIT, SUPPORT_LEVELS, SUPPORT_QUOTE_MONTHS } from '../sim/balance';
-import { formatDate, formatMonth } from '../sim/calendar';
+import { CUSTOMER_QUOTE_MONTHS, REFERRAL_CREDIT, SUPPORT_LEVELS, SUPPORT_QUOTE_MONTHS } from '../sim/balance';
+import { formatMonth } from '../sim/calendar';
 import {
   AREA_TREND_MONTHS,
   customerAreas,
   happinessReport,
-  MARKETING_STEP,
-  quoteCampaign,
-  quoteMarketing,
   quoteReferrals,
   quoteSupport,
   SUPPORT_LEVEL_IDS,
   whyNotSwitched,
 } from '../sim/customers';
-import { applyCommand, newGame } from '../sim/game';
 import { roughMoney, subscriberUnits } from '../sim/sales';
 import { cornerName } from '../sim/streets';
 import { addLivePlant, closedMonth, makeGridCity, makeTestState } from '../sim/testing/fixtures';
 import type {
   CabinetId,
-  CampaignQuote,
   CustomerArea,
   GameState,
   HappinessReport,
-  MarketingQuote,
   MonthlyReport,
   MonthlyStats,
   ReferralQuote,
@@ -43,8 +35,6 @@ import type {
 import {
   aboutCount,
   areaRow,
-  campaignButton,
-  campaignLengthWords,
   CHART_COLUMN,
   CHART_HEIGHT,
   CUSTOMERS_JARGON,
@@ -53,17 +43,15 @@ import {
   growthGeometry,
   growthSeries,
   growthSummary,
+  HAPPINESS_SHORT,
   HAPPINESS_WORDS,
   happinessView,
   horizonWords,
   LEVER_WHAT,
-  MARKETING_NOTHING_LIT,
-  marketingForecast,
-  marketingProblem,
-  marketingStepLine,
   niceCeiling,
   referralLines,
   supportOption,
+  SWITCH_SHORT,
   SWITCH_WORDS,
   switchIntro,
   switchRows,
@@ -283,16 +271,11 @@ describe('why homes haven\'t switched', () => {
     expect(rows.map((r) => r.count)).toEqual([40, 20, 20, 10, 10]);
     expect(rows[0]!.countText).toBe('40 homes');
     expect(rows.map((r) => r.share)).toEqual([0.4, 0.2, 0.2, 0.1, 0.1]);
-    expect(rows[0]!.links).toEqual([
-      { kind: 'section', section: 'marketing', label: 'Marketing' },
-      { kind: 'section', section: 'areas', label: 'Campaigns' },
-    ]);
-    expect(rows[1]!.links).toEqual([
-      { kind: 'section', section: 'referrals', label: 'Referral credits' },
-      { kind: 'section', section: 'areas', label: 'Campaigns' },
-    ]);
-    expect(rows[2]!.links).toEqual([{ kind: 'pricing', label: 'Open Pricing' }]);
-    expect(rows[3]!.links).toEqual([{ kind: 'pricing', label: 'Open Pricing' }]);
+    // Every lever is one tap away: marketing has a panel of its own.
+    expect(rows[0]!.links).toEqual([{ kind: 'marketing', label: 'Marketing' }]);
+    expect(rows[1]!.links).toEqual([{ kind: 'section', section: 'referrals', label: 'Referrals' }]);
+    expect(rows[2]!.links).toEqual([{ kind: 'pricing', label: 'Pricing' }]);
+    expect(rows[3]!.links).toEqual([{ kind: 'pricing', label: 'Pricing' }]);
     expect(rows[4]!.links).toEqual([{ kind: 'showMe', cabinet, label: 'Show me', place: corner }]);
     expect(switchIntro(reasons)).toBe("100 homes you can sell to haven't signed up yet.");
   });
@@ -321,22 +304,7 @@ describe('why homes haven\'t switched', () => {
   });
 });
 
-describe('areas and campaigns', () => {
-  const quote = (over: Partial<CampaignQuote> = {}): CampaignQuote => ({
-    ok: true,
-    reasons: [],
-    cabinet: 1,
-    cost: 1_440,
-    unsignedUnits: 120,
-    unawareUnits: 60,
-    extraSignups: 18.4,
-    splitterCost: 0,
-    costPerCustomer: 78,
-    valueGained: 2_000,
-    pays: true,
-    availableDay: null,
-    ...over,
-  });
+describe('areas', () => {
   const area = (over: Partial<CustomerArea> = {}): CustomerArea => ({
     cabinet: 1,
     node: 0,
@@ -349,147 +317,16 @@ describe('areas and campaigns', () => {
     ...over,
   });
 
-  it('quotes a campaign on the button: cost, about how many more customers, about how much each, and whether it pays', () => {
-    const b = campaignButton(quote(), area(), 300);
-    expect(b).toEqual({
-      label: 'Run a campaign',
-      disabled: false,
-      reason: null,
-      line: `Costs ${formatMoney(1_440)}: about 18 more customers in ${horizonWords()}, about ${formatMoney(78)} each. Pays for itself within ${horizonWords()}.`,
-      status: null,
-    });
-    expect(campaignButton(quote({ pays: false }), area(), 300).line).toContain(`Won't pay for itself within ${horizonWords()}.`);
-    expect(campaignButton(quote({ extraSignups: 0.2, costPerCustomer: 7_200 }), area(), 300).line).toBe(
-      `Costs ${formatMoney(1_440)}: hardly any more customers here in ${horizonWords()}. Pays for itself within ${horizonWords()}.`,
-    );
-  });
-
-  it('disables the button with the quote\'s reason, and dates a running campaign or the next one allowed', () => {
-    const short = campaignButton(quote({ ok: false, reasons: ['Not enough cash: the campaign costs $1,440, you have $100'] }), area(), 300);
-    expect(short.disabled).toBe(true);
-    expect(short.reason).toBe('Not enough cash: the campaign costs $1,440, you have $100');
-    expect(short.line).not.toBe('');
-    const campaign = { cabinet: 1, startDay: 250, endDay: 372, cooldownUntil: 492, cost: 1_440, units: 120 };
-    const running = campaignButton(quote({ ok: false, reasons: ['A campaign is already running there'], availableDay: 492 }), area({ campaign }), 300);
-    expect(running).toMatchObject({ disabled: true, reason: 'A campaign is already running there', line: '', status: `A campaign runs here until ${formatDate(372)}.` });
-    const resting = campaignButton(quote({ ok: false, reasons: ['A campaign ran there recently: the area needs a rest first'], availableDay: 492 }), area({ campaign }), 400);
-    expect(resting.status).toBe(`Next campaign from ${formatDate(492)}.`);
-    expect(resting.disabled).toBe(true);
-    // Not quoted yet: disabled, nothing claimed.
-    expect(campaignButton(null, area(), 300)).toEqual({ label: 'Run a campaign', disabled: true, reason: null, line: '', status: null });
-  });
-
   it('describes each area: corner, homes, share signed, months lit and the trend', () => {
     const { state } = litTown();
     const corner = cornerName(state.city, 0);
-    const row = areaRow(state, area(), quote());
+    const row = areaRow(state, area());
     expect(row).toMatchObject({ cabinet: 1, place: corner, trend: 10, trendText: `+10 in ${AREA_TREND_MONTHS} months`, trendTone: 'up' });
     expect(row.facts).toBe(`200 homes · ${formatPercent(0.4)} are customers · lit 14 months`);
-    expect(areaRow(state, area({ subscribedBefore: null }), null)).toMatchObject({ trend: null, trendText: 'New', trendTone: 'new' });
-    expect(areaRow(state, area({ subscribedBefore: 80 }), null)).toMatchObject({ trend: 0, trendText: `No change in ${AREA_TREND_MONTHS} months`, trendTone: 'flat' });
-    expect(areaRow(state, area({ subscribedBefore: 83 }), null)).toMatchObject({ trend: -3, trendText: `-3 in ${AREA_TREND_MONTHS} months`, trendTone: 'down' });
-    expect(areaRow(state, area({ monthsLit: 0 }), null).facts).toContain('lit this month');
-  });
-
-  it('follows the sim: a campaign bought through runCampaign holds the button until its cooldown', () => {
-    const { state, cabinet } = litTown();
-    const [first] = customerAreas(state);
-    const before = quoteCampaign(state, cabinet);
-    expect(before.ok).toBe(true);
-    const open = areaRow(state, first!, before);
-    expect(open.campaign.disabled).toBe(false);
-    expect(open.campaign.line).toContain(`Costs ${formatMoney(before.cost)}`);
-    expect(applyCommand(state, { type: 'runCampaign', cabinet }).ok).toBe(true);
-    const [after] = customerAreas(state);
-    const held = areaRow(state, after!, quoteCampaign(state, cabinet));
-    expect(held.campaign.disabled).toBe(true);
-    expect(held.campaign.reason).toBe('A campaign is already running there');
-    expect(held.campaign.status).toBe(`A campaign runs here until ${formatDate(after!.campaign!.endDay)}.`);
-    expect(campaignLengthWords()).toBe(`about ${Math.round((CAMPAIGN_DAYS * 12) / 365)} months`);
-  });
-});
-
-describe('the marketing budget (moved here from the pricing panel)', () => {
-  it('checks a typed budget exactly as setMarketing will', () => {
-    const budgets = [-1, 0, 1_500, MARKETING_MAX_PER_MONTH, MARKETING_MAX_PER_MONTH + 1, 10.5, Number.NaN, Number.POSITIVE_INFINITY];
-    for (const perMonth of budgets) {
-      const state = newGame(1, { city: makeGridCity() });
-      const accepted = applyCommand(state, { type: 'setMarketing', perMonth }).ok;
-      expect(marketingProblem(perMonth) === null, String(perMonth)).toBe(accepted);
-    }
-    expect(marketingProblem(-1)).toBe(`Marketing must be a whole number from $0 to ${formatMoney(MARKETING_MAX_PER_MONTH)} a month`);
-  });
-
-  const mq = (over: Partial<MarketingQuote> = {}): MarketingQuote => ({
-    ok: true,
-    reasons: [],
-    perMonth: 1_500,
-    months: CUSTOMER_QUOTE_MONTHS,
-    signupsPerMonth: 12.3,
-    extraPerMonth: 4.1,
-    splitterCost: 0,
-    costPerCustomer: 366,
-    ...over,
-  });
-
-  it('forecasts what a budget brings: new customers a month and the cost per new customer it brings', () => {
-    expect(marketingForecast(mq())).toBe(`At ${formatMoney(1_500)} a month: about 12 new customers a month, about ${formatMoney(366)} per new customer it brings.`);
-    expect(marketingForecast(mq({ perMonth: 0, extraPerMonth: 0, costPerCustomer: null, signupsPerMonth: 8 }))).toBe('At $0 a month: about 8 new customers a month, from neighbors and time alone.');
-    expect(marketingForecast(mq({ extraPerMonth: 0, costPerCustomer: null }))).toBe(
-      `At ${formatMoney(1_500)} a month: about 12 new customers a month, but marketing adds hardly any of them: most homes on your lit streets already know you.`,
-    );
-    // Fewer extra customers than the count's floor: never a price per customer it says hardly come (round 4c/4d check:
-    // "about 3 new customers a month, about $23,360 per new customer it brings" at $500 with most homes aware).
-    for (const extraPerMonth of [0.011, 0.0214, 0.05]) {
-      const few = marketingForecast(mq({ perMonth: 500, signupsPerMonth: 3.2, extraPerMonth, costPerCustomer: Math.round(500 / extraPerMonth) }));
-      expect(few).toBe(`At ${formatMoney(500)} a month: about 3 new customers a month, but marketing adds hardly any of them: most homes on your lit streets already know you.`);
-    }
-    expect(marketingForecast(mq({ extraPerMonth: 0.06, costPerCustomer: 25_000 }))).toContain(`about ${formatMoney(25_000)} per new customer it brings`);
-    expect(marketingForecast(mq({ signupsPerMonth: 1 }))).toContain('about 1 new customer a month');
-    expect(marketingForecast(mq({ signupsPerMonth: 0.3 }))).toContain('less than one new customer a month');
-    expect(marketingForecast(mq({ signupsPerMonth: 0 }))).toContain('no new customers a month');
-    expect(marketingForecast(mq({ ok: false, reasons: ['Game over'] }))).toBe('');
-  });
-
-  it('with nothing lit, says marketing helps once a street is lit (never "no new customers, but hardly any of them")', () => {
-    const state = newGame(12345);
-    const header = customersHeader(state, whyNotSwitched(state));
-    expect(header.share).toBeNull();
-    for (const perMonth of [MARKETING_STEP, 2 * MARKETING_STEP, MARKETING_MAX_PER_MONTH]) {
-      const q = quoteMarketing(state, perMonth);
-      expect(q.ok).toBe(true);
-      expect(marketingForecast(q, header.share !== null)).toBe(MARKETING_NOTHING_LIT);
-      expect(marketingStepLine(q, quoteMarketing(state, perMonth + MARKETING_STEP), quoteMarketing(state, perMonth - MARKETING_STEP), header.share !== null)).toBe('');
-    }
-    expect(MARKETING_NOTHING_LIT).not.toMatch(/already know you|hardly any/);
-    // Once something is lit, the forecast speaks again.
-    const { state: lit } = litTown();
-    const litHeader = customersHeader(lit, whyNotSwitched(lit));
-    expect(litHeader.share).not.toBeNull();
-    expect(marketingForecast(quoteMarketing(lit, 1_000), litHeader.share !== null)).toMatch(/^At \$1,000 a month: /);
-  });
-
-  it('says what one step up or down would do', () => {
-    const base = mq();
-    expect(marketingStepLine(base, mq({ signupsPerMonth: 14.5 }), mq({ signupsPerMonth: 12 }))).toBe(
-      `${formatMoney(MARKETING_STEP)} more a month: about 2 more a month. ${formatMoney(MARKETING_STEP)} less: less than one fewer a month.`,
-    );
-    // At the maximum there is no step up; at $0 no step down.
-    expect(marketingStepLine(base, null, mq({ signupsPerMonth: 10 }))).toBe(`${formatMoney(MARKETING_STEP)} less: about 2 fewer a month.`);
-    expect(marketingStepLine(base, mq({ signupsPerMonth: 12.3 }), null)).toBe(`${formatMoney(MARKETING_STEP)} more a month: about the same.`);
-    expect(marketingStepLine(mq({ ok: false }), mq(), mq())).toBe('');
-  });
-
-  it('forecasts from the sim\'s quote on a lit town', () => {
-    const { state } = litTown();
-    const q = quoteMarketing(state, 2_000);
-    const line = marketingForecast(q);
-    expect(line.startsWith(`At ${formatMoney(2_000)} a month: `)).toBe(true);
-    if (q.costPerCustomer !== null) expect(line).toContain(`about ${formatMoney(q.costPerCustomer)} per new customer it brings`);
-    const up = quoteMarketing(state, 2_000 + MARKETING_STEP);
-    const down = quoteMarketing(state, 2_000 - MARKETING_STEP);
-    expect(up.signupsPerMonth).toBeGreaterThanOrEqual(q.signupsPerMonth);
-    expect(marketingStepLine(q, up, down)).toMatch(new RegExp(`^\\${formatMoney(MARKETING_STEP)} more a month: .+\\. \\${formatMoney(MARKETING_STEP)} less: .+\\.$`));
+    expect(areaRow(state, area({ subscribedBefore: null }))).toMatchObject({ trend: null, trendText: 'New', trendTone: 'new' });
+    expect(areaRow(state, area({ subscribedBefore: 80 }))).toMatchObject({ trend: 0, trendText: `No change in ${AREA_TREND_MONTHS} months`, trendTone: 'flat' });
+    expect(areaRow(state, area({ subscribedBefore: 83 }))).toMatchObject({ trend: -3, trendText: `-3 in ${AREA_TREND_MONTHS} months`, trendTone: 'down' });
+    expect(areaRow(state, area({ monthsLit: 0 })).facts).toContain('lit this month');
   });
 });
 
@@ -607,12 +444,13 @@ describe('plain words', () => {
     texts.push(view.summary, ...view.reasons.map((r) => r.text));
     for (const words of Object.values(HAPPINESS_WORDS)) texts.push(words.happy, words.unhappy);
     for (const a of customerAreas(state)) {
-      const row = areaRow(state, a, quoteCampaign(state, a.cabinet));
-      texts.push(row.facts, row.trendText, row.campaign.line, row.campaign.reason ?? '', row.campaign.status ?? '');
+      const row = areaRow(state, a);
+      texts.push(row.facts, row.trendText);
     }
     texts.push(...Object.values(LEVER_WHAT));
-    const q = quoteMarketing(state, 1_000);
-    texts.push(marketingForecast(q), marketingStepLine(q, quoteMarketing(state, 1_500), quoteMarketing(state, 500)), marketingProblem(-1) ?? '');
+    // What stands beside the pictures, too.
+    for (const short of Object.values(SWITCH_SHORT)) texts.push(short.text);
+    for (const short of Object.values(HAPPINESS_SHORT)) texts.push(short.happy, short.unhappy);
     for (const level of SUPPORT_LEVEL_IDS) {
       const o = supportOption(state.customers.supportLevel, subscriberUnits(state), quoteSupport(state, level));
       texts.push(o.name, o.price, o.effect, o.verdict);

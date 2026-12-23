@@ -31,7 +31,7 @@ import './ui/glance.css';
 import { buildBriefing } from './sim/advisor';
 import { MONTH_ABBR, dateOf } from './sim/calendar';
 import { newGame } from './sim/game';
-import type { AdviceAction, Briefing, GameState } from './sim/types';
+import type { AdviceAction, Briefing, CabinetId, GameState } from './sim/types';
 import { Camera } from './render/camera';
 import type { Insets } from './render/camera';
 import { MapView, NoWebGLError } from './render/mapView';
@@ -194,7 +194,7 @@ async function boot(): Promise<void> {
   const toasts = new Toasts();
   const hint = new HintCard(HINT);
   // Round 4c/4d: the pricing panel links to the Customers dashboard's marketing lever (customers is built below; the link runs later).
-  const pricing = new PricingPanel(session, toasts, { marketing: () => customers.open({ section: 'marketing' }) });
+  const pricing = new PricingPanel(session, toasts, { marketing: () => openMarketing() });
   const bank = new BankPanel(session, toasts);
   const milestones = new MilestonesPanel(() => session.state);
   const rateCard = new RateCard();
@@ -498,7 +498,9 @@ async function boot(): Promise<void> {
     camera.glideToFit(insets, target, performance.now(), reducedMotion() ? 0 : SHOW_ME_GLIDE_MS);
   };
   // Round 4c/4d: the Customers dashboard. Its "Show me" glides the map like an advice's (the game stays as it is).
-  const customers = new CustomersPanel(session, toasts, { showMe: (action) => showMe(action) });
+  /** The Marketing panel, at an area's campaign when one is given. */
+  const openMarketing = (cabinet?: CabinetId) => void cabinet;
+  const customers = new CustomersPanel(session, toasts, { showMe: (action) => showMe(action), marketing: openMarketing });
   const briefing = new BriefingSheet({
     preference: briefingPref,
     // Continue (or Esc, or the backdrop): back to the speed the player had.

@@ -243,3 +243,40 @@ export function glanceEl(g: Glance): HTMLElement {
     g.act ? el('p', { class: 'glance-act' }, [pic(g.act.pic), el('span', { text: g.act.text })]) : null,
   ]);
 }
+
+// ---------------------------------------------------------------------------
+// Panels
+// ---------------------------------------------------------------------------
+
+const EXPLAIN_KEY = 'lst:explain';
+
+/**
+ * The "?" beside a panel's close button: shows the sentences behind the
+ * pictures (everything marked .words, read out by screen readers either way)
+ * and remembers it for every panel.
+ */
+export function addExplain(sheet: { readonly dialog: HTMLElement }): void {
+  let on = false;
+  try {
+    on = localStorage.getItem(EXPLAIN_KEY) === '1';
+  } catch {
+    // Storage blocked: start with the pictures.
+  }
+  const button = el('button', { class: 'btn icon-btn explain-button', text: '?', attrs: { type: 'button', 'aria-label': 'Explain in words', title: 'Explain in words' } });
+  const show = () => {
+    sheet.dialog.classList.toggle('explain', on);
+    button.setAttribute('aria-pressed', String(on));
+  };
+  button.addEventListener('click', () => {
+    on = !on;
+    try {
+      if (on) localStorage.setItem(EXPLAIN_KEY, '1');
+      else localStorage.removeItem(EXPLAIN_KEY);
+    } catch {
+      // As above.
+    }
+    show();
+  });
+  sheet.dialog.querySelector('.sheet-close')?.before(button);
+  show();
+}

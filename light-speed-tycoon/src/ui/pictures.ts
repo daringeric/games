@@ -116,6 +116,39 @@ export const PICTURES = {
   shield: svg(`<path d="M16 3.6l10.4 3.6v8c0 6.4-4 10.6-10.4 13.2C9.6 25.8 5.6 21.6 5.6 15.2v-8z" fill="${C.teal}"/><path d="M11 15.6l3.6 3.8 6.6-7.4" fill="none" stroke="${C.paper}" stroke-width="3"/>`),
   bulb: svg(`<path d="M16 3.6a9 9 0 00-5.4 16.2c1 .8 1.4 1.6 1.4 2.8h8c0-1.2.4-2 1.4-2.8A9 9 0 0016 3.6z" fill="${C.gold}"/><path d="M12.4 25h7.2M13.6 28h4.8" stroke="${C.cloud}" stroke-width="2.4"/><path d="M13 13.6l3 3 3-3M16 16.6v6" fill="none" stroke="${C.goldDark}" stroke-width="1.8"/>`),
   books: svg(`<path d="M16 8c-3-2.4-7-3-12-2.600v19c5-.4 9 .2 12 2.6 3-2.4 7-3 12-2.600v-19c-5-.4-9 .2-12 2.600z" fill="${C.teal}"/><path d="M16 9.600c-2.6-1.8-5.8-2.4-9.6-2.200v14.800c3.8-.2 7 .4 9.6 2.2 2.6-1.8 5.8-2.4 9.6-2.200V7.400c-3.8-.2-7 .4-9.6 2.200z" fill="${C.paper}"/><path d="M16 9.600v14.800M9 11.600c1.6 0 3 .2 4.4.6M9 15.600c1.6 0 3 .2 4.4.6M23 11.600c-1.6 0-3 .2-4.4.6M23 15.600c-1.6 0-3 .2-4.4.6" fill="none" stroke="${C.tealLight}" stroke-width="1.6"/>`),
+  headset: svg(
+    `<path d="M6 19v-3a10 10 0 0120 0v3" fill="none" stroke="${C.ink}" stroke-width="2.8"/><rect x="3.6" y="16.4" width="6.4" height="9.6" rx="3" fill="${C.teal}"/><rect x="22" y="16.4" width="6.4" height="9.6" rx="3" fill="${C.teal}"/><path d="M25.4 26c0 2-2.4 3-6 3" fill="none" stroke="${C.ink}" stroke-width="2.2"/><circle cx="18.4" cy="28.6" r="2.1" fill="${C.coral}"/>`,
+  ),
+  pin: svg(`<path d="M16 29.500S6 19.6 6 12.600a10 10 0 0120 0c0 7-10 16.9-10 16.900z" fill="${C.coral}"/><circle cx="16" cy="12.6" r="4" fill="${C.paper}"/>`),
+  tv: svg(
+    `<path d="M11 3.600l5 5 5-5" fill="none" stroke="${C.greyDark}" stroke-width="2.4"/><rect x="3" y="8" width="26" height="19" rx="3.6" fill="${C.wood}"/><rect x="6" y="11" width="15.6" height="13" rx="2.4" fill="${C.sky}"/><circle cx="25.2" cy="14.4" r="1.7" fill="${C.cream}"/><circle cx="25.2" cy="20" r="1.7" fill="${C.cream}"/>`,
+  ),
+  // Ways to advertise.
+  hangers: svg(
+    `<rect x="3" y="2.6" width="17" height="27" rx="1.8" fill="${C.wood}"/><circle cx="16" cy="15.6" r="2.4" fill="${C.gold}"/><path d="M12 13.400h15.4a1.6 1.6 0 011.6 1.600v12.400a1.6 1.6 0 01-1.6 1.600H16.600A1.6 1.6 0 0115 27.400V17" fill="${C.paper}" stroke="${C.teal}" stroke-width="2"/><path d="M19 19.600h6M19 23.600h4" stroke="${C.coral}" stroke-width="2.2"/>`,
+  ),
+  doorTeam: svg(
+    `<circle cx="10" cy="9" r="4.4" fill="${C.wood}"/><path d="M2.6 27.500c0-7 2.8-11 7.4-11s7.4 4 7.4 11z" fill="${C.teal}"/><path d="M15.8 20.500l5-4.5" stroke="${C.wood}" stroke-width="3.2"/><rect x="20.5" y="5" width="9" height="22.5" rx="1.4" fill="${C.coral}"/><circle cx="23" cy="17" r="1.3" fill="${C.gold}"/><path d="M17.4 9.400l1.6.8M17.8 13h1.4" stroke="${C.amber}" stroke-width="1.8"/>`,
+  ),
+  mail: svg(
+    `<rect x="2.6" y="7" width="26.8" height="18.4" rx="2.4" fill="${C.cream}"/><path d="M3.6 8.800L16 18.4 28.4 8.8" fill="none" stroke="${C.wood}" stroke-width="2.2"/><circle cx="25" cy="8.4" r="5" fill="${C.coral}"/><path d="M25 6v4.800M22.6 8.400h4.8" stroke="${C.paper}" stroke-width="1.8"/>`,
+  ),
+  social: svg(
+    `<rect x="7.4" y="2.6" width="15" height="26.8" rx="3.2" fill="${C.ink}"/><rect x="9.4" y="5.8" width="11" height="19" rx="1" fill="${C.sky}"/><path d="M16.6 12.200c0-2.6 1.9-4.4 4.3-4.400h4.600c2.4 0 4.3 1.8 4.3 4.200s-1.9 4.2-4.3 4.200h-1.700l-3.4 3.200v-3.300c-2.2-.2-3.8-1.8-3.8-3.900z" fill="${C.purple}"/><path d="M23.2 14.600s-2.7-1.5-2.7-3.100c0-1.7 2.2-1.9 2.7-.5.5-1.4 2.7-1.2 2.7.5 0 1.6-2.7 3.1-2.7 3.100z" fill="${C.paper}"/>`,
+  ),
+  radio: svg(
+    `<path d="M9 10.500L24.6 4" stroke="${C.greyDark}" stroke-width="2.2"/><rect x="2.6" y="10" width="26.8" height="17.6" rx="3" fill="${C.amber}"/><circle cx="10.6" cy="18.8" r="5" fill="${C.ink}"/><circle cx="10.6" cy="18.8" r="1.9" fill="${C.greyDark}"/><rect x="18.4" y="13.6" width="8" height="3.8" rx="1" fill="${C.paper}"/><circle cx="20" cy="22.4" r="1.6" fill="${C.amberDark}"/><circle cx="25" cy="22.4" r="1.6" fill="${C.amberDark}"/>`,
+  ),
+  events: svg(
+    `<path d="M16 3v4" stroke="${C.wood}" stroke-width="2"/><path d="M16 2.600l6 2-6 2.200z" fill="${C.teal}"/><path d="M5.6 16.500h20.800V28H5.600z" fill="${C.cream}"/><path d="M16 6.600c3 4 7.6 7 12.6 8.400v2.600H3.400V15C8.4 13.6 13 10.6 16 6.600z" fill="${C.coral}"/><path d="M16 6.600c1.3 4 2.4 7 2.8 11h-5.600c.4-4 1.5-7 2.8-11z" fill="${C.paper}"/><path d="M12.4 28v-5.400a3.6 3.6 0 017.2 0V28z" fill="${C.coralDark}"/>`,
+  ),
+  // How a month of it went, worst first: a deflated balloon, a small spark, a firm tick, a star.
+  flop: svg(`<circle cx="16" cy="16" r="13" fill="${C.grey}"/><path d="M8.5 13l5 5.5 3.5-3.5 6.5 7M23.5 16.600V22H18" fill="none" stroke="${C.paper}" stroke-width="3"/>`),
+  weak: svg(`<circle cx="16" cy="16" r="13" fill="${C.amber}"/><path d="M8.6 18.400c2.4-4.4 5-4.4 7.4-1.600s5 2.8 7.4-1.6" fill="none" stroke="${C.paper}" stroke-width="3"/>`),
+  solid: svg(`<circle cx="16" cy="16" r="13" fill="${C.teal}"/><path d="M8.5 21l5-5.5 3.5 3.5 6.5-7M23.5 17.400V12H18" fill="none" stroke="${C.paper}" stroke-width="3"/>`),
+  hit: svg(
+    `<circle cx="16" cy="16" r="13" fill="${C.purple}"/><path d="M16 6.800l2.8 5.8 6.3.8-4.6 4.4 1.2 6.3-5.7-3.1-5.7 3.1 1.2-6.3-4.6-4.4 6.3-.8z" fill="${C.gold}"/>`,
+  ),
   // Doing something.
   trash: svg(`<path d="M7.4 10h17.2l-1.4 16a2.4 2.4 0 01-2.4 2.2h-9.6A2.4 2.4 0 018.8 26z" fill="${C.greyDark}"/><rect x="5" y="6.6" width="22" height="3.8" rx="1.9" fill="${C.ink}"/><path d="M12.6 6.4V5.2a1.6 1.6 0 011.6-1.6h3.6a1.6 1.6 0 011.6 1.6v1.2" fill="none" stroke="${C.ink}" stroke-width="2.2"/><path d="M13 14.4l.6 9M19 14.4l-.6 9" stroke="${C.cream}" stroke-width="2"/>`),
   check: svg(`<circle cx="16" cy="16" r="12.8" fill="${C.green}"/><path d="M10 16.6l4.2 4.4 8-9" fill="none" stroke="${C.paper}" stroke-width="3.4"/>`),

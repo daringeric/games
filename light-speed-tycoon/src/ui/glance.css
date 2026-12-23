@@ -712,3 +712,19 @@
   .panel:not(.expanded) .panel-body { gap: 16px; }
   .tray { grid-auto-flow: column; }
 }
+
+/* Panels: pictures first, the sentences behind the "?" --------------------------- */
+
+.sheet:not(.explain) .words {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.btn.explain-button { flex: none; width: var(--touch); height: var(--touch); background: var(--chip); font: 700 19px / 1 var(--font-display); }
+.btn.explain-button[aria-pressed='true'] { background: var(--tone-info); color: #fff; }

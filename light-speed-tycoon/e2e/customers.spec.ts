@@ -1,22 +1,18 @@
-// Round 4c/4d: the Customers dashboard end to end (spec I.5). The contract's
-// wiring check (the HUD's Customers button opens it, Esc closes it and hands
-// focus back), then on a lit town with customers: each lever changes the
-// game (marketing budget with its forecast, support level, referral
-// credits), a typed budget and its focus survive the clock running, a
-// neighborhood campaign costs its quote and leaves its record, Show me
-// glides the map to the area, and a phone-width pass with no horizontal
-// scroll and full-size buttons. The marketing assertions that used to live
-// in pricing.spec.ts (typing never reaches the map's shortcuts, the budget's
-// preview line, Apply sets it) are here now. ui-summary's briefing.spec
-// covers the month summary's "See customers" link; pricing.spec covers the
-// pricing panel's "Change marketing" link.
+// The Customers dashboard end to end: the HUD's Customers button opens it and
+// Esc closes it and hands focus back; pictures and numbers show first with
+// every sentence behind the ? button (a word budget holds it to that); on a
+// lit town each lever changes the game (support level, referral credits) and
+// the figures follow the clock; the megaphones open Marketing at their area;
+// Show me glides the map to the area; and a phone-width pass with no
+// horizontal scroll and full-size buttons. Marketing: marketing.spec.ts.
 //
 // Owner: ui-customers workstream.
 
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
-import { MARKETING_MAX_PER_MONTH, SUPPORT_LEVELS } from '../src/sim/balance';
+import { SUPPORT_LEVELS } from '../src/sim/balance';
 import { nodeOnScreen, open, routeFromCo, watchErrors } from './helpers';
+import { visibleWords } from './words';
 
 const money = (n: number) => `${n < 0 ? '-' : ''}$${Math.abs(n).toLocaleString('en-US')}`;
 const speedOf = (page: Page) => page.locator('.speed[aria-pressed="true"]').getAttribute('data-speed');
@@ -95,7 +91,7 @@ test('the HUD Customers button opens the Customers dashboard, and Esc closes it'
   expect(errors).toEqual([]);
 });
 
-test('each lever changes the game: marketing budget, support level and referral credits', async ({ page }) => {
+test('the figures read the game, and support level and referral credits change it', async ({ page }) => {
   // Headless Chromium draws WebGL in software, so each map redraw is slow here.
   test.setTimeout(120_000);
   const errors = watchErrors(page);
@@ -110,7 +106,7 @@ test('each lever changes the game: marketing budget, support level and referral 
     const s = window.__lst!.getState();
     const units = s.sales.accounts.reduce((n, a) => n + a.tierUnits.fiber500 + a.tierUnits.fiber1g + a.tierUnits.fiber2g, 0);
     const last = s.finance.reports.at(-1)!.stats!;
-    return { units, joined: last.grossAdds, left: last.churned + last.lostService, marketing: s.sales.marketingPerMonth };
+    return { units, joined: last.grossAdds, left: last.churned + last.lostService };
   });
   expect(state.units).toBeGreaterThan(0);
   await expect(dialog.locator('.customers-headline')).toHaveText(`${state.units.toLocaleString('en-US')} customers`);
@@ -128,28 +124,15 @@ test('each lever changes the game: marketing budget, support level and referral 
   await expect(reasons.locator('[data-reason="unaware"] .customers-switch-lever')).toHaveText('Marketing or a neighborhood campaign');
   await expect(reasons.locator('[data-reason="notWorth"] .customers-switch-lever')).toHaveText('Lower prices or an intro promo');
 
-  // Marketing: typing never reaches the map's shortcuts ("2" is the 2x speed key), the forecast follows the typed budget.
-  const budget = dialog.getByLabel('Marketing budget per month');
-  await expect(budget).toHaveValue(String(state.marketing));
-  await expect(dialog.locator('.customers-lever-now')).toHaveText(`Now ${money(state.marketing)} a month`);
-  await budget.fill('');
-  await budget.pressSequentially('2500');
-  expect(await speedOf(page)).toBe('0');
-  const forecast = dialog.locator('.marketing-forecast');
-  await expect(forecast).toHaveText(/^At \$2,500 a month: (about [\d,]+|less than one|no) new customers? a month/);
-  await expect(dialog.locator('.marketing-step')).toHaveText(/^\$500 more a month: .+\. \$500 less: .+\.$/);
-  // An out-of-range budget is flagged and cannot be applied.
-  await budget.fill(String(MARKETING_MAX_PER_MONTH + 1));
-  await expect(budget).toHaveAttribute('aria-invalid', 'true');
-  await expect(dialog.locator('.customers-problem')).toHaveText(`Marketing must be a whole number from $0 to ${money(MARKETING_MAX_PER_MONTH)} a month`);
-  await expect(dialog.getByRole('button', { name: 'Apply' })).toBeDisabled();
-  await budget.fill('2500');
-  await expect(budget).toHaveAttribute('aria-invalid', 'false');
-  await dialog.getByRole('button', { name: 'Apply' }).click();
-  await expect.poll(toasts).toContainEqual(toast('ok', 'Marketing set to $2,500 a month'));
-  expect(await page.evaluate(() => window.__lst!.getState().sales.marketingPerMonth)).toBe(2500);
-  await expect(dialog.locator('.customers-lever-now')).toHaveText('Now $2,500 a month');
-  await expect(dialog.getByRole('button', { name: 'Apply' })).toBeDisabled();
+  // Pictures first: a glance reads a few words, the ? button brings the sentences, and it is remembered.
+  const seen = async () => (await visibleWords(dialog)).length;
+  expect(await seen()).toBeLessThanOrEqual(90);
+  const explain = dialog.getByRole('button', { name: 'Explain in words' });
+  await explain.click();
+  await expect(explain).toHaveAttribute('aria-pressed', 'true');
+  expect(await seen()).toBeGreaterThan(200);
+  await explain.click();
+  expect(await seen()).toBeLessThanOrEqual(90);
 
   // Support level: Great, then the state and the pressed choice follow.
   const support = dialog.getByRole('group', { name: 'Support level' });
@@ -177,23 +160,23 @@ test('each lever changes the game: marketing budget, support level and referral 
   await expect.poll(toasts).toContainEqual(toast('ok', 'Referral credits off'));
   expect(await page.evaluate(() => window.__lst!.getState().customers.referrals)).toBe(false);
 
-  // Figures refresh in place while the clock runs: a typed budget and its focus survive.
-  await budget.fill('3100');
-  await budget.focus();
+  // Figures follow the clock while the panel is open.
   const before = await page.evaluate(() => window.__lst!.getState().day);
-  await page.evaluate(() => window.__lst!.tick(5));
-  await expect.poll(() => page.evaluate(() => window.__lst!.getState().day)).toBe(before + 5);
-  await expect(forecast).toHaveText(/^At \$3,100 a month: /);
-  await expect(budget).toHaveValue('3100');
-  await expect(budget).toBeFocused();
+  await page.evaluate(() => window.__lst!.tick(45));
+  await expect.poll(() => page.evaluate(() => window.__lst!.getState().day)).toBe(before + 45);
+  await expect
+    .poll(async () => {
+      const units = await page.evaluate(() => window.__lst!.getState().sales.accounts.reduce((n, a) => n + a.tierUnits.fiber500 + a.tierUnits.fiber1g + a.tierUnits.fiber2g, 0));
+      return (await dialog.locator('.customers-headline').textContent()) === `${units.toLocaleString('en-US')} customers`;
+    })
+    .toBe(true);
   expect(errors).toEqual([]);
 });
 
-test('a neighborhood campaign costs its quote and is recorded; Show me glides the map to the area', async ({ page }) => {
+test('an area opens Marketing at its campaign, and Show me glides the map to it', async ({ page }) => {
   test.setTimeout(120_000);
   const errors = watchErrors(page);
   await open(page, '/?seed=12345');
-  const toasts = await recordToasts(page);
   await page.evaluate(() => window.__lst!.setSpeed(0));
   const hint = page.getByRole('button', { name: 'Got it' });
   if (await hint.isVisible()) await hint.click();
@@ -203,30 +186,10 @@ test('a neighborhood campaign costs its quote and is recorded; Show me glides th
   const area = dialog.locator(`.customers-area[data-cabinet="${cabinet.id}"]`);
   await expect(area).toBeVisible();
   await expect(area.locator('.customers-area-facts')).toHaveText(/^[\d,]+ homes? · \d+% are customers · lit (\d+ months?|this month)$/);
-  const quoteLine = area.locator('.customers-area-quote');
-  await expect(quoteLine).toHaveText(/^Costs \$[\d,]+: /);
-  const quoted = Number(((await quoteLine.textContent()) ?? '').match(/^Costs \$([\d,]+)/)![1]!.replace(/,/g, ''));
-  const run = area.getByRole('button', { name: /^Run a campaign/ });
-  await expect(run).toBeEnabled();
-  const cashBefore = await page.evaluate(() => window.__lst!.getState().finance.cash);
-  await run.click();
-  await expect.poll(toasts).toContainEqual(toast('ok', `Campaign started at`));
-  const after = await page.evaluate((id) => {
-    const s = window.__lst!.getState();
-    return {
-      cash: s.finance.cash,
-      record: s.customers.campaigns.find((c) => c.cabinet === id) ?? null,
-      entry: s.finance.monthToDate.filter((e) => e.category === 'marketing').at(-1) ?? null,
-      day: s.day,
-    };
-  }, cabinet.id);
-  expect(cashBefore - after.cash).toBe(quoted);
-  expect(after.record).toMatchObject({ cabinet: cabinet.id, startDay: after.day, cost: quoted });
-  expect(after.entry).toMatchObject({ amount: -quoted, memo: expect.stringMatching(/^Neighborhood campaign at /) });
-  // The button now waits for the campaign and its rest.
-  await expect(run).toBeDisabled();
-  await expect(area.locator('.customers-area-reason')).toHaveText('A campaign is already running there');
-  await expect(area.locator('.customers-area-status')).toHaveText(/^A campaign runs here until [A-Z][a-z]{2} \d{1,2}, \d{4}\.$/);
+  await area.getByRole('button', { name: /^Campaign/ }).click();
+  await expect(dialog).toBeHidden();
+  const marketing = page.getByRole('dialog', { name: 'Marketing' });
+  await expect(marketing.locator(`.marketing-area[data-cabinet="${cabinet.id}"]`)).toBeInViewport();
 
   // Show me: the sheet closes and the map glides until the cabinet sits in the middle of the free map area.
   await page.keyboard.press('Escape');
@@ -286,13 +249,5 @@ test('the dashboard fits a phone: one column, no horizontal scroll, full-size bu
   // The support choices stack in one column.
   const lefts = await dialog.locator('.customers-choice').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().left)));
   expect(new Set(lefts).size).toBe(1);
-  // Opening at the marketing lever scrolls it into view and focuses the budget.
-  await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Pricing' }).click();
-  await page.getByRole('dialog', { name: 'Pricing', exact: true }).getByRole('button', { name: /Change marketing/ }).click();
-  const budget = customersDialog(page).getByLabel('Marketing budget per month');
-  await expect(budget).toBeFocused();
-  await expect(budget).toBeInViewport();
-  expect(await fits()).toBe(true);
   expect(errors).toEqual([]);
 });
