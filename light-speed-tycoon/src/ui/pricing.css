@@ -89,11 +89,13 @@
 
 .plans {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
 
 .plan {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   padding: 6px var(--pad) 8px;
   border: 2px solid var(--card-border);
@@ -134,6 +136,10 @@
 }
 
 .speed-way { white-space: nowrap; }
+.speed-way small { font: inherit; opacity: 0.8; }
+.plan-count { white-space: nowrap; }
+.plans-key { display: flex; align-items: center; gap: 8px; margin: -4px 0 8px; color: var(--text-2); font-size: 13px; font-weight: 700; }
+.plans-key i { flex: none; width: 4px; height: 16px; border-radius: 2px; background: #4b5560; }
 .speed-way i { margin-right: 2px; font-style: normal; font-weight: 800; }
 
 .plan.is-off { border-style: dashed; }
@@ -467,6 +473,9 @@
   .pricing-impact { padding-left: 14px; }
   .plan-shelf,
   .rival-card { --pad: 10px; }
+  .plan-head { gap: 5px; }
+  .plan-head .speeds { gap: 5px; font-size: 12.5px; white-space: nowrap; }
+  .promo-toggle { min-width: 0; }
   .rival-card { padding-left: 12px; }
   .rival-offer { column-gap: 8px; }
   .rival-boss { margin-right: 8px; }
@@ -479,8 +488,10 @@
   .effect-facts .fact { gap: 3px; font-size: 16px; }
 }
 
-/* The smallest phones: the price goes under the plan's name. */
-@media (max-width: 359px) {
+/* Smaller phones: the price goes under the plan's name. */
+@media (max-width: 379px) {
+  .pricing .sheet-body { grid-template-columns: minmax(0, 1fr); }
+  .rival-offer { min-width: 0; }
   .plan-head { flex-wrap: wrap; }
   .plan-head .stepper { margin-left: auto; }
   .plan-title { flex: 1 0 calc(100% - var(--touch)); }

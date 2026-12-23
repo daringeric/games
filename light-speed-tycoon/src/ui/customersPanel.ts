@@ -4,7 +4,8 @@
 // (support level, referral credits). Pictures, rings, bars and numbers come
 // first; every sentence is `.words`, out of sight until the ? button asks for
 // it, and always read out. Marketing has a panel of its own
-// (marketingPanel.ts); this one links to it.
+// (marketingPanel.ts); this one links to it, and starts an area's campaign
+// right in its row, one area after another.
 //
 // Data: customers.ts (whyNotSwitched, happinessReport, customerAreas,
 // quoteSupport, quoteReferrals) and the monthly reports (the last 24 months,
@@ -24,11 +25,12 @@
 // Owner: ui-customers workstream (round 4c/4d; the contract wrote the stub).
 
 import { CUSTOMER_QUOTE_MONTHS, REFERRAL_CREDIT, SUPPORT_LEVELS } from '../sim/balance';
-import { formatMonth } from '../sim/calendar';
+import { formatDate, formatMonth } from '../sim/calendar';
 import {
   AREA_TREND_MONTHS,
   customerAreas,
   happinessReport,
+  quoteCampaign,
   quoteReferrals,
   quoteSupport,
   SUPPORT_LEVEL_IDS,
@@ -39,6 +41,7 @@ import { cornerName } from '../sim/streets';
 import type {
   AdviceAction,
   CabinetId,
+  CampaignQuote,
   CustomerArea,
   GameState,
   HappinessBucket,
@@ -54,7 +57,7 @@ import { openSheet } from './confirm';
 import type { Sheet } from './confirm';
 import { el, setText } from './dom';
 import { formatMoney, formatNumber, formatPercent, plural } from './format';
-import { addExplain, factEl, pic, ringEl } from './glance';
+import { addExplain, capEl as captionEl, factEl, pic, ringEl } from './glance';
 import type { Toasts } from './overlays';
 import type { PictureId } from './pictures';
 import type { GameSession } from './session';
@@ -477,6 +480,39 @@ export interface AreaRow {
   trendTone: 'up' | 'down' | 'flat' | 'new';
 }
 
+/** The campaign button of an area's row (campaignOffer). */
+export interface CampaignOffer {
+  /** ready: a press starts one. blocked: it says why not. running / resting: nothing to press for now. */
+  state: 'ready' | 'blocked' | 'running' | 'resting';
+  /** On the button: "$1,240", "Jun 3". */
+  value: string;
+  /** Under it: "start campaign", "campaign ends", "next campaign". */
+  cap: string;
+  /** Customers it should bring ("+9", "<1"), or null while none can start. */
+  brings: string | null;
+  /** The whole of it, for the tooltip and screen readers. */
+  text: string;
+}
+
+/** What the campaign button of an area says: the price, or when the running one ends, or when the next may start. Pure. */
+export function campaignOffer(area: Pick<CustomerArea, 'campaign'>, quote: CampaignQuote, day: number, place: string): CampaignOffer {
+  const running = area.campaign !== null && day < area.campaign.endDay ? area.campaign : null;
+  if (running) {
+    const until = shortDate(running.endDay);
+    return { state: 'running', value: until, cap: 'campaign ends', brings: null, text: `Campaign at ${place}: running until ${formatDate(running.endDay)}` };
+  }
+  if (!quote.ok && quote.availableDay !== null && quote.availableDay > day) {
+    return { state: 'resting', value: shortDate(quote.availableDay), cap: 'next campaign', brings: null, text: `Campaign at ${place}: people here need a rest, the next one can start ${formatDate(quote.availableDay)}` };
+  }
+  const extra = Math.round(quote.extraSignups);
+  const brings = extra >= 1 ? `+${formatNumber(extra)}` : '<1';
+  const gain = extra >= 1 ? `about ${plural(extra, 'more customer')} in ${plural(CUSTOMER_QUOTE_MONTHS, 'month')}` : 'hardly any more customers';
+  return { state: quote.ok ? 'ready' : 'blocked', value: formatMoney(quote.cost), cap: 'start campaign', brings, text: `Start a campaign at ${place} for ${formatMoney(quote.cost)}: ${gain}` };
+}
+
+/** "Jun 3" */
+const shortDate = (day: number): string => formatDate(day).replace(/, \d+$/, '');
+
 /** "lit 11 months" / "lit this month". */
 function litWords(months: number | null): string {
   if (months === null) return 'not lit yet';
@@ -608,7 +644,7 @@ const drawn = (cls: string) => el('div', { class: `drawn ${cls}`, attrs: { 'aria
 /** What a choice is worth over its horizon: up in green, down in red, or level. */
 function worthEl(value: number, over: string): HTMLElement {
   const flat = Math.abs(value) < 50;
-  return factEl({ pic: flat ? 'okay' : value > 0 ? 'solid' : 'flop', value: flat ? '$0' : `${value > 0 ? '+' : '-'}${roughMoney(Math.abs(value))}`, label: `over ${over}`, tone: flat ? undefined : value > 0 ? 'good' : 'bad' });
+  return factEl({ pic: flat ? 'okay' : value > 0 ? 'solid' : 'flop', value: flat ? '$0' : `${value > 0 ? '+' : '-'}${roughMoney(Math.abs(value))}`, cap: `over ${over}`, label: `over ${over}`, tone: flat ? undefined : value > 0 ? 'good' : 'bad' });
 }
 
 const BUCKET_NAMES: Readonly<Record<HappinessBucket, string>> = { happy: 'Happy', okay: 'Okay', unhappy: 'Unhappy' };
@@ -622,7 +658,11 @@ interface AreaDom {
   share: HTMLElement;
   drawn: HTMLElement;
   key: string;
+  /** The campaign button, its two lines and what a press does now. */
   push: HTMLButtonElement;
+  pushValue: HTMLElement;
+  pushCap: HTMLElement;
+  offer: CampaignOffer | null;
   show: HTMLButtonElement;
 }
 
@@ -750,16 +790,16 @@ export class CustomersPanel {
     const growthText = el('p', { class: 'customers-chart-summary words' });
     const charts = el('div', { class: 'customers-charts' }, [
       el('figure', { class: 'customers-chart' }, [
-        el('figcaption', { class: 'customers-chart-head' }, [el('span', { class: 'customers-chart-title words', text: 'Customers' }), pic('people'), customersNow]),
+        el('figcaption', { class: 'customers-chart-head' }, [pic('people'), el('span', { class: 'customers-chart-title', text: 'Customers' }), customersNow]),
         el('div', { class: 'customers-plot' }, [customersTop, customersSvg]),
-        el('div', { class: 'customers-axis words' }, [firstMonth, lastMonth]),
+        el('div', { class: 'customers-axis' }, [firstMonth, lastMonth]),
       ]),
       el('figure', { class: 'customers-chart' }, [
         el('figcaption', { class: 'customers-chart-head' }, [
-          el('span', { class: 'customers-chart-title words', text: 'Joined and left each month' }),
+          el('span', { class: 'customers-chart-title', text: 'Each month' }),
           el('span', { class: 'customers-legend' }, [
-            el('span', { class: 'customers-legend-item' }, [el('span', { class: 'customers-swatch swatch-joined', attrs: { 'aria-hidden': 'true' } }), pic('join'), el('span', { class: 'words', text: 'Joined' }), joinedTotal]),
-            el('span', { class: 'customers-legend-item' }, [el('span', { class: 'customers-swatch swatch-left', attrs: { 'aria-hidden': 'true' } }), pic('leave'), el('span', { class: 'words', text: 'Left' }), leftTotal]),
+            el('span', { class: 'customers-legend-item' }, [el('span', { class: 'customers-swatch swatch-joined', attrs: { 'aria-hidden': 'true' } }), pic('join'), el('span', { text: 'Joined' }), joinedTotal]),
+            el('span', { class: 'customers-legend-item' }, [el('span', { class: 'customers-swatch swatch-left', attrs: { 'aria-hidden': 'true' } }), pic('leave'), el('span', { text: 'Left' }), leftTotal]),
           ]),
         ]),
         el('div', { class: 'customers-plot' }, [flowSvg]),
@@ -779,7 +819,7 @@ export class CustomersPanel {
         counts.set(bucket, value);
         return el('li', { class: `customers-mood mood-${bucket}` }, [
           pic(FACE_PIC[bucket], 'pic pic-lg'),
-          el('span', { class: 'customers-mood-name words', text: BUCKET_NAMES[bucket] }),
+          el('span', { class: 'customers-mood-name', text: BUCKET_NAMES[bucket] }),
           value,
         ]);
       }),
@@ -791,7 +831,7 @@ export class CustomersPanel {
       moodSegs.set(bucket, seg);
       moodBar.append(seg);
     }
-    const happyReasonsHead = el('p', { class: 'customers-subhead words', text: 'What moves them most' });
+    const happyReasonsHead = el('p', { class: 'customers-subhead', text: 'Why they feel that way' });
     const happyReasons = el('ul', { class: 'customers-reasons-list' });
     const happyEmpty = el('p', { class: 'customers-empty' });
     const happiness = section('happiness', 'How happy they are', [happyEmpty, happyTiles, moodBar, happyReasonsHead, happyReasons]);
@@ -941,9 +981,9 @@ export class CustomersPanel {
       dom.nowKey = nowKey;
       dom.now.replaceChildren(
         ...[
-          header.share === null ? null : ringEl(header.share, header.shareLine),
-          header.joined === null ? null : factEl({ pic: 'join', value: `+${formatNumber(header.joined)}`, label: 'joined last month', tone: 'good' }),
-          header.left === null ? null : factEl({ pic: 'leave', value: `-${formatNumber(header.left)}`, label: 'left last month', tone: header.left > 0 ? 'bad' : undefined }),
+          header.share === null ? null : ringEl(header.share, 'of homes passed', header.shareLine),
+          header.joined === null ? null : factEl({ pic: 'join', value: `+${formatNumber(header.joined)}`, cap: 'joined last month', label: 'joined last month', tone: 'good' }),
+          header.left === null ? null : factEl({ pic: 'leave', value: `-${formatNumber(header.left)}`, cap: 'left last month', label: 'left last month', tone: header.left > 0 ? 'bad' : undefined }),
         ].filter((x) => x !== null),
       );
     }
@@ -953,7 +993,7 @@ export class CustomersPanel {
     this.refreshReasons(state, reasons);
     const areas = customerAreas(state);
     const doQuotes = quotes || this.seen.quotesRevision < 0;
-    this.refreshAreas(state, areas);
+    this.refreshAreas(state, areas, quotes);
     if (doQuotes) {
       this.refreshSupport(state);
       this.refreshReferrals(state);
@@ -1058,7 +1098,7 @@ export class CustomersPanel {
           pic(FACE_PIC[r.bucket]),
           pic(HAPPINESS_SHORT[r.reason].pic),
           el('span', { class: 'customers-reason-short', text: HAPPINESS_SHORT[r.reason][r.bucket], attrs: { 'aria-hidden': 'true', title: r.text } }),
-          el('span', { class: 'customers-reason-text' }, [el('span', { class: 'customers-reason-words words', text: r.text }), el('span', { class: 'customers-reason-count' }, [formatNumber(r.units), el('span', { class: 'words', text: r.units === 1 ? ' customer' : ' customers' })])]),
+          el('span', { class: 'customers-reason-text' }, [el('span', { class: 'customers-reason-words words', text: r.text }), el('span', { class: 'customers-reason-count' }, [formatNumber(r.units), r.units === 1 ? ' customer' : ' customers'])]),
         ];
         if (r.cabinet !== null && r.place !== null) {
           const cabinet = r.cabinet;
@@ -1067,7 +1107,7 @@ export class CustomersPanel {
               class: 'btn customers-show',
               attrs: { type: 'button', 'aria-label': `Show me: ${r.text}`, title: r.place },
               on: { click: () => this.show({ kind: 'focusCabinet', cabinet }) },
-            }, [pic('pin')]),
+            }, [pic('pin'), captionEl('Map')]),
           );
         }
         return el('li', { class: `customers-reason mood-${r.bucket}`, attrs: { 'data-reason': r.reason } }, children);
@@ -1133,7 +1173,7 @@ export class CustomersPanel {
     return button;
   }
 
-  private refreshAreas(state: GameState, areas: CustomerArea[]): void {
+  private refreshAreas(state: GameState, areas: CustomerArea[], quotes: boolean): void {
     const dom = this.dom!;
     dom.areasEmpty.hidden = areas.length > 0;
     const nodes: HTMLElement[] = [];
@@ -1143,26 +1183,40 @@ export class CustomersPanel {
       setText(row.place, view.place);
       setText(row.facts, view.facts);
       setText(row.trend, view.trendText);
-      const key = `${view.passings}|${view.takeRate}|${view.trend}`;
+      if (quotes || row.offer === null) this.refreshOffer(state, area, row, view.place);
+      const brings = row.offer?.brings ?? null;
+      const key = `${view.passings}|${view.takeRate}|${view.trend}|${brings}`;
       if (key !== row.key) {
         row.key = key;
-        row.share.replaceChildren(view.takeRate === null ? pic('cabinet', 'pic pic-lg') : ringEl(view.takeRate, `${formatPercent(view.takeRate)} are customers`));
+        row.share.replaceChildren(view.takeRate === null ? pic('cabinet', 'pic pic-lg') : ringEl(view.takeRate, 'buy', `${formatPercent(view.takeRate)} are customers`));
         const { trend } = view;
         row.drawn.replaceChildren(
           ...[
-            factEl({ pic: 'house', value: formatNumber(view.passings), label: 'homes' }),
-            trend === null || trend === 0 ? null : factEl({ pic: trend > 0 ? 'join' : 'leave', value: `${trend > 0 ? '+' : '-'}${formatNumber(Math.abs(trend))}`, label: `in ${plural(AREA_TREND_MONTHS, 'month')}`, tone: trend > 0 ? 'good' : 'bad' }),
+            factEl({ pic: 'house', value: formatNumber(view.passings), cap: 'homes passed', label: 'homes' }),
+            trend === null || trend === 0 ? null : factEl({ pic: trend > 0 ? 'join' : 'leave', value: `${trend > 0 ? '+' : '-'}${formatNumber(Math.abs(trend))}`, cap: trend > 0 ? 'joined lately' : 'left lately', label: `in ${plural(AREA_TREND_MONTHS, 'month')}`, tone: trend > 0 ? 'good' : 'bad' }),
+            brings === null ? null : factEl({ pic: 'megaphone', value: brings, cap: 'campaign brings', label: `with a campaign, in ${plural(CUSTOMER_QUOTE_MONTHS, 'month')}` }),
           ].filter((x) => x !== null),
         );
       }
-      row.push.classList.toggle('is-running', area.campaign !== null && state.day < area.campaign.endDay);
-      row.push.setAttribute('aria-label', `Campaign at ${view.place}`);
       row.show.setAttribute('aria-label', `Show me ${view.place} on the map`);
       nodes.push(row.root);
     }
     const live = new Set(areas.map((x) => x.cabinet));
     for (const cabinet of [...dom.areaRows.keys()]) if (!live.has(cabinet)) dom.areaRows.delete(cabinet);
     placeInOrder(dom.areaList, nodes);
+  }
+
+  /** The campaign button: its price and what it brings, or when the running one ends. */
+  private refreshOffer(state: GameState, area: CustomerArea, row: AreaDom, place: string): void {
+    const offer = campaignOffer(area, quoteCampaign(state, area.cabinet), state.day, place);
+    row.offer = offer;
+    setText(row.pushValue, offer.value);
+    setText(row.pushCap, offer.cap);
+    row.push.setAttribute('aria-label', offer.text);
+    row.push.title = offer.text;
+    row.push.dataset.state = offer.state;
+    // Still focusable: a press while one runs says when the next can start.
+    row.push.setAttribute('aria-disabled', String(offer.state !== 'ready'));
   }
 
   /** A new area row's DOM (its figures come from refreshAreas). */
@@ -1172,10 +1226,12 @@ export class CustomersPanel {
     const trend = el('p', { class: 'customers-trend words' });
     const share = drawn('customers-area-share');
     const view = drawn('customers-area-drawn');
-    const push = el('button', { class: 'btn icon-btn customers-push', attrs: { type: 'button', title: 'Campaign' }, on: { click: () => this.openMarketing(cabinet) } }, [pic('megaphone')]);
-    const show = el('button', { class: 'btn icon-btn customers-show', attrs: { type: 'button', title: 'Show me' }, on: { click: () => this.show({ kind: 'focusCabinet', cabinet }) } }, [pic('pin')]);
+    const pushValue = el('b', { class: 'num' });
+    const pushCap = captionEl('');
+    const push = el('button', { class: 'btn customers-push', attrs: { type: 'button' }, on: { click: () => this.runCampaign(cabinet) } }, [pic('megaphone'), el('span', { class: 'stack' }, [pushValue, ' ', pushCap])]);
+    const show = el('button', { class: 'btn icon-btn customers-show', attrs: { type: 'button', title: 'Show me' }, on: { click: () => this.show({ kind: 'focusCabinet', cabinet }) } }, [pic('pin'), captionEl('Map')]);
     const root = el('li', { class: 'customers-area', attrs: { 'data-cabinet': String(cabinet) } }, [share, el('div', { class: 'customers-area-main' }, [place, view, facts, trend]), push, show]);
-    const row: AreaDom = { root, place, facts, trend, share, drawn: view, key: '', push, show };
+    const row: AreaDom = { root, place, facts, trend, share, drawn: view, key: '', push, pushValue, pushCap, offer: null, show };
     this.dom!.areaRows.set(cabinet, row);
     return row;
   }
@@ -1190,8 +1246,8 @@ export class CustomersPanel {
       const option = supportOption(current, customers, quote);
       const cancels = quote.cancellationsPerMonth;
       d.drawn.replaceChildren(
-        factEl({ pic: 'coin', value: `${formatMoney(quote.costPerMonth)}/mo`, label: option.price }),
-        factEl({ pic: 'leave', value: `-${cancels < 0.5 ? (cancels > 0.05 ? '<1' : '0') : formatNumber(cancels)}/mo`, label: 'cancel' }),
+        factEl({ pic: 'coin', value: `${formatMoney(quote.costPerMonth)}/mo`, cap: 'cost', label: option.price }),
+        factEl({ pic: 'leave', value: `-${cancels < 0.5 ? (cancels > 0.05 ? '<1' : '0') : formatNumber(cancels)}/mo`, cap: 'cancel', label: 'cancel' }),
         ...(option.current || customers === 0 ? [] : [worthEl(quote.netValue, horizonWords(quote.months))]),
       );
       d.button.setAttribute('aria-pressed', String(option.current));
@@ -1209,8 +1265,8 @@ export class CustomersPanel {
     const quote = quoteReferrals(state, true);
     const lines = referralLines(on, quote);
     dom.referralDrawn.replaceChildren(
-      factEl({ pic: 'join', value: `+${quote.extraPerMonth < 0.5 ? (quote.extraPerMonth > 0.05 ? '<1' : '0') : formatNumber(quote.extraPerMonth)}/mo`, label: 'more customers' }),
-      factEl({ pic: 'coin', value: `${formatMoney(quote.costPerMonth)}/mo`, label: 'in credits' }),
+      factEl({ pic: 'join', value: `+${quote.extraPerMonth < 0.5 ? (quote.extraPerMonth > 0.05 ? '<1' : '0') : formatNumber(quote.extraPerMonth)}/mo`, cap: 'more customers', label: 'more customers' }),
+      factEl({ pic: 'coin', value: `${formatMoney(quote.costPerMonth)}/mo`, cap: 'in credits', label: 'in credits' }),
       worthEl(quote.netValue, horizonWords()),
     );
     dom.referralSwitch.setAttribute('aria-checked', String(on));
@@ -1230,9 +1286,27 @@ export class CustomersPanel {
 
   // -- commands -------------------------------------------------------------
 
-  private openMarketing(cabinet?: CabinetId): void {
+  /** Start a campaign from its row. The panel stays open, so the next area is one press away. */
+  private runCampaign(cabinet: CabinetId): void {
+    const row = this.dom?.areaRows.get(cabinet);
+    if (!row) return;
+    const { offer } = row;
+    if (offer && (offer.state === 'running' || offer.state === 'resting')) {
+      this.toasts.show(offer.text, 'warn', 'campaign', { who: 'care', mood: 'explaining', pic: 'megaphone', text: `${offer.cap === 'campaign ends' ? 'Runs until' : 'Next from'} ${offer.value}` });
+      return;
+    }
+    const result = this.session.dispatch({ type: 'runCampaign', cabinet });
+    if (!result.ok) {
+      this.toasts.show(`No campaign: ${result.reason}`, false, 'campaign', { who: 'care', mood: 'worried', pic: 'stop', text: 'No campaign' });
+      return;
+    }
+    this.toasts.show(`Campaign started at ${row.place.textContent} for ${formatMoney(result.cost)}`, true, 'campaign', { who: 'care', mood: 'delighted', pic: 'megaphone', text: `Campaign on: ${formatMoney(result.cost)}` });
+    this.refresh(true);
+  }
+
+  private openMarketing(): void {
     this.close();
-    this.deps.marketing(cabinet);
+    this.deps.marketing();
   }
 
   /** Close the sheet (the map is under it), then Show me / Open Pricing through main.ts. */

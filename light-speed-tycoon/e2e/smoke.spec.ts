@@ -118,7 +118,7 @@ test.describe('on a phone', () => {
     const card = page.locator('.float-card');
     await expect(card).toBeVisible();
     await expect(card).toContainText('cash left');
-    await expect(card).toContainText('Tap again: order');
+    await expect(card).toContainText('Tap again to order');
     expect(await page.evaluate(() => window.__lst!.getState().network.spans.length)).toBe(0);
 
     await page.touchscreen.tap(end!.x, end!.y);
@@ -424,23 +424,24 @@ test('keyboard users can press buttons with Space and move through the menu', as
   await page.keyboard.press(' ');
   await expect(page.getByRole('menu')).toBeVisible();
   const focused = () => page.evaluate(() => document.activeElement?.querySelector('.menu-label')?.textContent ?? document.activeElement?.getAttribute('aria-label'));
-  expect(await focused()).toBe('New game');
+  expect(await focused()).toBe('How to play');
   await page.keyboard.press('ArrowDown');
-  expect(await focused()).toBe('Save');
+  expect(await focused()).toBe('New game');
   await page.keyboard.press('End');
   expect(await focused()).toBe('Rate card');
   await page.keyboard.press('ArrowDown');
-  expect(await focused()).toBe('New game');
+  expect(await focused()).toBe('How to play');
   await page.keyboard.press('ArrowUp');
   expect(await focused()).toBe('Rate card');
   await page.keyboard.press('Home');
-  expect(await focused()).toBe('New game');
+  expect(await focused()).toBe('How to play');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toBeHidden();
   expect(await focused()).toBe('Menu');
 
   // Space on a menu item runs it.
   await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press(' ');
   await expect(page.getByRole('menu')).toBeHidden();
@@ -463,9 +464,10 @@ test('replacing the town asks first, and a stray double Space can never wipe it'
   const menuButton = page.getByRole('button', { name: 'Menu' });
   const dialog = page.getByRole('dialog');
 
-  // Keyboard: Space opens the menu with "New game" focused, Space again asks; focus sits on the safe choice.
+  // Keyboard: Space opens the menu, the next item down is "New game", Space again asks; focus sits on the safe choice.
   await menuButton.focus();
   await page.keyboard.press(' ');
+  await page.keyboard.press('ArrowDown');
   await page.keyboard.press(' ');
   await expect(dialog).toBeVisible();
   // Round 4b: it names the company it would replace.

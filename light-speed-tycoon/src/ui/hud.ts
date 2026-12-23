@@ -371,7 +371,7 @@ export class Hud {
         class: `btn icon-btn hud-action hud-action-${label.toLowerCase()}`,
         attrs: { type: 'button', 'aria-label': label, 'data-tip': tip, 'aria-haspopup': 'dialog' },
         on: { click: run },
-      }, [toy(object)]);
+      }, [toy(object), el('span', { class: 'hud-name', text: label, attrs: { 'aria-hidden': 'true' } })]);
     this.pricingButton = action('Pricing', 'Pricing: plans and prices', 'tag', actions.pricing);
     this.customersButton = action('Customers', 'Customers: growth, happiness and marketing', 'customers', actions.customers);
     this.customersButton.setAttribute('data-testid', 'hud-customers');
@@ -380,11 +380,10 @@ export class Hud {
     this.menuButton = el('button', {
       class: 'btn icon-btn menu-button',
       attrs: { type: 'button', 'aria-label': 'Menu', 'aria-haspopup': 'true', 'aria-expanded': 'false' },
-      html: ICONS.menu,
-    });
+    }, [icon(ICONS.menu), el('span', { class: 'hud-name', text: 'Menu', attrs: { 'aria-hidden': 'true' } })]);
 
-    // A picture and a number: the words are the tooltip, and read out.
-    const label = (text: string) => el('span', { class: 'chip-label visually-hidden', text });
+    // A picture, a number and its name under it; the tooltip says the rest.
+    const named = (figure: HTMLElement, name: string) => el('span', { class: 'stack' }, [figure, el('small', { class: 'cap chip-label', text: name })]);
     this.passings = el('span', { class: 'num', attrs: { 'data-testid': 'hud-passings' } });
     this.subs = el('span', { class: 'num', attrs: { 'data-testid': 'hud-subs' } });
     this.mrr = el('span', { class: 'num', attrs: { 'data-testid': 'hud-mrr' } });
@@ -393,15 +392,13 @@ export class Hud {
     this.cpp = el('span', { class: 'num', attrs: { 'data-testid': 'hud-cpp' } });
     this.cppChip = el('span', { class: 'chip chip-cpp', attrs: { hidden: '' } }, [
       el('span', { class: 'cpp-dot', attrs: { 'aria-hidden': 'true' } }),
-      el('span', {}, [this.cpp, el('small', { text: '/home' })]),
-      label(' passed'),
+      named(this.cpp, 'cost per home'),
     ]);
-    this.ponChip = el('span', { class: 'chip chip-pon' }, [pic('co'), this.pon]);
+    this.ponChip = el('span', { class: 'chip chip-pon' }, [pic('co'), named(this.pon, 'CO ports used')]);
     // Counts every order not yet live: permitting as well as crews on site (the tooltip splits them).
     this.buildingChip = el('button', { class: 'chip chip-button chip-building', attrs: { type: 'button' }, on: { click: actions.crews } }, [
       pic('digger'),
-      this.building,
-      label(' in progress'),
+      named(this.building, 'being built'),
     ]);
     // Debt and the covenant stage: buttons into the Bank, shown only while they matter.
     this.debt = el('span', { class: 'num' });
@@ -412,7 +409,7 @@ export class Hud {
         attrs: { type: 'button', 'data-testid': 'hud-debt', 'aria-haspopup': 'dialog', hidden: '' },
         on: { click: actions.bank },
       },
-      [pic('bank'), this.debt],
+      [pic('bank'), named(this.debt, 'you owe')],
     );
     this.covenant = el('span');
     this.covenantPrefix = el('span', { class: 'chip-bank-prefix' });
@@ -428,16 +425,14 @@ export class Hud {
     const stats = el('div', { class: 'hud-stats' }, [
       el('span', { class: 'chip chip-passings', attrs: { title: 'Homes and businesses your lit network passes' } }, [
         pic('house'),
-        this.passings,
-        label(' passings'),
+        named(this.passings, 'homes passed'),
       ]),
       this.cppChip,
       el('span', { class: 'chip chip-subs', attrs: { title: 'Subscribers: homes, businesses and apartments with service' } }, [
         pic('people'),
-        this.subs,
-        label(' subs'),
+        named(this.subs, 'customers'),
       ]),
-      el('span', { class: 'chip chip-mrr', attrs: { title: MRR_TIP, 'data-testid': 'hud-mrr-chip' } }, [pic('coin'), label('MRR '), this.mrr]),
+      el('span', { class: 'chip chip-mrr', attrs: { title: MRR_TIP, 'data-testid': 'hud-mrr-chip' } }, [pic('coin'), named(this.mrr, 'income')]),
       this.ponChip,
       this.buildingChip,
       this.debtChip,
@@ -447,7 +442,7 @@ export class Hud {
     this.root = el('header', { class: 'hud pill-card', attrs: { 'aria-label': 'Game status' } }, [
       speeds,
       this.when,
-      this.cash,
+      el('span', { class: 'hud-money' }, [this.cash, el('small', { class: 'cap', text: 'cash', attrs: { 'aria-hidden': 'true' } })]),
       this.alert,
       el('div', { class: 'hud-actions' }, [this.pricingButton, this.customersButton, this.milestonesButton, this.bankButton]),
       this.menuButton,

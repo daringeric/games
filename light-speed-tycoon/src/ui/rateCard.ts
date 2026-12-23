@@ -516,7 +516,7 @@ export function rateGlance(): { cable: RateBar[]; tiles: RateTile[] } {
   };
   return {
     cable: [
-      { pic: 'air', label: 'Overhead', perFt: AERIAL_COST_PER_FT + MAKE_READY_COST_PER_POLE / POLE_SPACING_FT },
+      { pic: 'air', label: 'Aerial', perFt: AERIAL_COST_PER_FT + MAKE_READY_COST_PER_POLE / POLE_SPACING_FT },
       { pic: 'ground', label: 'Underground bore', perFt: UNDERGROUND_COST_PER_FT },
       { pic: 'rock', label: 'Through rock', perFt: UNDERGROUND_COST_PER_FT + UNDERGROUND_ROCK_SURCHARGE_PER_FT },
     ],

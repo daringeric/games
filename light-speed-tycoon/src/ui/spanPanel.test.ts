@@ -109,7 +109,7 @@ describe('spanPanelModel', () => {
     expect(model.method).toBe('underground');
     expect(model.rebuild).toBeNull();
     expect(model.facts.find((f) => f.label === 'Pole rent')?.value).toBe('None');
-    expect(model.glance[2]).toMatchObject({ pic: 'noPoles', value: 'No rent' });
+    expect(model.glance[2]).toMatchObject({ pic: 'noPoles', value: '$0' });
     expect(model.risk.find((r) => r.current)?.method).toBe('underground');
   });
 

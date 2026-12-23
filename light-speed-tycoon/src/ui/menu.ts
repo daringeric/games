@@ -43,6 +43,8 @@ export interface MenuActions {
   /** Round 4: reopen the latest month-end briefing. */
   briefing(): void;
   rateCard(): void;
+  /** The step-by-step guide. */
+  guide(): void;
 }
 
 export class Menu {
@@ -82,6 +84,7 @@ export class Menu {
       // its logo file is fetched the first time the menu is shown, not at boot.
       el('div', { class: 'menu-brand' }, [logoImage('menu-logo', LOGO_SIZES, { loading: 'lazy' })]),
       el('div', { class: 'menu-items', attrs: { role: 'menu', 'aria-label': 'Game menu' } }, [
+        item(pic('bulb'), 'How to play', 'The game step by step', actions.guide),
         item(drawn('newTown'), 'New game', 'A new company in a fresh town', actions.newGame),
         item(drawn('save'), 'Save', 'Keep this game in your browser', actions.save),
         item(drawn('load'), 'Load', 'Go back to your last save', actions.load),

@@ -569,7 +569,7 @@ export function problemNews(reason: string): News {
 
 /** "Tap again to order" / "Click to order": the press that goes through with it. */
 function pressAct(touch: boolean, verb: string): Act {
-  return touch ? { pic: 'tap', text: `Tap again: ${verb.toLowerCase()}` } : { pic: 'click', text: verb };
+  return touch ? { pic: 'tap', text: `Tap again to ${verb.toLowerCase()}` } : { pic: 'click', text: `Click to ${verb.toLowerCase()}` };
 }
 
 /** The planned route's overlay: the run, the buildings it would serve, and those facing another street. */

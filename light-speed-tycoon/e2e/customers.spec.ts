@@ -126,13 +126,13 @@ test('the figures read the game, and support level and referral credits change i
 
   // Pictures first: a glance reads a few words, the ? button brings the sentences, and it is remembered.
   const seen = async () => (await visibleWords(dialog)).length;
-  expect(await seen()).toBeLessThanOrEqual(90);
+  expect(await seen()).toBeLessThanOrEqual(140);
   const explain = dialog.getByRole('button', { name: 'Explain in words' });
   await explain.click();
   await expect(explain).toHaveAttribute('aria-pressed', 'true');
   expect(await seen()).toBeGreaterThan(200);
   await explain.click();
-  expect(await seen()).toBeLessThanOrEqual(90);
+  expect(await seen()).toBeLessThanOrEqual(140);
 
   // Support level: Great, then the state and the pressed choice follow.
   const support = dialog.getByRole('group', { name: 'Support level' });
@@ -173,7 +173,7 @@ test('the figures read the game, and support level and referral credits change i
   expect(errors).toEqual([]);
 });
 
-test('an area opens Marketing at its campaign, and Show me glides the map to it', async ({ page }) => {
+test('campaigns start from the area rows, one after another with the panel open; Show me glides the map', async ({ page }) => {
   test.setTimeout(120_000);
   const errors = watchErrors(page);
   await open(page, '/?seed=12345');
@@ -181,15 +181,38 @@ test('an area opens Marketing at its campaign, and Show me glides the map to it'
   const hint = page.getByRole('button', { name: 'Got it' });
   if (await hint.isVisible()) await hint.click();
   const cabinet = await litTownWithCustomers(page, 120);
+  // A second cabinet a street on, so there are two areas to push.
+  const second = await page.evaluate(() => {
+    const lst = window.__lst!;
+    const s = lst.getState();
+    const nodes = s.network.spans.flatMap((span) => { const seg = s.city.segments[span.segment]!; return [seg.a, seg.b]; });
+    for (const node of new Set(nodes)) if (node !== s.city.coNode && lst.dispatch({ type: 'placeCabinet', node }).ok) break;
+    lst.tick(60);
+    return lst.getState().network.cabinets.at(-1)!.id;
+  });
+  expect(second).not.toBe(cabinet.id);
   const dialog = await openCustomers(page);
 
   const area = dialog.locator(`.customers-area[data-cabinet="${cabinet.id}"]`);
   await expect(area).toBeVisible();
   await expect(area.locator('.customers-area-facts')).toHaveText(/^[\d,]+ homes? · \d+% are customers · lit (\d+ months?|this month)$/);
-  await area.getByRole('button', { name: /^Campaign/ }).click();
-  await expect(dialog).toBeHidden();
-  const marketing = page.getByRole('dialog', { name: 'Marketing' });
-  await expect(marketing.locator(`.marketing-area[data-cabinet="${cabinet.id}"]`)).toBeInViewport();
+  for (const id of [cabinet.id, second]) {
+    const push = dialog.locator(`.customers-area[data-cabinet="${id}"] .customers-push`);
+    await expect(push).toHaveText(/^\$[\d,]+ start campaign$/);
+    await push.evaluate((e) => e.scrollIntoView({ block: 'start' }));
+    await push.click();
+    // The row turns into the running campaign, and the panel is still there for the next one.
+    await expect(push).toHaveText(/^[A-Z][a-z]{2} \d+ campaign ends$/);
+    await expect(push).toBeInViewport();
+    await expect(dialog.getByRole('button', { name: 'Close' })).toBeInViewport({ ratio: 1 });
+  }
+  const run = await page.evaluate(() => window.__lst!.getState().customers.campaigns.map((c) => c.cabinet));
+  expect(run.sort()).toEqual([cabinet.id, second].sort());
+  // Pressing a running one again spends nothing.
+  const cash = await page.evaluate(() => window.__lst!.getState().finance.cash);
+  await area.locator('.customers-push').click({ force: true });
+  expect(await page.evaluate(() => window.__lst!.getState().finance.cash)).toBe(cash);
+  await expect(dialog).toBeVisible();
 
   // Show me: the sheet closes and the map glides until the cabinet sits in the middle of the free map area.
   await page.keyboard.press('Escape');

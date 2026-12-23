@@ -56,14 +56,16 @@ import { CustomersPanel } from './ui/customersPanel';
 import { graphicsParam, installDebugHook, searchWithoutSeed, showsFirstLaunchStart } from './ui/debugHook';
 import { el } from './ui/dom';
 import { NOTICE_ALERT, newsOf } from './ui/events';
-import { formatSignedMoney } from './ui/format';
+import { formatMoney } from './ui/format';
 import { GameOverDialog } from './ui/gameOverDialog';
 import { Hud } from './ui/hud';
+import { Guide, guideSeen, showsFirstGuide } from './ui/guide';
 import { IdeasPanel } from './ui/ideasPanel';
 import { MapControls } from './ui/mapControls';
 import { Menu } from './ui/menu';
 import { MilestonesPanel } from './ui/milestonesPanel';
-import { HintCard, Toasts, noticeTone } from './ui/overlays';
+import { Toasts, noticeTone } from './ui/overlays';
+import { NextStepCard } from './ui/nextStep';
 import { ReportPanel, monthClosedMessage, monthClosedTone } from './ui/panel';
 import { PricingPanel } from './ui/pricingPanel';
 import { RateCard } from './ui/rateCard';
@@ -86,7 +88,6 @@ import { StreetNames } from './ui/streetNames';
 import { applyThemeCss } from './ui/themeCss';
 import { ViewControls } from './ui/viewControls';
 
-const HINT = 'Lay fiber out from the CO, then drop a cabinet to light homes.';
 /** How long "Show me" takes to glide the map to the place (instant with reduced motion). */
 const SHOW_ME_GLIDE_MS = 450;
 
@@ -193,7 +194,10 @@ async function boot(): Promise<void> {
   view.onRestored(() => scene.invalidate());
   const camera = new Camera();
   const toasts = new Toasts();
-  const hint = new HintCard(HINT);
+  // How to play: by itself the first time, then from the menu or the next step's "Show me how".
+  const pointing = () => ({ touch: window.matchMedia('(pointer: coarse)').matches, narrow: window.innerWidth <= 880 });
+  const guide = new Guide({ pointing, onOpen: () => session.interrupt(), onClose: () => session.resume() });
+  const hint = new NextStepCard({ guide: (page) => guide.open(page) });
   // Round 4c/4d: the pricing panel links to the Customers dashboard's marketing lever (customers is built below; the link runs later).
   const pricing = new PricingPanel(session, toasts, { marketing: () => openMarketing() });
   const bank = new BankPanel(session, toasts);
@@ -221,7 +225,6 @@ async function boot(): Promise<void> {
     scene,
     session,
     toasts,
-    hint,
     watch: (work) => watch.watch(work),
     stopWatching: () => ideas.close() || watch.stop(),
   });
@@ -257,11 +260,29 @@ async function boot(): Promise<void> {
   };
 
   // Cards that sit under the HUD (the tip, the short-screen toolbar, the menu) follow its height.
-  const publishHudBottom = () =>
-    document.documentElement.style.setProperty('--hud-bottom', `${Math.round(hud.root.getBoundingClientRect().bottom)}px`);
+  // Below it, on a wide screen: the faces, then the next step. On a phone: the next step, then the faces.
+  const publishHudBottom = () => {
+    const bottomOf = (e: HTMLElement) => (e.getClientRects().length > 0 ? e.getBoundingClientRect().bottom : 0);
+    const hudBottom = Math.round(hud.root.getBoundingClientRect().bottom);
+    const narrow = window.innerWidth <= 880;
+    const set = (name: string, px: number) => document.documentElement.style.setProperty(name, `${Math.round(px)}px`);
+    set('--hud-bottom', hudBottom);
+    set('--tray-bottom', narrow ? hudBottom : Math.max(hudBottom, bottomOf(tray.root)));
+    set('--hint-bottom', Math.max(hudBottom, bottomOf(hint.root), bottomOf(watch.root)));
+  };
   hud.update(session);
   publishHudBottom();
-  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(publishHudBottom).observe(hud.root);
+  if (typeof ResizeObserver !== 'undefined') {
+    const cards = new ResizeObserver(publishHudBottom);
+    for (const card of [hud.root, tray.root, hint.root, watch.root]) cards.observe(card);
+  }
+  /** What to do next, and the button it needs marked. Not over the start screen's preview of a town. */
+  const updateNextStep = () => {
+    if (previewing) hint.root.hidden = true;
+    else hint.update(session.state, session.speed === 0, pointing());
+    const step = hint.current?.id ?? '';
+    if (root.dataset['step'] !== step) root.dataset['step'] = step;
+  };
 
   // Toasts keep clear of the report panel (it grows when opened or when a month closes) and the toolbar.
   const box = (e: HTMLElement) => {
@@ -358,7 +379,7 @@ async function boot(): Promise<void> {
       title: replaceTitle(session.state),
       detail,
       confirmLabel,
-      facts: next ? [{ pic: 'house', value: next.company.name, label: 'takes over' }, { pic: 'calendar', value: formatDate(next.day), label: 'where it is' }] : [],
+      facts: next ? [{ pic: 'house', value: next.company.name, cap: 'takes over', label: 'takes over' }, { pic: 'calendar', value: formatDate(next.day), cap: 'date', label: 'where it is' }] : [],
     });
   const menu = new Menu(hud.menuButton, {
     newGame: () => {
@@ -402,6 +423,7 @@ async function boot(): Promise<void> {
     },
     briefing: () => reopenBriefing(),
     rateCard: () => rateCard.open(),
+    guide: () => guide.open(),
   });
   hud.root.append(menu.root);
 
@@ -420,6 +442,7 @@ async function boot(): Promise<void> {
     customers.close();
     milestones.close();
     rateCard.close();
+    guide.close();
     briefing.dismiss();
     if (menu.isOpen) menu.close();
     gameOver.show(over, session.state.company.name, {
@@ -575,7 +598,7 @@ async function boot(): Promise<void> {
       openBriefing(due);
       return;
     }
-    toasts.show(monthClosedMessage(report), monthClosedTone(report), 'month', { who: 'accountant', mood: report.net >= 0 ? 'delighted' : 'thinking', pic: 'calendar', text: formatSignedMoney(report.net) });
+    toasts.show(monthClosedMessage(report), monthClosedTone(report), 'month', { who: 'accountant', mood: report.net >= 0 ? 'delighted' : 'thinking', pic: 'calendar', text: `${MONTH_ABBR[report.month - 1]}: ${report.net === 0 ? 'no change' : `${report.net > 0 ? 'up' : 'down'} ${formatMoney(Math.abs(report.net))}`}` });
   });
   session.onNotice((notice) => {
     // The game-over dialog says it in full; a toast behind it would only repeat it.
@@ -591,6 +614,7 @@ async function boot(): Promise<void> {
   session.onReplaced(() => {
     // The replace already paused the game: close the briefing without resuming.
     briefing.dismiss();
+    guide.close();
     highlight.clear();
     controls.reset();
     ideas.close();
@@ -641,6 +665,11 @@ async function boot(): Promise<void> {
   // A game autosaved at the close that ended it opens on its game-over dialog.
   showGameOver();
 
+  /** The guide opens by itself for somebody who has not seen it. */
+  const firstGuide = () => {
+    if (!session.isOver && showsFirstGuide(window.location.search, guideSeen())) guide.open();
+  };
+
   // Round 4b: no game to resume. The map behind the start screen shows the
   // town on offer (a paused preview, never autosaved); Start puts the game in
   // play on that same seed, so the town seen is the town played.
@@ -667,10 +696,12 @@ async function boot(): Promise<void> {
           }
           autosave();
           hint.show();
+          firstGuide();
         },
       });
-    hint.hide();
     offerFirstGame();
+  } else {
+    firstGuide();
   }
 
   let last = performance.now();
@@ -686,6 +717,7 @@ async function boot(): Promise<void> {
     bank.update(session);
     customers.update(session);
     tray.update(session);
+    updateNextStep();
     ideas.update();
     watch.update(now);
     camera.step(now);

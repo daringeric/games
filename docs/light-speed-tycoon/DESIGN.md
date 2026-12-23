@@ -456,16 +456,19 @@ Owner decisions: the map is real 3D, seen from a bird's-eye angle (not straight 
 
 ## Pictures first, the cast, and marketing (settled)
 
-Owner decisions: far less text; what is happening is shown, not described; fewer boxes popping up, and each one readable at a glance; an engineer who says where to build next by cost per passing, with a banker, an accountant and others beside them; and a marketing section where the player finds the mix that works.
+Owner decisions: far less text, but a few words beside every picture; an opening guide that goes step by step; faces under the top bar; what is happening is shown, not described; fewer boxes popping up, and each one readable at a glance; an engineer who says where to build next by cost per passing, with a banker, an accountant and others beside them; and a marketing section where the player finds the mix that works.
 
-- **Pictures first.** A first view is pictures, numbers, bars and rings, with a word or two where a picture alone would be a guess. Every full sentence still exists: behind the ? button in a panel (it is remembered), behind the + button or the D key on a map card, and always for a screen reader. Tests hold word budgets: a map card 14 words, a news bubble 5, and a cap on each panel's first view.
-- **News, not text boxes.** Things that happen are a bubble with a face, a picture and at most five words. Things that need the player (an outage, a full cabinet, a missed payment) are faces with a badge at the edge of the map, one per person, and stay until dealt with. The month summary opens by itself only when there is real trouble; the report strip always shows the month.
+- **A picture, a figure and its name.** A first view is pictures, numbers, bars and rings, and every one of them carries a caption of one to three words (`Fact.cap` in `src/ui/glance.ts` is required). The first version had pictures alone; players could not tell what they meant. Every full sentence still exists: behind the ? button in a panel (it is remembered), behind the + button or the D key on a map card, and always for a screen reader. Tests hold word budgets: a map card 22 words with its captions, a news bubble 5, and a cap on each panel's first view.
+- **News, not text boxes.** Things that happen are a bubble with a face, a picture and at most five words. Things that need the player (an outage, a full cabinet, a missed payment) are faces with a badge and a few words, one per person, in a row under the top bar (down the left on a phone), and stay until dealt with. The month summary opens by itself only when there is real trouble; the report strip always shows the month.
 - **The cast.** Juno (engineer), Penny (accountant: the money that runs the company), Sterling (banker: loans), Gus (crew chief), Belle (customers and marketing) and Rex (the cable company). Each speaks for one subject, with a face that shows the mood. They are drawn in code until painted art lands: `characters.md` has the image prompts, and `scripts/characters.py` cuts a sheet into the game.
 - **Juno's ideas** rank real builds from the advisor by cost per home passed, with the streets to follow, aerial or underground, homes reached, and the shopping list (cable, cabinet, splitters, make-ready). The route is drawn on the map, and one button orders it.
+- **How to play.** A full pop-up opens the first time somebody plays: the chain from the CO to a paying customer, then seven steps in the order they have to happen (cable, cabinet, clock, homes, money, customers, the next block), each with a picture of the real map, what to do, and what has to be there first, and the team at the end. The menu opens it again. Its figures come from `balance.ts`, and `scripts/guide-pictures.mjs` retakes its pictures.
+- **The next step.** Until the company has 25 customers, a card under the faces names the one thing to do next, says how, and opens the guide at that step; the button it needs pulses. It moves on as the player does it, and stays away once closed.
+- **Campaigns start where you see the area.** Each area's row in Customers has a button with the campaign's price and the customers it should bring. One press starts it, the row says when it ends, and the panel stays open for the next area.
 - **Lit means connected.** A street glows only while its fiber traces back to the CO, and the map draws that whole path, shared feeder included.
 
 ## Open questions (for later milestones)
 
 - Core router/DWDM interaction depth in M2: abstract "wave slots" vs explicit add/drop channel planning.
 - RFQ win-probability formula and how competitor bids are shown.
-- Audio, tutorial/onboarding.
+- Audio.

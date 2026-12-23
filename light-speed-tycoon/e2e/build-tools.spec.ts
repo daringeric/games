@@ -497,7 +497,7 @@ test.describe('on a touch phone', () => {
         finger = { x: from.x + ((to.x - from.x) * i) / 10, y: from.y + ((to.y - from.y) * i) / 10 };
         await touch(cdp, 'touchMove', [finger]);
       }
-      await expect(page.locator('.float-card')).toContainText('Overhead');
+      await expect(page.locator('.float-card')).toContainText('Aerial');
       const { card, hud, toolbar } = await layout(page);
       const covered = card!.left <= finger.x && finger.x <= card!.right && card!.top <= finger.y && finger.y <= card!.bottom;
       expect(covered, `card ${JSON.stringify(card)} over the finger at ${finger.x}, ${finger.y}`).toBe(false);
@@ -623,7 +623,7 @@ test('a storm outage shows on the map and on the span card, until repairs finish
   await page.mouse.move(live.mid.x, live.mid.y);
   const card = page.locator('.float-card');
   await expect(card).toContainText('Down');
-  await expect(card).toContainText('3d days to repair');
+  await expect(card).toContainText('3 days to repair');
   await page.keyboard.press('d');
   await expect(card).toContainText('Out of service: storm damage, 3 days to repair');
   await expect(card).toContainText('Storm risk');

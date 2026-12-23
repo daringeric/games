@@ -35,7 +35,7 @@ const backButton = (sheet: Locator) => sheet.getByRole('button', { name: 'Back t
 const frequencyChoice = (sheet: Locator) => sheet.getByRole('radiogroup', { name: 'Show this briefing' });
 const chosenFrequency = (sheet: Locator) => frequencyChoice(sheet).locator('input:checked');
 /** The first view's word budget (it was 131 words). */
-const WORDS_MAX = 45;
+const WORDS_MAX = 60;
 const HEADLINES = /^(You earned more than you spent|You spent more than you earned, because you're building|Your bills don't cover your running costs yet|The bank [^.]+)\. /;
 /** Price 1 Gig 30% over the market (test-only state through a real command): the advisor's pricing tip fires at every close. */
 const overprice = (page: Page) =>
@@ -114,7 +114,7 @@ test('a month close pauses the game on the summary; Continue resumes the speed t
   const change = await page.evaluate(() => window.__lst!.getState().finance.reports.at(-1)!.net);
   await expect(hero.locator('.briefing-hero-change b')).toHaveText(new RegExp(`^${change < 0 ? '-' : '\\+'}\\$[\\d,]+$`));
   await expect(hero.locator('.briefing-hero-arrow')).toHaveText(change < 0 ? '▼' : '▲');
-  await expect(hero.locator('.fact').first()).toContainText(/^\$[\d,]+ left/);
+  await expect(hero.locator('.fact').first()).toContainText(/^\$[\d,]+ cash left/);
   // The headline from the period's story and the cash in words are the sheet's description, for screen readers.
   await expect(sheet).toHaveAccessibleDescription(HEADLINES);
   await expect(sheet).toHaveAccessibleDescription(/(Cash went (down|up) \$[\d,]+|Cash stayed the same)\. \$[\d,]+ left\.$/);
@@ -142,7 +142,7 @@ test('a month close pauses the game on the summary; Continue resumes the speed t
   });
   await expect(groups).toHaveCount(spent ? 2 : 1);
   for (const g of await groups.all()) await expect(g).toHaveAttribute('aria-expanded', 'false');
-  const running = sheet.getByRole('button', { name: /^\$[\d,]+ Running the business: / });
+  const running = sheet.getByRole('button', { name: /^\$[\d,]+ Running the business ?: / });
   const lines = sheet.locator('.group-running .briefing-group-lines');
   await expect(lines).toBeHidden();
   await running.click();
@@ -361,7 +361,7 @@ test('Show me on the splitter advice glides the map to the cabinet and rings it;
   await expect(show).toBeVisible();
   // The engineer says it, with what it costs.
   await expect(card.locator('.face')).toHaveAttribute('data-who', 'engineer');
-  await expect(card.locator('.fact')).toHaveText(/^\$[\d,]+ to do it$/);
+  await expect(card.locator('.fact')).toHaveText(/^\$[\d,]+ cost to do it$/);
   // The ring lives about 2.5 s, and a slow software-rendered page can take that long to answer a click:
   // record where it was last drawn instead of racing it.
   await page.evaluate(() => {
@@ -618,7 +618,7 @@ test('Later hides a suggestion, counts it, and the snooze survives a reload to t
   const tipCount = await sheet.locator('.briefing-card-tip').count();
   expect(tipCount).toBeGreaterThan(0);
   await expect(tips).not.toHaveAttribute('open');
-  await expect(sheet.locator('.briefing-tips-summary')).toHaveText(`+${tipCount}`);
+  await expect(sheet.locator('.briefing-tips-summary')).toHaveText(tipCount === 1 ? '1 more tip' : `${tipCount} more tips`);
   await expect(sheet.locator('.briefing-tips-summary')).toHaveAttribute('aria-label', tipCount === 1 ? '1 more tip' : `${tipCount} more tips`);
   await sheet.locator('.briefing-tips-summary').click();
   await expect(tips).toHaveAttribute('open');

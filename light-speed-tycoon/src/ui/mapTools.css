@@ -464,12 +464,18 @@
 /* Phones: seven buttons (five tools, two overlay switches) fit a 390px-wide bar. */
 @media (max-width: 480px) {
   .toolbar {
-    gap: 4px;
-    padding: 5px;
+    justify-content: space-between;
+    gap: 0;
+    width: min(420px, calc(100vw - 12px));
+    padding: 4px;
   }
 
   .toolbar .tool {
-    width: 46px;
-    height: 46px;
+    min-width: 44px;
+    height: 50px;
+    padding: 0 2px;
+    border-radius: 14px;
   }
+
+  .toolbar .tool-name { font-size: 10.5px; }
 }

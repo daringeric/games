@@ -3,9 +3,10 @@
 // The models are plain data (unit-testable); the *El functions draw them.
 //
 // Rules of the house: a picture says what it is about, a number says how
-// much, colour says good, careful or bad, and words are the last resort (a
-// flag is at most FLAG_WORDS words). Nothing is lost for screen readers: a
-// fact carries its label as hidden text, and a tooltip for the mouse.
+// much, colour says good, careful or bad, and a short caption names it. No
+// picture stands alone: not everyone reads the same thing into a little
+// house. (A flag is at most FLAG_WORDS words.) A fact also carries its whole
+// label for screen readers and as a tooltip.
 
 import { CPP_AMBER_MULTIPLIER, CPP_TARGET } from '../sim/balance';
 import type { CppBand } from '../sim/types';
@@ -19,10 +20,15 @@ export type GlanceTone = 'good' | 'warn' | 'bad' | 'plain';
 /** The longest a flag may be. */
 export const FLAG_WORDS = 4;
 
-/** A picture and a number. `label` says it in words for screen readers and the tooltip. */
+/** The longest a caption may be. */
+export const CAP_WORDS = 3;
+
+/** A picture, a number, and the few words under it that name it. `label` says it in full for screen readers and the tooltip. */
 export interface Fact {
   pic: PictureId;
   value: string;
+  /** What the number is, at most CAP_WORDS words: "customers", "cost per home". */
+  cap: string;
   label: string;
   tone?: GlanceTone;
 }
@@ -49,7 +55,7 @@ export type Meter =
 
 export interface Glance {
   pic: PictureId;
-  /** What it is, small: a street, a corner, "Overhead cable". */
+  /** What it is, small: a street, a corner, "Aerial cable". */
   name: string;
   /** The one figure or word that matters. */
   big: string;
@@ -103,7 +109,7 @@ export function shortProblem(reason: string): Flag {
 
 /** Every word a glance shows (not its hidden labels), for tests that keep cards short. */
 export function glanceWords(g: Glance): string[] {
-  const text = [g.name, g.big, ...(g.facts ?? []).map((f) => f.value), ...(g.flags ?? []).map((f) => f.text), g.act?.text ?? ''];
+  const text = [g.name, g.big, ...(g.facts ?? []).flatMap((f) => [f.value, f.cap]), ...(g.flags ?? []).map((f) => f.text), g.act?.text ?? ''];
   for (const m of g.meters ?? []) if (m.kind === 'compare') text.push(...m.options.map((o) => (o.value === null ? (o.none ?? '') : o.text)));
   return text.join(' ').split(/\s+/).filter((w) => /[a-z]{2,}/i.test(w));
 }
@@ -120,8 +126,14 @@ export function pic(id: PictureId, cls = 'pic', label?: string): HTMLElement {
 const hidden = (text: string) => el('span', { class: 'visually-hidden', text });
 const toneClass = (tone: GlanceTone | undefined) => (tone && tone !== 'plain' ? ` is-${tone}` : '');
 
+/** A caption: seen, not read out (whatever carries it has its whole label for screen readers). */
+export const capEl = (text: string): HTMLElement => el('small', { class: 'cap', text, attrs: { 'aria-hidden': 'true' } });
+
+/** A figure over its caption. */
+export const stackEl = (figure: HTMLElement, cap: string): HTMLElement => el('span', { class: 'stack' }, [figure, ' ', capEl(cap)]);
+
 export function factEl(f: Fact): HTMLElement {
-  return el('span', { class: `fact${toneClass(f.tone)}`, attrs: { title: f.label } }, [pic(f.pic), el('b', { class: 'num', text: f.value }), hidden(` ${f.label}`)]);
+  return el('span', { class: `fact${toneClass(f.tone)}`, attrs: { title: f.label } }, [pic(f.pic), stackEl(el('b', { class: 'num', text: f.value }), f.cap), hidden(` ${f.label}`)]);
 }
 
 export function flagEl(f: Flag): HTMLElement {
@@ -132,6 +144,9 @@ export function flagEl(f: Flag): HTMLElement {
   ]);
 }
 
+/** A gauge under the words that name it. */
+const named = (cap: string, track: (HTMLElement | null)[]): HTMLElement => el('div', { class: 'meter-named' }, [capEl(cap), el('div', { class: 'meter-track' }, track)]);
+
 function bar(cls: string, share: number, at = 0): HTMLElement {
   const pct = (n: number) => `${(Math.max(0, Math.min(1, n)) * 100).toFixed(1)}%`;
   return el('i', { class: cls, attrs: { style: `left:${pct(at)};width:${pct(share)}` } });
@@ -140,19 +155,19 @@ function bar(cls: string, share: number, at = 0): HTMLElement {
 /** Cost per home: the pointer on the green / amber / red track, and the figure. */
 export function costMeterEl(cpp: number | null, band: CppBand | null): HTMLElement {
   if (cpp === null) {
-    return el('div', { class: 'meter meter-cost is-empty' }, [pic('houseNone'), el('div', { class: 'meter-track' }), el('b', { class: 'num', text: '–' }), hidden(' No homes along it')]);
+    return el('div', { class: 'meter meter-cost is-empty' }, [pic('houseNone'), named('cost per home', []), el('b', { class: 'num', text: '–' }), hidden(' No homes along it')]);
   }
   const { at, green, amber } = costGauge(cpp);
   const label = `${formatMoney(cpp)} per home passed; the target is ${formatMoney(CPP_TARGET)}`;
   return el('div', { class: `meter meter-cost${toneClass(bandTone(band))}`, attrs: { title: label } }, [
     pic('house'),
-    el('div', { class: 'meter-track' }, [
+    named('cost per home', [
       bar('zone zone-good', green),
       bar('zone zone-warn', amber - green, green),
       bar('zone zone-bad', 1 - amber, amber),
       el('i', { class: 'needle', attrs: { style: `left:${(at * 100).toFixed(1)}%` } }),
     ]),
-    el('b', { class: 'num' }, [formatMoney(cpp), el('small', { text: '/home' })]),
+    el('b', { class: 'num', text: formatMoney(cpp) }),
     hidden(` ${label}`),
   ]);
 }
@@ -164,7 +179,7 @@ export function cashMeterEl(before: number, after: number): HTMLElement {
   const label = short ? `${formatMoney(-after)} more cash needed` : `${formatMoney(after)} cash left after this`;
   return el('div', { class: `meter meter-cash${short ? ' is-bad' : left < 0.25 ? ' is-warn' : ''}`, attrs: { title: label } }, [
     pic('cash'),
-    el('div', { class: 'meter-track' }, [bar('spend', 1), bar('keep', left)]),
+    named(short ? 'cash short' : 'cash left', [bar('spend', 1), bar('keep', left)]),
     el('b', { class: 'num', text: formatMoney(after) }),
     hidden(` ${label}`),
   ]);
@@ -176,7 +191,7 @@ export function portsMeterEl(used: number, capacity: number, after?: number): HT
   const label = `${formatNumber(used)} of ${formatNumber(capacity)} customer ports used${after === undefined ? '' : `, ${formatNumber(after)} after this`}`;
   return el('div', { class: `meter meter-ports${share >= 1 ? ' is-bad' : share >= 0.9 ? ' is-warn' : ''}`, attrs: { title: label } }, [
     pic('people'),
-    el('div', { class: 'meter-track' }, [bar('room', capacity / total), after === undefined ? null : bar('adding', (after - capacity) / total, capacity / total), bar('used', used / total)]),
+    named(after === undefined ? 'customers' : 'room for customers', [bar('room', capacity / total), after === undefined ? null : bar('adding', (after - capacity) / total, capacity / total), bar('used', used / total)]),
     el('b', { class: 'num', text: after === undefined ? `${formatNumber(used)}/${formatNumber(capacity)}` : `${formatNumber(capacity)} → ${formatNumber(after)}` }),
     hidden(` ${label}`),
   ]);
@@ -191,9 +206,9 @@ export function dotsEl(used: number, total: number, adding = 0): HTMLElement {
 }
 
 /** A share as a ring, the figure in the middle. */
-export function ringEl(share: number, label: string): HTMLElement {
+export function ringEl(share: number, cap: string, label: string): HTMLElement {
   const pct = Math.round(Math.max(0, Math.min(1, share)) * 100);
-  return el('span', { class: 'ring', attrs: { role: 'img', 'aria-label': label, title: label, style: `--share:${pct}%` } }, [el('b', { class: 'num', text: `${pct}%` })]);
+  return el('span', { class: 'ring-fact' }, [el('span', { class: 'ring', attrs: { role: 'img', 'aria-label': label, title: label, style: `--share:${pct}%` } }, [el('b', { class: 'num', text: `${pct}%` })]), capEl(cap)]);
 }
 
 /** Options side by side as bars, the cheapest marked with a tick. */
@@ -207,7 +222,7 @@ export function compareEl(m: Extract<Meter, { kind: 'compare' }>): HTMLElement {
     m.options.map((o) =>
       el('div', { class: `compare-row${o.value !== null && o.value === best ? ' is-best' : ''}`, attrs: { title: `${o.label}: ${o.value === null ? (o.none ?? 'not possible') : `${o.text} ${m.unit}`}` } }, [
         pic(o.pic),
-        o.value === null ? el('span', { class: 'compare-none', text: o.none ?? '–' }) : el('div', { class: 'meter-track' }, [bar('used', o.value / most)]),
+        o.value === null ? el('div', { class: 'meter-named compare-none' }, [capEl(o.label), el('span', { text: o.none ?? '–' })]) : named(o.label, [bar('used', o.value / most)]),
         o.value === null ? null : el('b', { class: 'num', text: o.text }),
         hidden(` ${m.unit}, ${o.label}`),
         o.value !== null && o.value === best ? pic('check', 'pic-small', 'Cheapest') : null,

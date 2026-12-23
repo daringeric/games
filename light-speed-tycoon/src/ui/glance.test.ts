@@ -4,13 +4,13 @@ import { applyCommand } from '../sim/game';
 import { quoteSplitter, quoteCabinet, quoteCable } from '../sim/network';
 import { deserialize } from '../sim/save';
 import type { GameState } from '../sim/types';
-import { FLAG_WORDS, costGauge, glanceWords, shortProblem } from './glance';
+import { CAP_WORDS, FLAG_WORDS, costGauge, glanceWords, shortProblem } from './glance';
 import type { Glance } from './glance';
 import { ToolController } from './tools';
 import type { ToolId } from './tools';
 
-/** The most words a map card shows: a name, a figure or a status, a flag or two and what a press does. */
-const CARD_WORDS = 14;
+/** The most words a map card shows: a name, a few figures each with its caption, a flag or two and what a press does. */
+const CARD_WORDS = 22;
 
 function town(): GameState {
   return deserialize(readFileSync(new URL('../sim/testing/v3-town.save.json', import.meta.url), 'utf8'));
@@ -36,6 +36,15 @@ function cards(state: GameState): { tool: ToolId; glance: Glance | undefined; qu
 }
 
 describe('map cards', () => {
+  it('say what every figure is, in a word or three', () => {
+    const facts = cards(town()).flatMap(({ glance }) => glance?.facts ?? []);
+    expect(facts.length).toBeGreaterThan(50);
+    for (const fact of facts) {
+      expect(fact.cap, fact.label).not.toBe('');
+      expect(fact.cap.split(' ').length, fact.cap).toBeLessThanOrEqual(CAP_WORDS);
+    }
+  });
+
   it('all have a glance, short enough to take in without reading', () => {
     const seen = new Set<ToolId>();
     for (const { tool, glance, quiet, title } of cards(town())) {

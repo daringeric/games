@@ -627,7 +627,7 @@ describe('the month at a glance', () => {
   it('shows the cash that moved with a sign, an arrow and a tone, and the accountant’s mood to match', () => {
     const up = monthLook(month(4_000));
     expect(up).toMatchObject({ mood: 'delighted', direction: 'up', change: formatSignedMoney(4_000), tone: 'good', flags: [], fuel: null });
-    expect(up.left).toMatchObject({ pic: 'cash', value: `${formatMoney(20_000)} left` });
+    expect(up.left).toMatchObject({ pic: 'cash', value: `${formatMoney(20_000)}`, cap: 'cash left' });
     // Building is the player's choice: careful, not bad.
     const built = monthLook(month(-4_000));
     expect(built).toMatchObject({ mood: 'explaining', direction: 'down', change: formatSignedMoney(-4_000), tone: 'warn' });

@@ -388,7 +388,8 @@ export class StartScreen {
       ? el('button', { class: 'btn start-back', attrs: { type: 'button' } }, [icon(BACK_ICON), 'Back'])
       : null;
 
-    // One "?" for every sentence on the screen.
+    // What the chosen level is like, in a line; the "?" says it on every card.
+    const feel = el('p', { class: 'start-feel', attrs: { 'aria-hidden': 'true' } });
     const note = el('p', { class: 'start-note visually-hidden', text: 'Only your starting investment differs.' });
     const about = el('button', { class: 'btn explain-button start-about', attrs: { type: 'button', 'aria-expanded': 'false', 'aria-label': 'About the difficulties', title: 'About the difficulties' } }, [
       el('span', { text: '?', attrs: { 'aria-hidden': 'true' } }),
@@ -420,6 +421,7 @@ export class StartScreen {
         el('section', { class: 'start-section' }, [
           el('div', { class: 'start-label-row' }, [
             el('h3', { class: 'start-label', text: 'Difficulty', attrs: { id: groupLabelId } }),
+            feel,
             about,
           ]),
           note,
@@ -451,6 +453,7 @@ export class StartScreen {
       for (const [cardId, button] of cards) {
         const on = cardId === model.difficulty;
         button.setAttribute('aria-checked', String(on));
+        if (on) feel.textContent = button.title;
         // Roving tab stop: Tab reaches the group once, at the checked card.
         button.tabIndex = on ? 0 : -1;
       }

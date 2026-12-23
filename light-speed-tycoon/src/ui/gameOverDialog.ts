@@ -32,8 +32,8 @@ export function gameOverFacts(over: GameOver, cash?: number): Fact[] {
   const start = dateOf(0);
   const end = dateOf(over.day);
   const months = (end.year - start.year) * 12 + end.month - start.month;
-  const facts: Fact[] = [{ pic: 'calendar', value: plural(months, 'month'), label: 'in business' }];
-  if (cash !== undefined) facts.unshift({ pic: 'cash', value: formatMoney(cash), label: 'in cash at the end', tone: cash < 0 ? 'bad' : 'plain' });
+  const facts: Fact[] = [{ pic: 'calendar', value: plural(months, 'month'), cap: 'in business', label: 'in business' }];
+  if (cash !== undefined) facts.unshift({ pic: 'cash', value: formatMoney(cash), cap: 'cash at end', label: 'in cash at the end', tone: cash < 0 ? 'bad' : 'plain' });
   return facts;
 }
 

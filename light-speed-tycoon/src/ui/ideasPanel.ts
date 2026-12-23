@@ -10,7 +10,7 @@ import { METHOD_PIC } from './cardGlance';
 import { faceEl } from './cast';
 import { el, icon } from './dom';
 import { formatFeet, formatMoney, formatNumber } from './format';
-import { cashMeterEl, costMeterEl, factEl, flagEl, pic } from './glance';
+import { capEl, cashMeterEl, costMeterEl, factEl, flagEl, pic } from './glance';
 import { ICONS } from './icons';
 import { buildIdeas } from './ideas';
 import type { Idea, IdeaStep } from './ideas';
@@ -112,11 +112,11 @@ export class IdeasPanel {
         faceEl('engineer', !idea.ok ? 'thinking' : good ? 'delighted' : 'explaining', 'face-big'),
         el('div', {}, [
           el('p', { class: 'ideas-say', text: say(idea) }),
-          el('div', { class: 'facts' }, [
-            factEl({ pic: 'house', value: `+${formatNumber(idea.homes)}`, label: 'homes passed' }),
-            factEl({ pic: 'join', value: `~${formatNumber(idea.customers)}`, label: 'customers in time' }),
-          ]),
         ]),
+      ]),
+      el('div', { class: 'facts ideas-gain' }, [
+        factEl({ pic: 'house', value: `+${formatNumber(idea.homes)}`, cap: 'homes passed', label: 'homes passed' }),
+        factEl({ pic: 'join', value: `~${formatNumber(idea.customers)}`, cap: 'customers in time', label: 'customers in time' }),
       ]),
       costMeterEl(idea.cpp, idea.band),
       cashMeterEl(this.session.state.finance.cash, idea.cashAfter),
@@ -141,12 +141,12 @@ export class IdeasPanel {
           : []),
       ]),
       el('div', { class: 'facts ideas-needs', attrs: { 'aria-label': 'What it takes' } }, [
-        factEl({ pic: 'coin', value: formatMoney(idea.cost), label: 'to build it all' }),
-        idea.kind === 'cabinet' ? factEl({ pic: 'cabinet', value: '1', label: 'cabinet' }) : null,
-        needs.aerialFt > 0 ? factEl({ pic: 'air', value: formatFeet(needs.aerialFt), label: 'of overhead cable' }) : null,
-        needs.poles > 0 ? factEl({ pic: 'pole', value: formatNumber(needs.poles), label: 'poles to rent' }) : null,
-        needs.undergroundFt > 0 ? factEl({ pic: 'ground', value: formatFeet(needs.undergroundFt), label: 'of underground cable' }) : null,
-        factEl({ pic: 'calendar', value: `≤${formatNumber(needs.days)}d`, label: 'days at most, permits included' }),
+        factEl({ pic: 'coin', value: formatMoney(idea.cost), cap: 'total cost', label: 'to build it all' }),
+        idea.kind === 'cabinet' ? factEl({ pic: 'cabinet', value: '1', cap: 'cabinet', label: 'cabinet' }) : null,
+        needs.aerialFt > 0 ? factEl({ pic: 'air', value: formatFeet(needs.aerialFt), cap: 'aerial cable', label: 'of aerial cable' }) : null,
+        needs.poles > 0 ? factEl({ pic: 'pole', value: formatNumber(needs.poles), cap: 'poles to rent', label: 'poles to rent' }) : null,
+        needs.undergroundFt > 0 ? factEl({ pic: 'ground', value: formatFeet(needs.undergroundFt), cap: 'underground cable', label: 'of underground cable' }) : null,
+        factEl({ pic: 'calendar', value: `≤${formatNumber(needs.days)}`, cap: 'days to build', label: 'days at most, permits included' }),
       ]),
       ...(idea.problems.length > 0 ? [el('ul', { class: 'flags' }, idea.problems.map(flagEl))] : []),
       el('div', { class: 'ideas-actions' }, [
@@ -164,7 +164,7 @@ export class IdeasPanel {
   }
 
   private stepEl(step: IdeaStep, idea: Idea): HTMLElement {
-    const how = step.method === 'aerial' ? 'overhead' : 'underground';
+    const how = step.method;
     const point = (on: boolean) => this.deps.show(on ? { ...overlayOf(idea), ...highlight(step) } : overlayOf(idea));
     return el('li', {}, [
       el(
@@ -176,9 +176,9 @@ export class IdeasPanel {
         },
         [
           pic(METHOD_PIC[step.method]),
-          el('span', { class: 'ideas-street', text: step.street }),
-          step.rock ? pic('rock', 'pic-small', 'Rock') : null,
-          step.storms ? pic('storm', 'pic-small', 'Storms hit here') : null,
+          el('span', { class: 'ideas-street' }, [el('span', { text: step.street }), capEl([how, step.rock ? 'rock' : '', step.storms ? 'storms hit here' : ''].filter(Boolean).join(', '))]),
+          step.rock ? pic('rock', 'pic-small') : null,
+          step.storms ? pic('storm', 'pic-small') : null,
           el('b', { class: 'num', text: formatFeet(step.feet) }),
         ],
       ),
@@ -202,7 +202,7 @@ export class IdeasPanel {
       }
       spent += result.cost;
     }
-    this.toasts.show(`Ordered: ${formatNumber(idea.homes)} homes for ${formatMoney(spent)}`, true, 'order', { who: 'engineer', mood: 'delighted', pic: 'cone', text: `-${formatMoney(spent)}` });
+    this.toasts.show(`Ordered: ${formatNumber(idea.homes)} homes for ${formatMoney(spent)}`, true, 'order', { who: 'engineer', mood: 'delighted', pic: 'cone', text: `Ordered: ${formatMoney(spent)}` });
     this.close();
   }
 }

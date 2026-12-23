@@ -29,11 +29,11 @@ test('the menu shows the logo above its items, outside the menu list and never f
   const menuButton = page.getByRole('button', { name: 'Menu' });
   await menuButton.click();
   const logo = await menuLogo(page);
-  // Not an item: the list holds the seven items and nothing else.
+  // Not an item: the list holds the eight items and nothing else.
   await expect(page.getByRole('menu').getByRole('img')).toHaveCount(0);
-  await expect(page.getByRole('menuitem')).toHaveCount(7);
+  await expect(page.getByRole('menuitem')).toHaveCount(8);
   const box = (await logo.boundingBox())!;
-  const first = (await page.getByRole('menuitem', { name: /New game/ }).boundingBox())!;
+  const first = (await page.getByRole('menuitem', { name: /How to play/ }).boundingBox())!;
   expect(box.height).toBeGreaterThanOrEqual(40);
   expect(box.height).toBeLessThanOrEqual(56);
   expect(box.y + box.height).toBeLessThanOrEqual(first.y);
@@ -48,16 +48,16 @@ test('the menu shows the logo above its items, outside the menu list and never f
   await menuButton.click();
   await expect(page.getByRole('menu')).toBeHidden();
 
-  // From the keyboard, focus lands on New game and the arrows move through the items alone.
+  // From the keyboard, focus lands on How to play and the arrows move through the items alone.
   await menuButton.focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('menu')).toBeVisible();
   const focused = () => page.evaluate(() => document.activeElement?.querySelector('.menu-label')?.textContent ?? document.activeElement?.tagName);
-  expect(await focused()).toBe('New game');
+  expect(await focused()).toBe('How to play');
   await page.keyboard.press('ArrowUp');
   expect(await focused()).toBe('Rate card');
   await page.keyboard.press('ArrowDown');
-  expect(await focused()).toBe('New game');
+  expect(await focused()).toBe('How to play');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toBeHidden();
   await expect(menuButton).toBeFocused();

@@ -67,7 +67,7 @@ import type { Sheet } from './confirm';
 import { DEBUG_PARAM } from './debugHook';
 import { el, icon } from './dom';
 import { formatMaybeMoney, formatMoney, formatMonthLong, formatNumber, formatPercent, formatPoints, formatSignedMoney, plural } from './format';
-import { factEl, flagEl, pic } from './glance';
+import { factEl, flagEl, pic, stackEl } from './glance';
 import type { Fact, Flag, GlanceTone } from './glance';
 import { HEALTH_TONE, HEALTH_WORD, healthTitleOf } from './health';
 import type { HealthTone } from './health';
@@ -801,27 +801,27 @@ const MONTHLY_COST = /^(support:|growCustomers:(marketing|referrals)$)/;
 export function stepFigure(a: Pick<Briefing['advice'][number], 'id' | 'key' | 'cost'>, b: StepFigures): Fact | null {
   if (a.cost !== null && a.cost > 0) {
     const monthly = MONTHLY_COST.test(a.key);
-    return { pic: 'coin', value: `${formatMoney(a.cost)}${monthly ? '/mo' : ''}`, label: monthly ? 'a month' : 'to do it' };
+    return { pic: 'coin', value: `${formatMoney(a.cost)}${monthly ? '/mo' : ''}`, cap: 'cost', label: monthly ? 'a month' : 'to do it' };
   }
   const { headline: h, forward: f } = b;
   switch (a.id) {
     case 'paymentShort':
-      return { pic: 'cash', value: formatMoney(f.projectedCash), label: 'cash expected after the next loan payment', tone: f.projectedCash < 0 ? 'bad' : 'warn' };
+      return { pic: 'cash', value: formatMoney(f.projectedCash), cap: 'cash after payment', label: 'cash expected after the next loan payment', tone: f.projectedCash < 0 ? 'bad' : 'warn' };
     case 'loansCalled':
     case 'covenantCure':
     case 'frozenSweep':
-      return { pic: 'cash', value: formatMoney(h.debt), label: 'owed to the bank', tone: 'warn' };
+      return { pic: 'cash', value: formatMoney(h.debt), cap: 'you owe', label: 'owed to the bank', tone: 'warn' };
     case 'cashRunway':
-      return f.runwayMonths === null ? null : { pic: 'cash', value: shortMonths(f.runwayMonths), label: 'until the cash is gone', tone: runwayTone(f.runwayMonths) };
+      return f.runwayMonths === null ? null : { pic: 'cash', value: shortMonths(f.runwayMonths), cap: 'cash lasts', label: 'until the cash is gone', tone: runwayTone(f.runwayMonths) };
     case 'outages': {
       const out = b.attention.find((i) => i.kind === 'outage')?.count ?? null;
-      return out === null ? null : { pic: 'air', value: formatNumber(out), label: `cable ${out === 1 ? 'span' : 'spans'} out of service`, tone: 'bad' };
+      return out === null ? null : { pic: 'air', value: formatNumber(out), cap: 'cables down', label: `cable ${out === 1 ? 'span' : 'spans'} out of service`, tone: 'bad' };
     }
     case 'takeRate':
     case 'growCustomers':
-      return h.takeRate === null ? null : { pic: 'house', value: formatPercent(h.takeRate), label: 'of the homes you pass buy from you' };
+      return h.takeRate === null ? null : { pic: 'house', value: formatPercent(h.takeRate), cap: 'of homes buy', label: 'of the homes you pass buy from you' };
     case 'redCpp':
-      return h.cpp === null ? null : { pic: 'coin', value: formatMoney(h.cpp), label: `per home passed; the target is ${formatMoney(h.cppTarget)}`, tone: 'warn' };
+      return h.cpp === null ? null : { pic: 'coin', value: formatMoney(h.cpp), cap: 'cost per home', label: `per home passed; the target is ${formatMoney(h.cppTarget)}`, tone: 'warn' };
     default:
       return null;
   }
@@ -981,7 +981,7 @@ export function monthLook(b: Pick<Briefing, 'cash' | 'money' | 'story' | 'span'>
     direction,
     change: cash.change === 0 ? formatMoney(0) : formatSignedMoney(cash.change),
     tone: direction === 'flat' ? 'plain' : direction === 'up' ? (cash.change > borrowed ? 'good' : 'plain') : b.story === 'building' ? 'warn' : 'bad',
-    left: { pic: 'cash', value: `${formatMoney(cash.end)}${cash.end < 0 ? '' : ' left'}`, label: cash.end < 0 ? 'overdrawn' : 'in the bank', ...(cash.end < 0 ? { tone: 'bad' as const } : {}) },
+    left: { pic: 'cash', value: formatMoney(cash.end), cap: cash.end < 0 ? 'overdrawn' : 'cash left', label: cash.end < 0 ? 'overdrawn' : 'in the bank', ...(cash.end < 0 ? { tone: 'bad' as const } : {}) },
     flags,
     fuel:
       months === null
@@ -1001,9 +1001,9 @@ export interface PeopleLook {
 export function peopleLook(b: Pick<Briefing, 'headline' | 'changes' | 'report' | 'span'>): PeopleLook | null {
   const subs = b.headline.subscribers;
   if (subs === null) return null;
-  const facts: Fact[] = [{ pic: 'people', value: formatNumber(subs), label: subs === 1 ? 'customer' : 'customers' }];
-  const joined = (n: number, label: string): Fact => ({ pic: 'join', value: `+${formatNumber(n)}`, label, tone: n > 0 ? 'good' : 'plain' });
-  const left = (n: number, label: string): Fact => ({ pic: 'leave', value: n > 0 ? `-${formatNumber(n)}` : '0', label, tone: n > 0 ? 'bad' : 'plain' });
+  const facts: Fact[] = [{ pic: 'people', value: formatNumber(subs), cap: subs === 1 ? 'customer' : 'customers', label: subs === 1 ? 'customer' : 'customers' }];
+  const joined = (n: number, label: string): Fact => ({ pic: 'join', value: `+${formatNumber(n)}`, cap: 'joined', label, tone: n > 0 ? 'good' : 'plain' });
+  const left = (n: number, label: string): Fact => ({ pic: 'leave', value: n > 0 ? `-${formatNumber(n)}` : '0', cap: 'left', label, tone: n > 0 ? 'bad' : 'plain' });
   const stats = b.report.stats;
   if (b.span === 1 && stats) {
     facts.push(joined(stats.grossAdds, 'joined this month'), left(stats.churned + stats.lostService, 'left this month'));
@@ -1527,20 +1527,20 @@ function fuelEl(fuel: FuelGauge): HTMLElement {
       attrs: { 'aria-hidden': 'true' },
       html: `<svg viewBox="0 0 48 28">${arc('gauge-low', 0, low - 2)}${arc('gauge-mid', low, 2 * low - 2)}${arc('gauge-high', 2 * low, 100)}<g transform="rotate(${(fuel.at * 180 - 90).toFixed(0)} 24 24)"><path class="gauge-needle" d="M24 24V9"/></g><circle cx="24" cy="24" r="3.4"/></svg>`,
     }),
-    el('b', { class: 'num', text: fuel.text }),
+    stackEl(el('b', { class: 'num', text: fuel.text }), 'cash lasts'),
     el('span', { class: 'visually-hidden', text: ` ${fuel.label}` }),
   ]);
 }
 
-/** A share as a ring around a picture, and the percentage. `label` says what it is a share of. */
-export function shareRingEl(share: number, picture: PictureId, label = ''): HTMLElement {
+/** A share as a ring around a picture, the percentage, and the words that name it. `label` says in full what it is a share of. */
+export function shareRingEl(share: number, picture: PictureId, cap: string, label = ''): HTMLElement {
   const full = (100 * Math.max(0, Math.min(1, share))).toFixed(1);
   return el('span', { class: 'fact share-ring-fact', attrs: label ? { title: label } : {} }, [
     el('span', { class: 'share-ring', attrs: { 'aria-hidden': 'true' } }, [
       el('span', { html: `<svg viewBox="0 0 40 40"><circle class="ring-all" cx="20" cy="20" r="17"/><circle class="ring-share" cx="20" cy="20" r="17" pathLength="100" stroke-dasharray="${full} 100" transform="rotate(-90 20 20)"/></svg>` }),
       pic(picture),
     ]),
-    el('b', { class: 'num', text: formatPercent(share) }),
+    stackEl(el('b', { class: 'num', text: formatPercent(share) }), cap),
   ]);
 }
 
@@ -1695,6 +1695,7 @@ export class BriefingSheet {
           el('p', { class: 'briefing-hero-change', attrs: { title: headline.text } }, [
             el('span', { class: 'briefing-hero-arrow', text: ARROW[look.direction], attrs: { 'aria-hidden': 'true' } }),
             el('b', { class: 'num', text: look.change }),
+            el('small', { class: 'cap', text: look.direction === 'flat' ? 'no change in cash' : look.direction === 'up' ? 'more cash' : 'less cash', attrs: { 'aria-hidden': 'true' } }),
           ]),
           el('div', { class: 'facts briefing-hero-facts' }, [factEl(look.left), look.fuel ? fuelEl(look.fuel) : null]),
           look.flags.length > 0 ? el('ul', { class: 'flags' }, look.flags.map(flagEl)) : null,
@@ -1809,8 +1810,7 @@ export class BriefingSheet {
               el('li', { class: `briefing-part-chip chip-${s.key}`, attrs: { 'data-key': s.key, title: s.label } }, [
                 el('i', { class: `briefing-swatch seg-${s.key}`, attrs: { 'aria-hidden': 'true' } }),
                 pic(MONEY_PIC[s.key] ?? 'coin'),
-                el('b', { class: 'num', text: s.value }),
-                el('span', { class: 'visually-hidden', text: ` ${s.label}` }),
+                el('span', { class: 'stack' }, [el('b', { class: 'num', text: s.value }), ' ', el('small', { class: 'cap', text: s.label })]),
               ]),
             ),
           )
@@ -1854,8 +1854,8 @@ export class BriefingSheet {
                 [
                   el('i', { class: `briefing-swatch seg-${group.key}`, attrs: { 'aria-hidden': 'true' } }),
                   pic(MONEY_PIC[group.key] ?? 'coin'),
-                  el('b', { class: 'num briefing-group-total', text: group.value }),
-                  el('span', { class: 'visually-hidden', text: ` ${group.label}: ${group.sub}` }),
+                  el('span', { class: 'stack' }, [el('b', { class: 'num briefing-group-total', text: group.value }), ' ', el('small', { class: 'cap', text: group.label })]),
+                  el('span', { class: 'visually-hidden', text: `: ${group.sub}` }),
                   el('span', { class: 'briefing-chevron', attrs: { 'aria-hidden': 'true' } }),
                 ],
               );
@@ -1874,7 +1874,7 @@ export class BriefingSheet {
         attrs: { type: 'button', 'aria-label': `See customers: ${words ? wordsText(words) : ''}`.trim(), title: 'See customers' },
         on: { click: () => this.finish({ kind: 'action', action: SEE_CUSTOMERS }) },
       },
-      [...look.facts.map(factEl), look.share === null ? null : shareRingEl(look.share, 'houseCustomer', 'Share of the homes you pass that buy from you'), el('span', { class: 'briefing-chevron is-side', attrs: { 'aria-hidden': 'true' } })],
+      [...look.facts.map(factEl), look.share === null ? null : shareRingEl(look.share, 'houseCustomer', 'of homes passed', 'Share of the homes you pass that buy from you'), el('span', { class: 'briefing-chevron is-side', attrs: { 'aria-hidden': 'true' } })],
     );
   }
 
@@ -1969,7 +1969,7 @@ export class BriefingSheet {
     }
     if (tipsLabel) {
       const details = el('details', { class: 'briefing-tips' }, [
-        el('summary', { class: 'briefing-tips-summary', attrs: { 'aria-label': tipsLabel, title: tipsLabel } }, [pic('bulb'), el('b', { class: 'num', text: `+${tips.length}` })]),
+        el('summary', { class: 'briefing-tips-summary', attrs: { 'aria-label': tipsLabel, title: tipsLabel } }, [pic('bulb'), el('b', { text: tipsLabel })]),
         el(
           'ol',
           { class: 'briefing-tip-list' },
@@ -1984,7 +1984,7 @@ export class BriefingSheet {
       details.open = tipsOpen;
       children.push(details);
     }
-    if (snoozedText) children.push(el('p', { class: 'briefing-snoozed', attrs: { title: snoozedText } }, [pic('clock', 'pic-small'), el('b', { class: 'num', text: formatNumber(view.steps.snoozed) }), el('span', { class: 'visually-hidden', text: snoozedText.replace(/^\S+/, '') })]));
+    if (snoozedText) children.push(el('p', { class: 'briefing-snoozed', attrs: { title: snoozedText } }, [pic('clock', 'pic-small'), el('span', { text: snoozedText })]));
     return el('section', { class: 'briefing-next', attrs: { 'aria-labelledby': id } }, children);
   }
 

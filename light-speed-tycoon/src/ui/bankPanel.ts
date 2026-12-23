@@ -1249,7 +1249,7 @@ export function borrowOutcome(quote: TermLoanQuote, health: BankHealth, stage: C
       from: healthPoint(health),
       to: pointAfter(stage, quote.after),
       cash: { before: cash, after: quote.cashAfter },
-      facts: [{ pic: 'calendar', value: `${formatMoney(quote.payment)}/mo`, label: `to pay back for ${quote.termYears} years` }],
+      facts: [{ pic: 'calendar', value: `${formatMoney(quote.payment)}/mo`, cap: 'monthly payment', label: `to pay back for ${quote.termYears} years` }],
     },
   };
 }
@@ -1263,7 +1263,7 @@ export function drawOutcome(quote: DrawQuote, health: BankHealth, stage: Covenan
       from: healthPoint(health),
       to: pointAfter(stage, quote.after),
       cash: { before: cash, after: quote.cashAfter },
-      facts: [{ pic: 'coin', value: `${formatMoney(quote.interestToClose)} interest`, label: 'if you keep it to the month end' }],
+      facts: [{ pic: 'coin', value: formatMoney(quote.interestToClose), cap: 'interest', label: 'interest if you keep it to the month end' }],
     },
   };
 }
@@ -1292,7 +1292,7 @@ export function prepayOutcome(quote: PrepayQuote, health: BankHealth, stage: Cov
       from: healthPoint(health),
       to: pointAfter(stage, quote.after),
       cash: { before: cash, after: cash - quote.total },
-      facts: [{ pic: 'calendar', value: `${formatMoney(loan.payment)} → ${formatMoney(after)}/mo`, label: 'the monthly payment, before and after' }],
+      facts: [{ pic: 'calendar', value: `${formatMoney(loan.payment)} → ${formatMoney(after)}/mo`, cap: 'monthly payment', label: 'the monthly payment, before and after' }],
     },
   };
 }
@@ -1787,10 +1787,10 @@ class BankView {
     this.oweCredit = el('b', { class: 'num' });
     this.paymentAmount = el('b', { class: 'num bank-payment-amount' });
     this.paymentWhen = el('span', { class: 'bank-payment-when' });
-    this.paymentOk = el('span', { class: 'bank-payment-ok' }, [pic('check', 'pic', 'Your cash covers it')]);
+    this.paymentOk = el('span', { class: 'bank-payment-ok' }, [pic('check'), el('span', { text: 'covered' })]);
     this.payment = el('div', { class: 'bank-payment', attrs: { 'data-testid': 'bank-next-payment' } }, [
-      pic('calendar', 'pic', 'Next loan payment'),
-      this.paymentAmount,
+      pic('calendar'),
+      el('span', { class: 'stack' }, [this.paymentAmount, ' ', el('small', { class: 'cap', text: 'next payment' })]),
       this.paymentWhen,
       this.paymentOk,
       this.paymentWarn.root,
@@ -1799,8 +1799,8 @@ class BankView {
       el('p', { class: 'bank-owe-head' }, [el('span', { text: 'You owe' }), ' ', this.oweTotal]),
       this.oweBar,
       el('div', { class: 'facts bank-owe-facts', attrs: { 'data-testid': 'bank-owe-parts' } }, [
-        el('span', { class: 'fact', attrs: { title: 'In loans' } }, [pic('bank'), this.oweLoans, hiddenText(' in loans')]),
-        el('span', { class: 'fact', attrs: { title: 'Emergency cash used' } }, [ringPic(), this.oweCredit, hiddenText(' of emergency cash')]),
+        el('span', { class: 'fact', attrs: { title: 'In loans' } }, [pic('bank'), el('span', { class: 'stack' }, [this.oweLoans, ' ', el('small', { class: 'cap', text: 'in loans' })])]),
+        el('span', { class: 'fact', attrs: { title: 'Emergency cash used' } }, [ringPic(), el('span', { class: 'stack' }, [this.oweCredit, ' ', el('small', { class: 'cap', text: 'emergency cash' })])]),
       ]),
       this.payment,
     ]);
@@ -1834,11 +1834,11 @@ class BankView {
       this.chipButtons.push(b);
       chips.append(b);
     }
-    this.otherChip = picButton(pencilPic(), [hiddenText('Other amount')], 'icon-btn bank-chip-other', () => this.pickOther(), { 'aria-pressed': 'false', title: 'Other amount', 'data-testid': 'bank-chip-other' });
+    this.otherChip = picButton(pencilPic(), [el('small', { class: 'cap', text: 'Other', attrs: { 'aria-hidden': 'true' } }), hiddenText('Other amount')], 'icon-btn bank-chip-other', () => this.pickOther(), { 'aria-pressed': 'false', title: 'Other amount', 'data-testid': 'bank-chip-other' });
     this.termInput = amountInput('Amount to borrow', 'bank-term-amount');
     this.upTo = hiddenText();
     this.otherRow = el('div', { class: 'bank-other', attrs: { hidden: '' } }, [moneyField(this.termInput), this.upTo]);
-    const years = el('div', { class: 'bank-years', attrs: { role: 'radiogroup', 'aria-label': 'Pay back over' } }, [pic('calendar', 'pic', 'Pay back over')]);
+    const years = el('div', { class: 'bank-years', attrs: { role: 'radiogroup', 'aria-label': 'Pay back over' } }, [pic('calendar'), el('small', { class: 'cap', text: 'Pay back over', attrs: { 'aria-hidden': 'true' } })]);
     for (const y of TERM_LOAN_YEARS) {
       const b = el('button', {
         class: 'btn bank-year',
@@ -1874,7 +1874,7 @@ class BankView {
       this.termOutcome.root,
       this.termRepriced.root,
       this.borrowButton,
-      details('bank-rate-details', 'bank-rate-details', [pic('coin'), this.termRate, el('span', { text: 'a year' }), hiddenText(': how the rate is set')], [this.termRateRows, this.termDetails]),
+      details('bank-rate-details', 'bank-rate-details', [pic('coin'), this.termRate, el('span', { text: 'interest a year' }), hiddenText(': how the rate is set')], [this.termRateRows, this.termDetails]),
     ]);
     this.loanSide = el('div', { class: 'bank-side', attrs: { 'data-testid': 'bank-term' } }, [this.borrowWhy.root, this.builder, this.termError]);
 
@@ -1898,7 +1898,7 @@ class BankView {
     const creditRate = details(
       'bank-line-rate',
       'bank-credit-rate-details',
-      [pic('coin'), this.creditRateShort, el('span', { text: 'a year' }), hiddenText(': how the rate is set')],
+      [pic('coin'), this.creditRateShort, el('span', { text: 'interest a year' }), hiddenText(': how the rate is set')],
       [this.creditRate, this.creditRateRows, this.creditLimitNote],
     );
     this.creditSide = el('div', { class: 'bank-side', attrs: { 'data-testid': 'bank-credit', hidden: '' } }, [this.creditMeter, this.creditSummary, this.creditWhy.root, this.drawForm, creditRate]);
@@ -2301,9 +2301,9 @@ class BankView {
       const paid = `${(Math.min(1, Math.max(0, 1 - loan.balance / loan.principal)) * 100).toFixed(1)}%`;
       if (dom.paid.style.width !== paid) dom.paid.style.width = paid;
       const facts: Fact[] = [
-        { pic: 'calendar', value: `${formatMoney(loan.payment)}/mo`, label: 'to pay each month' },
-        { pic: 'clock', value: `${loan.monthsLeft} mo`, label: 'months left' },
-        { pic: 'coin', value: plainRate(loan.rateBps + health.penaltyBps), label: 'interest a year' },
+        { pic: 'calendar', value: `${formatMoney(loan.payment)}/mo`, cap: 'monthly payment', label: 'to pay each month' },
+        { pic: 'clock', value: `${loan.monthsLeft}`, cap: 'months left', label: 'months left' },
+        { pic: 'coin', value: plainRate(loan.rateBps + health.penaltyBps), cap: 'interest a year', label: 'interest a year' },
       ];
       const factsKey = JSON.stringify(facts);
       if (factsKey !== dom.factsKey) {

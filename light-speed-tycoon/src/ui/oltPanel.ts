@@ -75,11 +75,11 @@ export class OltPanel {
         attrs: { type: 'button', 'data-testid': 'olt-add-card' },
         on: { click: () => this.addCard() },
       },
-      [el('span', { class: 'visually-hidden', text: 'Add line card: ' }), this.adds, this.price],
+      [el('span', { class: 'olt-add-name' }, ['Add line card', el('span', { class: 'visually-hidden', text: ': ' })]), this.adds, this.price],
     );
     this.cashAfter = el('div', { class: 'olt-cash-meter', attrs: { 'data-testid': 'olt-cash-after' } });
     this.count = el('b', { class: 'num' });
-    this.empty = el('p', { class: 'olt-empty' }, [pic('cabinet'), el('span', { text: 'No cabinets yet' }), el('span', { class: 'visually-hidden', text: '. Each splitter in a cabinet uses one PON port.' })]);
+    this.empty = el('p', { class: 'olt-empty' }, [pic('cabinet'), el('span', { text: 'No cabinets yet' })]);
     this.list = el('ul', { class: 'olt-cabinets' });
     this.cards = el('dd', { class: 'num', attrs: { 'data-testid': 'olt-cards' } });
     this.tech = el('dd');
@@ -93,6 +93,7 @@ export class OltPanel {
     ]);
     const body = el('div', { class: 'olt-body' }, [
       this.dots,
+      el('p', { class: 'olt-what', text: 'Every splitter in a cabinet uses one port.' }),
       this.button,
       this.cashAfter,
       this.blocked.root,
@@ -112,7 +113,7 @@ export class OltPanel {
         el('header', { class: 'olt-head' }, [
           pic('co', 'olt-pic'),
           el('h2', { class: 'olt-title', attrs: { id: titleId } }, [el('span', { class: 'visually-hidden', text: 'OLT at the ' }), 'Central office']),
-          this.ports,
+          el('span', { class: 'stack' }, [this.ports, ' ', el('small', { class: 'cap', text: 'ports used' })]),
           close,
         ]),
         body,
@@ -248,7 +249,7 @@ function cabinetEl(row: CabinetRow): HTMLElement {
   return el('li', { attrs: { title: row.detail } }, [
     pic(live && row.used >= row.capacity ? 'cabinetFull' : 'cabinet'),
     el('span', { class: 'olt-cab-name', text: row.name }),
-    live ? portsMeterEl(row.used, row.capacity) : factEl({ pic: row.stage === 'permitting' ? 'clock' : 'cone', value: plural(row.daysLeft, 'day'), label: row.stage === 'permitting' ? 'left on the permit' : 'left to build' }),
+    live ? portsMeterEl(row.used, row.capacity) : factEl({ pic: row.stage === 'permitting' ? 'clock' : 'cone', value: plural(row.daysLeft, 'day'), cap: row.stage === 'permitting' ? 'permit' : 'building', label: row.stage === 'permitting' ? 'left on the permit' : 'left to build' }),
     el('span', { class: 'visually-hidden', text: ` ${row.detail}` }),
   ]);
 }

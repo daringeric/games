@@ -40,7 +40,7 @@ import type { CppBand, GameState, MonthlyReport } from '../sim/types';
 import { CPP_BAND_TEXT, cashHeadline, moneyBars, wordsText } from './briefing';
 import type { MoneyBar, Words } from './briefing';
 import { el, setText } from './dom';
-import { costMeterEl, factEl, pic, ringEl } from './glance';
+import { costMeterEl, factEl, pic, ringEl, stackEl } from './glance';
 import type { PictureId } from './pictures';
 import { formatMaybeMoney, formatMoney, formatMonthLong, formatNumber, formatPercent, formatRatio, formatSignedMoney, plural } from './format';
 import { HEALTH_TONE, healthSentence, healthWordOf } from './health';
@@ -654,13 +654,13 @@ export class ReportPanel {
 
     this.mtd = el('span', { class: 'num', attrs: { 'data-testid': 'mtd-spend' } });
     const hush = (text: string) => el('span', { class: 'visually-hidden', text });
-    const mtd = el('p', { class: 'mtd', attrs: { title: 'Spent so far this month' } }, [pic('calendar'), hush('This month so far: '), el('span', { class: 'mtd-minus', attrs: { 'data-sign': '-' } }), this.mtd, hush(' spent')]);
+    const mtd = el('p', { class: 'mtd', attrs: { title: 'Spent so far this month' } }, [pic('calendar'), el('span', { class: 'mtd-label', text: 'This month so far' }), hush(': '), this.mtd, el('small', { class: 'cap', text: ' spent' })]);
 
     const books = el('button', {
       class: 'btn panel-books',
       attrs: { type: 'button', 'aria-label': BOOKS_TEXT, title: BOOKS_TEXT },
       on: { click: () => deps.books() },
-    }, [pic('books'), 'Books']);
+    }, [pic('books'), BOOKS_TEXT]);
 
     const elements: Record<PanelPart, HTMLElement> = {
       empty: this.empty,
@@ -703,16 +703,14 @@ export class ReportPanel {
       const value = el('span', { class: 'num' });
       const item = el('li', { attrs: { 'data-key': key, hidden: '' } }, [
         pic(SOURCE_PIC[key] ?? 'coin', `pic panel-source seg-${key}`),
-        el('span', { class: 'panel-legend-label visually-hidden' }),
-        ' ',
-        value,
+        el('span', { class: 'stack' }, [value, ' ', el('small', { class: 'cap panel-legend-label' })]),
       ]);
       items.set(key, { item, value });
       list.append(item);
     }
     const empty = el('p', { class: 'panel-flow-empty', attrs: { hidden: '' } });
     const root = el('div', { class: `panel-flow panel-flow-${kind}` }, [
-      el('p', { class: 'panel-flow-head' }, [el('span', { class: 'panel-flow-label visually-hidden', text: label }), ' ', track, total]),
+      el('p', { class: 'panel-flow-head' }, [el('span', { class: 'panel-flow-label', text: label }), ' ', track, total]),
       list,
       empty,
     ]);
@@ -784,7 +782,10 @@ export class ReportPanel {
     this.title.dataset['short'] = MONTH_ABBR[report.month - 1] ?? '';
     const way = report.net > 0 ? 'up' : report.net < 0 ? 'down' : 'flat';
     this.cashView.className = `panel-big is-${way}`;
-    this.cashView.replaceChildren(el('b', { class: 'num', text: formatSignedMoney(report.net) }), el('span', { class: 'panel-left' }, [pic('cash'), el('span', { class: 'num', text: formatMoney(report.cashEnd) })]));
+    this.cashView.replaceChildren(
+      stackEl(el('b', { class: 'num', text: formatSignedMoney(report.net) }), `change in ${MONTH_ABBR[report.month - 1] ?? ''}`),
+      el('span', { class: 'panel-left' }, [pic('cash'), stackEl(el('span', { class: 'num', text: formatMoney(report.cashEnd) }), report.cashEnd < 0 ? 'overdrawn' : 'cash left')]),
+    );
     const stats = report.stats;
     const kpis = reportKpis(report);
     if (stats) {
@@ -792,10 +793,10 @@ export class ReportPanel {
       const take = kpis?.takeRate ?? null;
       this.customersView.replaceChildren(
         ...[
-          factEl({ pic: 'people', value: formatNumber(stats.subscribers), label: 'customers' }),
-          stats.grossAdds > 0 ? factEl({ pic: 'join', value: `+${formatNumber(stats.grossAdds)}`, label: 'joined', tone: 'good' }) : null,
-          left > 0 ? factEl({ pic: 'leave', value: `-${formatNumber(left)}`, label: 'left', tone: 'bad' }) : null,
-          take === null ? null : ringEl(take, `${formatPercent(take)} of the homes you pass`),
+          factEl({ pic: 'people', value: formatNumber(stats.subscribers), cap: 'customers', label: 'customers' }),
+          stats.grossAdds > 0 ? factEl({ pic: 'join', value: `+${formatNumber(stats.grossAdds)}`, cap: 'joined', label: 'joined', tone: 'good' }) : null,
+          left > 0 ? factEl({ pic: 'leave', value: `-${formatNumber(left)}`, cap: 'left', label: 'left', tone: 'bad' }) : null,
+          take === null ? null : ringEl(take, 'of homes', `${formatPercent(take)} of the homes you pass`),
         ].filter((x) => x !== null),
       );
     }

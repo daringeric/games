@@ -16,10 +16,10 @@ import { currentGame, open, openWithStart, startCompany, startScreen, watchError
 import { visibleWords } from './words';
 
 /** The most words the start screen may show on opening (it was 89). */
-const START_WORDS_MAX = 40;
+const START_WORDS_MAX = 52;
 /** The menu (it was 53), and a confirm or game-over dialog. */
-const MENU_WORDS_MAX = 12;
-const DIALOG_WORDS_MAX = 20;
+const MENU_WORDS_MAX = 14;
+const DIALOG_WORDS_MAX = 24;
 
 const levelCash = (id: string) => DIFFICULTY_LEVELS.find((l) => l.id === id)!.startCash;
 const speedOf = (page: Page) => page.locator('.speed[aria-pressed="true"]').getAttribute('data-speed');

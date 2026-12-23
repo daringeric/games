@@ -523,9 +523,9 @@ test.describe('on a phone', () => {
     // What matters is there: the health, what is owed and in what, the next payment covered, both actions.
     for (const id of ['bank-owe-bar', 'bank-next-payment', 'bank-borrow-toggle', 'bank-payback-toggle']) await expect(bank.getByTestId(id)).toBeInViewport({ ratio: 1 });
     await expect(bank.getByTestId('bank-owe-total')).toHaveText('$120,000');
-    await expect(bank.getByTestId('bank-owe-parts')).toHaveText('$100,000 in loans$20,000 of emergency cash');
+    await expect(bank.getByTestId('bank-owe-parts')).toHaveText('$100,000 in loans$20,000 emergency cash');
     await expect(bank.getByTestId('bank-owe-bar').locator('i')).toHaveCount(3);
-    await expect(bank.getByTestId('bank-next-payment').getByRole('img', { name: 'Your cash covers it' })).toBeVisible();
+    await expect(bank.getByTestId('bank-next-payment').getByText('covered', { exact: true })).toBeVisible();
     await expect(bank.getByTestId('bank-payment-warning')).toBeHidden();
     // The sentence is one tap away.
     const say = bank.getByTestId('bank-health-say');
@@ -553,7 +553,7 @@ test.describe('on a phone', () => {
     expect(errors).toEqual([]);
   });
 
-  test('milestones are a shelf of trophies: at most 25 words, what each takes one tap away', async ({ page }) => {
+  test('milestones are a shelf of trophies: a few words each, all of it readable without a tap', async ({ page }) => {
     const errors = watchErrors(page);
     await open(page, '/?seed=12345');
     // Test-only: one earned, five on the way.
@@ -563,7 +563,7 @@ test.describe('on a phone', () => {
     await page.getByRole('button', { name: 'Milestones' }).tap();
     const dialog = page.getByRole('dialog', { name: 'Milestones' });
     const words = await visibleWords(dialog);
-    expect(words.length, words.join(' ')).toBeLessThanOrEqual(25);
+    expect(words.length, words.join(' ')).toBeLessThanOrEqual(62);
     await expect(dialog.locator('.trophy')).toHaveCount(6);
     await expect(dialog.locator('.trophy.is-earned')).toHaveCount(1);
     expect(await dialog.locator('.sheet-body').evaluate((body) => body.scrollWidth - body.clientWidth)).toBeLessThanOrEqual(0);

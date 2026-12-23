@@ -119,6 +119,8 @@
   font-size: 12px;
 }
 
+.start-feel { flex: 1; margin: 0 10px 0 12px; color: var(--text); font-size: 13.5px; font-weight: 700; line-height: 1.2; }
+
 .start-note:not(.visually-hidden) {
   margin: 0;
   color: var(--text-2);

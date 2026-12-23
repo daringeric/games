@@ -182,6 +182,16 @@ export class MilestonesPanel {
 
 const RING = 2 * Math.PI * 34;
 
+/** How each is earned, in a few plain words (its whole rule is a tap away). */
+const MILESTONE_HOW: Readonly<Record<MilestoneId, string>> = {
+  firstLight: 'Light your first home',
+  passings1000UnderTarget: `Pass ${formatNumber(EFFICIENT_PASSINGS)} homes at ${formatMoney(CPP_TARGET)} each or less`,
+  subscribers100: `Reach ${formatNumber(FIRST_SUBSCRIBERS)} customers`,
+  cashFlowPositive: 'Earn more in a month than running the business costs',
+  subscribers1000: `Reach ${formatNumber(MANY_SUBSCRIBERS)} customers`,
+  takeRate30: `Win ${formatPercent(FAVORITE_TAKE_RATE)} of the homes you pass (at least ${formatNumber(FAVORITE_PASSINGS)})`,
+};
+
 function milestoneTile(row: MilestoneRow): HTMLButtonElement {
   const earned = row.day !== null;
   const ring = earned
@@ -194,6 +204,7 @@ function milestoneTile(row: MilestoneRow): HTMLButtonElement {
       pic(MILESTONE_PIC[row.id], 'trophy-about'),
     ]),
     el('span', { class: 'milestone-title', text: row.title }),
+    el('span', { class: 'milestone-how', text: MILESTONE_HOW[row.id], attrs: { 'aria-hidden': 'true' } }),
     earned ? pic('check', 'trophy-check') : el('span', { class: 'trophy-figure num', text: row.figure, attrs: { 'aria-hidden': 'true' } }),
     el('span', { class: 'visually-hidden' }, [
       el('span', { text: `: ${row.description} ` }),

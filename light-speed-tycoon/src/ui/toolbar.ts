@@ -10,17 +10,29 @@ import type { ToolId } from './tools';
 interface ToolInfo {
   id: ToolId;
   key: string;
+  /** On the button: one word, and the rest of it where there is room. */
+  name: string;
+  more?: string;
   label: string;
   tip: string;
 }
 
 export const TOOLS: readonly ToolInfo[] = [
-  { id: 'inspect', key: 'I', label: 'Inspect', tip: 'Inspect: hover anything for details, drag to pan. Click the CO for the OLT' },
-  { id: 'aerial', key: 'A', label: 'Aerial cable', tip: 'Aerial cable: cheap and quick to build, needs poles. Click corner to corner, or drag along streets' },
-  { id: 'underground', key: 'U', label: 'Underground cable', tip: 'Underground cable: costs more, no poles needed. Click corner to corner, or drag along streets' },
-  { id: 'cabinet', key: 'C', label: 'Cabinet', tip: 'Cabinet: splits light out to the streets around it. Click one to add a splitter' },
-  { id: 'remove', key: 'X', label: 'Remove', tip: 'Remove: cancel cable or a cabinet (refunded while permitting)' },
+  { id: 'inspect', key: 'I', name: 'Inspect', label: 'Inspect', tip: 'Inspect: hover anything for details, drag to pan. Click the CO for the OLT' },
+  { id: 'aerial', key: 'A', name: 'Aerial', more: ' cable', label: 'Aerial cable', tip: 'Aerial cable: cheap and quick to build, needs poles. Click corner to corner, or drag along streets' },
+  { id: 'underground', key: 'U', name: 'Underground', more: ' cable', label: 'Underground cable', tip: 'Underground cable: costs more, no poles needed. Click corner to corner, or drag along streets' },
+  { id: 'cabinet', key: 'C', name: 'Cabinet', label: 'Cabinet', tip: 'Cabinet: splits light out to the streets around it. Click one to add a splitter' },
+  { id: 'remove', key: 'X', name: 'Remove', label: 'Remove', tip: 'Remove: cancel cable or a cabinet (refunded while permitting)' },
 ];
+
+/** What a tool button shows: its picture, its name and its key. */
+function face(image: string, name: string, more: string, key: string): HTMLElement[] {
+  return [
+    icon(image),
+    el('span', { class: 'tool-name', attrs: { 'aria-hidden': 'true' } }, [name, more ? el('span', { class: 'tool-more', text: more }) : null]),
+    el('kbd', { text: key, attrs: { 'aria-hidden': 'true' } }),
+  ];
+}
 
 export const OVERLAY_KEY = 'O';
 /** Round 4b: the storm-exposure overlay's key. */
@@ -51,7 +63,7 @@ export class Toolbar {
           },
           on: { click: () => onPick(tool.id) },
         },
-        [icon(ICONS[tool.id]), el('kbd', { text: tool.key, attrs: { 'aria-hidden': 'true' } })],
+        face(ICONS[tool.id], tool.name, tool.more ?? '', tool.key),
       );
       this.buttons.set(tool.id, button);
       this.root.append(button);
@@ -70,7 +82,7 @@ export class Toolbar {
         },
         on: { click: () => onToggleOverlay() },
       },
-      [icon(ICONS.layers), el('kbd', { text: OVERLAY_KEY, attrs: { 'aria-hidden': 'true' } })],
+      face(ICONS.layers, 'Costs', ' by street', OVERLAY_KEY),
     );
     this.exposureButton = el(
       'button',
@@ -86,7 +98,7 @@ export class Toolbar {
         },
         on: { click: () => onToggleExposure() },
       },
-      [icon(ICONS.storm), el('kbd', { text: EXPOSURE_KEY, attrs: { 'aria-hidden': 'true' } })],
+      face(ICONS.storm, 'Storms', ' by street', EXPOSURE_KEY),
     );
     this.root.append(this.overlayButton, this.exposureButton);
   }

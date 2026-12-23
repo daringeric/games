@@ -28,7 +28,7 @@ import { formatPerFt } from './format';
 import { Input } from './input';
 import { OltPanel } from './oltPanel';
 import { SpanPanel } from './spanPanel';
-import type { HintCard, Toasts } from './overlays';
+import type { Toasts } from './overlays';
 import type { GameSession } from './session';
 import { Toolbar } from './toolbar';
 import { ToolController, problemNews } from './tools';
@@ -41,7 +41,6 @@ export interface MapControlsDeps {
   scene: Scene;
   session: GameSession;
   toasts: Toasts;
-  hint: HintCard;
   /** Watch the work a symbol stands for being built (the inspect tool, on a click). */
   watch?(work: NonNullable<Pin['work']>): boolean;
   /** Stop watching (or put the engineer's card away); false when there was nothing to put away. */
@@ -243,7 +242,6 @@ export class MapControls {
       this.cardHold = 'next';
     }
     if (outcome.message) this.deps.toasts.show(outcome.message, outcome.ok, 'order', outcome.news ?? (outcome.ok ? undefined : problemNews(outcome.message)));
-    if (outcome.ok && outcome.message) this.deps.hint.hide();
   }
 
   get tool(): ToolId {

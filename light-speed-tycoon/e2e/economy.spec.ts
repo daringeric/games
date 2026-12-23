@@ -108,7 +108,7 @@ test('lit homes sign up: subscribers and revenue in the HUD, the report and the 
   await expect(panel.locator('.panel-bar-in')).toHaveAttribute('aria-label', `Money in ${money(flows.in)}: Customer bills ${money(flows.in)}.`);
   const inLegend = panel.locator('.panel-flow-in .panel-legend li:not([hidden])');
   await expect(inLegend).toHaveCount(1);
-  await expect(inLegend).toHaveText(`Customer bills ${money(flows.in)}`);
+  await expect(inLegend).toHaveText(`${money(flows.in)} Customer bills`);
   // The customers line: the count, who joined and left, and the take rate in words.
   const stats = last.stats!;
   expect(stats.subscribers).toBeGreaterThan(0);
@@ -163,7 +163,7 @@ test('lit homes sign up: subscribers and revenue in the HUD, the report and the 
 });
 
 /** The most words Pricing may show on opening (it was 224). */
-const PRICING_WORDS_MAX = 70;
+const PRICING_WORDS_MAX = 100;
 
 test('Pricing on a phone: plans against cable on one scale, and what an edit does, in few words', async ({ page }) => {
   test.setTimeout(120_000);

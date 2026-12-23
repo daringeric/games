@@ -13,6 +13,8 @@ npm run e2e        # Playwright smoke tests against the production build
 
 A first launch (no saved game) opens the start screen: company name, difficulty (starting cash) and town. Pages with `?debug=1` (every e2e test) skip it and start a Seed-round game at once unless the URL also has `?start=1`; the menu's New game always shows it. `?seed=N` plays that town in an autosave of its own.
 
+The how-to-play guide opens by itself the first time (`lst:guide` in localStorage remembers it), never on a `?debug=1` page unless the URL also has `?guide=1`. Its pictures are photographs of the game: `scripts/guide-pictures.mjs` and `scripts/guide-pictures.py` retake them.
+
 ## Layout
 
 ```

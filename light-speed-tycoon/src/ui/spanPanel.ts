@@ -151,10 +151,10 @@ export function spanPanelModel(state: GameState, spanId: SpanId): SpanPanelModel
 
   const exposure = streetExposure(state, segment.id);
   const glance: Fact[] = [
-    { pic: 'ruler', value: formatFeet(segment.lengthFt), label: 'long' },
-    { pic: 'coin', value: formatMoney(span.cost), label: 'paid for it' },
-    span.method === 'aerial' ? { pic: 'pole', value: `${formatMoney(spanPoleRent(state, span))}/mo`, label: `pole rent, ${plural(poles, 'pole')}` } : { pic: 'noPoles', value: 'No rent', label: 'no poles underground' },
-    { pic: exposure === 'sheltered' ? 'shield' : 'storm', value: EXPOSURE_LABEL[exposure], label: 'to storms', ...(exposure === 'exposed' ? { tone: 'bad' as const } : {}) },
+    { pic: 'ruler', value: formatFeet(segment.lengthFt), cap: 'length', label: 'long' },
+    { pic: 'coin', value: formatMoney(span.cost), cap: 'you paid', label: 'paid for it' },
+    span.method === 'aerial' ? { pic: 'pole', value: `${formatMoney(spanPoleRent(state, span))}/mo`, cap: 'pole rent', label: `pole rent, ${plural(poles, 'pole')}` } : { pic: 'noPoles', value: '$0', cap: 'pole rent', label: 'no poles underground' },
+    { pic: exposure === 'sheltered' ? 'shield' : 'storm', value: EXPOSURE_LABEL[exposure], cap: 'to storms', label: 'to storms', ...(exposure === 'exposed' ? { tone: 'bad' as const } : {}) },
   ];
 
   const status: SpanPanelModel['status'] = [];
@@ -188,8 +188,8 @@ export function spanPanelModel(state: GameState, spanId: SpanId): SpanPanelModel
       credit: quote.ok ? undefined : creditHint(funds, quote.cost),
       cash: { before: funds.cash, after: funds.cash - quote.cost },
       facts: [
-        { pic: 'calendar', value: formatDayRange(quote.permitDaysMin + quote.constructDays, quote.permitDaysMax + quote.constructDays), label: 'for the permit and the digging' },
-        { pic: 'pole', value: `+${formatMoney(quote.poleRentSaved)}/mo`, label: 'pole rent saved', tone: 'good' },
+        { pic: 'calendar', value: formatDayRange(quote.permitDaysMin + quote.constructDays, quote.permitDaysMax + quote.constructDays), cap: 'to rebuild', label: 'for the permit and the digging' },
+        { pic: 'pole', value: `+${formatMoney(quote.poleRentSaved)}/mo`, cap: 'rent saved', label: 'pole rent saved', tone: 'good' },
       ],
     };
   }

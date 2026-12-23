@@ -100,8 +100,8 @@ export function watchPace(status: PartStatus): number {
 }
 
 const KIND_LABEL: Record<WorkKind, string> = {
-  aerial: 'Overhead fiber',
-  underground: 'Underground fiber',
+  aerial: 'Aerial cable',
+  underground: 'Underground cable',
   rebuild: 'Moving underground',
   cabinet: 'New cabinet',
 };

@@ -984,3 +984,5 @@
   .bank-mores { gap: 6px; }
   .bank-mores > .bank-more > summary { padding: 0 8px; }
 }
+
+.bank-payment-ok { display: inline-flex; align-items: center; gap: 4px; }

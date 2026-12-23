@@ -558,9 +558,9 @@ export function effectFacts(effect: EffectLook | null): Fact[] {
   const signed = (n: number) => (n > 0 ? `+${formatNumber(n)}` : formatNumber(n));
   const { joins, leaves, money } = effect ?? { joins: null, leaves: null, money: null };
   return [
-    { pic: 'join', value: joins === null ? '–' : signed(joins), label: (joins ?? 0) < 0 ? 'fewer new customers in time' : 'more new customers in time', tone: !joins ? 'plain' : joins > 0 ? 'good' : 'bad' },
-    { pic: 'leave', value: leaves === null ? '–' : signed(leaves === 0 ? 0 : -leaves), label: "of today's customers may leave", tone: leaves ? 'bad' : 'plain' },
-    { pic: 'cash', value: money === null ? '–' : money === 0 ? formatMoney(0) : formatSignedMoney(money), label: "a month from today's customers, once every price has changed", tone: !money ? 'plain' : money > 0 ? 'good' : 'bad' },
+    { pic: 'join', value: joins === null ? '–' : signed(joins), cap: 'new customers', label: (joins ?? 0) < 0 ? 'fewer new customers in time' : 'more new customers in time', tone: !joins ? 'plain' : joins > 0 ? 'good' : 'bad' },
+    { pic: 'leave', value: leaves === null ? '–' : signed(leaves === 0 ? 0 : -leaves), cap: 'may leave', label: "of today's customers may leave", tone: leaves ? 'bad' : 'plain' },
+    { pic: 'cash', value: money === null ? '–' : money === 0 ? formatMoney(0) : formatSignedMoney(money), cap: 'income a month', label: "a month from today's customers, once every price has changed", tone: !money ? 'plain' : money > 0 ? 'good' : 'bad' },
   ];
 }
 
@@ -573,20 +573,20 @@ export function promoVerdict(state: GameState, draft: PricingDraft): Fact | null
   const quote = quotePromo(state, { percentOff, months });
   if (!quote.ok || quote.waitingUnits <= 0) return null;
   const net = quote.valueGained - quote.discountCost;
-  return { pic: quote.pays ? 'check' : 'warn', value: signedRough(net), label: `over the next ${quote.months} months from this promo`, tone: quote.pays ? 'good' : 'warn' };
+  return { pic: quote.pays ? 'check' : 'warn', value: signedRough(net), cap: `over ${quote.months} months`, label: `over the next ${quote.months} months from this promo`, tone: quote.pays ? 'good' : 'warn' };
 }
 
 /** The cable company's promo at one place, as figures: its price, when it ends, who would leave, and what answering is worth. */
 export function rivalFacts(row: IncumbentRow): Fact[] {
   const end = dateOf(row.endDay);
   const facts: Fact[] = [
-    { pic: 'tag', value: formatMoney(row.price), label: 'a month for cable there', tone: 'bad' },
-    { pic: 'calendar', value: `${MONTH_ABBR[end.month - 1]} ${end.day}`, label: 'when it ends' },
+    { pic: 'tag', value: formatMoney(row.price), cap: 'their price', label: 'a month for cable there', tone: 'bad' },
+    { pic: 'calendar', value: `${MONTH_ABBR[end.month - 1]} ${end.day}`, cap: 'deal ends', label: 'when it ends' },
   ];
   const q = row.retention;
   if (row.answered || !q.ok) return facts;
-  if (q.cancellationsAvoided >= 1) facts.push({ pic: 'leave', value: `-${formatNumber(Math.round(q.cancellationsAvoided))}`, label: 'would leave without an answer', tone: 'bad' });
-  facts.push({ pic: q.pays ? 'check' : 'warn', value: signedRough(q.valueSaved - q.totalCost), label: q.pays ? 'answering pays' : 'answering costs more than it saves', tone: q.pays ? 'good' : 'warn' });
+  if (q.cancellationsAvoided >= 1) facts.push({ pic: 'leave', value: `-${formatNumber(Math.round(q.cancellationsAvoided))}`, cap: 'may leave', label: 'would leave without an answer', tone: 'bad' });
+  facts.push({ pic: q.pays ? 'check' : 'warn', value: signedRough(q.valueSaved - q.totalCost), cap: 'if you answer', label: q.pays ? 'answering pays' : 'answering costs more than it saves', tone: q.pays ? 'good' : 'warn' });
   return facts;
 }
 
@@ -599,6 +599,7 @@ function speedsEl(down: number, up: number): HTMLElement {
     el('span', { class: 'speed-way', attrs: { title: `${formatNumber(mbps)} Mbps ${way}` } }, [
       el('i', { text: arrow, attrs: { 'aria-hidden': 'true' } }),
       el('b', { class: 'num', text: mbps >= 1000 ? `${formatNumber(mbps / 1000)}G` : formatNumber(mbps), attrs: { 'aria-hidden': 'true' } }),
+      el('small', { text: ` ${way}`, attrs: { 'aria-hidden': 'true' } }),
       el('span', { class: 'visually-hidden', text: ` ${formatNumber(mbps)} Mbps ${way} ` }),
     ]);
   return el('span', { class: 'speeds' }, [one('↓', down, 'down'), one('↑', up, 'up')]);
@@ -849,6 +850,7 @@ export class PricingPanel {
     const shelf = el('section', { class: 'plan-shelf', attrs: { 'aria-label': 'Plans' } }, [
       el('header', { class: 'part-head' }, [el('h3', { text: 'Your plans' }), about.button]),
       about.block,
+      el('p', { class: 'plans-key' }, [el('i', { attrs: { 'aria-hidden': 'true' } }), 'marks the cable company’s price. Left of it, you cost less.']),
       el('ul', { class: 'plans' }, cards.map((c) => c.root)),
     ]);
 
@@ -1030,11 +1032,11 @@ export class PricingPanel {
         card.people.replaceChildren(
           pic('people'),
           el('div', { class: 'meter-track' }, [el('i', { class: 'used', attrs: { style: `left:0;width:${(plan.share * 100).toFixed(1)}%` } })]),
-          el('b', { class: 'num', text: formatNumber(plan.customers) }),
-          el('span', { class: 'visually-hidden', text: ` ${plan.customers === 1 ? 'customer' : 'customers'} on ${card.name}` }),
+          el('span', { class: 'plan-count' }, [el('b', { class: 'num', text: formatNumber(plan.customers) }), ' ', el('small', { class: 'cap', text: plan.customers === 1 ? 'customer' : 'customers' })]),
+          el('span', { class: 'visually-hidden', text: ` on ${card.name}` }),
         );
         card.promo.hidden = !p.promoPrices || !setting.offered;
-        if (p.promoPrices) card.promo.replaceChildren(pic('tag'), el('b', { class: 'num', text: formatMoney(p.promoPrices[card.id]) }), el('span', { class: 'visually-hidden', text: ' for new customers at first' }));
+        if (p.promoPrices) card.promo.replaceChildren(pic('tag'), el('b', { class: 'num', text: formatMoney(p.promoPrices[card.id]) }), el('small', { class: 'cap', text: 'new customers at first' }));
         const tier = base.tiers.find((t) => t.id === card.id)!;
         setText(
           card.line,
@@ -1053,7 +1055,7 @@ export class PricingPanel {
         ...KIND_NAMES.map(([kind, label]) =>
           el('div', { class: 'take-rate', attrs: { title: label } }, [
             el('dt', { class: 'visually-hidden', text: label }),
-            el('dd', {}, [p.takeRate ? shareRingEl(p.takeRate[kind], KIND_PIC[kind]) : el('span', { class: 'num', text: '–' })]),
+            el('dd', {}, [p.takeRate ? shareRingEl(p.takeRate[kind], KIND_PIC[kind], label.toLowerCase()) : el('span', { class: 'num', text: '–' })]),
           ]),
         ),
       );

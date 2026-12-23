@@ -1,9 +1,12 @@
-// The faces at the edge of the map: one per thing that needs the player
+// The faces under the top bar: one per thing that needs the player
 // (events.ts alertsOf), and Juno the engineer, who always has an idea about
-// where to build next. A face, a picture and a count; the words are the
-// tooltip. A tap goes to the place, and further taps step through the others.
+// where to build next. A face, a picture, a count, what it is about in a few
+// words and who is saying it; the rest is the tooltip. A tap goes to the
+// place, and further taps step through the others. On a phone they stand down
+// the left edge with their words underneath.
 
-import { faceEl } from './cast';
+import { CAST, faceEl } from './cast';
+import type { CastId } from './cast';
 import { toy } from './toys';
 import { el } from './dom';
 import { alertsOf } from './events';
@@ -17,6 +20,14 @@ export interface AlertTrayDeps {
   /** Juno's face: where to build next. */
   ideas(): void;
 }
+
+/** What the face is about, and who it is. */
+function wordsEl(text: string, who: CastId): HTMLElement {
+  return el('span', { class: 'bubble-words', attrs: { 'aria-hidden': 'true' } }, [el('b', { text }), el('small', { text: `${CAST[who].name}, ${CAST[who].job.toLowerCase()}` })]);
+}
+
+/** Juno's button. */
+const IDEAS_TEXT = 'Where to build next';
 
 export class AlertTray {
   readonly root: HTMLElement;
@@ -32,10 +43,10 @@ export class AlertTray {
       'button',
       {
         class: 'bubble bubble-ideas',
-        attrs: { type: 'button', 'aria-label': 'Juno, your engineer: where to build next', title: 'Where to build next', 'aria-haspopup': 'dialog', 'data-testid': 'ideas-button' },
+        attrs: { type: 'button', 'aria-label': 'Juno, your engineer: where to build next', title: 'See the best streets to build next', 'aria-haspopup': 'dialog', 'data-testid': 'ideas-button' },
         on: { click: () => deps.ideas() },
       },
-      [faceEl('engineer', 'friendly'), toy('bulb', 'bubble-badge')],
+      [el('span', { class: 'bubble-face' }, [faceEl('engineer', 'friendly'), toy('bulb', 'bubble-badge')]), wordsEl(IDEAS_TEXT, 'engineer')],
     );
     this.root = el('aside', { class: 'tray', attrs: { 'aria-label': 'Needs you' } }, [this.list, this.ideasButton]);
   }
@@ -64,7 +75,10 @@ export class AlertTray {
         button.className = `bubble is-${alert.tone}`;
         button.title = `${alert.text}. ${alert.detail}`;
         button.setAttribute('aria-label', `${alert.text}${alert.count > 1 ? ` (${alert.count})` : ''}. ${alert.detail}`);
-        button.replaceChildren(faceEl(alert.who, alert.mood), pic(alert.pic, 'bubble-badge'), ...(alert.count > 1 ? [el('b', { class: 'bubble-count num', text: String(alert.count) })] : []));
+        button.replaceChildren(
+          el('span', { class: 'bubble-face' }, [faceEl(alert.who, alert.mood), pic(alert.pic, 'bubble-badge'), alert.count > 1 ? el('b', { class: 'bubble-count num', text: String(alert.count) }) : null]),
+          wordsEl(alert.text, alert.who),
+        );
         this.shown.set(alert.key, { button, key });
       }
       if (this.list.children[i] !== button) this.list.insertBefore(button, this.list.children[i] ?? null);

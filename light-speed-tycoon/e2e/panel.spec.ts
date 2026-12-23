@@ -135,11 +135,11 @@ test.describe('on a desktop', () => {
     const moneyIn = panel.locator('.panel-flow-in');
     await expect(moneyIn.locator('.panel-flow-total')).toHaveText(money(flows.in));
     await expect(moneyIn.locator('.panel-flow-total')).toHaveClass(/total-borrowed/);
-    await expect(moneyIn.locator('.panel-legend li[data-key="borrowed"]')).toHaveText(`Borrowed ${money(borrowed)}`);
+    await expect(moneyIn.locator('.panel-legend li[data-key="borrowed"]')).toHaveText(`${money(borrowed)} Borrowed`);
     const moneyOut = panel.locator('.panel-flow-out');
     await expect(moneyOut.locator('.panel-flow-total')).toHaveText(money(flows.out));
-    await expect(moneyOut.locator('.panel-legend li[data-key="building"]')).toHaveText(`Building fiber ${money(group('building'))}`);
-    await expect(moneyOut.locator('.panel-legend li[data-key="running"]')).toHaveText(`Running the business ${money(group('running'))}`);
+    await expect(moneyOut.locator('.panel-legend li[data-key="building"]')).toHaveText(`${money(group('building'))} Building fiber`);
+    await expect(moneyOut.locator('.panel-legend li[data-key="running"]')).toHaveText(`${money(group('running'))} Running the business`);
     await expect(panel.locator('.panel-bar-out')).toHaveAttribute('aria-label', new RegExp(`^Money out ${money(flows.out).replace('$', '\\$')}: Running the business`));
     // One scale: the larger bar is the full width, the other in proportion.
     const widths = await page.evaluate(() => {

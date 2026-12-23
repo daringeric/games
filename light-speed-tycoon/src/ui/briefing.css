@@ -61,7 +61,8 @@
   font: 600 40px / 1 var(--font-display);
 }
 
-.briefing-hero-change b { font: inherit; }
+.briefing-hero-change b { font: inherit; white-space: nowrap; }
+.briefing-hero-change .cap { align-self: end; padding-bottom: 5px; white-space: nowrap; }
 .briefing-hero-arrow { font-size: 0.6em; }
 .briefing-hero.is-good .briefing-hero-change { color: var(--success); }
 .briefing-hero.is-warn .briefing-hero-change { color: color-mix(in srgb, var(--cpp-amber) 78%, var(--text)); }
@@ -1089,9 +1090,13 @@
   .briefing-part-chip .pic { width: 20px; height: 20px; }
   .briefing-group .briefing-chevron { display: none; }
 
-  .briefing-people { padding: 4px 12px 4px 10px; }
+  .briefing-hero-change { flex-wrap: wrap; row-gap: 2px; }
+  .briefing-people { padding: 6px 10px; }
+  .briefing-people .cap { white-space: normal; }
+  .briefing-people .share-fact .cap { max-width: 62px; }
   .briefing-people .fact { font-size: 17px; }
-  .briefing-people .fact > .pic { width: 25px; height: 25px; }
+  .briefing-people .fact > .pic { display: none; }
+  .share-ring { flex: none; }
 
   .briefing-card {
     flex-direction: column;

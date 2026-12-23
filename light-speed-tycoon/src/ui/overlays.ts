@@ -207,32 +207,3 @@ function newsToast(message: string, tone: ToastTone, news: News): HTMLElement {
   if (message !== news.text) toast.addEventListener('click', () => toast.classList.toggle('open'));
   return toast;
 }
-
-/** The first tip: how a home gets its light, in four pictures. */
-export class HintCard {
-  readonly root: HTMLElement;
-
-  constructor(text: string) {
-    const close = el('button', {
-      class: 'btn hint-close',
-      attrs: { type: 'button', 'aria-label': 'Got it' },
-      html: ICONS.check,
-      on: { click: () => this.hide() },
-    });
-    const steps = (['co', 'ground', 'cabinet', 'houseCustomer'] as const).flatMap((id, i) => [...(i > 0 ? [pic('arrow', 'pic-small')] : []), pic(id, 'hint-pic')]);
-    this.root = el('aside', { class: 'hint-card pill-card', attrs: { 'aria-label': 'Tip' } }, [
-      el('div', { class: 'hint-steps', attrs: { title: text } }, steps),
-      el('p', { class: 'visually-hidden', text }),
-      close,
-    ]);
-  }
-
-  hide(): void {
-    this.root.hidden = true;
-  }
-
-  /** Round 4b: show it again (a first launch hides it behind the start screen until Start). */
-  show(): void {
-    this.root.hidden = false;
-  }
-}
