@@ -454,6 +454,16 @@ Owner decisions: the map is real 3D, seen from a bird's-eye angle (not straight 
 - **Watching a crew.** The "in progress" chip, or a click on a job's symbol, flies to the crew and slows the clock to about 15 seconds a block. Esc, zooming out or moving away ends it and gives the old speed back.
 - **Clicks.** An order is still made at street level, exactly as before; with Inspect, a click on a building's walls or roof counts as that building.
 
+## Pictures first, the cast, and marketing (settled)
+
+Owner decisions: far less text; what is happening is shown, not described; fewer boxes popping up, and each one readable at a glance; an engineer who says where to build next by cost per passing, with a banker, an accountant and others beside them; and a marketing section where the player finds the mix that works.
+
+- **Pictures first.** A first view is pictures, numbers, bars and rings, with a word or two where a picture alone would be a guess. Every full sentence still exists: behind the ? button in a panel (it is remembered), behind the + button or the D key on a map card, and always for a screen reader. Tests hold word budgets: a map card 14 words, a news bubble 5, and a cap on each panel's first view.
+- **News, not text boxes.** Things that happen are a bubble with a face, a picture and at most five words. Things that need the player (an outage, a full cabinet, a missed payment) are faces with a badge at the edge of the map, one per person, and stay until dealt with. The month summary opens by itself only when there is real trouble; the report strip always shows the month.
+- **The cast.** Juno (engineer), Penny (accountant: the money that runs the company), Sterling (banker: loans), Gus (crew chief), Belle (customers and marketing) and Rex (the cable company). Each speaks for one subject, with a face that shows the mood. They are drawn in code until painted art lands: `characters.md` has the image prompts, and `scripts/characters.py` cuts a sheet into the game.
+- **Juno's ideas** rank real builds from the advisor by cost per home passed, with the streets to follow, aerial or underground, homes reached, and the shopping list (cable, cabinet, splitters, make-ready). The route is drawn on the map, and one button orders it.
+- **Lit means connected.** A street glows only while its fiber traces back to the CO, and the map draws that whole path, shared feeder included.
+
 ## Open questions (for later milestones)
 
 - Core router/DWDM interaction depth in M2: abstract "wave slots" vs explicit add/drop channel planning.
