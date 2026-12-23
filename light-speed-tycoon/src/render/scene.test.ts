@@ -15,6 +15,7 @@ import { addExposureOverlay, costOverlayThresholds, EXPOSURE_BANDS, exposureBand
 import { OverlayLayer } from './overlay';
 import type { OverlaySpec } from './overlay';
 import { buildingPlans } from './buildings';
+import { CableSoup } from './cables';
 import { ParcelLayer } from './parcelLayer';
 import { linear, Soup } from './soup';
 import { buildingStandin } from './standins';
@@ -22,9 +23,15 @@ import { Scene } from './scene';
 import { toyTown } from './theme';
 import { STORM_SHOW_DAYS } from '../sim/balance';
 import { stormFade, stormsToShow } from './networkLayer';
+import type { NetworkLayer } from './networkLayer';
 
 function scene(): Scene {
   return new Scene(new THREE.Group(), toyTown);
+}
+
+/** How the first cabinet's symbol shows: 'live', or 'dark' when no light reaches it. */
+function cabinetStage(s: Scene): string | undefined {
+  return (s as unknown as { network: NetworkLayer }).network.pins(false).find((p) => p.kind === 'cabinet')?.stage;
 }
 
 /** A camera over the town, as the app opens it. */
@@ -312,6 +319,69 @@ describe('Scene', () => {
     s.sync(state);
     expect(s.stats()).toMatchObject({ liveSpans: 8, dimSpans: 8 - service.litSegments.size });
     expect(s.stats().dimSpans).toBeGreaterThan(0);
+  });
+
+  it('keeps the feeder from the CO to a far cabinet lit, so a glowing street never looks cut off', () => {
+    // Twelve blocks of 240 ft east of the CO, and the only cabinet at the far end.
+    const state = newGame(7, { city: makeGridCity({ cols: 12 }) });
+    applyCommand(state, { type: 'placeCabinet', node: 12 });
+    applyCommand(state, { type: 'layCable', segments: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], method: 'underground' });
+    runDays(state, 200);
+    expect(getService(state).activeCabinets.size).toBe(1);
+    expect(getService(state).litSegments.has(0)).toBe(false);
+    const s = scene();
+    s.sync(state);
+    expect(s.stats()).toMatchObject({ liveSpans: 12, dimSpans: 0 });
+  });
+
+  it('winds cable to face outward, so its top shows and buried cable is not a hollow trough', () => {
+    for (const path of [[{ x: 0, y: 0, h: 5 }, { x: 40, y: 0, h: 5 }], [{ x: 0, y: 0, h: 5 }, { x: 0, y: 40, h: 5 }], [{ x: 0, y: 0, h: 0 }, { x: 0, y: 0, h: 20 }]]) {
+      const soup = new CableSoup();
+      soup.tube(path, '#123456', 1, false);
+      const g = soup.geometry();
+      const at = (name: string, i: number) => new THREE.Vector3().fromBufferAttribute(g.getAttribute(name) as THREE.BufferAttribute, i);
+      const index = g.getIndex()!;
+      for (let i = 0; i < index.count; i += 3) {
+        const [a, b, c] = [0, 1, 2].map((k) => index.getX(i + k)) as [number, number, number];
+        // As the cable material places it, with a radius of 1.
+        const p = (v: number) => at('position', v).add(at('side', v));
+        const face = p(b).sub(p(a)).cross(p(c).sub(p(a)));
+        expect(face.dot(at('side', a).add(at('side', b)).add(at('side', c)))).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('greys live cable that never reaches the CO, and shows its cabinet dark', () => {
+    const state = newGame(7, { city: makeGridCity({ cols: 8 }) });
+    applyCommand(state, { type: 'placeCabinet', node: 4 });
+    applyCommand(state, { type: 'layCable', segments: [3, 4], method: 'underground' });
+    runDays(state, 200);
+    const s = scene();
+    s.sync(state);
+    expect(s.stats()).toMatchObject({ liveSpans: 2, dimSpans: 2, passedLots: 0 });
+    expect(cabinetStage(s)).toBe('dark');
+  });
+
+  it('turns the lights out past a break: cable, cabinet and buildings', () => {
+    const state = newGame(7, { city: makeGridCity({ cols: 12 }) });
+    applyCommand(state, { type: 'placeCabinet', node: 12 });
+    applyCommand(state, { type: 'layCable', segments: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], method: 'underground' });
+    runDays(state, 200);
+    const s = scene();
+    s.sync(state);
+    s.takeDirty();
+    state.network.spans[2]!.outage = { cause: 'digIn', storm: null, startDay: state.day, daysLeft: 3, repairCost: 1_000 };
+    state.network.version++;
+    s.sync(state);
+    expect(s.takeDirty()).toBe(true);
+    // The whole feed hangs on that one span: nothing carries light until it is repaired.
+    expect(s.stats()).toMatchObject({ outageSpans: 1, dimSpans: 12 });
+    expect(cabinetStage(s)).toBe('dark');
+    state.network.spans[2]!.outage = null;
+    state.network.version++;
+    s.sync(state);
+    expect(s.stats().dimSpans).toBe(0);
+    expect(cabinetStage(s)).toBe('live');
   });
 
   it('toggles the rock texture and the cost overlay, drawing a frame only on a change', () => {

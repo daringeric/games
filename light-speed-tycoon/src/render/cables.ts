@@ -104,10 +104,12 @@ export class CableSoup {
       const b = path[Math.min(n - 1, i + 1)] as P3;
       const l = Math.hypot(b.x - a.x, b.h - a.h, b.y - a.y) || 1;
       const t = { x: (b.x - a.x) / l, h: (b.h - a.h) / l, y: (b.y - a.y) / l };
-      const flat = Math.hypot(t.x, t.y) || 1;
+      const flat = Math.hypot(t.x, t.y);
+      // Its heading on the ground (any will do for one going straight up a pole).
+      const d = flat > 1e-6 ? { x: t.x / flat, y: t.y / flat } : { x: 1, y: 0 };
       // Across the cable on the level, and square to both.
-      const s = { x: -t.y / flat, y: t.x / flat };
-      const u = { x: -t.h * (t.x / flat), h: flat, y: -t.h * (t.y / flat) };
+      const s = { x: -d.y, y: d.x };
+      const u = { x: -t.h * d.x, h: flat, y: -t.h * d.y };
       for (let k = 0; k < SIDES; k++) {
         const angle = (k / SIDES) * Math.PI * 2;
         const c = Math.cos(angle) * thick;
@@ -121,7 +123,8 @@ export class CableSoup {
       for (let k = 0; k < SIDES; k++) {
         const a = first + i * SIDES + k;
         const b = first + i * SIDES + ((k + 1) % SIDES);
-        this.index.push(a, b, a + SIDES, b, b + SIDES, a + SIDES);
+        // Wound to face outward: the top of a cable is what the camera sees.
+        this.index.push(a, a + SIDES, b, b, a + SIDES, b + SIDES);
       }
     }
     if (!caps) return;

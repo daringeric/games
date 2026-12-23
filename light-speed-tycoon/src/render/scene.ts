@@ -261,7 +261,7 @@ export class Scene {
     const subscribers = this.subscribedUnits(state);
     if (service !== this.service || subscribers.changed) {
       this.service = service;
-      if (this.parcels.sync(state.day, new Set(service.passedParcels), subscribers.units)) {
+      if (this.parcels.sync(state.day, new Set(service.passedParcels), subscribers.units, service.interruptedSegments)) {
         this.network.subscribersChanged();
         this.reload();
       }

@@ -591,7 +591,7 @@ describe('inspect tool', () => {
     const expected = accountAt(state, 2) ? 'Subscriber' : 'Passed, ready for service';
     expect(row(tools.view(state).card, 'Fiber')).toBe(expected);
     tools.hoverAt(0.1, 0.1);
-    expect(row(tools.view(state).card, 'Cabinet here')).toMatch(/Active/);
+    expect(row(tools.view(state).card, 'Cabinet here')).toBe('Lit');
 
     // An apartment building counts its subscribing units.
     const mdus = newGame(7, { city: makeGridCity({ parcelKinds: (p) => (p.id === 2 ? { kind: 'mdu', units: 12 } : undefined) }) });

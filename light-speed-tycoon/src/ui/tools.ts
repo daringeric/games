@@ -15,6 +15,7 @@ import {
 import { activePromoFor } from '../sim/incumbent';
 import { cityExposure, exposureBand, stormRisk } from '../sim/weather';
 import { coveragePreview, segmentsWithinReach } from '../sim/coverage';
+import { getFeed } from '../sim/feed';
 import {
   cableRoute,
   getService,
@@ -925,7 +926,7 @@ function inspectView(state: GameState, x: number, y: number, touch: boolean): To
       { label: 'Live cable', value: formatFeet(liveFt) },
       { label: 'Passings', value: formatNumber(service.passings) },
     ];
-    if (here) rows.push({ label: 'Cabinet here', value: cabinetStatus(here, service) });
+    if (here) rows.push({ label: 'Cabinet here', value: cabinetStatus(state, here, service) });
     return {
       overlay: {},
       card: {
@@ -944,7 +945,7 @@ function inspectView(state: GameState, x: number, y: number, touch: boolean): To
     const coverage = service.cabinetCoverage.get(cabinet.id);
     const rows: CardRow[] = [
       { label: 'At', value: cornerLabel(state, node) },
-      { label: 'Status', value: cabinetStatus(cabinet, service) },
+      { label: 'Status', value: cabinetStatus(state, cabinet, service) },
       { label: 'Splitters', value: `${cabinet.splitters} × 1:${SPLIT_RATIO}` },
       { label: 'Ports', value: `${formatNumber(used)} of ${formatNumber(cabinetPortCapacity(cabinet))} in use` },
     ];
@@ -974,9 +975,10 @@ function inspectView(state: GameState, x: number, y: number, touch: boolean): To
     if (s) {
       const span = spanOnSegment(state, seg);
       const poles = polesOnSegment(s);
+      const { carrying } = getFeed(state);
       const cable = span
         ? `${METHOD_LABEL[span.method]}, ${formatStage(span.stage, span.stageDaysLeft).toLowerCase()}${
-            service.litSegments.has(seg) ? ', lit' : service.connectedSegments.has(seg) ? ', out of cabinet reach' : ''
+            span.stage !== 'live' ? '' : !service.connectedSegments.has(seg) ? ', not joined to the CO' : !carrying.has(seg) ? (service.litSegments.has(seg) ? ', dark until repaired' : ', spare') : service.litSegments.has(seg) ? ', lit' : ', feeds a cabinet'
           }`
         : 'None yet';
       const aerialFt = segmentCostPerFt(s, 'aerial');
@@ -1102,9 +1104,10 @@ export function exposureRow(state: GameState, segment: SegmentId): CardRow {
   return row;
 }
 
-function cabinetStatus(cabinet: Cabinet, service: ServiceSnapshot): string {
+function cabinetStatus(state: GameState, cabinet: Cabinet, service: ServiceSnapshot): string {
   if (cabinet.stage !== 'live') return formatStage(cabinet.stage, cabinet.stageDaysLeft);
-  return service.activeCabinets.has(cabinet.id) ? 'Active, lighting connected streets' : 'Live, not cabled to the CO';
+  if (!service.activeCabinets.has(cabinet.id)) return 'No cable to the CO';
+  return getFeed(state).dark.has(cabinet.id) ? 'Dark until the cable is repaired' : 'Lit';
 }
 
 /** "Main St & Elm Ave" */

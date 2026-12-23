@@ -10,7 +10,7 @@
 // it. A home about to join the town shows as a building site.
 
 import * as THREE from 'three';
-import type { City, Parcel, ParcelId } from '../sim/types';
+import type { City, Parcel, ParcelId, SegmentId } from '../sim/types';
 import { LEVEL } from './cityLayer';
 import { buildingPlans } from './buildings';
 import type { BuildingId, BuildingPlan } from './buildings';
@@ -61,6 +61,10 @@ const TINTS: readonly (readonly [number, number, number])[] = [
   [1.06, 1.04, 0.97],
 ];
 
+/** Buildings an outage leaves without light: their colours, with the lights out. */
+const LIGHTS_OUT: readonly [number, number, number] = [0.5, 0.5, 0.62];
+
+const NO_SEGMENTS: ReadonlySet<SegmentId> = new Set();
 const NO_SUBSCRIBERS: ReadonlyMap<ParcelId, number> = new Map();
 
 /** The pool's key for a building: detail, model, look and lit windows. */
@@ -87,6 +91,8 @@ export class ParcelLayer {
   /** What each parcel shows now; null before it appears. */
   private looks: (ParcelLook | null)[] = [];
   private fills: Fill[] = [];
+  /** Streets an outage has darkened: their passed and subscribed buildings show with the lights out. */
+  private dark: ReadonlySet<SegmentId> = NO_SEGMENTS;
   private sites = new Map<ParcelId, 'Framing' | 'Foundation'>();
   private lookKey = '';
   /** How many times a chunk's lots were rebuilt (a test read-out: only chunks where a lot appeared are). */
@@ -122,13 +128,15 @@ export class ParcelLayer {
 
   /**
    * Bring every lot's look up to date; true if any changed. `subscribers` maps
-   * a parcel to its subscribed units (parcels without an account are absent).
+   * a parcel to its subscribed units (parcels without an account are absent);
+   * `dark` holds the streets with no light today.
    * The buildings themselves refresh on the next show().
    */
-  sync(day: number, passed: ReadonlySet<ParcelId>, subscribers: ReadonlyMap<ParcelId, number> = NO_SUBSCRIBERS): boolean {
+  sync(day: number, passed: ReadonlySet<ParcelId>, subscribers: ReadonlyMap<ParcelId, number> = NO_SUBSCRIBERS, dark: ReadonlySet<SegmentId> = NO_SEGMENTS): boolean {
     const { city } = this;
     if (!city) return false;
     let hash = 0;
+    this.dark = dark;
     this.passedLots = 0;
     this.subscribedLots = 0;
     this.sites.clear();
@@ -151,7 +159,7 @@ export class ParcelLayer {
       this.fills[p.id] = fill;
       if (look !== 'unserved') this.passedLots++;
       if (look === 'subscribed') this.subscribedLots++;
-      hash = (hash + hashInt(p.id * 4099 + (look === 'unserved' ? 1 : look === 'passed' ? 2 : 3) + (fill === 'all' ? 8 : 0))) >>> 0;
+      hash = (hash + hashInt(p.id * 4099 + (look === 'unserved' ? 1 : look === 'passed' ? 2 : 3) + (fill === 'all' ? 8 : 0) + (dark.has(p.segment) ? 16 : 0))) >>> 0;
     }
     for (const chunk of this.chunks) {
       const appeared = chunk.parcels.reduce((n, p) => n + (p.appearsDay <= day ? 1 : 0), 0);
@@ -187,7 +195,9 @@ export class ParcelLayer {
       if (!look && !site) continue;
       const detail = view.detail(plan.x, plan.y);
       if (!detail) continue;
-      if (look) pool.add(modelKey(detail, plan.id, look, this.fills[i] ?? 'none'), matrix, look === 'unserved' ? TINTS[hashInt(i * 13 + 3) % TINTS.length] : undefined);
+      const segment = this.city?.parcels[i]?.segment;
+      const out = segment !== undefined && this.dark.has(segment);
+      if (look) pool.add(modelKey(detail, plan.id, look, this.fills[i] ?? 'none'), matrix, look === 'unserved' ? TINTS[hashInt(i * 13 + 3) % TINTS.length] : out ? LIGHTS_OUT : undefined);
       else if (site) pool.add(`site|${site}|unserved|none`, matrix);
     }
     pool.end();

@@ -16,6 +16,8 @@
 
 import * as THREE from 'three';
 import { CABINET_CONSTRUCT_DAYS, STORM_SHOW_DAYS } from '../sim/balance';
+import { getFeed } from '../sim/feed';
+import type { Feed } from '../sim/feed';
 import { segmentsAtNode } from '../sim/streets';
 import type { CableSpan, Cabinet, CabinetId, City, GameState, NodeId, ParcelId, ServiceSnapshot, Storm } from '../sim/types';
 import { buildingPlans } from './buildings';
@@ -118,6 +120,9 @@ interface LiveRange {
   end: number;
 }
 
+/** How much thicker the trunk (CO to cabinets) is drawn than the cable along the streets it serves. */
+const TRUNK_THICK = 1.6;
+
 export class NetworkLayer {
   readonly group = new THREE.Group();
   readonly crews: CrewLayer;
@@ -137,6 +142,8 @@ export class NetworkLayer {
   private activeSince = new Map<number, number>();
   private game: GameState | null = null;
   private service: ServiceSnapshot | null = null;
+  /** Which cable carries light today, and the cabinets an outage has darkened. */
+  private feed: Feed | null = null;
   private full: ReadonlySet<CabinetId> = new Set();
   /** The glow pulses until this time; afterwards it is drawn steady once and left alone. */
   private pulseUntil = -Infinity;
@@ -147,7 +154,7 @@ export class NetworkLayer {
   /** Live spans shown, and how many times the live cable has been rebuilt (debug and test read-outs). */
   liveSpans = 0;
   liveRedraws = 0;
-  /** Live spans greyed (connected to the CO, out of every cabinet's reach), and cabinets ringed as full. */
+  /** Live spans greyed (no light doing work on them: spare, not joined to the CO, or past a break), and cabinets ringed as full. */
   dimSpans = 0;
   fullRings = 0;
   /** Live spans shown out of service, and aerial spans shown being rebuilt underground. */
@@ -155,8 +162,6 @@ export class NetworkLayer {
   rebuildSpans = 0;
 
   constructor(private readonly theme: Theme) {
-    // Candy bright: a dark teal line would sink into its own shading.
-    (this.cableLook.material as THREE.MeshLambertMaterial).color.setScalar(1.3);
     const mesh = (material: THREE.Material) => {
       const m = new THREE.Mesh(new THREE.BufferGeometry(), material);
       m.frustumCulled = false;
@@ -182,13 +187,16 @@ export class NetworkLayer {
       this.liveKey = null;
     }
     this.service = service;
+    const feed = getFeed(state);
+    this.feed = feed;
     this.full = new Set(state.sales?.fullCabinets ?? []);
     this.dropsStale = true;
 
     const live = network.spans.filter((s) => s.stage === 'live');
     // A span's segment never changes and its method only when an underground
-    // rebuild finishes, so its id and method stand for its drawing.
-    const liveKey = live.map((s) => (s.method === 'aerial' ? s.id : -s.id)).join(',');
+    // rebuild finishes, so its id and method stand for its drawing; the trunk
+    // from the CO to the cabinets is drawn thicker.
+    const liveKey = live.map((s) => `${s.method === 'aerial' ? s.id : -s.id}${feed.trunk.has(s.segment) ? 't' : ''}`).join(',');
     if (liveKey !== this.liveKey) {
       this.liveKey = liveKey;
       this.liveRedraws++;
@@ -196,12 +204,12 @@ export class NetworkLayer {
       const soup = new CableSoup();
       this.ranges = live.map((span) => {
         const start = soup.vertices;
-        soup.tube(cablePath(city, span.segment, span.method, this.theme), this.theme.cable[span.method].tube, span.method === 'underground' ? 1.4 : 1);
+        soup.tube(cablePath(city, span.segment, span.method, this.theme), this.theme.cable[span.method].tube, (span.method === 'underground' ? 1.2 : 1) * (feed.trunk.has(span.segment) ? TRUNK_THICK : 1));
         return { span, start, end: soup.vertices };
       });
       this.replace(this.live, soup.vertices > 0 ? soup.geometry() : null);
     }
-    this.paintLive(service);
+    this.paintLive(feed);
     this.drawDown(city, live);
     this.drawLinks(city, state, live);
     this.standPlant(city, state, live);
@@ -219,15 +227,15 @@ export class NetworkLayer {
     mesh.visible = geometry !== null;
   }
 
-  /** Grey the live cable that lights nothing, and hide what hangs down instead. */
-  private paintLive(service: ServiceSnapshot): void {
+  /** Colour the cable the light runs through, from the CO outward; grey the rest, and hide what hangs down instead. */
+  private paintLive(feed: Feed): void {
     this.dimSpans = 0;
     this.outageSpans = 0;
     this.rebuildSpans = 0;
     const { cable } = this.theme;
     for (const r of this.ranges) {
       const { span } = r;
-      const dim = service.connectedSegments.has(span.segment) && !service.litSegments.has(span.segment);
+      const dim = !feed.carrying.has(span.segment);
       if (dim) this.dimSpans++;
       if (span.outage) this.outageSpans++;
       if (span.conversion) this.rebuildSpans++;
@@ -354,17 +362,17 @@ export class NetworkLayer {
     for (const cab of state.network.cabinets) {
       const at = cabinetSpot(city, cab.node, theme);
       if (this.full.has(cab.id)) this.fullRings++;
-      const model = cab.stage === 'permitting' ? 'permit' : cab.stage === 'constructing' ? 'Going in' : !this.service?.activeCabinets.has(cab.id) ? 'No signal' : this.full.has(cab.id) ? 'Full' : 'Live';
+      const model = cab.stage === 'permitting' ? 'permit' : cab.stage === 'constructing' ? 'Going in' : !this.isLit(cab.id) ? 'No signal' : this.full.has(cab.id) ? 'Full' : 'Live';
       add(model, at.x, at.y, 0, CABINET_SCALE);
     }
   }
 
   /** A soft pool of light under each active cabinet; it pulses when one has just come on. */
   private glowCabinets(city: City, state: GameState, service: ServiceSnapshot, now: number): void {
-    for (const id of [...this.activeSince.keys()]) if (!service.activeCabinets.has(id)) this.activeSince.delete(id);
+    for (const id of [...this.activeSince.keys()]) if (!service.activeCabinets.has(id) || !this.isLit(id)) this.activeSince.delete(id);
     const soup = new Soup();
     for (const cab of state.network.cabinets) {
-      if (!service.activeCabinets.has(cab.id)) continue;
+      if (!this.isLit(cab.id)) continue;
       const at = cabinetSpot(city, cab.node, this.theme);
       soup.disc(at.x, at.y, 9, LEVEL.plan, this.theme.cabinet.glow, 0.45, 24);
       soup.disc(at.x, at.y, 6, LEVEL.plan + 0.05, this.theme.cabinet.glow, 0.7, 20);
@@ -376,6 +384,11 @@ export class NetworkLayer {
     }
     this.replace(this.glow, soup.empty ? null : soup.geometry(true));
     this.glowLook.opacity = GLOW_STEADY_ALPHA;
+  }
+
+  /** Light reaches this cabinet from the CO today. */
+  private isLit(cabinet: CabinetId): boolean {
+    return (this.service?.activeCabinets.has(cabinet) ?? false) && !this.feed?.dark.has(cabinet);
   }
 
   private jobsOf(city: City, spans: readonly CableSpan[]): Job[] {
@@ -582,7 +595,7 @@ export class NetworkLayer {
 
   private cabinetPin(city: City, cab: Cabinet, closeUp: boolean): Pin {
     const at = cabinetSpot(city, cab.node, this.theme);
-    const active = this.service?.activeCabinets.has(cab.id) ?? false;
+    const active = this.isLit(cab.id);
     const stage: PinStage = cab.stage === 'permitting' ? 'permit' : cab.stage === 'constructing' ? 'build' : active ? 'live' : 'dark';
     return {
       kind: 'cabinet',

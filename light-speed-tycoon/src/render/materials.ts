@@ -33,7 +33,7 @@ export function cableMaterial(lit = true): CableMaterial {
     shader.vertexShader = `uniform float uRadius;\nattribute vec3 side;\n${shader.vertexShader}`.replace(
       '#include <begin_vertex>',
       // Cable along the ground rests on it however thick it is drawn, not half sunk.
-      '#include <begin_vertex>\n\ttransformed.y += uRadius * step(transformed.y, 3.0);\n\ttransformed += side * uRadius;',
+      '#include <begin_vertex>\n\ttransformed.y += uRadius * length(side) * step(transformed.y, 3.0);\n\ttransformed += side * uRadius;',
     );
   };
   return { material, radius };
