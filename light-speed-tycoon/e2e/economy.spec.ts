@@ -70,7 +70,7 @@ test('lit homes sign up: subscribers and revenue in the HUD, the report and the 
   await open(page, '/?seed=12345');
   await page.getByRole('button', { name: 'Got it' }).click();
   await expect(page.getByTestId('hud-subs')).toHaveText('0');
-  await expect(page.getByTestId('hud-pon')).toHaveText(`PON 0/${OLT_START_PON_PORTS}`);
+  await expect(page.getByTestId('hud-pon')).toHaveText(`0/${OLT_START_PON_PORTS}`);
 
   const route = await routeFromCo(page, 2);
   expect(route, 'a cable route out of the CO').not.toBeNull();
@@ -81,7 +81,7 @@ test('lit homes sign up: subscribers and revenue in the HUD, the report and the 
   }, route!.segments);
   expect(results.map((r) => r.ok)).toEqual([true, true]);
   // One cabinet takes one PON port per splitter at the CO.
-  await expect(page.getByTestId('hud-pon')).toHaveText(`PON ${CABINET_START_SPLITTERS}/${OLT_START_PON_PORTS}`);
+  await expect(page.getByTestId('hud-pon')).toHaveText(`${CABINET_START_SPLITTERS}/${OLT_START_PON_PORTS}`);
 
   await page.evaluate(() => window.__lst!.tick(200));
   const subs = await page.evaluate(() => window.__lst!.getState().sales.accounts.length);

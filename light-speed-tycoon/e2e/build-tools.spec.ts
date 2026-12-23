@@ -93,8 +93,8 @@ test('Esc mid-drag orders nothing', async ({ page }) => {
   await page.mouse.move(points[1]!.x, points[1]!.y, { steps: 8 });
   await page.mouse.move(points[2]!.x, points[2]!.y, { steps: 8 });
   const card = page.locator('.float-card');
-  await expect(card).toContainText('Release to order');
-  await expect(card).toContainText('Cost per passing');
+  await expect(card).toContainText('Let go to order');
+  await expect(card).toContainText('per home passed');
   await page.keyboard.press('Escape');
   await page.mouse.up();
   await page.waitForTimeout(100);
@@ -120,8 +120,15 @@ test('cabinet tool: coverage card, then splitters, then removal refunds it', asy
   // Hovering an empty corner previews what a cabinet there would cover.
   await page.mouse.move(p.x, p.y);
   const card = page.locator('.float-card');
-  await expect(card).toContainText('Passings');
+  await expect(card).toContainText('homes passed');
+  await expect(card).toContainText('per home passed');
+  await expect(card).not.toContainText('Cost per passing');
+
+  // D shows every figure, and D again puts them away.
+  await page.keyboard.press('d');
   await expect(card).toContainText('Cost per passing');
+  await page.keyboard.press('d');
+  await expect(card).not.toContainText('Cost per passing');
 
   // Place it, then click it again: a second splitter, one more PON port in use.
   const before = await snapshot(page);
@@ -130,7 +137,7 @@ test('cabinet tool: coverage card, then splitters, then removal refunds it', asy
   const placed = await snapshot(page);
   const cabinet = placed.cabinets.find((c) => c.node === corner)!;
   expect(cabinet.splitters).toBe(1);
-  await expect(card).toContainText('Add a splitter');
+  await expect(card).toContainText('More ports');
   await page.mouse.click(p.x, p.y);
   await expect.poll(async () => (await snapshot(page)).cabinets.find((c) => c.node === corner)?.splitters).toBe(2);
   const split = await snapshot(page);
@@ -142,7 +149,7 @@ test('cabinet tool: coverage card, then splitters, then removal refunds it', asy
   const refund = Math.round(permitting.cost * CABINET_CANCEL_REFUND);
   await page.keyboard.press('x');
   await page.mouse.move(p.x + 1, p.y);
-  await expect(card).toContainText('Remove cabinet');
+  await expect(card).toContainText(`+$${refund.toLocaleString('en-US')}`);
   await page.mouse.click(p.x, p.y);
   await expect.poll(async () => (await snapshot(page)).cabinets.some((c) => c.node === corner)).toBe(false);
   const removed = await snapshot(page);
@@ -324,6 +331,8 @@ test('an aerial quote card shows the storm-risk line: band, repairs a year and d
     return seg ? [city.coNode, seg.a === city.coNode ? seg.b : seg.a] : null;
   });
   expect(ends, 'a poled street out of the CO on screen').not.toBeNull();
+  // The full figures.
+  await page.keyboard.press('d');
   await page.keyboard.press('a');
   const [from, to] = await Promise.all(ends!.map((n) => nodeOnScreen(page, n)));
   await page.mouse.click(from!.x, from!.y);
@@ -390,9 +399,10 @@ test.describe('drawing on a wide screen', () => {
     await page.mouse.move(a.x, a.y);
     await page.mouse.down();
     await page.mouse.move(a.x + (b.x - a.x) * 0.3, a.y + (b.y - a.y) * 0.3, { steps: 12 });
-    await expect(page.locator('.float-card')).toContainText('Drag along the streets');
+    // Nothing under way yet, so no card in the way.
+    await expect(page.locator('.float-card')).toBeHidden();
     await page.mouse.move(b.x, b.y, { steps: 28 });
-    await expect(page.locator('.float-card')).toContainText('1 span');
+    await expect(page.locator('.float-card')).toContainText('for 420 ft of cable');
     await page.mouse.up();
     await expect.poll(async () => (await snapshot(page)).spans.length).toBe(before.spans.length + 1);
     expect((await snapshot(page)).spans.slice(before.spans.length).map((s) => s.segment)).toEqual([water]);
@@ -404,6 +414,7 @@ test.describe('drawing on a wide screen', () => {
     await open(page, '/?seed=1');
     await page.evaluate(() => document.fonts.ready);
     await page.getByRole('button', { name: 'Got it' }).click();
+    await page.keyboard.press('d');
     await page.keyboard.press('a');
     const points = await Promise.all([143, 142, 141, 140].map((n) => nodeOnScreen(page, n)));
     await page.mouse.move(points[0]!.x, points[0]!.y);
@@ -448,7 +459,7 @@ test.describe('on a touch phone', () => {
         finger = { x: from.x + ((to.x - from.x) * i) / 10, y: from.y + ((to.y - from.y) * i) / 10 };
         await touch(cdp, 'touchMove', [finger]);
       }
-      await expect(page.locator('.float-card')).toContainText('two fingers cancel');
+      await expect(page.locator('.float-card')).toContainText('Overhead');
       const { card, hud, toolbar } = await layout(page);
       const covered = card!.left <= finger.x && finger.x <= card!.right && card!.top <= finger.y && finger.y <= card!.bottom;
       expect(covered, `card ${JSON.stringify(card)} over the finger at ${finger.x}, ${finger.y}`).toBe(false);
@@ -573,6 +584,9 @@ test('a storm outage shows on the map and on the span card, until repairs finish
   await page.keyboard.press('i');
   await page.mouse.move(live.mid.x, live.mid.y);
   const card = page.locator('.float-card');
+  await expect(card).toContainText('Down');
+  await expect(card).toContainText('3d days to repair');
+  await page.keyboard.press('d');
   await expect(card).toContainText('Out of service: storm damage, 3 days to repair');
   await expect(card).toContainText('Storm risk');
 

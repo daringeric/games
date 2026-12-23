@@ -40,6 +40,8 @@ import type { CppBand, GameState, MonthlyReport } from '../sim/types';
 import { CPP_BAND_TEXT, cashHeadline, moneyBars, wordsText } from './briefing';
 import type { MoneyBar, Words } from './briefing';
 import { el, setText } from './dom';
+import { costMeterEl, factEl, pic, ringEl } from './glance';
+import type { PictureId } from './pictures';
 import { formatMaybeMoney, formatMoney, formatMonthLong, formatNumber, formatPercent, formatRatio, formatSignedMoney, plural } from './format';
 import { HEALTH_TONE, healthSentence, healthWordOf } from './health';
 import type { HealthTone } from './health';
@@ -555,10 +557,21 @@ export interface ReportPanelDeps {
   books(): void;
 }
 
+/** What each source of money, and each thing it goes on, looks like. */
+const SOURCE_PIC: Readonly<Record<string, PictureId>> = {
+  bills: 'people',
+  borrowed: 'bank',
+  otherIn: 'coin',
+  running: 'wrench',
+  building: 'digger',
+  loans: 'bank',
+};
+
 /** One bar's elements, made once: the total, the track's segments and the legend's items, each keyed by source or group. */
 interface BarView {
   total: HTMLElement;
   track: HTMLElement;
+  list: HTMLElement;
   segments: Map<string, HTMLElement>;
   items: Map<string, { item: HTMLElement; value: HTMLElement }>;
   empty: HTMLElement;
@@ -577,6 +590,9 @@ export class ReportPanel {
   private readonly cashHead: HTMLElement;
   private readonly cashLeft: HTMLElement;
   private readonly bars: { in: BarView; out: BarView };
+  private readonly cashView = el('div', { class: 'panel-big', attrs: { 'aria-hidden': 'true' } });
+  private readonly customersView = el('div', { class: 'panel-people', attrs: { 'aria-hidden': 'true' } });
+  private readonly buildingView = el('div', { attrs: { 'aria-hidden': 'true' } });
   private readonly customersText: HTMLElement;
   private readonly buildingText: HTMLElement;
   private readonly buildingBand: HTMLElement;
@@ -602,7 +618,12 @@ export class ReportPanel {
     this.empty = el('p', { class: 'panel-empty' });
     this.cashHead = el('b', { class: 'panel-cash-head' });
     this.cashLeft = el('span', { class: 'panel-cash-left' });
-    const cash = el('p', { class: 'panel-cash' }, [this.cashHead, el('span', { class: 'panel-cash-dot visually-hidden', text: ' · ' }), this.cashLeft]);
+    // Each part's words are for screen readers; what shows is drawn beside them (draw()).
+    const shows = (cls: string, words: HTMLElement, ...drawn: HTMLElement[]) => {
+      words.classList.add('visually-hidden');
+      return el('div', { class: cls }, [words, ...drawn]);
+    };
+    const cash = shows('panel-row', el('p', { class: 'panel-cash' }, [this.cashHead, ' · ', this.cashLeft]), this.cashView);
 
     const inBar = this.bar('in', 'Money in', IN_KEYS);
     const outBar = this.bar('out', 'Money out', OUT_KEYS);
@@ -616,28 +637,30 @@ export class ReportPanel {
       attrs: { type: 'button' },
       on: { click: () => deps.customers() },
     });
-    const customers = el('p', { class: 'panel-customers' }, [this.customersText, ' ', seeCustomers]);
+    const customers = el('div', { class: 'panel-row panel-customers' }, [el('p', { class: 'visually-hidden' }, [this.customersText]), this.customersView, seeCustomers]);
+    // Closed, the button is not there: the row itself is the way in.
+    this.customersView.addEventListener('click', () => deps.customers());
 
     this.buildingText = el('span', { class: 'panel-building-text' });
     this.buildingBand = el('span', { class: 'panel-band' });
-    const building = el('p', { class: 'panel-building' }, [this.buildingText, ' ', this.buildingBand]);
+    const building = shows('panel-row', el('p', { class: 'panel-building' }, [this.buildingText, ' ', this.buildingBand]), this.buildingView);
 
     this.bankLink = el('button', {
       class: 'btn panel-link panel-bank',
       attrs: { type: 'button', 'data-testid': 'panel-bank' },
       on: { click: () => deps.bank() },
     });
-    const bank = el('p', { class: 'panel-bank-line' }, [this.bankLink]);
+    const bank = el('div', { class: 'panel-row panel-bank-line' }, [pic('bank'), this.bankLink]);
 
     this.mtd = el('span', { class: 'num', attrs: { 'data-testid': 'mtd-spend' } });
-    const mtd = el('p', { class: 'mtd' }, ['This month so far: ', this.mtd, ' spent']);
+    const hush = (text: string) => el('span', { class: 'visually-hidden', text });
+    const mtd = el('p', { class: 'mtd', attrs: { title: 'Spent so far this month' } }, [pic('calendar'), hush('This month so far: '), el('span', { class: 'mtd-minus', attrs: { 'data-sign': '-' } }), this.mtd, hush(' spent')]);
 
     const books = el('button', {
       class: 'btn panel-books',
-      text: BOOKS_TEXT,
-      attrs: { type: 'button' },
+      attrs: { type: 'button', 'aria-label': BOOKS_TEXT, title: BOOKS_TEXT },
       on: { click: () => deps.books() },
-    });
+    }, [pic('books'), 'Books']);
 
     const elements: Record<PanelPart, HTMLElement> = {
       empty: this.empty,
@@ -679,8 +702,8 @@ export class ReportPanel {
       track.append(seg);
       const value = el('span', { class: 'num' });
       const item = el('li', { attrs: { 'data-key': key, hidden: '' } }, [
-        el('span', { class: `panel-swatch seg-${key}`, attrs: { 'aria-hidden': 'true' } }),
-        el('span', { class: 'panel-legend-label' }),
+        pic(SOURCE_PIC[key] ?? 'coin', `pic panel-source seg-${key}`),
+        el('span', { class: 'panel-legend-label visually-hidden' }),
         ' ',
         value,
       ]);
@@ -689,12 +712,11 @@ export class ReportPanel {
     }
     const empty = el('p', { class: 'panel-flow-empty', attrs: { hidden: '' } });
     const root = el('div', { class: `panel-flow panel-flow-${kind}` }, [
-      el('p', { class: 'panel-flow-head' }, [el('span', { class: 'panel-flow-label', text: label }), ' ', total]),
-      track,
+      el('p', { class: 'panel-flow-head' }, [el('span', { class: 'panel-flow-label visually-hidden', text: label }), ' ', track, total]),
       list,
       empty,
     ]);
-    return { root, view: { total, track, segments, items, empty } };
+    return { root, view: { total, track, list, segments, items, empty } };
   }
 
   get expanded(): boolean {
@@ -750,8 +772,37 @@ export class ReportPanel {
       for (const tone of ['ok', 'warn', 'danger'] as const) this.bankLink.classList.toggle(`tone-${tone}`, view.bank.tone === tone);
     }
     setText(this.mtd, view.mtd.amount);
+    this.drawReport(finance.reports.at(-1) ?? null);
     this.showParts();
   }
+
+  /** The closed month in pictures: the cash and which way it went, the customers and who came and went, the cost per home. */
+  private drawReport(report: MonthlyReport | null): void {
+    if (report === this.drawn) return;
+    this.drawn = report;
+    if (!report) return;
+    this.title.dataset['short'] = MONTH_ABBR[report.month - 1] ?? '';
+    const way = report.net > 0 ? 'up' : report.net < 0 ? 'down' : 'flat';
+    this.cashView.className = `panel-big is-${way}`;
+    this.cashView.replaceChildren(el('b', { class: 'num', text: formatSignedMoney(report.net) }), el('span', { class: 'panel-left' }, [pic('cash'), el('span', { class: 'num', text: formatMoney(report.cashEnd) })]));
+    const stats = report.stats;
+    const kpis = reportKpis(report);
+    if (stats) {
+      const left = stats.churned + stats.lostService;
+      const take = kpis?.takeRate ?? null;
+      this.customersView.replaceChildren(
+        ...[
+          factEl({ pic: 'people', value: formatNumber(stats.subscribers), label: 'customers' }),
+          stats.grossAdds > 0 ? factEl({ pic: 'join', value: `+${formatNumber(stats.grossAdds)}`, label: 'joined', tone: 'good' }) : null,
+          left > 0 ? factEl({ pic: 'leave', value: `-${formatNumber(left)}`, label: 'left', tone: 'bad' }) : null,
+          take === null ? null : ringEl(take, `${formatPercent(take)} of the homes you pass`),
+        ].filter((x) => x !== null),
+      );
+    }
+    this.buildingView.replaceChildren(costMeterEl(kpis?.cpp ?? null, kpis?.cpp == null ? null : kpis.cppBand));
+  }
+
+  private drawn: MonthlyReport | null = null;
 
   private fillBar(bar: BarView, model: MoneyBar): void {
     setText(bar.total, model.value);
@@ -759,6 +810,7 @@ export class ReportPanel {
     bar.track.hidden = model.empty !== null;
     setText(bar.empty, model.empty ?? '');
     bar.empty.hidden = model.empty === null;
+    bar.list.classList.toggle('is-single', model.segments.length === 1);
     const first = model.segments[0]?.key;
     const last = model.segments.at(-1)?.key;
     for (const [key, seg] of bar.segments) {

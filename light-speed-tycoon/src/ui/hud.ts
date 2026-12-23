@@ -269,6 +269,15 @@ export interface HudActions {
   crews(): void;
 }
 
+/** "What: how long" in two spans, so a narrow screen can show the half that matters (glance.css). */
+function setParts(node: HTMLElement, text: string): void {
+  if (node.textContent === text) return;
+  const cut = text.indexOf(': ');
+  if (cut < 0) return setText(node, text);
+  const part = (cls: string, words: string) => el('span', { class: cls, text: words });
+  node.replaceChildren(part('chip-what', text.slice(0, cut)), part('chip-sep', ': '), part('chip-when', text.slice(cut + 2)));
+}
+
 export class Hud {
   readonly root: HTMLElement;
   readonly menuButton: HTMLButtonElement;
@@ -472,7 +481,7 @@ export class Hud {
     this.alert.hidden = overdraft === null;
     this.root.classList.toggle('alerting', overdraft !== null);
     if (overdraft) {
-      setText(this.alertText, overdraft.text);
+      setParts(this.alertText, overdraft.text);
       this.alert.classList.toggle('chip-danger', overdraft.tone === 'danger');
       this.alert.classList.toggle('chip-warn', overdraft.tone === 'warn');
       if (this.alert.title !== overdraft.tip) this.alert.title = overdraft.tip;
@@ -512,7 +521,7 @@ export class Hud {
       if (covenant) {
         const prefix = covenant.text.startsWith(BANK_PREFIX) ? BANK_PREFIX : '';
         setText(this.covenantPrefix, prefix);
-        setText(this.covenant, covenant.text.slice(prefix.length));
+        setParts(this.covenant, covenant.text.slice(prefix.length));
         // A countdown is long: a narrow HUD drops its "Bank: " (the words still say it; the tooltip has it all).
         this.covenantChip.classList.toggle('is-countdown', / to call$/.test(covenant.text));
         this.covenantChip.classList.toggle('chip-warn', covenant.tone === 'warn');

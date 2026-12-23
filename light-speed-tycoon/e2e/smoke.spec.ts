@@ -117,8 +117,8 @@ test.describe('on a phone', () => {
     // Nothing is bought yet; the card shows the quote and asks for a second tap.
     const card = page.locator('.float-card');
     await expect(card).toBeVisible();
-    await expect(card).toContainText('Cost');
-    await expect(card).toContainText('Tap this corner again to order');
+    await expect(card).toContainText('cash left');
+    await expect(card).toContainText('Tap again: order');
     expect(await page.evaluate(() => window.__lst!.getState().network.spans.length)).toBe(0);
 
     await page.touchscreen.tap(end!.x, end!.y);
@@ -183,13 +183,15 @@ for (const layout of LAYOUTS) {
         s.finance.cash = -1_234_567;
         window.__lst!.tick(1);
       });
-      await expect(page.getByTestId('hud-debt')).toBeVisible();
+      // A phone has one row of chips: what you owe is in the Bank there.
+      const phone = layout.width <= 520;
+      await expect(page.getByTestId('hud-debt')).toBeVisible({ visible: !phone });
       await expect(page.getByTestId('hud-covenant')).toBeVisible();
       await expect(page.getByTestId('hud-insolvency')).toBeVisible();
       // The bank chip says the Bank's own plain words, with a plain tooltip.
       await expect(page.getByTestId('hud-covenant')).toHaveText(/^Bank: No more borrowing: \d+ months? to call$/);
       await expect(page.getByTestId('hud-covenant')).toHaveAttribute('title', /^Bank health: No more borrowing\. /);
-      expect(await problems(`${controls}, .chip-debt, .chip-covenant, .hud-alert`)).toEqual([]);
+      expect(await problems(`${controls}, ${phone ? '' : '.chip-debt, '}.chip-covenant, .hud-alert`)).toEqual([]);
       // The menu opens fully on screen too.
       await page.getByRole('button', { name: 'Menu' }).click();
       const menu = await page.getByRole('menu').boundingBox();

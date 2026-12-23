@@ -190,6 +190,12 @@ export function dotsEl(used: number, total: number, adding = 0): HTMLElement {
   return el('div', { class: `dots${share >= 1 ? ' is-bad' : share >= 0.75 ? ' is-warn' : ''}`, attrs: { role: 'img', 'aria-label': label, title: label } }, dots);
 }
 
+/** A share as a ring, the figure in the middle. */
+export function ringEl(share: number, label: string): HTMLElement {
+  const pct = Math.round(Math.max(0, Math.min(1, share)) * 100);
+  return el('span', { class: 'ring', attrs: { role: 'img', 'aria-label': label, title: label, style: `--share:${pct}%` } }, [el('b', { class: 'num', text: `${pct}%` })]);
+}
+
 /** Options side by side as bars, the cheapest marked with a tick. */
 export function compareEl(m: Extract<Meter, { kind: 'compare' }>): HTMLElement {
   const values = m.options.flatMap((o) => (o.value === null ? [] : [o.value]));

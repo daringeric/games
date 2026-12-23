@@ -191,6 +191,7 @@ export function alertsOf(state: GameState): Alert[] {
 
 /** The notices whose standing alert already shows them: another one only raises the bubble's count. */
 export const NOTICE_ALERT: Partial<Record<Notice['kind'], AlertKey>> = {
+  insolvencyWarning: 'cash',
   cabinetFull: 'cabinetFull',
   oltFull: 'coFull',
   installsPaused: 'installs',

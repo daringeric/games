@@ -131,6 +131,17 @@
 .dots.is-bad i.on { border-color: var(--danger); background: var(--danger); }
 .dots i.new { border-style: dashed; border-color: var(--tone-underground); }
 
+/* A share of the whole. */
+.ring {
+  display: inline-grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: radial-gradient(circle closest-side, var(--card) 76%, transparent 78%), conic-gradient(var(--tone-underground) var(--share), #e1e6d6 0);
+  font-size: 12px;
+}
+
 /* Flags ------------------------------------------------------------------------ */
 
 .flags {
@@ -525,6 +536,11 @@
 .hud-stats .chip-cpp { padding-left: 12px; }
 .chip .pic { width: 22px; height: 22px; }
 .chip-cpp small { color: var(--text-2); font: 700 12px / 1 var(--font-ui); }
+/* One row on a phone: ports show once they run low, and what you owe lives in the Bank. */
+@media (max-width: 520px) {
+  .hud-stats .chip-pon.is-fine,
+  .hud-stats .chip-debt { display: none; }
+}
 /* Nothing being built: no chip about it. */
 .hud.idle .chip-building { display: none; }
 
@@ -532,9 +548,10 @@
   .hud-stats .chip { padding: 0 9px 0 6px; }
   .hud-stats .chip-cpp { padding-left: 9px; }
   .chip .pic { width: 19px; height: 19px; }
-  /* One row: ports show once they run low, and what you owe lives in the Bank. */
-  .hud-stats .chip-pon.is-fine,
-  .hud-stats .chip-debt { display: none; }
+
+  /* The red chips say the half that matters: how long the bank waits, and that cash is out. */
+  .chip-covenant.is-countdown :is(.chip-what, .chip-sep),
+  .hud-alert :is(.chip-sep, .chip-when) { display: none; }
 
   /* The engineer's plan needs the whole map above her card. */
   :has(> .ideas-card:not([hidden])) > .view-controls,
@@ -555,4 +572,143 @@
 
   .ideas-body { gap: 7px; }
   .face-big { width: 52px; height: 52px; }
+}
+
+/* The report by the map: last month in pictures -------------------------------- */
+
+@media (min-width: 881px) {
+  .panel { width: 268px; }
+}
+
+.panel-toggle-label { font-size: 0; }
+
+.panel-row { min-width: 0; }
+
+.panel-big {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.panel-big > b { font-size: 25px; line-height: 1; }
+.panel-big.is-up > b { color: var(--success); }
+.panel-big.is-down > b { color: var(--danger); }
+
+.panel-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 15px;
+}
+
+.panel-flow-head { align-items: center; }
+.panel-flow-head .panel-bar { flex: 1; min-width: 0; height: 14px; }
+/* The same width in both rows, so the two bars share one scale. */
+.panel-flow-total { flex: 0 0 82px; text-align: right; white-space: nowrap; }
+
+.panel-legend { gap: 4px 10px; font-size: 13px; }
+/* One source: its amount is the bar's. */
+.panel-legend.is-single .num { display: none; }
+
+/* Each amount sits beside its picture, on a tick of its bar's colour. */
+.panel-legend .panel-source {
+  width: 19px;
+  height: 19px;
+  padding: 0 0 4px;
+  background: linear-gradient(var(--seg), var(--seg)) bottom / 100% 3px no-repeat;
+}
+
+.panel-source.seg-bills { --seg: var(--success); }
+.panel-source.seg-borrowed,
+.panel-source.seg-loans { --seg: var(--tone-aerial); }
+.panel-source.seg-otherIn { --seg: var(--tone-info); }
+.panel-source.seg-running { --seg: var(--text-2); }
+.panel-source.seg-building { --seg: var(--crew); }
+
+.panel-people {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+  cursor: pointer;
+}
+
+.panel-customers { position: relative; display: block; }
+
+.btn.panel-link.panel-see-customers {
+  /* The row is the button; its words are for screen readers. */
+  position: absolute;
+  inset: -4px 0;
+  background: none;
+  font-size: 0;
+}
+
+.panel-bank-line { display: flex; align-items: center; gap: 6px; }
+.btn.panel-link.panel-bank { margin: 0; text-decoration: none; }
+
+.mtd { display: flex; align-items: center; }
+.mtd .pic { margin-right: 6px; }
+.mtd-minus::before { content: attr(data-sign); color: var(--text); font: 600 15px / 1 var(--font-display); }
+
+.btn.panel-books { gap: 8px; font: 700 15px / 1 var(--font-ui); }
+
+@media (max-width: 880px), (max-height: 500px) {
+  /* Closed, it is one strip: the month, the cash and which way it went, the customers, the bank. */
+  .panel:not(.expanded) {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 4px 2px 12px;
+  }
+
+  .panel:not(.expanded) .panel-title { flex: none; margin: 0; }
+  .panel:not(.expanded) .panel-toggle { width: auto; margin: 0; padding: 0 10px; gap: 6px; }
+  .panel:not(.expanded) .panel-title-text { font-size: 0; }
+  .panel:not(.expanded) .panel-title-text::before { content: attr(data-short); font-size: 14px; }
+
+  .panel:not(.expanded) .panel-body {
+    display: flex;
+    flex: 1;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .panel:not(.expanded) .panel-big > b { font-size: 19px; }
+  .panel:not(.expanded) .panel-left,
+  .panel:not(.expanded) .panel-people .ring { display: none; }
+  .panel:not(.expanded) .panel-people .fact .pic { width: 19px; height: 19px; }
+
+  /* The bank is its picture, marked when something is wrong (the top bar has the words); a tap opens it. */
+  .panel:not(.expanded) .panel-bank-line { position: relative; flex: none; }
+  .panel:not(.expanded) .panel-bank { position: absolute; inset: -11px -6px; min-height: 44px; overflow: hidden; color: transparent; background: none; font-size: 1px; }
+  .panel:not(.expanded) .panel-bank-line:has(.tone-warn, .tone-danger)::after {
+    content: '!';
+    position: absolute;
+    top: -5px;
+    right: -6px;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background: var(--danger);
+    color: #fff;
+    font: 800 11px / 15px var(--font-ui);
+    text-align: center;
+    pointer-events: none;
+  }
+  .panel:not(.expanded) .panel-big,
+  .panel:not(.expanded) .panel-people { flex: none; }
+}
+
+/* A phone on its side: the view buttons have the right edge, so the month goes
+   on the left, and the faces stand in a row under the bar. */
+@media (max-height: 500px) {
+  .panel:not(.expanded) { flex-direction: row; width: max-content; padding: 2px 14px 2px 4px; }
+  .panel:not(.expanded) .panel-body { gap: 16px; }
+  .tray { grid-auto-flow: column; }
 }
