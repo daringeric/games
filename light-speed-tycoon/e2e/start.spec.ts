@@ -17,6 +17,9 @@ import { visibleWords } from './words';
 
 /** The most words the start screen may show on opening (it was 89). */
 const START_WORDS_MAX = 40;
+/** The menu (it was 53), and a confirm or game-over dialog. */
+const MENU_WORDS_MAX = 12;
+const DIALOG_WORDS_MAX = 20;
 
 const levelCash = (id: string) => DIFFICULTY_LEVELS.find((l) => l.id === id)!.startCash;
 const speedOf = (page: Page) => page.locator('.speed[aria-pressed="true"]').getAttribute('data-speed');
@@ -204,12 +207,32 @@ test('New game asks to replace the company, then the start screen; Esc and Back 
 
   const menuButton = page.getByRole('button', { name: 'Menu' });
   const screen = startScreen(page);
+  // The menu: seven pictures with a word or two; what each does is its tooltip, and read out.
+  await menuButton.click();
+  const menuWords = await visibleWords(page.locator('.menu'));
+  expect(menuWords.length, menuWords.join(' ')).toBeLessThanOrEqual(MENU_WORDS_MAX);
+  for (const item of await page.getByRole('menuitem').all()) {
+    await expect(item.locator('.pic svg')).toBeVisible();
+    await expect(item).toContainText((await item.getAttribute('title'))!);
+    expect((await item.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+  await page.keyboard.press('Escape');
+
   const openNewGame = async () => {
     await menuButton.click();
     await page.getByRole('menuitem', { name: /New game/ }).click();
     const confirm = page.getByRole('dialog', { name: `Replace ${ours.name}?` });
     await expect(confirm).toBeVisible();
     await expect(confirm).toContainText(ours.name);
+    // A face and the question; what would happen, in full, is behind the "?".
+    await expect(confirm.locator('.face svg, .face img')).toBeVisible();
+    const words = await visibleWords(confirm);
+    expect(words.length, words.join(' ')).toBeLessThanOrEqual(DIALOG_WORDS_MAX);
+    const detail = confirm.locator('.confirm-detail');
+    expect((await confirm.locator('.explain').boundingBox())!.height).toBeLessThanOrEqual(1);
+    await confirm.getByRole('button', { name: 'About this' }).click();
+    expect((await detail.boundingBox())!.height).toBeGreaterThan(10);
+    await expect(confirm).toHaveAccessibleDescription(await detail.innerText());
     await confirm.getByRole('button', { name: 'Start a new town' }).click();
     await expect(screen).toBeVisible();
     await expect(screen.getByLabel('Company name')).toBeFocused();
@@ -278,6 +301,12 @@ test('a game over offers the start screen, and Esc goes back to the game-over di
   await expect(over).toBeVisible();
   const ended = await currentGame(page);
   const screen = startScreen(page);
+  // A face, how it ended and how long it lasted; the whole story opens with the "?".
+  await expect(over.locator('.face')).toBeVisible();
+  const words = await visibleWords(over);
+  expect(words.length, words.join(' ')).toBeLessThanOrEqual(DIALOG_WORDS_MAX);
+  await over.getByRole('button', { name: 'About the end' }).click();
+  expect(await over.innerText()).toContain(await page.evaluate(() => window.__lst!.getState().gameOver!.message));
 
   await over.getByRole('button', { name: 'Start a new town' }).click();
   await expect(screen).toBeVisible();

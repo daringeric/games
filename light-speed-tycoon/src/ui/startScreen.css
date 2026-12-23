@@ -126,28 +126,10 @@
   font-weight: 700;
 }
 
-/* "?": the sentences. A thumb-sized button that takes no more room than its label row. */
-.start-about {
-  margin: -14px -9px -14px 0;
-  padding: 0;
-}
-
-.start-about:hover { background: none; }
-
-.start-about span {
-  display: grid;
-  width: 26px;
-  height: 26px;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--hover);
-  color: var(--text-2);
-  font: 700 15px / 1 var(--font-display);
-}
-
-.start-about[aria-expanded='true'] span {
-  background: var(--text-2);
-  color: var(--card);
+/* The "?": a thumb-sized button that takes no more room than its label row. */
+.btn.start-about {
+  margin-top: -14px;
+  margin-bottom: -14px;
 }
 
 .start-name-row {

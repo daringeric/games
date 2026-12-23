@@ -390,7 +390,7 @@ export class StartScreen {
 
     // One "?" for every sentence on the screen.
     const note = el('p', { class: 'start-note visually-hidden', text: 'Only your starting investment differs.' });
-    const about = el('button', { class: 'btn start-about', attrs: { type: 'button', 'aria-expanded': 'false', 'aria-label': 'About the difficulties', title: 'About the difficulties' } }, [
+    const about = el('button', { class: 'btn explain-button start-about', attrs: { type: 'button', 'aria-expanded': 'false', 'aria-label': 'About the difficulties', title: 'About the difficulties' } }, [
       el('span', { text: '?', attrs: { 'aria-hidden': 'true' } }),
     ]);
     about.addEventListener('click', () => {

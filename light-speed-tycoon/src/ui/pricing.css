@@ -20,47 +20,8 @@
   list-style: none;
 }
 
-/* "?" : what a part means, in sentences ----------------------------------------- */
+/* What a part means, behind its "?" (dialogs.css draws the button) ------------------ */
 
-.pricing .explain-button {
-  flex: none;
-  width: var(--touch);
-  margin-right: -9px;
-  padding: 0;
-}
-
-.pricing .explain-button:hover { background: none; }
-
-.pricing .explain-button span {
-  display: grid;
-  width: 26px;
-  height: 26px;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--hover);
-  color: var(--text-2);
-  font: 700 15px / 1 var(--font-display);
-}
-
-.pricing .explain-button[aria-expanded='true'] span {
-  background: var(--text-2);
-  color: var(--card);
-}
-
-.pricing .explain:not(.visually-hidden) {
-  display: grid;
-  gap: 6px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: var(--chip);
-  color: var(--text);
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 1.4;
-}
-
-.pricing .explain p { margin: 0; }
-.pricing .explain [hidden] { display: none; }
 .pricing .explain li + li { margin-top: 4px; }
 
 .part-head {

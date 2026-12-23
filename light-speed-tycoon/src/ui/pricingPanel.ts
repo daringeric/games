@@ -80,7 +80,7 @@ import type {
 } from '../sim/types';
 import { shareRingEl } from './briefing';
 import { faceEl } from './cast';
-import { openSheet } from './confirm';
+import { explain, openSheet } from './confirm';
 import type { Sheet } from './confirm';
 import { el, icon, setText } from './dom';
 import type { News } from './events';
@@ -578,21 +578,6 @@ const SEGMENT_PIC: Readonly<Record<DemandSegmentId, PictureId | 'speed'>> = { va
 function speedPic(level: number, cls = '', label?: string): HTMLElement {
   const bars = [1, 2, 3].map((n) => `<rect x="${(n - 1) * 9 + 3.5}" y="${22 - n * 6}" width="7" height="${n * 6 + 5}" rx="2" fill="${n <= level ? 'var(--tone-underground)' : '#D5DADF'}"/>`);
   return el('span', { class: `pic ${cls}`.trim(), html: `<svg viewBox="0 0 32 32">${bars.join('')}</svg>`, attrs: label ? { role: 'img', 'aria-label': label, title: label } : { 'aria-hidden': 'true' } });
-}
-
-let explainIds = 0;
-
-/** Sentences behind a "?": always read out by a screen reader, shown by a tap. */
-function explain(about: string, sentences: Node[]): { button: HTMLElement; block: HTMLElement } {
-  const block = el('div', { class: 'explain visually-hidden', attrs: { id: `pricing-explain-${++explainIds}` } }, sentences);
-  const button = el('button', { class: 'btn explain-button', attrs: { type: 'button', 'aria-expanded': 'false', 'aria-controls': block.id, 'aria-label': `About ${about}`, title: `About ${about}` } }, [
-    el('span', { text: '?', attrs: { 'aria-hidden': 'true' } }),
-  ]);
-  button.addEventListener('click', () => {
-    const open = block.classList.toggle('visually-hidden') === false;
-    button.setAttribute('aria-expanded', String(open));
-  });
-  return { button, block };
 }
 
 /** A number field between a minus and a plus. `less` and `more` name the buttons. */
