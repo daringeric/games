@@ -103,10 +103,10 @@
 }
 
 .bank-face .face {
+  --ring-width: 4px;
   display: block;
   width: 112px;
   height: 112px;
-  border-width: 4px;
 }
 
 .bank-health .gauge {

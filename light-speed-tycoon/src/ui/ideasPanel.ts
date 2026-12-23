@@ -1,4 +1,4 @@
-// Juno's card: one idea at a time (ideas.ts), drawn on the map as she talks:
+// Juno's card: one idea at a time (ideas.ts), drawn on the map as they talk:
 // purple where cable goes overhead, teal where it goes underground, the
 // cabinet where it stands. The card has the cost per home, the streets in
 // building order, what it takes, and two buttons: the next idea, or build

@@ -1,4 +1,4 @@
-# The cast: Gemini prompts
+# The cast and the button pictures: Gemini prompts
 
 Six people who talk to the player, each with one job, so a face says what a
 message is about before anyone reads it.
@@ -12,20 +12,18 @@ message is about before anyone reads it.
 | `care` | Belle Ringer, customer care | Happy and unhappy customers, full cabinets, prices | Coral |
 | `rival` | Rex Coax, the cable company | Price wars and poached customers | Charcoal and acid green |
 
-The names are suggestions; the art has no lettering, so they can change.
+The art is in: `characters/<file name>.webp` are the six sheets as they came
+from Gemini, and `characters/cast.webp` is the group picture. Some of the six
+came out looking different from the descriptions below; the art is what counts.
 
-## How to use these
+`python3 light-speed-tycoon/scripts/characters.py` cuts the sheets into the
+game's pictures. Each figure is cut out whole and stands in front of its round
+badge: hats and hands reach past the circle, and only the bottom follows its
+curve. To replace a character, save the new sheet over the old one and run the
+script again.
 
-1. In Gemini, paste **Prompt 1** (the group picture). Try it a few times and
-   keep the one whose style you like best.
-2. Start a new image. **Attach the group picture**, then paste **Prompt 2**
-   with one character's description in the marked spot. Do this once for each
-   of the six.
-3. Hand over the six pictures as they come. No trimming needed: the plain pink
-   background is there so a script can cut them out.
-
-If a sheet comes back with uneven spacing, lettering or a changed outfit, ask
-Gemini: "Same character and style. Keep all six busts the same size, evenly
+If a new sheet comes back with uneven spacing, lettering or a changed outfit,
+ask Gemini: "Same character and style. Keep all six busts the same size, evenly
 spaced in a 3 by 2 grid, on a flat #FF00FF background, with no lettering."
 
 ## Prompt 1: the group picture
@@ -118,3 +116,28 @@ The rival cable boss: a slick, thin, theatrical man in his 50s with pale skin, a
 - **The mayor**, for when a whole neighborhood is lit or the town cheers you on.
 - **The permit clerk**, with a giant rubber stamp, for jobs waiting on the city.
 - **The town dog**, who trots after the crew truck and wears a tiny hard hat.
+
+## Prompt 3: the buttons
+
+Objects, not faces: a face in this game means somebody has something to say.
+Attach the group picture first, so the style matches.
+
+```
+Using the attached picture as the exact style reference (same soft 3D vinyl toy look, same matte surfaces, same warm daylight from the upper left), create a sheet of six toy OBJECTS that will be used as small app buttons. No people and no characters.
+
+LAYOUT: a grid of 3 columns and 2 rows, evenly spaced, one object in the middle of each cell, all the same visual size, none touching or overlapping. In this order:
+1. A chunky orange-red price tag with a cream string loop and a plain cream dot. Nothing written on it.
+2. A round butter-yellow smiley-face badge with a small orange-red heart overlapping its lower right edge.
+3. An orange-red and cream megaphone, pointing up and to the right.
+4. A chunky gold trophy cup with two handles on a dark slate base.
+5. A small cream bank building with a violet roof and three thick columns, and one large plain gold coin leaning against its front.
+6. A glowing butter-yellow light bulb with a dark slate screw base.
+
+RULES: seen from the front and very slightly above. Each object is one simple, bold shape that is easy to recognize when it is only 28 pixels tall: thick parts, rounded corners, almost no small details, strong contrast between its colors.
+
+COLORS: orange-red #E8553A, butter yellow #F6B93B, deep teal #0E7A6D, violet #6547DB, warm cream #FFF8EA, dark slate #23303A. Do not use pink or magenta on any object.
+
+BACKGROUND: one completely flat, solid magenta color, #FF00FF, edge to edge. No floor, no cast shadows, no gradient, and no magenta or pink light on the objects.
+
+Wide 3:2 image, highest resolution. No text, letters, numbers, currency signs, logos or watermarks anywhere.
+```

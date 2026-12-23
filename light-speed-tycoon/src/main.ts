@@ -39,6 +39,7 @@ import { Scene } from './render/scene';
 import { toyTown } from './render/theme';
 import type { Theme } from './render/theme';
 import { AlertTray } from './ui/alertTray';
+import { preloadCast } from './ui/cast';
 import { BankPanel } from './ui/bankPanel';
 import {
   BriefingPreference,
@@ -232,6 +233,7 @@ async function boot(): Promise<void> {
   });
   const watch = new JobWatch({ camera, session, workAt: (work) => scene.workAt(work), focus: () => mapFocus() });
   // The faces at the edge of the map: what needs the player, and the engineer's ideas (both run later).
+  preloadCast();
   const tray = new AlertTray({ go: (action) => showMe(action), ideas: () => ideas.toggle() });
   const ideas = new IdeasPanel(session, toasts, {
     show: (overlay) => {

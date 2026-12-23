@@ -1067,6 +1067,8 @@
   .briefing-hero .face-big {
     width: 72px;
     height: 72px;
+    /* Room for a hand that reaches out of the circle. */
+    margin-left: 6px;
   }
 
   .briefing-hero-change { font-size: 34px; }

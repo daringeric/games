@@ -114,7 +114,7 @@
   transform: translateX(-17px);
 }
 
-.cable-mark .face { width: 30px; height: 30px; }
+.cable-mark .face { width: 30px; height: 30px; margin-right: 6px; }
 
 .plan-shelf .explain { margin-bottom: 10px; }
 

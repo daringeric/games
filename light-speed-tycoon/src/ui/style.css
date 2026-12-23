@@ -349,6 +349,11 @@ body {
   background: var(--chip);
 }
 
+.hud-action .pic {
+  width: 26px;
+  height: 26px;
+}
+
 .hud-action:hover {
   background: var(--hover);
 }
