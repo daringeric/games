@@ -1,8 +1,8 @@
-// The Bank end to end, round 4c/4d (spec H, "Bank C: health first"): the
-// bank's health in one word and sentence, the two checks with their bars,
-// Borrow more (amount chips, Other amount, the 5 or 7-year choice and a
-// live preview in words), Pay back and Emergency cash opening in place,
-// "What happens if I slip?" and the bank's messages. Every action stays
+// The Bank end to end, readable at a glance: Sterling, the health word and the
+// gauge, what is owed as one bar, the next payment, and the Borrow (a loan or
+// emergency cash) and Pay back buttons that open in place, with what each does
+// drawn before and after; sentences, the two checks, "If I slip" and the
+// bank's letters one tap away. The first view's words are counted. Every action stays
 // covered: borrowing from a chip and from Other amount, the 7-year choice,
 // taking and paying back emergency cash, paying a loan off early, the
 // verified cure's button, the health stepping up to No more borrowing and a
@@ -104,11 +104,38 @@ async function openBooksFromPanel(page: Page): Promise<Locator> {
   return books;
 }
 
-/** Open a disclosure (a <details>) by its summary, if it is closed. */
+/** Open a disclosure or a flag (a <details>) by its summary, if it is closed. */
 async function disclose(details: Locator): Promise<void> {
-  if (!(await details.evaluate((d) => (d as HTMLDetailsElement).open))) await details.locator('summary').click();
+  if (!(await details.evaluate((d) => (d as HTMLDetailsElement).open))) await details.locator('> summary').click();
   await expect(details).toHaveAttribute('open', '');
 }
+
+/** Open one of the two big buttons' panes, if it is closed. */
+async function openPane(bank: Locator, which: 'borrow' | 'payback'): Promise<void> {
+  const toggle = bank.getByTestId(`bank-${which}-toggle`);
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+}
+
+/** Borrow, from the emergency cash. */
+async function openCredit(bank: Locator): Promise<void> {
+  await openPane(bank, 'borrow');
+  await bank.getByTestId('bank-credit-toggle').click();
+  await expect(bank.getByTestId('bank-credit')).toBeVisible();
+}
+
+/** The words a player sees: every visible text, without what is only there for screen readers. */
+const visibleWords = (root: Locator) =>
+  root.evaluate((el) => {
+    const words: string[] = [];
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+      const parent = node.parentElement;
+      if (!parent || parent.closest('.visually-hidden') || !parent.checkVisibility({ visibilityProperty: true })) continue;
+      words.push(...(node.textContent ?? '').split(/\s+/).filter(Boolean));
+    }
+    return words;
+  });
 
 /** The chip amounts the builder offers for a largest safe amount (spec H.4: about a third, two thirds, all; rounded down; none under the minimum; no repeats). */
 function chipAmounts(safe: number): number[] {
@@ -131,21 +158,33 @@ test('a fresh town has no credit: the Bank says why in plain words and offers no
   await expect(bank.getByTestId('bank-health-title')).toHaveText('Bank health: Good');
   await expect(bank.getByTestId('bank-health-sentence')).toHaveText('No loans yet.');
   await expect(bank.getByTestId('bank-health')).toHaveAttribute('data-level', 'good');
-  // With no debt the checks read as passed / not needed.
+  await expect(bank.getByTestId('bank-health').getByRole('img', { name: 'Good, step 1 of 5' })).toBeVisible();
+  await expect(bank.getByTestId('bank-owe-total')).toHaveText('$0');
+  await expect(bank.getByTestId('bank-next-payment')).toBeHidden();
+  // With no debt the checks (one tap away) read as passed / not needed.
+  await expect(bank.getByTestId('bank-check-debt')).toBeHidden();
+  await disclose(bank.getByTestId('bank-checks'));
+  await expect(bank.getByTestId('bank-check-debt')).toBeVisible();
   await expect(bank.getByTestId('bank-check-debt')).toContainText('You owe nothing, so this check passes.');
   await expect(bank.getByTestId('bank-check-coverage')).toContainText('No loan payments yet.');
   await expect(bank.getByTestId('bank-cure')).toBeHidden();
-  // Borrow more: one plain sentence instead of chips, and no borrow button.
-  await expect(bank.getByTestId('bank-borrow-why')).toHaveText('The bank lends once customers are paying you: sign up customers first.');
+  // Borrow: a few words and their sentence instead of chips, and no borrow button.
+  await openPane(bank, 'borrow');
+  const why = bank.getByTestId('bank-borrow-why');
+  await expect(why.locator('> summary')).toContainText('Sign up customers first');
+  await expect(why.locator('p')).toBeHidden();
+  await disclose(why);
+  await expect(why.locator('p')).toHaveText('The bank lends once customers are paying you: sign up customers first.');
+  await expect(why.locator('p')).toBeVisible();
   await expect(bank.getByTestId('bank-chip-0')).toBeHidden();
   await expect(bank.getByTestId('bank-chip-other')).toBeHidden();
   await expect(bank.getByTestId('bank-borrow')).toBeHidden();
   // Emergency cash opens in place, says why there is none, and offers nothing to take.
-  await bank.getByTestId('bank-credit-toggle').click();
-  await expect(bank.getByTestId('bank-credit-toggle')).toHaveAttribute('aria-expanded', 'true');
+  await openCredit(bank);
+  await expect(bank.getByTestId('bank-credit-toggle')).toHaveAttribute('aria-pressed', 'true');
   await expect(bank.getByTestId('bank-credit-why')).toContainText('No emergency cash yet');
   await expect(bank.getByLabel('Amount to take')).toBeHidden();
-  // One section open at a time: Pay back replaces it.
+  // One pane open at a time: Pay back replaces it.
   await bank.getByTestId('bank-payback-toggle').click();
   await expect(bank.getByTestId('bank-credit')).toBeHidden();
   await expect(bank.getByTestId('bank-payback')).toContainText('No loans to pay back.');
@@ -172,7 +211,7 @@ test('takes and pays back emergency cash with previews in words; the debt chip a
 
   await bankButton(page).click();
   const bank = bankDialog(page);
-  await bank.getByTestId('bank-credit-toggle').click();
+  await openCredit(bank);
   const credit = bank.getByTestId('bank-credit');
   await expect(credit.getByTestId('bank-credit-summary')).toHaveText(`Borrow and repay any time, up to ${money(limit)}. Using now: $0.`);
   await expect(credit.getByTestId('bank-credit-rate')).toHaveText(/^It costs [\d.]+% a year on what you use, charged at each month close\.$/);
@@ -180,11 +219,12 @@ test('takes and pays back emergency cash with previews in words; the debt chip a
   // More than it allows: the preview says so plainly and the button stays off.
   const amount = credit.getByLabel('Amount to take');
   await amount.fill(String(limit + 1));
-  await expect(credit.getByTestId('bank-draw-preview')).toHaveText(`You can take up to ${money(limit)} now.`);
+  await expect(credit.getByTestId('bank-draw-preview')).toContainText(`At most ${money(limit)}`);
+  await expect(credit.getByTestId('bank-draw-preview')).toContainText(`You can take up to ${money(limit)} now.`);
   await expect(credit.getByTestId('bank-draw')).toBeDisabled();
   expect((await state(page)).debt.credit.balance).toBe(0);
 
-  // Half of it, from the preset: the preview words what it does to the bank's health.
+  // Half of it, from the preset: the preview shows what it does to the bank's health and the cash, its sentence a tap away.
   const half = Math.floor(limit / 2);
   const before = await state(page);
   const quote = quoteDraw(before, half);
@@ -194,7 +234,9 @@ test('takes and pays back emergency cash with previews in words; the debt chip a
   await expect(preview).toContainText(`If you take ${money(half)}: still Good.`);
   await expect(preview).toContainText('Debt becomes');
   await expect(preview).toContainText(`About ${money(quote.interestToClose)} of interest if you keep it to the month end.`);
-  await expect(preview).toHaveClass(/is-ok/);
+  await expect(preview).toHaveClass(/is-good/);
+  await expect(preview.locator('summary')).toContainText('Still Good');
+  await expect(preview.locator('.cash-change')).toContainText(`Cash goes from ${money(before.finance.cash)} to ${money(before.finance.cash + half)}`);
   await expect(credit.getByTestId('bank-draw')).toHaveText(`Take ${money(half)}`);
   await credit.getByTestId('bank-draw').click();
   await expect.poll(toasts).toContainEqual(toast('ok', `Took ${money(half)} of emergency cash`));
@@ -203,36 +245,45 @@ test('takes and pays back emergency cash with previews in words; the debt chip a
   expect(after.finance.cash).toBe(before.finance.cash + half);
   await expect(credit.getByTestId('bank-credit-summary')).toHaveText(`Borrow and repay any time, up to ${money(limit)}. Using now: ${money(half)}.`);
   await expect(bank.getByTestId('bank-check-coverage')).toContainText('for every $1 of loan payments');
+  await expect(bank.getByTestId('bank-owe-total')).toHaveText(money(half));
+  await expect(bank.getByTestId('bank-owe-bar')).toHaveAttribute('aria-label', `You owe ${money(half)}: $0 in loans and ${money(half)} of emergency cash`);
 
-  // Pay part of it back from the same section, with its own preview.
+  // Pay part of it back, with its own preview.
   const back = LOAN_ROUNDING;
-  await expect(credit.getByTestId('bank-repay-head')).toHaveText(`You're using ${money(half)} of emergency cash.`);
-  await credit.getByLabel('Amount to repay').fill(String(back));
-  await expect(credit.getByTestId('bank-repay-preview')).toContainText(`If you pay back ${money(back)}: still Good.`);
-  await credit.getByTestId('bank-repay').click();
+  await openPane(bank, 'payback');
+  await expect(credit).toBeHidden();
+  const payback = bank.getByTestId('bank-payback');
+  await expect(payback.getByTestId('bank-repay-head')).toContainText(`You're using ${money(half)} of emergency cash.`);
+  await payback.getByLabel('Amount to repay').fill(String(back));
+  await expect(payback.getByTestId('bank-repay-preview')).toContainText(`If you pay back ${money(back)}: still Good.`);
+  await payback.getByTestId('bank-repay').click();
   await expect.poll(toasts).toContainEqual(toast('ok', `Paid back ${money(back)} of emergency cash`));
   after = await state(page);
   expect(after.debt.credit.balance).toBe(half - back);
-  // The pay-back form follows to Pay back, which lists the emergency cash used.
-  await bank.getByTestId('bank-payback-toggle').click();
-  await expect(bank.getByTestId('bank-payback').getByTestId('bank-repay-head')).toHaveText(`You're using ${money(half - back)} of emergency cash.`);
+  await expect(payback.getByTestId('bank-repay-head')).toContainText(`You're using ${money(half - back)} of emergency cash.`);
 
   // The clock runs behind the sheet: figures refresh in place, a typed amount and focus survive.
+  await openPane(bank, 'borrow');
+  await bank.getByTestId('bank-loan-tab').click();
   await bank.getByTestId('bank-chip-other').click();
   const termAmount = bank.getByLabel('Amount to borrow');
   await expect(termAmount).toBeFocused();
   await termAmount.fill(String(TERM_LOAN_MIN));
+  // So does a flag's sentence, once opened.
+  const said = bank.getByTestId('bank-term-preview').locator('details');
+  await said.evaluate((d) => ((d as HTMLDetailsElement).open = true));
   await page.evaluate(() => window.__lst!.setSpeed(4));
   await expect.poll(async () => (await state(page)).day, { timeout: 10_000 }).toBeGreaterThan(after.day + 2);
   await page.evaluate(() => window.__lst!.setSpeed(0));
   await expect(termAmount).toBeFocused();
   await expect(termAmount).toHaveValue(String(TERM_LOAN_MIN));
   await expect(bank.getByTestId('bank-chip-other')).toHaveAttribute('aria-pressed', 'true');
+  await expect(said).toHaveAttribute('open', '');
 
   await page.keyboard.press('Escape');
   await expect(bank).toBeHidden();
   const chip = page.getByTestId('hud-debt');
-  await expect(chip).toHaveText(`Debt ${money(half - back)}`);
+  await expect(chip).toContainText(`-${money(half - back)}`);
   await expect(chip).toHaveAttribute('title', /emergency cash/);
   await expect(page.getByTestId('hud-cash')).toHaveText(money((await state(page)).finance.cash));
   // The chip opens the Bank too.
@@ -308,11 +359,14 @@ test.describe('on a phone', () => {
     const bank = bankDialog(page);
     await expect(bank).toBeVisible();
     await fits(page);
-    const scroll = await page.evaluate(() => {
-      const body = document.querySelector<HTMLElement>('dialog.bank .sheet-body')!;
-      return { scrollH: body.scrollHeight, clientH: body.clientHeight };
-    });
-    expect(scroll.scrollH).toBeGreaterThan(scroll.clientH);
+    // The whole first view fits a phone's screen: nothing to scroll to until a pane opens.
+    const overflow = () => bank.locator('.sheet-body').evaluate((body) => body.scrollHeight - body.clientHeight);
+    expect(await overflow()).toBeLessThanOrEqual(0);
+    await bank.getByTestId('bank-borrow-toggle').tap();
+    await expect(bank.getByTestId('bank-term')).toBeVisible();
+    expect(await overflow()).toBeGreaterThan(0);
+    // The pane scrolls into place under the header: its close button stays on screen.
+    await expect(bank.locator('.sheet-close')).toBeInViewport({ ratio: 1 });
 
     // The 7-year choice: the chips follow its amounts.
     const term = bank.getByTestId('bank-term');
@@ -344,7 +398,19 @@ test.describe('on a phone', () => {
     await expect(preview).toContainText(`${money(quoteTermLoan(s, third, 7).payment)} a month for 7 years at`);
 
     // Every control is a comfortable touch target.
-    for (const control of [seven, borrow, chip, bank.getByTestId('bank-chip-other'), bank.getByTestId('bank-payback-toggle'), bank.getByTestId('bank-credit-toggle')]) {
+    for (const control of [
+      seven,
+      borrow,
+      chip,
+      bank.getByTestId('bank-term-slider'),
+      bank.getByTestId('bank-chip-other'),
+      bank.getByTestId('bank-borrow-toggle'),
+      bank.getByTestId('bank-payback-toggle'),
+      bank.getByTestId('bank-credit-toggle'),
+      bank.getByTestId('bank-health-say').locator('summary'),
+      bank.getByTestId('bank-checks').locator('> summary'),
+      bank.getByTestId('bank-slip').locator('> summary'),
+    ]) {
       const box = await control.boundingBox();
       expect(box!.height).toBeGreaterThanOrEqual(44);
     }
@@ -384,11 +450,13 @@ test.describe('on a phone', () => {
     now = await state(page);
     expect(now.debt.loans[0]!.balance).toBe(third - part);
     await expect(bank.getByTestId(`bank-loan-${loan.id}-balance`)).toHaveText(money(third - part));
-    await expect(page.getByTestId('hud-debt')).toHaveText(`Debt ${money(third - part)}`);
+    await expect(page.getByTestId('hud-debt')).toContainText(`-${money(third - part)}`);
 
     // Emergency cash and the slip ladder fit too.
-    await bank.getByTestId('bank-credit-toggle').tap();
+    await openCredit(bank);
+    await fits(page);
     await disclose(bank.getByTestId('bank-slip'));
+    await disclose(bank.getByTestId('bank-checks'));
     await disclose(bank.getByTestId('bank-figures'));
     await fits(page);
 
@@ -424,9 +492,60 @@ test.describe('on a phone', () => {
     await page.getByTestId('hud-covenant').tap();
     const bank = bankDialog(page);
     await expect(bank.getByTestId('bank-frozen')).toBeVisible();
-    await expect(bank.getByTestId('bank-slip')).toHaveAttribute('open', '');
-    await bank.getByTestId('bank-credit-toggle').tap();
     await fits(page);
+    for (const flag of await bank.getByTestId('bank-frozen').locator('details:visible').all()) await disclose(flag);
+    await disclose(bank.getByTestId('bank-slip'));
+    await openCredit(bank);
+    await fits(page);
+    expect(errors).toEqual([]);
+  });
+
+  test('the first view is pictures and figures: at most 45 words with debt, no sentence until a tap', async ({ page }) => {
+    const errors = watchErrors(page);
+    await open(page, '/?seed=12345');
+    await giveRevenue(page, 60_000, 20_000);
+    await page.evaluate(() => {
+      const lst = window.__lst!;
+      lst.dispatch({ type: 'takeTermLoan', amount: 60_000, termYears: 5 });
+      lst.dispatch({ type: 'takeTermLoan', amount: 40_000, termYears: 7 });
+      lst.dispatch({ type: 'drawCredit', amount: 20_000 });
+      lst.tick(1);
+    });
+    await bankButton(page).tap();
+    const bank = bankDialog(page);
+    const words = await visibleWords(bank);
+    expect(words.length, words.join(' ')).toBeLessThanOrEqual(45);
+    expect(words.join(' ')).not.toMatch(/leverage|covenant|DSCR|ARR|×/i);
+    // What matters is there: the health, what is owed and in what, the next payment covered, both actions.
+    for (const id of ['bank-owe-bar', 'bank-next-payment', 'bank-borrow-toggle', 'bank-payback-toggle']) await expect(bank.getByTestId(id)).toBeInViewport({ ratio: 1 });
+    await expect(bank.getByTestId('bank-owe-total')).toHaveText('$120,000');
+    await expect(bank.getByTestId('bank-owe-parts')).toHaveText('$100,000 in loans$20,000 of emergency cash');
+    await expect(bank.getByTestId('bank-owe-bar').locator('i')).toHaveCount(3);
+    await expect(bank.getByTestId('bank-next-payment').getByRole('img', { name: 'Your cash covers it' })).toBeVisible();
+    await expect(bank.getByTestId('bank-payment-warning')).toBeHidden();
+    // The sentence is one tap away.
+    const say = bank.getByTestId('bank-health-say');
+    await expect(bank.getByTestId('bank-health-sentence')).toBeHidden();
+    await disclose(say);
+    await expect(bank.getByTestId('bank-health-sentence')).toBeVisible();
+
+    // In trouble (test-only: no cash for the payment, over the limit) it stays as short, and says what is wrong.
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => {
+      const s = window.__lst!.getState();
+      s.finance.cash = -20_000;
+      s.debt.covenant = { stage: 'warning', compliantCloses: 0 };
+      window.__lst!.tick(1);
+    });
+    await bankButton(page).tap();
+    await expect(bank.getByTestId('bank-health').getByRole('img', { name: 'Warning, step 3 of 5' })).toBeVisible();
+    const short = bank.getByTestId('bank-payment-warning');
+    await expect(short.locator('> summary')).toContainText('short');
+    await disclose(short);
+    await expect(short).toContainText('is more than the cash you');
+    await short.locator('> summary').tap();
+    const trouble = await visibleWords(bank);
+    expect(trouble.length, trouble.join(' ')).toBeLessThanOrEqual(45);
     expect(errors).toEqual([]);
   });
 });
@@ -531,11 +650,13 @@ test('the verified cure leads when a check fails, and its button cures it', asyn
   await expect(bank.getByTestId('bank-health-sentence')).toHaveText("At today's figures you'd fail a check at the next month close.");
   await expect(bank.getByTestId('bank-check-debt')).toHaveAttribute('data-status', 'over');
   await expect(bank.getByTestId('bank-check-debt-status')).toHaveText("Over the bank's limit");
-  // Not Good: the slip ladder opens by itself.
-  await expect(bank.getByTestId('bank-slip')).toHaveAttribute('open', '');
+  // The slip ladder waits for a tap: the gauge already shows the step.
+  await expect(bank.getByTestId('bank-health').getByRole('img', { name: 'Watch, step 2 of 5' })).toBeVisible();
+  await expect(bank.getByTestId('bank-slip')).not.toHaveAttribute('open', '');
   const cure = bank.getByTestId('bank-cure');
   await expect(cure).toBeVisible();
-  await expect(cure.getByTestId('bank-cure-text')).toHaveText(/^To pass both checks again, /);
+  await expect(cure.getByTestId('bank-cure-text').locator('summary')).toContainText('This fixes it');
+  await expect(cure.getByTestId('bank-cure-text').locator('p')).toHaveText(/^To pass both checks again, /);
   const action = cure.getByTestId('bank-cure-action');
   const label = (await action.textContent()) ?? '';
   expect(label).toMatch(/^Pay /);
@@ -606,12 +727,16 @@ test('the health steps up from Watch to Warning, Higher interest and No more bor
   await expect(bank.getByTestId('bank-health-sentence')).toContainText(`asks for every loan back in ${FROZEN_ACCELERATION_CLOSES - 1} months`);
   await expect(bank.getByTestId('bank-health')).toHaveAttribute('data-level', 'frozen');
   const slip = bank.getByTestId('bank-slip');
-  await expect(slip).toHaveAttribute('open', '');
+  await disclose(slip);
   await expect(slip.locator('[aria-current="step"]')).toHaveAttribute('data-step', 'frozen');
-  await expect(slip.getByTestId('bank-missed-rule')).toHaveText("If you can't make a payment, borrowing stops at once and you pay a late fee.");
+  await expect(slip.locator('[aria-current="step"]')).toContainText('you are here');
+  await disclose(slip.getByTestId('bank-missed-rule'));
+  await expect(slip.getByTestId('bank-missed-rule').locator('p')).toHaveText("If you can't make a payment, borrowing stops at once and you pay a late fee.");
   await expect(bank.getByTestId('bank-borrow-why')).toContainText('No more borrowing for now');
+  await openPane(bank, 'borrow');
+  await expect(bank.getByTestId('bank-borrow-why')).toBeVisible();
   await expect(bank.getByTestId('bank-borrow')).toBeHidden();
-  await bank.getByTestId('bank-credit-toggle').click();
+  await openCredit(bank);
   await expect(bank.getByTestId('bank-credit-why')).toContainText('No emergency cash while the bank has stopped lending');
   await expect(bank.getByLabel('Amount to take')).toBeHidden();
   // The higher interest is one tap away, in how the rate is set.
@@ -621,11 +746,12 @@ test('the health steps up from Watch to Warning, Higher interest and No more bor
   // The bank's messages, newest first, collapsed until asked for.
   const messages = bank.getByTestId('bank-messages');
   await expect(messages).not.toHaveAttribute('open', '');
-  await expect(messages.locator('summary')).toHaveText(/^Bank messages \(\d+\)$/);
+  await expect(messages.locator('summary')).toContainText(/Bank messages \(\d+\)$/);
   await disclose(messages);
   await expect(bank.getByTestId('bank-notice-list').locator('li').first()).toContainText(await notice('creditFrozen'));
   await expect(bank.getByTestId('bank-notice-list')).toContainText(await notice('covenantWarning'));
   // What the bank counts: the cash projected at the close beside the next payment.
+  await disclose(bank.getByTestId('bank-checks'));
   await disclose(bank.getByTestId('bank-figures'));
   await expect(bank.getByTestId('bank-fig-cash-at-the-close')).toHaveText(/^≈ -?\$[\d,]+$/);
 
@@ -656,7 +782,7 @@ test('a quote card shows the cash an order leaves, and the credit line when cash
   const p = await nodeOnScreen(page, corner);
   await page.mouse.move(p.x, p.y);
   const card = page.locator('.float-card');
-  await expect(card).toContainText('Cash after');
+  await expect(card).toContainText(/\$[\d,]+ cash left after this/);
   await expect(card.locator('.card-credit')).toHaveCount(0);
 
   // Test-only: short of cash. The card goes red and offers the credit line.
@@ -665,6 +791,10 @@ test('a quote card shows the cash an order leaves, and the credit line when cash
     window.__lst!.tick(1);
   });
   await page.mouse.move(p.x + 1, p.y + 1);
+  await expect(card).toContainText(/\$[\d,]+ more cash needed/);
+  // Every figure, and the way to afford it, is one key (or tap) away.
+  await page.keyboard.press('d');
+  await expect(card).toContainText('Cash after');
   // The hint keeps a cash cushion (a month of costs and the next loan payment): never a draw that leaves about $0.
   await expect(card.locator('.card-credit')).toHaveText(/^Draw \$[\d,]+ from your credit line to afford it and keep a \$[\d,]+ cushion$/);
   await expect(card.locator('.tone-negative')).toHaveText(/^-\$[\d,]+$/);
@@ -686,21 +816,16 @@ test('the Bank leads with health, starts at the largest safe chip, and previews 
   await bankButton(page).click();
   const bank = bankDialog(page);
   await expect(bank.locator('.sheet-title')).toHaveText(`The Bank · ${s.company.name}`);
-  // Health first, then the two checks, then Borrow more.
+  // Health first, then what is owed, then the two buttons, then the two checks behind their tap.
   const top = async (id: string) => (await bank.getByTestId(id).boundingBox())!.y;
-  expect(await top('bank-health')).toBeLessThan(await top('bank-checks'));
-  expect(await top('bank-checks')).toBeLessThan(await top('bank-term'));
+  const order = ['bank-health', 'bank-owe', 'bank-borrow-toggle', 'bank-checks'];
+  for (const [i, id] of order.slice(1).entries()) expect(await top(order[i]!)).toBeLessThan(await top(id));
+  await openPane(bank, 'borrow');
+  expect(await top('bank-borrow-toggle')).toBeLessThan(await top('bank-term'));
   await expect(bank.getByTestId('bank-health-title')).toHaveText('Bank health: Good');
   await expect(bank.getByTestId('bank-check-debt')).toContainText("You owe nothing");
-  // The first view carries no jargon.
-  for (const id of ['bank-health', 'bank-checks', 'bank-term']) {
-    const text = await bank.getByTestId(id).evaluate((el) => {
-      const clone = el.cloneNode(true) as HTMLElement;
-      for (const d of clone.querySelectorAll('details')) d.remove();
-      return clone.innerText;
-    });
-    expect(text).not.toMatch(/leverage|covenant|DSCR|ARR|×/i);
-  }
+  // Neither the first view nor the open Borrow pane carries jargon.
+  expect((await visibleWords(bank)).join(' ')).not.toMatch(/leverage|covenant|DSCR|ARR|×/i);
 
   // The builder starts at the largest chip: BANK_PREFILL_HEADROOM inside the limits.
   const start = (years: 5 | 7) => maxSafeTermLoan(s, years, BANK_PREFILL_HEADROOM);
@@ -712,6 +837,17 @@ test('the Bank leads with health, starts at the largest safe chip, and previews 
   await expect(bank.getByLabel('Amount to borrow')).toBeHidden();
   await expect(bank.getByTestId('bank-term-preview')).toContainText(`If you borrow ${money(start(5))}: still Good.`);
   await expect(bank.getByTestId('bank-borrow')).toHaveText(`Borrow ${money(start(5))}`);
+  // The slider says the same amount, and moves it: the figure, the chips and the button follow.
+  const slider = bank.getByRole('slider', { name: 'Loan size' });
+  await expect(slider).toHaveValue(String(start(5)));
+  await slider.press('ArrowLeft');
+  await expect(bank.getByTestId('bank-term-big')).toHaveText(money(start(5) - LOAN_ROUNDING));
+  await expect(bank.getByTestId('bank-borrow')).toHaveText(`Borrow ${money(start(5) - LOAN_ROUNDING)}`);
+  await expect(safeChip).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('Escape');
+  await bankButton(page).click();
+  await openPane(bank, 'borrow');
+  await expect(safeChip).toHaveAttribute('aria-pressed', 'true');
   // The exact largest safe amount and the rate's parts are one tap away.
   const rate = bank.getByTestId('bank-rate-details');
   await disclose(rate);
@@ -733,12 +869,15 @@ test('the Bank leads with health, starts at the largest safe chip, and previews 
   await expect(amount).toHaveAttribute('max', String(capacity));
   await amount.fill(String(capacity));
   const preview = bank.getByTestId('bank-term-preview');
-  await expect(preview).toHaveClass(/is-danger/);
+  await expect(preview).toHaveClass(/is-bad/);
+  await expect(preview.locator('summary')).toContainText('Warning next month');
+  await expect(preview.getByRole('img', { name: 'From Good to Warning, step 3 of 5' })).toBeVisible();
   await expect(preview).toContainText(`If you borrow ${money(capacity)}: this would put you over the bank's limit: you'd get a warning at the next month close.`);
   await expect(bank.getByTestId('bank-borrow')).toBeEnabled();
   // More than the bank lends: said plainly, and the button is off.
   await amount.fill(String(capacity + LOAN_ROUNDING));
-  await expect(preview).toHaveText(`The most the bank will lend now is ${money(capacity)}.`);
+  await expect(preview.locator('summary')).toContainText(`At most ${money(capacity)}`);
+  await expect(preview.locator('p')).toHaveText(`The most the bank will lend now is ${money(capacity)}.`);
   await expect(bank.getByTestId('bank-borrow')).toBeDisabled();
 
   // Borrow a typed amount over 7 years.
@@ -755,12 +894,12 @@ test('the Bank leads with health, starts at the largest safe chip, and previews 
     await expect(bank.getByTestId(`bank-chip-${next7.length - 1}`)).toHaveAttribute('aria-pressed', 'true');
     const repriced = quoteTermLoan(after, next7.at(-1)!, 7).repriced.length > 0;
     const lines = bank.getByTestId('bank-term-repriced');
-    if (repriced) await expect(lines).toContainText(/^Loan \d+, taken this month, would go from/);
+    if (repriced) await expect(lines).toContainText(/Loan \d+, taken this month, would go from/);
     else await expect(lines).toBeHidden();
   }
 
   // Emergency cash previews its effect before anything is taken.
-  await bank.getByTestId('bank-credit-toggle').click();
+  await openCredit(bank);
   const take = Math.floor(creditLimit(after) / 2);
   await bank.getByLabel('Amount to take').fill(String(take));
   const drawPreview = bank.getByTestId('bank-draw-preview');
@@ -803,7 +942,7 @@ test('a frozen line shows the sweep and the countdown, then what falls due once 
   await expect(frozen).toBeVisible();
   await expect(bank.getByTestId('bank-frozen-last')).toHaveText(`Last time it took ${money(sweep)}, at the ${formatMonth(last.year, last.month)} close.`);
   await expect(bank.getByTestId('bank-frozen-countdown')).toContainText(`the bank asks for every loan back in ${left} months`);
-  await expect(bank.getByTestId('bank-frozen-sweep')).toHaveText(/the bank takes about \$[\d,]+ of your spare cash to pay down what you owe\.$|none is expected at the next close\.$/);
+  await expect(bank.getByTestId('bank-frozen-sweep')).toContainText(/the bank takes about \$[\d,]+ of your spare cash to pay down what you owe\.|none is expected at the next close\./);
   // The sweep notice can be reread in the Bank's messages.
   await disclose(bank.getByTestId('bank-messages'));
   await expect(bank.getByTestId('bank-notice-list')).toContainText('The bank swept');
@@ -824,12 +963,13 @@ test('a frozen line shows the sweep and the countdown, then what falls due once 
   await expect(bank.getByTestId('bank-health-title')).toHaveText('Bank health: Loans called');
   await expect(bank.getByTestId('bank-health-sentence')).toHaveText("The bank has asked for every loan back. You can't borrow until it's all repaid.");
   await expect(bank.getByTestId('bank-frozen-called')).toContainText('The bank has asked for every loan back');
-  await expect(bank.getByTestId('bank-frozen-called').locator('li')).toHaveCount(ACCELERATION_CLOSES);
+  await expect(bank.getByTestId('bank-frozen-due').locator('li:visible')).toHaveCount(ACCELERATION_CLOSES);
   await expect(bank.getByTestId('bank-frozen-end')).toContainText('the game ends');
   await expect(bank.getByTestId('bank-slip').locator('[aria-current="step"]')).toHaveAttribute('data-step', 'called');
+  await openPane(bank, 'borrow');
   await expect(bank.getByTestId('bank-borrow')).toBeHidden();
   await expect(bank.getByTestId('bank-borrow-why')).toContainText('asked for every loan back');
-  await bank.getByTestId('bank-credit-toggle').click();
+  await openCredit(bank);
   await expect(bank.getByLabel('Amount to take')).toBeHidden();
   expect(errors).toEqual([]);
 });
