@@ -1994,7 +1994,7 @@ describe('growthOptions and growCustomers (round 4c/4d, spec I.6)', () => {
       const p = plan(state, 'growCustomers');
       expect(p.advice).toMatchObject({ key: ADVICE_KEYS.growCustomers('mix'), severity: 'tip', priority: ADVICE_PRIORITY.growCustomers, action: { kind: 'openPanel', panel: 'marketing' }, cost: null });
       expect(p.advice.title).toMatch(/^(Move \$[\d,]+ from postcards to door-to-door team|Put more into door-to-door team)$/);
-      expect(p.advice.why).toBe('A customer costs $2,000 by postcards, $100 by door-to-door team.');
+      expect(p.advice.why).toBe('Customers cost $2,000 with postcards versus $100 with door-to-door team.');
       const [command] = p.commands;
       if (command?.type !== 'setMarketingMix') throw new Error('expected setMarketingMix');
       expect(mixTotal(command.mix)).toBe(1_300);
@@ -2049,7 +2049,7 @@ describe('growthOptions and growCustomers (round 4c/4d, spec I.6)', () => {
     const p = plan(state, 'growCustomers');
     expect(p.advice).toMatchObject({ key: ADVICE_KEYS.growCustomers('hint'), priority: ADVICE_PRIORITY.growCustomersHint, action: { kind: 'openPanel', panel: 'customers' } });
     expect(p.commands).toEqual([]);
-    expect(p.advice.why).toContain('more customers is how you stop burning cash');
+    expect(p.advice.why).toContain('signing up more customers stops the burn');
   });
 
   it('is quiet with nothing lit, with installs paused, and when the streets are signed up and nothing burns', () => {

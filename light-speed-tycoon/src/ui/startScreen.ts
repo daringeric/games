@@ -41,7 +41,7 @@ export interface StartChoice {
 // ---------------------------------------------------------------------------
 
 /** The line under the name field while the name is fine. */
-export const NAME_HINT = 'Shown on your HUD, briefings, bank letters and save files.';
+export const NAME_HINT = 'Shown on your top bar, briefings, bank letters and save files.';
 
 export interface NameStatus {
   /** The name Start would use, or null while it is not acceptable. */
@@ -390,7 +390,7 @@ export class StartScreen {
 
     // What the chosen level is like, in a line; the "?" says it on every card.
     const feel = el('p', { class: 'start-feel', attrs: { 'aria-hidden': 'true' } });
-    const note = el('p', { class: 'start-note visually-hidden', text: 'Only your starting investment differs.' });
+    const note = el('p', { class: 'start-note visually-hidden', text: 'Difficulty only changes how much cash you start with.' });
     const about = el('button', { class: 'btn explain-button start-about', attrs: { type: 'button', 'aria-expanded': 'false', 'aria-label': 'About the difficulties', title: 'About the difficulties' } }, [
       el('span', { text: '?', attrs: { 'aria-hidden': 'true' } }),
     ]);

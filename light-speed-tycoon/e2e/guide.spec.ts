@@ -132,3 +132,19 @@ for (const { name, width, height } of [
     await expect(guide(page)).toHaveCount(0);
   });
 }
+
+test('underlined fiber terms open a crew explanation popover and Escape dismisses only the popover', async ({ page }) => {
+  await open(page, '/?seed=11&guide=1');
+  await expect(guide(page)).toBeVisible();
+  const term = guide(page).locator('.field-term[data-term="co"]').first();
+  await expect(term).toBeVisible();
+  await term.click();
+  const pop = page.locator('.term-popover');
+  await expect(pop).toBeVisible();
+  await expect(pop).toContainText('CO (Central Office)');
+  await expect(pop).toContainText('Juno');
+  await page.keyboard.press('Escape');
+  await expect(pop).toHaveCount(0);
+  await expect(guide(page)).toBeVisible();
+});
+

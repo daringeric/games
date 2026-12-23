@@ -135,7 +135,7 @@ describe('setting the mix', () => {
     ['cents', { ...NONE, mail: 0.5 }, /whole number/],
     ['a missing channel', { hangers: 5 }, /needs a whole number/],
     ['an unknown channel', { ...NONE, billboards: 5 }, /no marketing channel "billboards"/],
-    ['more than the most marketing can take', { ...NONE, mail: MARKETING_MAX_PER_MONTH, radio: 1 }, /at most/],
+    ['more than the most marketing can take', { ...NONE, mail: MARKETING_MAX_PER_MONTH, radio: 1 }, /can't exceed/],
     ['nothing at all', null, /gives each channel/],
   ])('refuses %s and leaves the state alone', (_, mix, reason) => {
     const state = newGame(1);

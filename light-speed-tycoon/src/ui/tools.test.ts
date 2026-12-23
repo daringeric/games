@@ -433,7 +433,7 @@ describe('remove tool', () => {
     expect(row(view.card, 'Refund')).toBe(formatMoney(refund));
     expect(view.card?.hint).toMatch(/fees and make-ready are kept/);
     const outcome = tools.click(state, dispatcher(state), 2, 0.2);
-    expect(outcome?.message).toBe(`Cable on 1st St cancelled, ${formatMoney(refund)} refunded`);
+    expect(outcome?.message).toBe(`Cable on 1st St canceled, ${formatMoney(refund)} refunded`);
     expect(state.network.spans).toEqual([]);
     expect(state.finance.cash).toBe(cash + refund);
   });
@@ -500,7 +500,7 @@ describe('remove tool', () => {
     const { dispatch, commands } = recorder(state);
     const outcome = tools.click(state, dispatch, 4.2, 2.1);
     expect(commands).toEqual([{ type: 'removeCabinet', cabinet: cabinet.id }]);
-    expect(outcome?.message).toBe(`Cabinet at ${cornerLabel(state, 5)} cancelled, ${formatMoney(quote.refund)} refunded`);
+    expect(outcome?.message).toBe(`Cabinet at ${cornerLabel(state, 5)} canceled, ${formatMoney(quote.refund)} refunded`);
     expect(state.network.cabinets).toEqual([]);
     expect(state.finance.cash).toBe(cash + quote.refund);
   });

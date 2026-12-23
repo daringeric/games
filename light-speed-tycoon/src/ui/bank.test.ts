@@ -753,7 +753,7 @@ describe('no more borrowing: the sweep and the countdown', () => {
     expect(view.items.map((i) => i.key)).toEqual(['sweep', 'last', 'countdown']);
     expect(view.items[0]!.text).toBe(`At the next month close (${formatDate(nextCloseDay(day))}) the bank takes about ${formatMoney(4_200)} of your spare cash to pay down what you owe.`);
     expect(view.items[1]!.text).toBe(`Last time it took ${formatMoney(3_900)}, at the May 2027 close.`);
-    expect(view.items[2]!.text).toContain(`asks for every loan back in ${plural(4, 'month')} (at the ${formatDate(closeDayAfter(day, 4))} close)`);
+    expect(view.items[2]!.text).toContain(`calls every loan in ${plural(4, 'month')} (on ${formatDate(closeDayAfter(day, 4))})`);
     expect(view.tone).toBe(4 <= ACCELERATION_WARNING_CLOSES ? 'danger' : 'warn');
     expect(frozenView({ ...base, frozen: true, closesUntilCall: 0 })!.items.at(-1)!.text).toMatch(/at the next month close, the bank asks for every loan back/);
     expect(frozenView({ ...base, frozen: true, closesUntilCall: 1 })!.tone).toBe('danger');

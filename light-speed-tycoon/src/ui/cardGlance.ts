@@ -196,7 +196,7 @@ export function streetGlance(state: GameState, segment: StreetSegment, span: Cab
   if (span.outage) {
     return { ...base, pic: 'down', big: 'Down', tone: 'bad', facts: [{ pic: 'wrench', value: formatNumber(span.outage.daysLeft), cap: 'days to repair', label: 'days to repair' }, { pic: 'cash', value: formatMoney(span.outage.repairCost), cap: 'repair cost', label: 'to repair' }], flags };
   }
-  if (span.conversion) flags.unshift({ pic: 'digger', text: `Going under: ${days(span.conversion.stageDaysLeft)}`, tone: 'plain' });
+  if (span.conversion) flags.unshift({ pic: 'digger', text: `Burying: ${days(span.conversion.stageDaysLeft)}`, tone: 'plain' });
   if (!service.connectedSegments.has(segment.id)) return { ...base, pic: 'noLink', big: 'Not joined', tone: 'bad', flags: [{ pic: 'co', text: 'No path to CO', tone: 'bad' }, ...flags] };
   if (!carrying) return { ...base, big: service.litSegments.has(segment.id) ? 'Dark' : 'Spare', tone: service.litSegments.has(segment.id) ? 'bad' : 'warn', flags: service.litSegments.has(segment.id) ? flags : [{ pic: 'cabinet', text: 'Needs a cabinet', tone: 'warn' }, ...flags] };
   return { ...base, big: service.litSegments.has(segment.id) ? 'Lit' : 'Feeds a cabinet', tone: 'good', flags };

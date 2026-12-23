@@ -399,7 +399,15 @@ async function boot(): Promise<void> {
     save: () => {
       // A bankrupt town would overwrite the save the game-over dialog offers to go back to.
       if (session.isOver) {
-        toasts.show('This town is bankrupt, so it was not saved over your last save. Export it to keep it.', 'warn', undefined, { who: 'accountant', mood: 'worried', pic: 'stop', text: 'Bankrupt: not saved' });
+        const defaulted = session.state.gameOver?.reason === 'default';
+        toasts.show(
+          defaulted
+            ? 'This company defaulted on its loans, so it was not saved over your last save. Export it to keep it.'
+            : 'This company is bankrupt, so it was not saved over your last save. Export it to keep it.',
+          'warn',
+          undefined,
+          { who: 'accountant', mood: 'worried', pic: 'stop', text: defaulted ? 'Defaulted: not saved' : 'Bankrupt: not saved' },
+        );
         return;
       }
       const ok = writeSave(SAVE_KEY, session.state);

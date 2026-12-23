@@ -316,7 +316,7 @@ describe('the preview of today\'s subscribers', () => {
     d.grandfatherMonths = 4;
     expect(pricingImpact(state, d).lines.slice(1)).toEqual([
       `11 subscribers on 1 Gig keep ${formatMoney(old1g)}/mo until ${formatDate(until)}, then pay ${formatMoney(old1g + 10)}/mo.`,
-      `1 subscriber on 1 Gig keeps its current offer until it ends, then pays ${formatMoney(old1g + 10)}/mo.`,
+      `1 subscriber on 1 Gig keeps their current offer until it ends, then pays ${formatMoney(old1g + 10)}/mo.`,
     ]);
   });
 
@@ -487,7 +487,7 @@ describe('the incumbent\'s promos in the panel', () => {
     });
     expect(row!.takeThere).toBeLessThan(row!.takeElsewhere);
     expect(incumbentLine(row!)).toBe(
-      `Around ${corner}: cable at ${formatMoney(price)}/mo until ${formatDate(151)}. Your target take rate there ${formatPercent(row!.takeThere)} (elsewhere ${formatPercent(row!.takeElsewhere)}).`,
+      `Around ${corner}: cable at ${formatMoney(price)}/mo until ${formatDate(151)}. Your target take rate there is ${formatPercent(row!.takeThere)} (elsewhere ${formatPercent(row!.takeElsewhere)}).`,
     );
     // A cut in the draft answers it.
     d.tiers = d.tiers.map((t) => ({ ...t, price: t.price - 10 }));
@@ -532,7 +532,7 @@ describe('who signs up (round 4b)', () => {
     no500.tiers[0]!.offered = false;
     const few = segmentRows(pricing, no500)!.find((r) => r.segment === 'value')!;
     expect(few.tier).toBe('fiber1g');
-    expect(few.warning).toBe(`Price-sensitive households (${formatPercent(share)}): only ${formatPercent(few.takeRate)} sign up: no plan at or under ${formatMoney(reservationPrice('value'))}`);
+    expect(few.warning).toBe(`Price-sensitive households (${formatPercent(share)}): only ${formatPercent(few.takeRate)} sign up — no plan at or under ${formatMoney(reservationPrice('value'))}`);
     expect(few.takeRate).toBeLessThan(segmentRows(pricing, draftFrom(pricing))!.find((r) => r.segment === 'value')!.takeRate / 2);
     // Mainstream households still find a plan.
     expect(segmentRows(pricing, no500)!.find((r) => r.segment === 'mainstream')!.warning).toBeNull();

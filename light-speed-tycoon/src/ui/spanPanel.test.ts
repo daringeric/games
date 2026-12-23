@@ -96,7 +96,7 @@ describe('spanPanelModel', () => {
     ]);
     expect(model.status).toEqual([
       { tone: 'danger', text: `Out of service: storm damage, 2 days to repair, ${formatMoney(1_500)}; 1 subscriber cut off`, short: 'Down for 2 days' },
-      { tone: 'info', text: 'Being rebuilt underground: crews digging, 3 days left. The aerial cable serves until then.', short: 'Going under: 3 days' },
+      { tone: 'info', text: 'Being rebuilt underground: crews digging, 3 days left. The aerial cable serves until then.', short: 'Burying: 3 days' },
     ]);
     expect(model.rebuild?.ok).toBe(false);
     expect(model.rebuild?.reasons).toEqual(['The cable on 1st St is already being rebuilt underground']);

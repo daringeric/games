@@ -60,7 +60,7 @@ export function nextStep(state: GameState, paused: boolean, by: Pointing): NextS
     return { id: 'cable', n: 1, title: 'Run cable out from the CO', how: `Pick Aerial or Underground ${where}. Then ${click} the CO, and ${click} the corner where the cable should end.`, page: 'cable' };
   }
   if (cabinets.length === 0) {
-    return { id: 'cabinet', n: 2, title: 'Put a cabinet on your cable', how: `Cable alone lights nothing. Pick Cabinet ${where}, then ${click} a corner your cable reaches.`, page: 'cabinet' };
+    return { id: 'cabinet', n: 2, title: 'Put a cabinet on your cable', how: `Cable by itself doesn't light any homes. Pick Cabinet ${where}, then ${click} a corner your cable reaches.`, page: 'cabinet' };
   }
   const building = [...spans, ...cabinets].some((x) => x.stage !== 'live');
   if (building) {

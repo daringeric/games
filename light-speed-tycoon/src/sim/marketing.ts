@@ -227,7 +227,7 @@ export function mixProblem(mix: unknown): string | null {
     if (typeof dollars !== 'number' || !Number.isInteger(dollars) || dollars < 0) return `${SPECS[id].name} needs a whole number of dollars a month, $0 or more`;
     total += dollars;
   }
-  return total > MARKETING_MAX_PER_MONTH ? `Marketing can take at most ${formatMoney(MARKETING_MAX_PER_MONTH)} a month in all, this is ${formatMoney(total)}` : null;
+  return total > MARKETING_MAX_PER_MONTH ? `Total marketing budget can't exceed ${formatMoney(MARKETING_MAX_PER_MONTH)} a month (this mix is ${formatMoney(total)})` : null;
 }
 
 /**

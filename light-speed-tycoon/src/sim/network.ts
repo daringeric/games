@@ -782,7 +782,7 @@ export function removeSpan(state: GameState, span: SpanId): CommandResult {
   const segment = state.city.segments[target.segment];
   const where = segment ? `${segment.name} (${groupThousands(segment.lengthFt)} ft)` : `segment ${target.segment}`;
   if (target.stage === 'permitting') {
-    let memo = `Refund: cancelled ${target.method} cable on ${where}`;
+    let memo = `Refund: canceled ${target.method} cable on ${where}`;
     if (target.cost > refund) {
       const kept: string[] = [];
       if (target.cost > target.refundable) kept.push('fees');
@@ -1014,7 +1014,7 @@ export function removeCabinet(state: GameState, cabinet: CabinetId): CommandResu
   const where = cornerName(state.city, target.node);
   if (target.stage === 'permitting') {
     state.finance.capex.osp -= quote.refund;
-    postEntry(state, 'refund', quote.refund, `Refund: cancelled cabinet at ${where}`);
+    postEntry(state, 'refund', quote.refund, `Refund: canceled cabinet at ${where}`);
     return { ok: true, cost: -quote.refund };
   }
   postEntry(state, 'refund', 0, `Removed cabinet at ${where} - no refund once construction starts`);

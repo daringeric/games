@@ -384,7 +384,7 @@ export function segmentRows(base: Pricing, draft: PricingDraft): SegmentRow[] | 
     const reservation = reservationPrice(seg.segment);
     const noPlan = `no plan at or under ${formatMoney(reservation)}`;
     const warning =
-      seg.tier === null ? `${who} won't sign up: ${noPlan}` : cheapest > reservation ? `${who}: only ${formatPercent(seg.takeRate)} sign up: ${noPlan}` : null;
+      seg.tier === null ? `${who} won't sign up: ${noPlan}` : cheapest > reservation ? `${who}: only ${formatPercent(seg.takeRate)} sign up — ${noPlan}` : null;
     return {
       segment: seg.segment,
       label,
@@ -455,7 +455,7 @@ export function pricingImpact(state: GameState, draft: PricingDraft): PricingImp
       }
       if (held > 0) {
         lines.push(
-          `${plural(held, 'subscriber')} on ${name(id)} ${agree(held, 'keeps its', 'keep their')} current offer until it ends, ` +
+          `${plural(held, 'subscriber')} on ${name(id)} ${agree(held, 'keeps their', 'keep their')} current offer until it ends, ` +
             `then ${agree(held, 'pays', 'pay')} ${formatMoney(setting.price)}/mo.`,
         );
       }
@@ -702,11 +702,11 @@ export function retentionButton(row: IncumbentRow): { label: string; disabled: b
   return { label: 'Answer with a retention offer', disabled: false, reason: null };
 }
 
-/** "Around Elm St & 3rd Ave: cable at $55/mo until Dec 1, 2027. Your target take rate there 38% (elsewhere 49%)." */
+/** "Around Elm St & 3rd Ave: cable at $55/mo until Dec 1, 2027. Your target take rate there is 38% (elsewhere 49%)." */
 export function incumbentLine(row: IncumbentRow): string {
   return (
     `Around ${row.place}: cable at ${formatMoney(row.price)}/mo until ${formatDate(row.endDay)}. ` +
-    `Your target take rate there ${formatPercent(row.takeThere)} (elsewhere ${formatPercent(row.takeElsewhere)}).`
+    `Your target take rate there is ${formatPercent(row.takeThere)} (elsewhere ${formatPercent(row.takeElsewhere)}).`
   );
 }
 
@@ -894,7 +894,7 @@ export class PricingPanel {
     const marketingLink = el('button', {
       class: 'btn pricing-marketing-link',
       text: 'Change',
-      attrs: { type: 'button', 'aria-label': 'Change marketing on the Customers dashboard', title: 'Change marketing on the Customers dashboard' },
+      attrs: { type: 'button', 'aria-label': 'Change marketing in the Marketing window', title: 'Change marketing in the Marketing window' },
     });
     marketingLink.addEventListener('click', () => {
       sheet.close();
@@ -907,7 +907,7 @@ export class PricingPanel {
       grandfatherLine,
       promoLine,
       promoAdvice,
-      el('p', { class: 'pricing-marketing-hint', text: 'Set your marketing budget on the Customers dashboard, with what it would bring.' }),
+      el('p', { class: 'pricing-marketing-hint', text: 'Set your marketing mix in Marketing, with a forecast of what it brings.' }),
     ]);
     const row = (picture: PictureId, label: Node | null, control: Node | null, cls = '') => el('div', { class: `term ${cls}`.trim() }, [pic(picture), label, control]);
     const promoFields = el('span', { class: 'promo-fields' }, [
@@ -924,7 +924,7 @@ export class PricingPanel {
       ),
       row(
         'clock',
-        el('span', { class: 'term-label', text: 'Old price kept', attrs: { title: 'How long today’s customers keep their price after a rise' } }),
+        el('span', { class: 'term-label', text: 'Price lock', attrs: { title: 'How long today’s customers keep their price after a rise' } }),
         stepper(grandfatherInput, 1, 'Wait a month less', 'Wait a month more', '', 'mo'),
       ),
       row(
@@ -1036,7 +1036,7 @@ export class PricingPanel {
           el('span', { class: 'visually-hidden', text: ` on ${card.name}` }),
         );
         card.promo.hidden = !p.promoPrices || !setting.offered;
-        if (p.promoPrices) card.promo.replaceChildren(pic('tag'), el('b', { class: 'num', text: formatMoney(p.promoPrices[card.id]) }), el('small', { class: 'cap', text: 'new customers at first' }));
+        if (p.promoPrices) card.promo.replaceChildren(pic('tag'), el('b', { class: 'num', text: formatMoney(p.promoPrices[card.id]) }), el('small', { class: 'cap', text: 'intro price' }));
         const tier = base.tiers.find((t) => t.id === card.id)!;
         setText(
           card.line,

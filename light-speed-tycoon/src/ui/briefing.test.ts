@@ -373,7 +373,7 @@ describe('the header and the headline', () => {
     const b = briefingOf(120);
     expect(summaryHeadline({ ...b, story: 'earned' })).toEqual({ text: 'You earned more than you spent', tone: null, health: null });
     expect(summaryHeadline({ ...b, story: 'building' })).toEqual({ text: "You spent more than you earned, because you're building", tone: null, health: null });
-    expect(summaryHeadline({ ...b, story: 'billsShort' })).toEqual({ text: "Your bills don't cover your running costs yet", tone: 'warn', health: null });
+    expect(summaryHeadline({ ...b, story: 'billsShort' })).toEqual({ text: "Customer bills don't cover your running costs yet", tone: 'warn', health: null });
     expect(STORY_HEADLINE.earned).toBe('You earned more than you spent');
     // The real briefing's story picks one of them.
     expect(summaryView(b).headline.text).toBe(b.story === 'bank' ? summaryHeadline(b).text : STORY_HEADLINE[b.story as Exclude<typeof b.story, 'bank'>]);
@@ -504,7 +504,7 @@ describe('money in and money out', () => {
     expect(building.note).toBe(`${formatMoney(1_040)} per home passed, target ${formatMoney(CPP_TARGET)}`);
     expect(cppWords(1_040, CPP_TARGET)).toBe(building.note);
     expect(cppWords(null, CPP_TARGET)).toBe(`No homes passed yet, target ${formatMoney(CPP_TARGET)} each`);
-    expect(loans.sub).toBe('paying back and interest');
+    expect(loans.sub).toBe('loan payback and interest');
     expect(running.note).toBeNull();
     expect(loans.note).toBeNull();
     // Running the business lists the overhead's three lines first, then payroll, pole rent, marketing, repairs.
@@ -577,7 +577,7 @@ describe('the cash card', () => {
     const short = card({ change: -9_000, paceMonths: 12, building: true, withoutBuilding: -3_000 }, { story: 'billsShort' });
     expect(short.lines.map(wordsText)).toEqual([
       'At this pace your cash lasts about 12 months.',
-      `Your bills don't cover your running costs yet: even without building you'd have lost ${formatMoney(3_000)} this month.`,
+      `Customer bills don't cover your running costs yet: even without building you'd have lost ${formatMoney(3_000)} this month.`,
     ]);
     const quarter = card({ change: -4_000, paceMonths: null, building: true, withoutBuilding: 2_000 }, { story: 'building', span: 3 });
     expect(wordsText(quarter.lines[0]!)).toMatch(/ this quarter\.$/);
@@ -634,7 +634,7 @@ describe('the month at a glance', () => {
     expect(built.flags).toMatchObject([{ pic: 'digger', text: 'Building', detail: STORY_HEADLINE.building }]);
     const short = monthLook(month(-4_000, { story: 'billsShort' }));
     expect(short).toMatchObject({ mood: 'worried', tone: 'bad' });
-    expect(short.flags[0]).toMatchObject({ text: 'Bills too low', detail: STORY_HEADLINE.billsShort });
+    expect(short.flags[0]).toMatchObject({ text: 'Revenue too low', detail: STORY_HEADLINE.billsShort });
     // Cash that only rose because it was borrowed is not good news.
     expect(monthLook(month(4_000, { money: money({ bills: 1_000, borrowed: 9_000 }, { running: { payroll: 6_000 } }) })).tone).toBe('plain');
     expect(monthLook(month(0))).toMatchObject({ change: formatMoney(0), direction: 'flat', tone: 'plain', mood: 'friendly' });

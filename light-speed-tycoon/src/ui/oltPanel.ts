@@ -14,6 +14,7 @@ import type { News } from './events';
 import { formatMoney, formatNumber, formatStage, plural } from './format';
 import { creditHint, fundsOf } from './funding';
 import { cashMeterEl, dotsEl, factEl, pic, portsMeterEl, shortProblem } from './glance';
+import { annotateTerms, closeTermPopover } from './glossary';
 import { ICONS } from './icons';
 import { detailsEl, ignoreOpeningTap, revealWhenOpened } from './mapPanel';
 import './smallPanels.css';
@@ -93,7 +94,7 @@ export class OltPanel {
     ]);
     const body = el('div', { class: 'olt-body' }, [
       this.dots,
-      el('p', { class: 'olt-what', text: 'Every splitter in a cabinet uses one port.' }),
+      el('p', { class: 'olt-what' }, annotateTerms('Every splitter in a cabinet uses one PON port.')),
       this.button,
       this.cashAfter,
       this.blocked.root,
@@ -136,6 +137,7 @@ export class OltPanel {
   }
 
   close(): void {
+    closeTermPopover();
     this.root.hidden = true;
   }
 

@@ -36,7 +36,7 @@ const frequencyChoice = (sheet: Locator) => sheet.getByRole('radiogroup', { name
 const chosenFrequency = (sheet: Locator) => frequencyChoice(sheet).locator('input:checked');
 /** The first view's word budget (it was 131 words). */
 const WORDS_MAX = 60;
-const HEADLINES = /^(You earned more than you spent|You spent more than you earned, because you're building|Your bills don't cover your running costs yet|The bank [^.]+)\. /;
+const HEADLINES = /^(You earned more than you spent|You spent more than you earned, because you're building|Customer bills don't cover your running costs yet|The bank [^.]+)\. /;
 /** Price 1 Gig 30% over the market (test-only state through a real command): the advisor's pricing tip fires at every close. */
 const overprice = (page: Page) =>
   page.evaluate(() => {

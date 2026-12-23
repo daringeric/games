@@ -161,7 +161,7 @@ export function spanPanelModel(state: GameState, spanId: SpanId): SpanPanelModel
   const outage = outageText(state, span);
   if (outage) status.push({ tone: 'danger', text: outage, short: `Down for ${plural(span.outage?.daysLeft ?? 0, 'day')}` });
   const rebuilding = rebuildText(span);
-  if (rebuilding) status.push({ tone: 'info', text: `Being rebuilt underground: ${rebuilding.toLowerCase()}. The aerial cable serves until then.`, short: `Going under: ${plural(Math.max(0, span.conversion?.stageDaysLeft ?? 0), 'day')}` });
+  if (rebuilding) status.push({ tone: 'info', text: `Being rebuilt underground: ${rebuilding.toLowerCase()}. The aerial cable serves until then.`, short: `Burying: ${plural(Math.max(0, span.conversion?.stageDaysLeft ?? 0), 'day')}` });
 
   const risk = [riskRow('aerial', stormRisk(state, segment, 'aerial'), span.method), riskRow('underground', stormRisk(state, segment, 'underground'), span.method)];
 
@@ -268,7 +268,7 @@ export class SpanPanel {
     const riskTable = el('table', { class: 'span-risk', attrs: { 'data-testid': 'span-risk' } }, [
       el('thead', {}, [
         el('tr', {}, [
-          el('th', { text: 'As', attrs: { scope: 'col' } }),
+          el('th', { text: 'Method', attrs: { scope: 'col' } }),
           el('th', { text: 'Outages', attrs: { scope: 'col' } }),
           el('th', { text: 'Days out', attrs: { scope: 'col' } }),
           el('th', { text: 'Repairs', attrs: { scope: 'col' } }),

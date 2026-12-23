@@ -676,7 +676,7 @@ test('the span panel shows a span’s storm exposure and rebuilds it underground
   expect(after.cost).toBe(quote.cost0 + after.conversionCost);
   await expect(page.locator('.toast-ok').last()).toContainText(`Underground rebuild ordered on ${live.name}`);
   // The panel follows: the rebuild is under way, the button can't order a second one.
-  await expect(panel.getByTestId('span-info')).toContainText('Going under');
+  await expect(panel.getByTestId('span-info')).toContainText('Burying');
   await expect(panel.getByTestId('span-info')).toContainText('Being rebuilt underground');
   await expect(button).toBeDisabled();
   await expect(button).toBeHidden();

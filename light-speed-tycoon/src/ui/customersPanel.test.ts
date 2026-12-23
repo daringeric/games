@@ -358,16 +358,16 @@ describe('support level and referral credits', () => {
       current: false,
       price: `${formatMoney(SUPPORT_LEVELS.great.costPerSub)} a customer a month`,
       effect: `${formatMoney(700)} a month for your 100 customers. About 1 cancels a month; 90 happy.`,
-      verdict: `Better than now by about ${roughMoney(1_234)} over ${horizonWords(SUPPORT_QUOTE_MONTHS)}.`,
+      verdict: `Brings in about ${roughMoney(1_234)} more over ${horizonWords(SUPPORT_QUOTE_MONTHS)}.`,
     });
-    expect(supportOption('good', 100, sq({ level: 'basic', netValue: -420, pays: false })).verdict).toBe(`Worse than now by about ${roughMoney(420)} over ${horizonWords(SUPPORT_QUOTE_MONTHS)}.`);
+    expect(supportOption('good', 100, sq({ level: 'basic', netValue: -420, pays: false })).verdict).toBe(`Costs about ${roughMoney(420)} more than it brings in over ${horizonWords(SUPPORT_QUOTE_MONTHS)}.`);
     // Round 4c/4d fix: the support quote looks three years ahead, and the verdict says so.
     expect(horizonWords(SUPPORT_QUOTE_MONTHS)).toBe('three years');
     expect(horizonWords(CUSTOMER_QUOTE_MONTHS)).toBe('a year');
     expect(supportOption('great', 100, sq()).verdict).toBe('Your level now.');
     expect(supportOption('great', 100, sq()).current).toBe(true);
     expect(supportOption('good', 100, sq({ cancellationsPerMonth: 3.2 })).effect).toContain('About 3 cancel a month');
-    expect(supportOption('good', 100, sq({ cancellationsPerMonth: 0.2 })).effect).toContain('Less than one cancel a month');
+    expect(supportOption('good', 100, sq({ cancellationsPerMonth: 0.2 })).effect).toContain('Less than one cancels a month');
     expect(supportOption('good', 100, sq({ cancellationsPerMonth: 0 })).effect).toContain('Hardly anyone cancels');
     expect(supportOption('good', 0, sq({ costPerMonth: 0, netValue: 0 }))).toMatchObject({ effect: 'No customers yet, so it costs nothing today.', verdict: `About the same as now over ${horizonWords(SUPPORT_QUOTE_MONTHS)}.` });
   });
@@ -406,7 +406,7 @@ describe('support level and referral credits', () => {
       forecast: `About 3 referrals a month, about ${roughMoney(3.2 * 2 * REFERRAL_CREDIT)} a month in credits: about 1 more customer a month (about ${formatMoney(145)} each).`,
       verdict: `Turning them on: worth about ${roughMoney(480)} over ${horizonWords()}.`,
     });
-    expect(referralLines(true, rq({ netValue: -300, pays: false })).verdict).toBe(`Keeping them on: costs about ${roughMoney(300)} more than it brings over ${horizonWords()}.`);
+    expect(referralLines(true, rq({ netValue: -300, pays: false })).verdict).toBe(`Keeping them on: costs about ${roughMoney(300)} more than it brings in over ${horizonWords()}.`);
     expect(referralLines(true, rq({ netValue: 10 })).verdict).toBe(`Keeping them on: about break-even over ${horizonWords()}.`);
     expect(referralLines(false, rq({ referralsPerMonth: 0, costPerMonth: 0, extraPerMonth: 0, costPerCustomer: null })).forecast).toBe(
       'Hardly any referrals expected now, so credits would cost little and bring few customers.',
@@ -415,12 +415,12 @@ describe('support level and referral credits', () => {
     // Fewer extra customers than the count's floor: never "no more customers a month (about $987 each)".
     for (const extraPerMonth of [0.011, 0.03, 0.05]) {
       const few = referralLines(false, rq({ referralsPerMonth: 0.6, costPerMonth: 30, extraPerMonth, costPerCustomer: Math.round(30 / extraPerMonth) }));
-      expect(few.forecast).toBe(`About 1 referral a month, about ${roughMoney(30)} a month in credits: hardly any of them extra.`);
+      expect(few.forecast).toBe(`About 1 referral a month, about ${roughMoney(30)} a month in credits: almost all would have joined anyway.`);
       expect(few.forecast).not.toMatch(/no more customers|each\)/);
     }
     // A few dollars of credits never round to "about $0".
     expect(referralLines(false, rq({ referralsPerMonth: 0.07, costPerMonth: 3.7, extraPerMonth: 0.01, costPerCustomer: 370 })).forecast).toBe(
-      'Less than one referral a month, a few dollars a month in credits: hardly any of them extra.',
+      'Less than one referral a month, a few dollars a month in credits: almost all would have joined anyway.',
     );
     const { state } = litTown();
     const real = referralLines(state.customers.referrals, quoteReferrals(state, true));

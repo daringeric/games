@@ -205,7 +205,7 @@ export function operationsRows(report: MonthlyReport): ReportRow[] {
   const ops = report.ops ?? null;
   const count = (n: number | undefined) => (ops ? formatNumber(n ?? 0) : DASH);
   const outageDetail = ops
-    ? [plural(ops.storms, 'storm'), ...(ops.spansDamaged > 0 ? [`${plural(ops.spansDamaged, 'span')} damaged`] : []), `${formatNumber(ops.outageChurn)} cancelled`].join(', ')
+    ? [plural(ops.storms, 'storm'), ...(ops.spansDamaged > 0 ? [`${plural(ops.spansDamaged, 'span')} damaged`] : []), `${formatNumber(ops.outageChurn)} canceled`].join(', ')
     : null;
   return [
     {
@@ -228,11 +228,11 @@ export function operationsRows(report: MonthlyReport): ReportRow[] {
     },
     {
       key: 'priceChurn',
-      label: 'Cancelled after a price rise',
+      label: 'Canceled after a price rise',
       value: count(ops?.priceChurn),
       tone: null,
       detail: null,
-      hint: 'Customers who cancelled at this close because their price stepped up (a price lock or intro promo ending, or a move off a retired tier)',
+      hint: 'Customers who canceled at this close because their price stepped up (a price lock or intro promo ending, or a move off a retired tier)',
       quiet: !ops || ops.priceChurn === 0,
     },
     {
@@ -249,7 +249,7 @@ export function operationsRows(report: MonthlyReport): ReportRow[] {
       label: 'Cable company promos',
       value: count(ops?.incumbentPromos),
       tone: null,
-      detail: ops && ops.incumbentPromos > 0 ? `${formatNumber(ops.incumbentChurn)} cancelled` : null,
+      detail: ops && ops.incumbentPromos > 0 ? `${formatNumber(ops.incumbentChurn)} canceled` : null,
       hint: 'Areas where the cable company ran a promo this month, and your customers it took',
       quiet: !ops || (ops.incumbentPromos === 0 && ops.incumbentChurn === 0),
     },

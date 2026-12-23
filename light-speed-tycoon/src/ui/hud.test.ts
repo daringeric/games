@@ -233,7 +233,7 @@ describe('HUD chips, round 4', () => {
   });
 
   it('calls the run-rate MRR, distinct from the Bank\'s lending ARR', () => {
-    expect(MRR_TIP).toMatch(/^MRR \(monthly run-rate\)/);
+    expect(MRR_TIP).toMatch(/^MRR \(monthly recurring revenue\)/);
     expect(MRR_TIP).toContain('lending ARR');
     expect(MRR_TIP).not.toMatch(/annual recurring revenue/i);
   });

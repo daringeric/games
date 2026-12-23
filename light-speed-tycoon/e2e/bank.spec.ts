@@ -974,7 +974,7 @@ test('a frozen line shows the sweep and the countdown, then what falls due once 
   const frozen = bank.getByTestId('bank-frozen');
   await expect(frozen).toBeVisible();
   await expect(bank.getByTestId('bank-frozen-last')).toHaveText(`Last time it took ${money(sweep)}, at the ${formatMonth(last.year, last.month)} close.`);
-  await expect(bank.getByTestId('bank-frozen-countdown')).toContainText(`the bank asks for every loan back in ${left} months`);
+  await expect(bank.getByTestId('bank-frozen-countdown')).toContainText(`the bank calls every loan in ${left} months`);
   await expect(bank.getByTestId('bank-frozen-sweep')).toContainText(/the bank takes about \$[\d,]+ of your spare cash to pay down what you owe\.|none is expected at the next close\./);
   // The sweep notice can be reread in the Bank's messages.
   await disclose(bank.getByTestId('bank-messages'));

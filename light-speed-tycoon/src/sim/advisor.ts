@@ -1097,7 +1097,7 @@ function paymentShortRule(state: GameState, r: Readings): AdvicePlan | null {
   const close = closeLabel(r.closeDay());
   const short = service - projected;
   const lead =
-    `The ${close} close owes about ${money(service)} in loan payments, but cash there is projected at ${money(projected)}: ` +
+    `About ${money(service)} in loan payments is due on ${close}, while cash is projected at ${money(projected)}: ` +
     `${money(short)} short.`;
   // The month's outflows to the close as the "cost": the hint's shortfall is then the payment + cushion - projected cash.
   let funding = fundingOf(fundingHint(state, Math.max(0, state.finance.cash - projected)));
@@ -1273,7 +1273,7 @@ function covenantCureRule(state: GameState, r: Readings): AdvicePlan | null {
       title = [`Pay back all ${money(option.amount)} you owe`, 'Pay back everything you owe'];
       commands = repayAllCommands(state);
       why = !inTime
-        ? ['Only paying back everything you owe stops the bank asking for every loan back.', 'Only paying back everything stops the bank asking for it.']
+        ? ['Only paying back everything you owe stops the bank from calling every loan.', 'Only paying back everything stops the bank from calling them.']
         : [`You fail the bank's checks, and paying back everything you owe clears them.`];
     } else if (option.kind === 'repayCredit') {
       title = [`Pay back ${money(option.amount)} of emergency cash`, 'Pay back emergency cash'];
@@ -1300,11 +1300,11 @@ function covenantCureRule(state: GameState, r: Readings): AdvicePlan | null {
     ? "Beyond the borrowing suggested above (it covers the payment and stays inside the bank's limits), hold off on new borrowing and keep your profit growing"
     : 'Hold off on new borrowing and keep your profit growing';
   const detail =
-    `At today's figures ${checksInWords(m)}: you pass the bank's checks, but only just, and a weak month or more borrowing would fail them at the ${close} close. ` +
+    `At today's figures ${checksInWords(m)}: you barely pass the bank's checks, and a weak month or more borrowing would fail them at the ${close} close. ` +
     `${hold}; paying back debt widens the margin.`;
   const why: Wording = r.claims.newDebt
-    ? [`You pass the bank's checks only just: borrow nothing beyond the payment above.`]
-    : [`You pass the bank's checks only just: hold off on new borrowing.`];
+    ? [`You barely pass the bank's checks: borrow nothing beyond the payment above.`]
+    : [`You barely pass the bank's checks: hold off on new borrowing.`];
   return plan(makeAdvice('covenantCure', ADVICE_PRIORITY.covenantCureAtRisk, "Keep clear of the bank's limits", why, BANK, 'covenantCure', { detail }));
 }
 
@@ -1347,7 +1347,7 @@ function frozenSweepRule(state: GameState, r: Readings): AdvicePlan | null {
       ? 'The bank asks for every loan back next month'
       : `Get back to borrowing within ${months(left)}`;
   const why: Wording = !canCure
-    ? ['Too little time is left to get borrowing back: only paying back everything stops the bank.', 'Only paying back everything stops the bank asking.']
+    ? ['Too little time is left to get borrowing back: only paying back everything stops the bank.', 'Only paying back everything stops the bank from calling.']
     : left <= 0
       ? ['The bank asks for every loan back at the next month close unless you pay back what you owe.']
       : [
@@ -1630,7 +1630,7 @@ function addOltCardRule(state: GameState, r: Readings): AdvicePlan | null {
   const priority = needer ? ADVICE_PRIORITY.addOltCardNeeded : ADVICE_PRIORITY.addOltCardNearlyFull;
   const commands: Command[] = paid ? [...paid.commands, { type: 'addOltCard' }] : [];
   const situation = needer
-    ? 'A cabinet needs a port at the central office and none is free'
+    ? 'A cabinet needs a port at the central office and none are free'
     : free <= 0
       ? 'The central office has no free port for new cabinets'
       : `${groupThousands(used)} of the ${groupThousands(olt.ponPorts)} ports at the central office are in use`;
@@ -2137,10 +2137,10 @@ function lineupRule(state: GameState, r: Readings): AdvicePlan | null {
   const who =
     fixed.length > 0
       ? `no plan suits the ${fixed.map((d) => SEGMENT_WORDS[d.segment] ?? d.segment).join(' and ')} households (${pct(share)} of homes): their price limit is below every tier you offer, so they never sign up`
-      : 'the price-conscious households find every tier you offer dearer than they like, so far fewer of them sign up';
+      : 'the price-conscious households find every tier you offer pricier than they like, so far fewer of them sign up';
   const detail =
     `With ${names} not offered, ${who}. Offering ${prices} again lifts your target take rate for homes from ${pct(takeNow)} to ${pct(takeNext)}` +
-    `${more > 0 ? `: about ${count(more, 'more home', 'more homes')} of those you pass` : ''}. Customers on the dearer tiers keep their plans.`;
+    `${more > 0 ? `: about ${count(more, 'more home', 'more homes')} of those you pass` : ''}. Customers on the pricier tiers keep their plans.`;
   const offer = `offer ${first.name} at ${money(marketPrice(first.id))} again`;
   const why: Wording =
     fixed.length > 0
@@ -3375,7 +3375,7 @@ function mixMove(state: GameState, r: Readings): AdvicePlan | null {
   const to = channelSpec(good.channel).name.toLowerCase();
   const dear = poor.average?.costPerCustomer ?? null;
   const cheap = money(good.average?.costPerCustomer ?? 0);
-  const brought = dear === null ? `${capitalize(from)} signed up hardly anyone; ${to} brought customers at ${cheap} each.` : `A customer costs ${money(dear)} by ${from}, ${cheap} by ${to}.`;
+  const brought = dear === null ? `${capitalize(from)} barely signed anyone up; ${to} brought customers at ${cheap} each.` : `Customers cost ${money(dear)} with ${from} versus ${cheap} with ${to}.`;
   const why: Wording = [brought, 'One kind of marketing works better here than another.'];
   const detail =
     `${brought} ` +
@@ -3423,7 +3423,7 @@ function growCustomersRule(state: GameState, r: Readings): AdvicePlan | null {
     const vs = growth.build && growth.build !== best && growth.build.costPerCustomer !== null ? `, cheaper than new fiber at about ${money(growth.build.costPerCustomer)} per customer` : '';
     const alternatives = others.length > 0 ? ` Next best: ${others.join('; ')}.` : '';
     const detail =
-      `${lead} (${groupThousands(signed.units)} of the ${groupThousands(signed.passings)} homes you pass; about ${groupThousands(Math.round(signed.target))} would at your prices). ` +
+      `${lead} (${groupThousands(signed.units)} of the ${groupThousands(signed.passings)} homes you pass; about ${groupThousands(Math.round(signed.target))} would sign up at your prices). ` +
       `${capitalize(optionPhrase(state, best))}${vs}.${alternatives}`;
     const n = aboutHomes(best.customers);
     let title: Wording;
@@ -3483,9 +3483,9 @@ function growCustomersRule(state: GameState, r: Readings): AdvicePlan | null {
   const mature = r.mature();
   const detail =
     `${lead} (${groupThousands(signed.units)} of the ${groupThousands(signed.passings)} homes you pass). Homes switch over months as they hear of you and their neighbors sign up, ` +
-    `so the bills grow on their own; signed up to their target, your streets would bring in about ${money(mature)} a month after running costs. ` +
+    `so customer bills grow on their own; signed up to their target, your streets would bring in about ${money(mature)} a month after running costs. ` +
     'The Customers panel shows why the rest have not switched and what each lever would do.';
-  const why: Wording = [`${lead}: more customers is how you stop burning cash.`, 'More customers is how you stop burning cash.'];
+  const why: Wording = [`${lead}: signing up more customers stops the burn.`, 'Signing up more customers is how you stop burning cash.'];
   return plan(makeAdvice('growCustomers', ADVICE_PRIORITY.growCustomersHint, 'Sign up more homes on your streets', why, CUSTOMERS, ADVICE_KEYS.growCustomers('hint'), { detail }));
 }
 

@@ -77,7 +77,7 @@ export function ponStatus(state: GameState): PonStatus {
   return {
     text: `PON ${formatNumber(used)}/${formatNumber(ports)}`,
     level,
-    tip: `OLT PON ports in use: ${formatNumber(used)} of ${formatNumber(ports)}. Every splitter uses one.${advice}`,
+    tip: `OLT PON ports in use: ${formatNumber(used)} of ${formatNumber(ports)} (laser ports at your central office — every cabinet splitter uses one).${advice}`,
   };
 }
 
@@ -101,8 +101,8 @@ export function cppStatus(state: GameState): CppStatus | null {
     text: formatMoney(cpp),
     band: cppBand(cpp),
     tip:
-      `Cost per passing: ${formatMoney(cpp)} of cable, cabinets and splitters per home passed ` +
-      `(${formatMoney(state.finance.capex.osp)} over ${plural(passings, 'passing')}). ` +
+      `Cost per passing: ${formatMoney(cpp)} in outside plant (cable, cabinets and splitters) per home your live fiber can serve ` +
+      `(${formatMoney(state.finance.capex.osp)} across ${plural(passings, 'passing')}). ` +
       `Target ${formatMoney(CPP_TARGET)}: green at or under it, amber up to ${formatMoney(CPP_TARGET * CPP_AMBER_MULTIPLIER)}, red above.`,
   };
 }
@@ -257,8 +257,8 @@ export function runwayHint(state: GameState): string {
 
 /** The MRR chip's tooltip: what the figure is, and that the Bank lends on a different one. */
 export const MRR_TIP =
-  'MRR (monthly run-rate): what your subscribers pay per month at today’s prices, price locks included. ' +
-  'The Bank lends on a different figure, lending ARR: your trailing months’ revenue, smoothed.';
+  'MRR (monthly recurring revenue): what your customers pay per month at today’s prices, price locks included. ' +
+  'The Bank lends against lending ARR: your recent months’ annualized revenue, smoothed.';
 
 export interface HudActions {
   pricing(): void;
@@ -541,7 +541,7 @@ export class Hud {
     setText(this.building, formatNumber(permitting + constructing));
     const busy = permitting + constructing > 0;
     this.root.classList.toggle('idle', !busy);
-    const tip = `${formatNumber(permitting)} permitting, ${formatNumber(constructing)} with crews on site${busy ? '. Click to watch' : ''}`;
+    const tip = `${formatNumber(permitting)} permitting, ${formatNumber(constructing)} with crews on site${busy ? '. Select to watch' : ''}`;
     if (this.buildingChip.title !== tip) this.buildingChip.title = tip;
     if (this.buildingChip.disabled === busy) this.buildingChip.disabled = !busy;
   }

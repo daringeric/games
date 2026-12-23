@@ -1534,7 +1534,7 @@ describe('price steps at the close', () => {
       const notices = state.notices.filter((n) => n.kind === 'priceStep');
       expect(notices).toHaveLength(1);
       expect(notices[0]!.message).toContain(`Prices stepped up for ${units.toLocaleString('en-US')} subscribers`);
-      expect(notices[0]!.message).toContain(`at the Feb 2027 close: ${close.priceChurn} cancelled.`);
+      expect(notices[0]!.message).toContain(`at the Feb 2027 close: ${close.priceChurn} canceled.`);
     }
     expect(stepShare('notice')).toBe(1);
     expect(stepShare('grandfather')).toBe(GRANDFATHER_STEP_SHARE);
@@ -1709,7 +1709,7 @@ describe('tier retirement', () => {
     expect(downClose.churned).toBe(down.units - subscriberUnits(down.state));
     const notice = down.state.notices.find((n) => n.kind === 'tierRetired')!;
     expect(notice.message).toBe(
-      `2 Gig is no longer offered: ${downClose.tierMoves.toLocaleString('en-US')} of its ${down.units.toLocaleString('en-US')} subscribers moved to 1 Gig at the Feb 2027 close and ${downClose.priceChurn} cancelled.`,
+      `2 Gig is no longer offered: ${downClose.tierMoves.toLocaleString('en-US')} of its ${down.units.toLocaleString('en-US')} subscribers moved to 1 Gig at the Feb 2027 close and ${downClose.priceChurn} canceled.`,
     );
     expect(noticesOf(down.state, 'tierRetired')).toBe(1);
 

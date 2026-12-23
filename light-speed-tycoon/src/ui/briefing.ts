@@ -308,7 +308,7 @@ export function summaryKicker(b: Pick<Briefing, 'report' | 'span' | 'label'>, co
 export const STORY_HEADLINE: Readonly<Record<Exclude<BriefingStory, 'bank'>, string>> = {
   earned: 'You earned more than you spent',
   building: "You spent more than you earned, because you're building",
-  billsShort: "Your bills don't cover your running costs yet",
+  billsShort: "Customer bills don't cover your running costs yet",
 };
 
 /** The bank's health as the summary words it (the same words as the Bank and the HUD chip: ui/health.ts). */
@@ -407,7 +407,7 @@ export const MONEY_LINE_SHORT: Readonly<Record<MoneyLineKey, string>> = {
   install: 'installs',
   refund: 'refunds',
   interest: 'interest',
-  principal: 'paying back',
+  principal: 'loan payback',
 };
 
 /**
@@ -671,12 +671,12 @@ export function cashCard(b: Pick<Briefing, 'cash' | 'money' | 'story' | 'span'>)
       lines.push([{ text: "Building is your choice: without it you'd have made " }, { text: formatMoney(cash.withoutBuilding), strong: true }, { text: ` this ${period}.` }]);
     } else if (cash.withoutBuilding < 0) {
       lines.push([
-        { text: "Your bills don't cover your running costs yet: even without building you'd have lost " },
+        { text: "Customer bills don't cover your running costs yet: even without building you'd have lost " },
         { text: formatMoney(-cash.withoutBuilding), strong: true },
         { text: ` this ${period}.` },
       ]);
     } else {
-      lines.push([{ text: "Without building you'd have just broken even: your bills only just cover your running costs." }]);
+      lines.push([{ text: "Without building you'd have just broken even: customer bills barely cover your running costs." }]);
     }
   }
   return { headline, left, direction, lines };
@@ -974,7 +974,7 @@ export function monthLook(b: Pick<Briefing, 'cash' | 'money' | 'story' | 'span'>
   else if (flags.length > 0) {
     // The payment is the news.
   } else if (b.story === 'building') flags.push({ pic: 'digger', text: 'Building', tone: 'warn', detail: headline.text });
-  else if (b.story === 'billsShort') flags.push({ pic: 'people', text: 'Bills too low', tone: 'warn', detail: headline.text });
+  else if (b.story === 'billsShort') flags.push({ pic: 'people', text: 'Revenue too low', tone: 'warn', detail: headline.text });
   const alarming = trouble.some((t) => t !== 'bank') || health.tone === 'danger';
   return {
     mood: alarming ? 'alarmed' : trouble.length > 0 || b.story === 'billsShort' || b.story === 'bank' ? 'worried' : b.story === 'building' ? 'explaining' : cash.change > 0 ? 'delighted' : 'friendly',
@@ -1271,7 +1271,7 @@ function forwardRows(b: Briefing): ForwardRow[] {
     {
       key: 'runway',
       label: 'Cash lasts',
-      value: f.runwayMonths === null ? 'Not falling' : runwayPhrase(f.runwayMonths),
+      value: f.runwayMonths === null ? 'Not burning cash' : runwayPhrase(f.runwayMonths),
       detail: f.runwayMonths === null ? null : 'at what running the business costs each month',
       tone: f.runwayMonths === null ? null : f.runwayMonths <= 2 ? 'danger' : f.runwayMonths <= 6 ? 'warn' : null,
     },
@@ -1290,7 +1290,7 @@ function forwardRows(b: Briefing): ForwardRow[] {
       key: 'acceleration',
       label: 'Loans called',
       value: `everything due within ${plural(f.accelerationClosesLeft, 'close')}`,
-      detail: 'a close that cannot pay ends the game',
+      detail: 'if you cannot pay at month end, the game ends',
       tone: 'danger',
     });
   }

@@ -325,16 +325,16 @@ describe('round-4 report rows', () => {
     const o = ops({ outageUnitDays: 340, storms: 2, spansDamaged: 3, outageChurn: 4, priceChurn: 6, tierMoves: 21, incumbentPromos: 1, incumbentChurn: 5, repairs: 7_300 });
     const r = report(o, { repair: -7_300 });
     const rows = reportRows(r);
-    expect(row(rows, 'outages')).toMatchObject({ value: '340 customer-days', detail: '2 storms, 3 spans damaged, 4 cancelled', quiet: false });
+    expect(row(rows, 'outages')).toMatchObject({ value: '340 customer-days', detail: '2 storms, 3 spans damaged, 4 canceled', quiet: false });
     expect(row(rows, 'priceChurn')).toMatchObject({ value: '6', quiet: false });
     expect(row(rows, 'tierMoves')).toMatchObject({ value: '21', quiet: false });
-    expect(row(rows, 'incumbentPromos')).toMatchObject({ value: '1', detail: '5 cancelled', quiet: false });
+    expect(row(rows, 'incumbentPromos')).toMatchObject({ value: '1', detail: '5 canceled', quiet: false });
     expect(row(rows, 'outageCredits')).toMatchObject({ value: '$0', quiet: true });
     for (const r2 of rows) expect(`${r2.value} ${r2.detail ?? ''}`).not.toMatch(/NaN|undefined|null|Infinity/);
     // The repairs are a running cost in the books' money out.
     expect(booksMoney(r).line('repair')).toMatchObject({ label: 'Storm and dig-in repairs', value: formatMoney(7_300) });
     // Spans damaged without an outage (a dig-in on an empty street) still show.
-    expect(row(reportRows(report(ops({ spansDamaged: 1 }))), 'outages')).toMatchObject({ detail: '0 storms, 1 span damaged, 0 cancelled', quiet: false });
+    expect(row(reportRows(report(ops({ spansDamaged: 1 }))), 'outages')).toMatchObject({ detail: '0 storms, 1 span damaged, 0 canceled', quiet: false });
   });
 
   it('shows the outage credits (billing not charged for outage days) right after the outages, quiet when $0', () => {

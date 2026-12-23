@@ -498,7 +498,7 @@ export function borrowBlocked(maxAmount: number, health: Pick<BankHealth, 'level
   if (health.called) return "The bank has asked for every loan back, so it won't lend more until it's all repaid.";
   if (health.level === 'frozen') return "No more borrowing for now: the bank won't lend again until it moves you back a step.";
   if (health.metrics.arr <= 0) return 'The bank lends once customers are paying you: sign up customers first.';
-  return `You've borrowed all the bank will lend against your bills for now (the smallest loan is ${formatMoney(TERM_LOAN_MIN)}).`;
+  return `You've borrowed all the bank will lend against customer bills for now (the smallest loan is ${formatMoney(TERM_LOAN_MIN)}).`;
 }
 
 /**
@@ -701,7 +701,7 @@ export function creditView(offer: CreditOffer, health: Pick<BankHealth, 'level' 
 /** "Limit 0.5× your lending ARR (...)": where the limit comes from, for the line's rate disclosure. */
 export function creditLimitNote(offer: Pick<CreditOffer, 'limit' | 'arr'>): string {
   if (offer.limit <= 0) return '';
-  return `The limit is ${formatMultiple(CREDIT_LIMIT_ARR_MULTIPLE)} your yearly bills as the bank counts them (lending ARR, ${formatMoney(offer.arr)} a year), set again at each month close.`;
+  return `The limit is ${formatMultiple(CREDIT_LIMIT_ARR_MULTIPLE)} yearly customer bills as the bank counts them (lending ARR, ${formatMoney(offer.arr)} a year), set again at each month close.`;
 }
 
 /**
@@ -882,7 +882,7 @@ export function frozenView(info: FrozenInfo): FrozenView | null {
           key: 'called',
           text: `The bank has asked for every loan back: ${formatMoney(info.owed)} in all, due ${left <= 1 ? 'at the next month close' : `over the next ${left} month closes`}.`,
         },
-        { key: 'end', text: "If a month close can't pay what's due, the game ends. Paying back early still works." },
+        { key: 'end', text: "If you can't pay what's due at month end, the game ends. Paying back early still works." },
         ...sweep,
       ],
       due: info.called.map((amount, i) => `${formatDate(closeDayAfter(info.day, i + 1))}: about ${formatMoney(amount)}`),
@@ -893,7 +893,7 @@ export function frozenView(info: FrozenInfo): FrozenView | null {
   const countdown =
     left <= 0
       ? "If you're still over a limit at the next month close, the bank asks for every loan back."
-      : `If you're still over a limit, the bank asks for every loan back in ${plural(left, 'month')} (at the ${formatDate(closeDayAfter(info.day, left))} close), due within ${plural(ACCELERATION_CLOSES, 'month')}.`;
+      : `If you're still over a limit, the bank calls every loan in ${plural(left, 'month')} (on ${formatDate(closeDayAfter(info.day, left))}), with ${plural(ACCELERATION_CLOSES, 'month')} after that to pay them off.`;
   return { tone: left <= ACCELERATION_WARNING_CLOSES ? 'danger' : 'warn', items: [...sweep, { key: 'countdown', text: countdown }], due: [] };
 }
 

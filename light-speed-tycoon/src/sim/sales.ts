@@ -1683,8 +1683,8 @@ export function closeSalesMonth(state: GameState, rng: Rng, daysInMonth: number,
       const of = tally.units === 1 ? 'its 1 subscriber' : `${groupThousands(moved)} of its ${plural(tally.units, 'subscriber', 'subscribers')}`;
       const message =
         tally.units === 1
-          ? `${name} is no longer offered: its 1 subscriber ${moved === 1 ? `moved to ${toName}` : 'cancelled instead of moving'} at the ${label} close.`
-          : `${name} is no longer offered: ${of} moved to ${toName} at the ${label} close and ${groupThousands(tally.cancelled)} cancelled.`;
+          ? `${name} is no longer offered: its 1 subscriber ${moved === 1 ? `moved to ${toName}` : 'canceled instead of moving'} at the ${label} close.`
+          : `${name} is no longer offered: ${of} moved to ${toName} at the ${label} close and ${groupThousands(tally.cancelled)} canceled.`;
       postNotice(state, 'tierRetired', message);
     }
   }
@@ -1753,7 +1753,7 @@ export function closeSalesMonth(state: GameState, rng: Rng, daysInMonth: number,
     postNotice(
       state,
       'priceStep',
-      `Prices stepped up for ${plural(stepUnits, 'subscriber', 'subscribers')} ${stepWhy(stepReasons)} at the ${label} close: ${groupThousands(stepCancelled)} cancelled.`,
+      `Prices stepped up for ${plural(stepUnits, 'subscriber', 'subscribers')} ${stepWhy(stepReasons)} at the ${label} close: ${groupThousands(stepCancelled)} canceled.`,
     );
   }
   // Round 4c/4d: remember the price steps (after the draws: the happiness factor counts from the next close on).

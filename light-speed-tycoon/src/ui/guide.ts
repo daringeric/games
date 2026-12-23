@@ -37,6 +37,7 @@ import type { Sheet } from './confirm';
 import { el, icon } from './dom';
 import { formatMoney, formatNumber } from './format';
 import { pic } from './glance';
+import { annotateTerms, closeTermPopover } from './glossary';
 import { ICONS } from './icons';
 import type { PictureId } from './pictures';
 import { toy } from './toys';
@@ -99,21 +100,21 @@ export function guidePages(by: { touch: boolean; narrow: boolean }): GuidePage[]
         { look: { pic: 'house' }, name: 'Homes', text: 'Can buy' },
         { look: { pic: 'houseCustomer' }, name: 'Customers', text: 'Pay each month' },
       ],
-      note: 'Leave one out and the homes after it stay dark.',
+      note: `Leave one out and the homes after it stay dark. ${click} any underlined fiber term to see what it means.`,
     },
     {
       id: 'cable',
       name: 'Run cable',
       title: 'Run cable out from the CO',
-      first: 'Nothing. Your CO is already in town.',
+      first: 'Nothing — your CO is already in town.',
       text: `Pick a cable tool ${where}. ${click} the CO, then the corner where the cable should end. You see the price before you pay.`,
       picture: { src: cablePicture, alt: 'Cable planned along a street from the central office', spots: [
         { x: 32, y: 45, text: `1. ${click} the CO` },
         { x: 54.4, y: 52, text: `2. ${click} the end`, below: true },
       ] },
       items: [
-        { look: { tool: 'aerial' }, name: 'Aerial cable', text: `About ${formatMoney(AERIAL_COST_PER_FT)} a foot and quick to build. Needs poles, and storms can bring it down.` },
-        { look: { tool: 'underground' }, name: 'Underground cable', text: `About ${formatMoney(UNDERGROUND_COST_PER_FT)} a foot, more through rock, and slower. Safe from storms.` },
+        { look: { tool: 'aerial' }, name: 'Aerial cable', text: `About ${formatMoney(AERIAL_COST_PER_FT)} a foot and quick to build. Needs poles (plus make-ready), and storms can bring it down.` },
+        { look: { tool: 'underground' }, name: 'Underground cable', text: `About ${formatMoney(UNDERGROUND_COST_PER_FT)} a foot via underground bore — more through rock, and slower, but safe from storms.` },
       ],
     },
     {
@@ -121,7 +122,7 @@ export function guidePages(by: { touch: boolean; narrow: boolean }): GuidePage[]
       name: 'Add a cabinet',
       title: 'Put a cabinet on your cable',
       first: 'Cable that runs all the way back to the CO.',
-      text: `Cable alone lights nothing. A cabinet lights the homes along your cable, up to ${formatNumber(CABINET_REACH_FT)} ft away. The map shows which ones before you pay.`,
+      text: `Cable by itself doesn’t light any homes. A cabinet lights the homes along your cable, up to ${formatNumber(CABINET_REACH_FT)} ft away. The map shows which ones before you pay.`,
       picture: { src: cabinetPicture, alt: 'A cabinet about to be placed, with the streets it will light', spots: [
         { x: 50.8, y: 38, text: 'Cabinet goes here' },
         { x: 40, y: 68, text: 'Green: streets it can reach', below: true },
@@ -142,7 +143,7 @@ export function guidePages(by: { touch: boolean; narrow: boolean }): GuidePage[]
         { x: 81, y: 53, text: 'Dashes: still to build', below: true },
       ] },
       items: [
-        { look: { pic: 'clock' }, name: '1. Permit', text: `The city takes ${weeks(PERMIT_DAYS_MIN)} to ${weeks(PERMIT_DAYS_MAX)} weeks to say yes to cable.` },
+        { look: { pic: 'clock' }, name: '1. Permit', text: `The city takes ${weeks(PERMIT_DAYS_MIN)} to ${weeks(PERMIT_DAYS_MAX)} weeks to approve a cable permit.` },
         { look: { pic: 'digger' }, name: '2. Crew', text: 'Gus’s crew hangs or digs in the cable.' },
         { look: { pic: 'check' }, name: '3. Done', text: 'The street lights up once its cable and cabinet are both finished.' },
       ],
@@ -153,14 +154,14 @@ export function guidePages(by: { touch: boolean; narrow: boolean }): GuidePage[]
       title: 'Homes light up, then sign up',
       first: 'Finished cable and a finished cabinet.',
       text: 'Look at the roofs. Homes join over the coming months, not all at once, and some wait to see what their neighbors say.',
-      picture: { src: homesPicture, alt: 'Streets with grey, amber and red roofs', spots: [
+      picture: { src: homesPicture, alt: 'Streets with gray, amber and red roofs', spots: [
         { x: 28.5, y: 42, text: 'Can buy' },
         { x: 50.6, y: 76, text: 'Customer', below: true },
         { x: 80, y: 63, text: 'No fiber yet', below: true },
       ] },
       items: [
-        { look: { pic: 'houseNone' }, name: 'Grey', text: 'No fiber here yet.' },
-        { look: { pic: 'house' }, name: 'Amber', text: 'Can buy from you. You “pass” this home.' },
+        { look: { pic: 'houseNone' }, name: 'Gray', text: 'No fiber here yet.' },
+        { look: { pic: 'house' }, name: 'Amber', text: 'Can buy from you — a passing on your network.' },
         { look: { pic: 'houseCustomer' }, name: 'Red', text: 'Your customer.' },
       ],
     },
@@ -170,7 +171,7 @@ export function guidePages(by: { touch: boolean; narrow: boolean }): GuidePage[]
       title: 'Customers pay you every month',
       first: 'Customers.',
       speaker: { face: 'accountant', mood: 'explaining', says: 'Fill the streets you have lit before you light too many more. Empty cable earns nothing!' },
-      text: 'Building costs a lot at once; bills come in slowly. Each month end you see where the money went, and your next step.',
+      text: 'Building costs a lot at once; customer bills come in slowly. Each month end you see where the money went, and your next step.',
       items: [
         { look: { pic: 'people' }, name: 'Money in', text: 'What your customers pay every month.' },
         { look: { pic: 'wrench' }, name: 'Money out', text: 'Building, crews, pole rent, repairs and loan payments.' },
@@ -186,9 +187,9 @@ export function guidePages(by: { touch: boolean; narrow: boolean }): GuidePage[]
       speaker: { face: 'rival', mood: 'delighted', says: 'Your new neighbors already pay me. Why would they ever leave?' },
       text: `Most homes already pay the cable company ${formatMoney(INCUMBENT_PRICE)} a month for ${INCUMBENT_DOWN_MBPS} Mbps. Give them a reason to switch. These buttons are in the top bar:`,
       items: [
-        { look: { toy: 'tag' }, name: 'Pricing', text: 'Set your plans and prices. Cheaper brings more homes, and less from each.' },
+        { look: { toy: 'tag' }, name: 'Pricing', text: 'Set plans and prices. Lower prices win more homes, earning less each.' },
         { look: { toy: 'customers' }, name: 'Customers', text: 'See who is happy, who left, and why others have not switched.' },
-        { look: { toy: 'megaphone' }, name: 'Marketing', text: 'Pay to reach more homes. Try a few kinds and see what works.' },
+        { look: { toy: 'megaphone' }, name: 'Marketing', text: 'Win customers faster. Try a few channels and see what works here.' },
         { look: { toy: 'trophy' }, name: 'Milestones', text: 'Goals to aim for.' },
       ],
     },
@@ -201,7 +202,7 @@ export function guidePages(by: { touch: boolean; narrow: boolean }): GuidePage[]
       picture: { src: growPicture, alt: 'The next streets to build, drawn on the map', spots: [{ x: 50.5, y: 77, text: 'Juno’s next street', below: true }] },
       items: [
         { look: { face: 'engineer', mood: 'delighted' }, name: 'Ask Juno', text: 'Your engineer finds the best streets for the money you want to spend, and can order them for you.' },
-        { look: { pic: 'co' }, name: 'CO ports', text: `Every splitter uses one of your ${OLT_START_PON_PORTS}. Click the CO to add ${OLT_PORTS_PER_CARD} more for ${formatMoney(OLT_CARD_COST)}.`.replace('Click', click) },
+        { look: { pic: 'co' }, name: 'CO ports', text: `Every splitter uses one of your ${OLT_START_PON_PORTS} PON ports. ${click} the CO to add ${OLT_PORTS_PER_CARD} more for ${formatMoney(OLT_CARD_COST)}.` },
       ],
     },
     {
@@ -290,6 +291,7 @@ export class Guide {
       // A stray click beside it should not cost a first-time player the guide.
       backdropCloses: false,
       onClose: () => {
+        closeTermPopover();
         if (this.sheet === sheet) this.sheet = null;
         markSeen();
         this.deps.onClose();
@@ -309,6 +311,7 @@ export class Guide {
   }
 
   private show(at: number, focus = true): void {
+    closeTermPopover();
     const { sheet, pages } = this;
     const page = pages[at];
     if (!sheet || !page) return;
@@ -345,13 +348,16 @@ export class Guide {
         el('div', { class: 'guide-words' }, [
           page.first === null ? null : el('p', { class: 'guide-kicker', text: `Step ${this.stepOf(page)} of ${steps}` }),
           title,
-          page.first === null ? null : el('p', { class: 'guide-first' }, [pic('check', 'pic-small'), el('span', {}, [el('b', { text: 'You need first: ' }), page.first])]),
-          el('p', { class: 'guide-text', text: page.text }),
+          page.first === null ? null : el('p', { class: 'guide-first' }, [pic('check', 'pic-small'), el('span', {}, [el('b', { text: 'You need first: ' }), ...annotateTerms(page.first)])]),
+          el('p', { class: 'guide-text' }, annotateTerms(page.text)),
         ]),
         el(
           'ul',
           { class: `guide-items${page.chain ? ' is-chain' : page.items.length > 3 ? ' is-pairs' : ''}` },
-          page.items.map((item) => el('li', { class: 'guide-item' }, [lookEl(item.look), el('div', {}, [el('b', { text: item.name }), el('span', { text: 'face' in item.look && page.id === 'team' ? `${CAST[item.look.face].job}. ${item.text}` : item.text })])])),
+          page.items.map((item) => {
+            const detail = 'face' in item.look && page.id === 'team' ? `${CAST[item.look.face].job}. ${item.text}` : item.text;
+            return el('li', { class: 'guide-item' }, [lookEl(item.look), el('div', {}, [el('b', { text: item.name }), el('span', {}, annotateTerms(detail))])]);
+          }),
         ),
         page.note ? el('p', { class: 'guide-note', text: page.note }) : null,
       ].filter((x) => x !== null),

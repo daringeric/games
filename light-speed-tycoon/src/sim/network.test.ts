@@ -1066,7 +1066,7 @@ describe('removeCabinet', () => {
       day: 0,
       category: 'refund',
       amount: refund,
-      memo: 'Refund: cancelled cabinet at 1st St & A Ave',
+      memo: 'Refund: canceled cabinet at 1st St & A Ave',
     });
     // Subscribers are dropped by the next daily sales step, not here.
     expect(state.sales.accounts).toEqual(accounts);
@@ -1179,7 +1179,7 @@ describe('removeSpan', () => {
       day: 0,
       category: 'refund',
       amount: refund,
-      memo: `Refund: cancelled underground cable on 1st St (240 ft); ${formatMoney(span.cost - refund)} of fees not refundable`,
+      memo: `Refund: canceled underground cable on 1st St (240 ft); ${formatMoney(span.cost - refund)} of fees not refundable`,
     });
   });
 
@@ -1190,7 +1190,7 @@ describe('removeSpan', () => {
     const refund = Math.round(span.refundable * PERMITTING_CANCEL_REFUND);
     expect(removeSpan(state, span.id)).toEqual({ ok: true, cost: -refund });
     expect(state.finance.monthToDate.at(-1)!.memo).toBe(
-      `Refund: cancelled aerial cable on 1st St (240 ft); ${formatMoney(span.cost - refund)} of fees and make-ready not refundable`,
+      `Refund: canceled aerial cable on 1st St (240 ft); ${formatMoney(span.cost - refund)} of fees and make-ready not refundable`,
     );
     expect(span.cost - refund).toBeGreaterThanOrEqual(
       charges(state, H(0, 0), 'aerial').makeReady + orderFees('aerial'),
@@ -1207,7 +1207,7 @@ describe('removeSpan', () => {
     const refund = Math.round(span.cost * PERMITTING_CANCEL_REFUND);
     removeSpan(state, span.id);
     const memo = state.finance.monthToDate.at(-1)!.memo;
-    if (refund === span.cost) expect(memo).toBe('Refund: cancelled underground cable on 1st St (240 ft)');
+    if (refund === span.cost) expect(memo).toBe('Refund: canceled underground cable on 1st St (240 ft)');
     else expect(memo).toContain('cancellation charge not refundable');
   });
 

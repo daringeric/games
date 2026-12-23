@@ -284,7 +284,7 @@ export class IdeasPanel {
           el('h3', { text: 'Areas' }),
           this.only === null
             ? rows.length > 1
-              ? el('small', { class: 'cap', text: 'tap one to plan it alone' })
+              ? el('small', { class: 'cap', text: 'pick one to plan it alone' })
               : null
             : el('button', { class: 'btn ideas-everywhere', text: 'All areas', attrs: { type: 'button', 'data-testid': 'ideas-everywhere' }, on: { click: () => this.focus(null) } }),
         ]),

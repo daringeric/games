@@ -117,7 +117,7 @@ describe('a campaign card', () => {
   it('offers one with its price, what it brings and whether it pays', () => {
     expect(campaignCard({ campaign: null }, quote(), 300)).toMatchObject({ state: 'ready', cost: 1_440, extra: 18.4, each: 78, pays: true });
     expect(campaignCard({ campaign: null }, quote(), 300).text).toMatch(/^Costs \$1,440: about 18 more customers within 12 months, about \$78 each\. Pays for itself\.$/);
-    expect(campaignCard({ campaign: null }, quote({ pays: false }), 300).text).toContain('Does not pay for itself.');
+    expect(campaignCard({ campaign: null }, quote({ pays: false }), 300).text).toContain("Doesn't pay for itself.");
     expect(campaignCard({ campaign: null }, quote({ extraSignups: 0.2 }), 300).text).toContain('hardly anyone');
     const short = campaignCard({ campaign: null }, quote({ ok: false, reasons: ['Not enough cash: the campaign costs $1,440, you have $100'] }), 300);
     expect(short.state).toBe('blocked');
@@ -128,7 +128,7 @@ describe('a campaign card', () => {
     const blocked = quote({ ok: false, reasons: ['A campaign is already running there'], availableDay: 490 });
     const running = campaignCard({ campaign }, blocked, 310);
     expect(running).toMatchObject({ state: 'running', cost: null, done: 0.5, outcome: 'hit' });
-    expect(running.text).toContain('It is a hit.');
+    expect(running.text).toContain("it's a hit!");
     expect(campaignCard({ campaign }, blocked, 400)).toMatchObject({ state: 'resting', cost: null });
   });
 

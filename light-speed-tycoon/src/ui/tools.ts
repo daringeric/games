@@ -393,7 +393,7 @@ export class ToolController {
             ok: true,
             message:
               result.cost < 0
-                ? `Cabinet at ${where} cancelled, ${formatMoney(-result.cost)} refunded${lost}`
+                ? `Cabinet at ${where} canceled, ${formatMoney(-result.cost)} refunded${lost}`
                 : `Cabinet at ${where} removed, no refund once crews have started${lost}`,
             news: paid('trash', result.cost),
           };
@@ -408,7 +408,7 @@ export class ToolController {
           ok: true,
           message:
             result.cost < 0
-              ? `Cable on ${name} cancelled, ${formatMoney(-result.cost)} refunded`
+              ? `Cable on ${name} canceled, ${formatMoney(-result.cost)} refunded`
               : `Cable on ${name} removed, no refund once crews have started`,
           news: paid('trash', result.cost),
         };
@@ -869,8 +869,8 @@ function removeView(state: GameState, x: number, y: number, touch: boolean): Too
       hint:
         (permitting
           ? refund < span.cost
-            ? 'Still permitting: cancelling refunds construction; fees and make-ready are kept.'
-            : 'Still permitting: cancelling refunds it in full.'
+            ? 'Still permitting: canceling refunds construction; fees and make-ready are kept.'
+            : 'Still permitting: canceling refunds it in full.'
           : 'Crews have started, so removing it refunds nothing.') + (touch ? ' Tap again to remove.' : ''),
       glance: removeGlance(name, refund, quote.subscribersAffected, span.stage === 'live' ? quote.passingsLost : 0, [], pressAct(touch, 'Remove')),
     },
@@ -900,7 +900,7 @@ function removeCabinetView(state: GameState, cabinet: Cabinet, touch: boolean): 
       warnings: quote.subscribersAffected > 0 ? [loseService(quote.subscribersAffected)] : [],
       blockers: quote.reasons,
       hint:
-        (cabinet.stage === 'permitting' ? 'Still permitting: cancelling refunds it in full.' : 'Crews have started, so removing it refunds nothing.') +
+        (cabinet.stage === 'permitting' ? 'Still permitting: canceling refunds it in full.' : 'Crews have started, so removing it refunds nothing.') +
         (touch ? ' Tap again to remove.' : ''),
       glance: removeGlance('Cabinet', quote.refund, quote.subscribersAffected, 0, quote.reasons, pressAct(touch, 'Remove')),
     },
@@ -1021,7 +1021,7 @@ function inspectView(state: GameState, x: number, y: number, touch: boolean): To
       const { carrying } = getFeed(state);
       const cable = span
         ? `${METHOD_LABEL[span.method]}, ${formatStage(span.stage, span.stageDaysLeft).toLowerCase()}${
-            span.stage !== 'live' ? '' : !service.connectedSegments.has(seg) ? ', not joined to the CO' : !carrying.has(seg) ? (service.litSegments.has(seg) ? ', dark until repaired' : ', spare') : service.litSegments.has(seg) ? ', lit' : ', feeds a cabinet'
+            span.stage !== 'live' ? '' : !service.connectedSegments.has(seg) ? ', not joined to the CO' : !carrying.has(seg) ? (service.litSegments.has(seg) ? ', dark until repaired' : ', needs a cabinet') : service.litSegments.has(seg) ? ', lit' : ', feeds a cabinet'
           }`
         : 'None yet';
       const aerialFt = segmentCostPerFt(s, 'aerial');

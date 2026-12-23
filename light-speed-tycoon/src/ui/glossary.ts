@@ -1,0 +1,276 @@
+// Field glossary: real fiber-ISP terms, explained in one friendly line by
+// Gus (field crew) or Juno (network engineer). Inline occurrences stay compact
+// (zero extra visible words on first view) and open a small popover on click
+// or tap; the Rate card also lists every term in its Field glossary section.
+
+import { OLT_PORTS_PER_CARD, SPLIT_RATIO } from '../sim/balance';
+import { CAST, faceEl } from './cast';
+import type { CastId } from './cast';
+import { el } from './dom';
+import { formatNumber } from './format';
+import './glossary.css';
+
+export type TelecomTermId =
+  | 'co'
+  | 'olt'
+  | 'pon'
+  | 'splitter'
+  | 'strand'
+  | 'makeReady'
+  | 'bore'
+  | 'drop'
+  | 'demarc'
+  | 'passing'
+  | 'osp';
+
+export interface TelecomTerm {
+  id: TelecomTermId;
+  /** Full name shown in the glossary and popover header. */
+  term: string;
+  /** Category tag in the Rate card's Field glossary. */
+  group: string;
+  /** Crew member who explains it. */
+  who: Extract<CastId, 'engineer' | 'crew'>;
+  /** One crisp plain-English sentence. */
+  plain: string;
+}
+
+export const TELECOM_TERMS: readonly TelecomTerm[] = [
+  {
+    id: 'co',
+    term: 'CO (Central Office)',
+    group: 'Hub',
+    who: 'engineer',
+    plain: 'Your network hub where internet traffic enters town and laser light starts out down your fiber.',
+  },
+  {
+    id: 'olt',
+    term: 'OLT (Optical Line Terminal)',
+    group: 'Hub',
+    who: 'engineer',
+    plain: `The rack of laser gear inside your CO. Each line card adds ${formatNumber(OLT_PORTS_PER_CARD)} more PON ports as your network grows.`,
+  },
+  {
+    id: 'pon',
+    term: 'PON port',
+    group: 'Hub',
+    who: 'engineer',
+    plain: 'Passive Optical Network port on your OLT. Each port sends light to one cabinet splitter.',
+  },
+  {
+    id: 'splitter',
+    term: 'Splitter',
+    group: 'Street',
+    who: 'engineer',
+    plain: `A glass prism inside a street cabinet that splits light from 1 CO PON port to serve up to ${formatNumber(SPLIT_RATIO)} customers.`,
+  },
+  {
+    id: 'strand',
+    term: 'Aerial strand',
+    group: 'Cable',
+    who: 'crew',
+    plain: 'Steel support wire strung pole-to-pole that fiber lashes onto. Fast to build, but exposed to storms.',
+  },
+  {
+    id: 'makeReady',
+    term: 'Make-ready',
+    group: 'Cable',
+    who: 'crew',
+    plain: 'Utility crews shifting existing power or cable wires on poles to clear safe space before hanging your fiber.',
+  },
+  {
+    id: 'bore',
+    term: 'Underground bore',
+    group: 'Cable',
+    who: 'crew',
+    plain: 'Directional drilling that pushes conduit under streets and lawns — pricier and slower, but safe from storms.',
+  },
+  {
+    id: 'drop',
+    term: 'Drop & ONT',
+    group: 'Home',
+    who: 'crew',
+    plain: 'The thin fiber line from the street to the building (drop) and the Optical Network Terminal box inside (ONT).',
+  },
+  {
+    id: 'demarc',
+    term: 'Demarc',
+    group: 'Home',
+    who: 'crew',
+    plain: 'Demarcation point: the weatherproof box on the street-facing wall where your outside fiber meets the building.',
+  },
+  {
+    id: 'passing',
+    term: 'Passing',
+    group: 'Network',
+    who: 'engineer',
+    plain: 'A home, apartment, or business along your live fiber that is ready to sign up for service.',
+  },
+  {
+    id: 'osp',
+    term: 'OSP (Outside Plant)',
+    group: 'Network',
+    who: 'crew',
+    plain: 'All the physical network gear in the streets — cable, cabinets, and splitters — between the CO and homes.',
+  },
+];
+
+const BY_ID: Readonly<Record<TelecomTermId, TelecomTerm>> = Object.fromEntries(TELECOM_TERMS.map((t) => [t.id, t])) as Record<TelecomTermId, TelecomTerm>;
+
+export function telecomTerm(id: TelecomTermId): TelecomTerm {
+  return BY_ID[id];
+}
+
+/** Matching patterns for inline annotation (longest / most specific phrases first). */
+const PATTERNS: ReadonlyArray<{ id: TelecomTermId; re: RegExp }> = [
+  { id: 'bore', re: /\bunderground bore\b/i },
+  { id: 'strand', re: /\baerial strand(?: and lash)?\b/i },
+  { id: 'makeReady', re: /\bmake-ready\b/i },
+  { id: 'pon', re: /\bPON ports?\b/i },
+  { id: 'olt', re: /\bOLT\b/ },
+  { id: 'splitter', re: /\bsplitters?\b/i },
+  { id: 'demarc', re: /\bdemarc\b/i },
+  { id: 'drop', re: /\bONT\b/ },
+  { id: 'osp', re: /\boutside-plant\b|\bOSP\b/i },
+  { id: 'passing', re: /\bpassings?\b/i },
+  { id: 'co', re: /\bCO\b/ },
+];
+
+// One floating popover at a time, mounted on document.body so sheets never clip it.
+let openPopover: { root: HTMLElement; trigger: HTMLButtonElement; cleanup: () => void } | null = null;
+
+/** Close any open telecom-term popover. */
+export function closeTermPopover(): void {
+  if (!openPopover) return;
+  const current = openPopover;
+  openPopover = null;
+  current.cleanup();
+  current.trigger.setAttribute('aria-expanded', 'false');
+  current.root.remove();
+}
+
+function showTermPopover(trigger: HTMLButtonElement, entry: TelecomTerm): void {
+  if (openPopover?.trigger === trigger) {
+    closeTermPopover();
+    return;
+  }
+  closeTermPopover();
+  const id = `term-pop-${entry.id}`;
+  const who = CAST[entry.who];
+  const root = el('div', { class: 'term-popover', attrs: { id, role: 'tooltip' } }, [
+    faceEl(entry.who, 'explaining'),
+    el('div', { class: 'term-popover-body' }, [
+      el('div', { class: 'term-popover-head' }, [el('b', { text: entry.term }), el('span', { class: 'term-popover-who', text: `${who.name}, ${who.job.toLowerCase()}` })]),
+      el('p', { text: entry.plain }),
+    ]),
+  ]);
+  const host = trigger.closest('dialog') ?? document.body;
+  host.append(root);
+  trigger.setAttribute('aria-expanded', 'true');
+  trigger.setAttribute('aria-describedby', id);
+
+  const place = () => {
+    const r = trigger.getBoundingClientRect();
+    const w = root.offsetWidth;
+    const h = root.offsetHeight;
+    const margin = 10;
+    const left = Math.max(margin, Math.min(window.innerWidth - w - margin, r.left + r.width / 2 - w / 2));
+    const above = r.top - h - 8 >= margin;
+    const top = above ? r.top - h - 8 : Math.min(window.innerHeight - h - margin, r.bottom + 8);
+    root.style.left = `${Math.round(left)}px`;
+    root.style.top = `${Math.round(Math.max(margin, top))}px`;
+  };
+  place();
+
+  const onDown = (e: PointerEvent) => {
+    const target = e.target as Node | null;
+    if (target && (root.contains(target) || trigger.contains(target))) return;
+    closeTermPopover();
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      closeTermPopover();
+      trigger.focus();
+    }
+  };
+  const onCancel = (e: Event) => {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    closeTermPopover();
+    trigger.focus();
+  };
+  const onDismiss = () => closeTermPopover();
+  document.addEventListener('pointerdown', onDown, true);
+  window.addEventListener('keydown', onKey, true);
+  host.addEventListener('cancel', onCancel, true);
+  window.addEventListener('resize', onDismiss);
+  window.addEventListener('scroll', onDismiss, true);
+  openPopover = {
+    root,
+    trigger,
+    cleanup: () => {
+      trigger.removeAttribute('aria-describedby');
+      document.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('keydown', onKey, true);
+      host.removeEventListener('cancel', onCancel, true);
+      window.removeEventListener('resize', onDismiss);
+      window.removeEventListener('scroll', onDismiss, true);
+    },
+  };
+}
+
+/** An inline clickable/tappable telecom term with a hover tooltip and crew popover. */
+export function termEl(id: TelecomTermId, label?: string): HTMLButtonElement {
+  const entry = BY_ID[id];
+  const button = el('button', {
+    class: 'field-term',
+    text: label ?? entry.term,
+    attrs: {
+      type: 'button',
+      title: `${entry.term}: ${entry.plain}`,
+      'aria-expanded': 'false',
+      'data-term': id,
+    },
+  });
+  button.addEventListener('click', (e) => {
+    e.stopPropagation();
+    showTermPopover(button, entry);
+  });
+  return button;
+}
+
+/**
+ * Turn known telecom terms inside `text` into inline interactive `termEl`
+ * buttons (each term at most once per call, so a sentence never turns into a
+ * sea of underlines). Pure text outside browser DOM tests still keeps the
+ * exact same visible words.
+ */
+export function annotateTerms(text: string, allow?: readonly TelecomTermId[]): Array<string | HTMLElement> {
+  const allowed = allow ? new Set(allow) : null;
+  const used = new Set<TelecomTermId>();
+  const parts: Array<string | HTMLElement> = [];
+  let rest = text;
+  while (rest.length > 0) {
+    let best: { index: number; len: number; id: TelecomTermId } | null = null;
+    for (const { id, re } of PATTERNS) {
+      if (used.has(id) || (allowed && !allowed.has(id))) continue;
+      const m = re.exec(rest);
+      if (!m) continue;
+      if (!best || m.index < best.index || (m.index === best.index && m[0].length > best.len)) {
+        best = { index: m.index, len: m[0].length, id };
+      }
+    }
+    if (!best) {
+      parts.push(rest);
+      break;
+    }
+    if (best.index > 0) parts.push(rest.slice(0, best.index));
+    const matched = rest.slice(best.index, best.index + best.len);
+    used.add(best.id);
+    parts.push(termEl(best.id, matched));
+    rest = rest.slice(best.index + best.len);
+  }
+  return parts;
+}

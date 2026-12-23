@@ -503,7 +503,7 @@ export function campaignOffer(area: Pick<CustomerArea, 'campaign'>, quote: Campa
     return { state: 'running', value: until, cap: 'campaign ends', brings: null, text: `Campaign at ${place}: running until ${formatDate(running.endDay)}` };
   }
   if (!quote.ok && quote.availableDay !== null && quote.availableDay > day) {
-    return { state: 'resting', value: shortDate(quote.availableDay), cap: 'next campaign', brings: null, text: `Campaign at ${place}: people here need a rest, the next one can start ${formatDate(quote.availableDay)}` };
+    return { state: 'resting', value: shortDate(quote.availableDay), cap: 'next campaign', brings: null, text: `Campaign at ${place}: people here need a break; the next one can start ${formatDate(quote.availableDay)}` };
   }
   const extra = Math.round(quote.extraSignups);
   const brings = extra >= 1 ? `+${formatNumber(extra)}` : '<1';
@@ -561,7 +561,7 @@ export interface SupportOption {
   price: string;
   /** "$2,058 a month for your 294 customers. About 3 cancel a month; 294 happy." */
   effect: string;
-  /** "Your level now." / "Better than now by about $6,300 over three years." / "Worse than now by about $300 over three years." (the quote's horizon, SupportQuote.months) */
+  /** "Your level now." / "Brings in about $6,300 more over three years." / "Costs about $300 more than it brings in over three years." (the quote's horizon, SupportQuote.months) */
   verdict: string;
 }
 
@@ -570,7 +570,7 @@ export function supportOption(current: SupportLevel, customers: number, q: Suppo
   const spec = SUPPORT_LEVELS[q.level];
   const isCurrent = q.level === current;
   const cancels = q.cancellationsPerMonth;
-  const cancelWords = !(cancels > 0.05) ? 'Hardly anyone cancels' : `${cancels < 0.5 ? 'Less than one' : `About ${formatNumber(cancels)}`} ${cancels >= 0.5 && Math.round(cancels) === 1 ? 'cancels' : 'cancel'} a month`;
+  const cancelWords = !(cancels > 0.05) ? 'Hardly anyone cancels' : `${cancels < 0.5 ? 'Less than one' : `About ${formatNumber(cancels)}`} ${cancels < 0.5 || Math.round(cancels) === 1 ? 'cancels' : 'cancel'} a month`;
   const effect =
     customers > 0
       ? `${formatMoney(q.costPerMonth)} a month for your ${plural(customers, 'customer')}. ${cancelWords}; ${formatNumber(q.happy)} happy.`
@@ -578,8 +578,8 @@ export function supportOption(current: SupportLevel, customers: number, q: Suppo
   let verdict: string;
   if (isCurrent) verdict = 'Your level now.';
   else if (customers === 0 || Math.abs(q.netValue) < 50) verdict = `About the same as now over ${horizonWords(q.months)}.`;
-  else if (q.netValue > 0) verdict = `Better than now by about ${roughMoney(q.netValue)} over ${horizonWords(q.months)}.`;
-  else verdict = `Worse than now by about ${roughMoney(-q.netValue)} over ${horizonWords(q.months)}.`;
+  else if (q.netValue > 0) verdict = `Brings in about ${roughMoney(q.netValue)} more over ${horizonWords(q.months)}.`;
+  else verdict = `Costs about ${roughMoney(-q.netValue)} more than it brings in over ${horizonWords(q.months)}.`;
   return { level: q.level, name: spec.name, current: isCurrent, price: `${formatMoney(spec.costPerSub)} a customer a month`, effect, verdict };
 }
 
@@ -604,7 +604,7 @@ export function referralLines(on: boolean, q: ReferralQuote): ReferralLines {
     // "no more customers a month (about $987 each)" would price customers it says don't come: under the count's own floor, say hardly any.
     const extra =
       q.costPerCustomer === null || aboutCount(q.extraPerMonth) === 'none'
-        ? 'hardly any of them extra'
+        ? 'almost all would have joined anyway'
         : `${aboutCustomers(q.extraPerMonth, 'more')} a month (about ${formatMoney(q.costPerCustomer)} each)`;
     // roughMoney rounds to $10: a few dollars of credits would read "about $0".
     const credits = q.costPerMonth < 5 ? 'a few dollars a month in credits' : `about ${roughMoney(q.costPerMonth)} a month in credits`;
@@ -616,7 +616,7 @@ export function referralLines(on: boolean, q: ReferralQuote): ReferralLines {
   if (!q.ok) verdict = '';
   else if (Math.abs(value) < 50) verdict = `${lead}: about break-even over ${horizonWords()}.`;
   else if (value > 0) verdict = `${lead}: worth about ${roughMoney(value)} over ${horizonWords()}.`;
-  else verdict = `${lead}: costs about ${roughMoney(-value)} more than it brings over ${horizonWords()}.`;
+  else verdict = `${lead}: costs about ${roughMoney(-value)} more than it brings in over ${horizonWords()}.`;
   return { on, state: on ? 'On' : 'Off', forecast, verdict };
 }
 

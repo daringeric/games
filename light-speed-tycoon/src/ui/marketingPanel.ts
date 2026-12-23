@@ -43,9 +43,9 @@ export const CHANNEL_CAPS: Readonly<Record<ChannelId, string>> = {
   hangers: 'cheap, best on new streets',
   doorTeam: 'strong, costs more',
   mail: 'steady, few surprises',
-  social: 'up and down, tires fast',
+  social: 'streaky, wears out fast',
   radio: 'the whole town at once',
-  events: 'often flops, sometimes huge',
+  events: 'often flop, sometimes huge',
 };
 
 export const OUTCOMES: Readonly<Record<MarketingOutcome, { pic: PictureId; word: string }>> = {
@@ -173,14 +173,14 @@ export function campaignCard(area: Pick<CustomerArea, 'campaign'>, quote: Campai
   const outcome = c?.outcome ?? null;
   const base = { cost: null, extra: null, each: null, pays: false, done: 0, outcome };
   if (c && day < c.endDay) {
-    return { ...base, state: 'running', done: Math.min(1, Math.max(0, (day - c.startDay) / (c.endDay - c.startDay))), text: `A campaign runs here until ${formatDate(c.endDay)}. ${c.outcome === 'hit' ? 'It is a hit.' : c.outcome === 'solid' ? 'It is going well.' : c.outcome === 'weak' ? 'It is a bit weak.' : 'It flopped.'}` };
+    return { ...base, state: 'running', done: Math.min(1, Math.max(0, (day - c.startDay) / (c.endDay - c.startDay))), text: `Campaign running until ${formatDate(c.endDay)} — ${c.outcome === 'hit' ? "it's a hit!" : c.outcome === 'solid' ? "it's going well." : c.outcome === 'weak' ? "it's off to a slow start." : 'it flopped.'}` };
   }
-  if (!quote.ok && quote.availableDay != null) return { ...base, state: 'resting', text: `People here need a rest first. Next campaign from ${formatDate(quote.availableDay)}.` };
+  if (!quote.ok && quote.availableDay != null) return { ...base, state: 'resting', text: `People here need a break first. Next campaign available ${formatDate(quote.availableDay)}.` };
   const over = `within ${plural(CUSTOMER_QUOTE_MONTHS, 'month')}`;
   const text =
     quote.extraSignups < 0.5 || quote.costPerCustomer === null
       ? `Costs ${formatMoney(quote.cost)} and brings hardly anyone ${over}.`
-      : `Costs ${formatMoney(quote.cost)}: about ${plural(Math.round(quote.extraSignups), 'more customer')} ${over}, about ${formatMoney(quote.costPerCustomer)} each. ${quote.pays ? 'Pays for itself.' : 'Does not pay for itself.'}`;
+      : `Costs ${formatMoney(quote.cost)}: about ${plural(Math.round(quote.extraSignups), 'more customer')} ${over}, about ${formatMoney(quote.costPerCustomer)} each. ${quote.pays ? 'Pays for itself.' : "Doesn't pay for itself."}`;
   return {
     ...base,
     state: quote.ok ? 'ready' : 'blocked',
@@ -295,7 +295,7 @@ export class MarketingPanel {
     // Fuller cabinets: what it takes to fit the new customers in.
     const left = el('span');
     const room = el('ul', { class: 'flags marketing-room' });
-    const pick = el('button', { class: 'btn marketing-pick', attrs: { type: 'button', title: 'Same money, moved to what has worked best so far', 'data-testid': 'marketing-pick' }, on: { click: () => this.useSuggestion() } }, [pic('bulb'), 'Move to what works']);
+    const pick = el('button', { class: 'btn marketing-pick', attrs: { type: 'button', title: "Same budget, shifted to what's worked best so far", 'data-testid': 'marketing-pick' }, on: { click: () => this.useSuggestion() } }, [pic('bulb'), 'Move to what works']);
     const arrow = () => pic('arrow', 'pic marketing-arrow');
     const key = el(
       'p',
@@ -322,7 +322,7 @@ export class MarketingPanel {
     const areasEmpty = el('p', { class: 'marketing-words words', text: 'No lit areas yet: a campaign needs homes you can sell to.' });
     const campaigns = el('section', { class: 'marketing-campaigns', attrs: { 'aria-label': 'Campaigns' } }, [
       el('div', { class: 'marketing-name' }, [el('h3', { text: 'Campaigns' }), capEl('door-to-door sales in one area')]),
-      el('p', { class: 'marketing-words words', text: `Door-to-door sales in one area for ${campaignLengthWords()}, then it fades. Best right after an area is lit.` }),
+      el('p', { class: 'marketing-words words', text: `A door-to-door push in one area for ${campaignLengthWords()}, then the boost fades. Best right after an area goes live.` }),
       areasEmpty,
       areaList,
     ]);
@@ -403,7 +403,7 @@ export class MarketingPanel {
       const verdict = VERDICTS[c.verdict];
       const judged = c.spend > 0 || c.average !== null;
       setText(d.verdict, judged ? verdict.word : '');
-      setText(d.lately, !judged || c.verdict === 'new' || c.average === null ? '' : c.average.costPerCustomer === null ? 'brought nobody' : `lately ${formatMoney(c.average.costPerCustomer)} each`);
+      setText(d.lately, !judged || c.verdict === 'new' || c.average === null ? '' : c.average.costPerCustomer === null ? 'no sign-ups lately' : `${formatMoney(c.average.costPerCustomer)} each lately`);
       d.verdict.className = `marketing-verdict tone-${verdict.tone}`;
       d.tired.hidden = c.fatigue < 0.5;
       d.root.classList.toggle('is-off', c.spend === 0);
@@ -412,8 +412,8 @@ export class MarketingPanel {
         [
           spec.hint,
           oddsText(spec),
-          c.average === null ? '' : `Lately ${formatMoney(c.average.spend)} a month brought about ${formatNumber(Math.round(c.average.signups))}${c.average.costPerCustomer === null ? '' : `, ${formatMoney(c.average.costPerCustomer)} each`}.`,
-          c.fatigue >= 0.5 ? 'People have seen a lot of it: a pause brings it back.' : '',
+          c.average === null ? '' : `Lately ${formatMoney(c.average.spend)} a month brought about ${plural(Math.round(c.average.signups), 'customer')}${c.average.costPerCustomer === null ? '' : ` (${formatMoney(c.average.costPerCustomer)} each)`}.`,
+          c.fatigue >= 0.5 ? 'People have seen too much of it — pause it for a bit to let it recover.' : '',
         ]
           .filter(Boolean)
           .join(' '),
@@ -435,8 +435,10 @@ export class MarketingPanel {
     dom.spend.replaceChildren(factEl({ pic: 'coin', value: `${formatMoney(total)}/mo`, cap: 'you spend', label: 'on marketing', tone: over ? 'bad' : undefined }));
     dom.gain.replaceChildren(factEl({ pic: 'join', value: `${gainText(quote.extraPerMonth)}/mo`, cap: 'more customers', label: 'more customers', tone: quote.extraPerMonth >= 0.5 ? 'good' : undefined }));
     dom.each.replaceChildren(factEl({ pic: 'tag', value: quote.costPerCustomer === null || quote.extraPerMonth < 0.05 ? '–' : formatMoney(quote.costPerCustomer), cap: 'each', label: 'per new customer' }));
-    setText(dom.words, over ? quote.reasons[0]! : total === 0 ? 'No marketing: new customers come from neighbors and time alone.' : quote.extraPerMonth < 0.05 ? `${formatMoney(total)} a month brings hardly anyone yet: it works on homes your lit streets pass.` : `${formatMoney(total)} a month should bring about ${gainText(quote.extraPerMonth).slice(1)} more customers a month. The town decides: watch the results.`);
-    dom.room.replaceChildren(...(quote.splitterCost > 0 && !over ? [flagEl({ pic: 'splitter', text: `Plus ${formatMoney(quote.splitterCost)} of splitters`, tone: 'warn', detail: `Your cabinets have no room for that many: over the next ${CUSTOMER_QUOTE_MONTHS} months you also need about ${formatMoney(quote.splitterCost)} of splitters` })] : []));
+    const extraShown = gainText(quote.extraPerMonth).slice(1);
+    const extraNoun = extraShown === '1' || extraShown === '1.0' ? 'customer' : 'customers';
+    setText(dom.words, over ? quote.reasons[0]! : total === 0 ? 'No marketing: new customers come from neighbors and time alone.' : quote.extraPerMonth < 0.05 ? `${formatMoney(total)} a month brings hardly anyone yet: it works on homes your lit streets pass.` : `${formatMoney(total)} a month should bring about ${extraShown} more ${extraNoun} a month. Results vary by town — watch how each channel does.`);
+    dom.room.replaceChildren(...(quote.splitterCost > 0 && !over ? [flagEl({ pic: 'splitter', text: `Plus ${formatMoney(quote.splitterCost)} in splitters`, tone: 'warn', detail: `Your cabinets have no room for that many: over the next ${CUSTOMER_QUOTE_MONTHS} months you also need about ${formatMoney(quote.splitterCost)} in splitters` })] : []));
     // Only once the months have shown something to go by.
     const learned = this.draft === null && total > 0 && marketingReport(state).channels.some((c) => c.verdict !== 'new');
     const better = learned ? suggestMix(state) : null;
@@ -467,7 +469,10 @@ export class MarketingPanel {
     if (!mix) return;
     this.draft = null;
     const result = this.session.dispatch({ type: 'setMarketingMix', mix });
-    if (!result.ok) this.toasts.show(`Marketing not changed: ${result.reason}`, false, 'marketing', { who: 'care', mood: 'worried', pic: 'stop', text: 'Over the limit' });
+    if (!result.ok) {
+      const overLimit = /exceed|at most/i.test(result.reason);
+      this.toasts.show(`Marketing not changed: ${result.reason}`, false, 'marketing', { who: 'care', mood: 'worried', pic: 'stop', text: overLimit ? 'Over the limit' : "Can't change" });
+    }
     this.refresh();
   }
 

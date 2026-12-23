@@ -127,7 +127,7 @@ describe('cash after an order, and the credit line when cash is short', () => {
     const hint = fundingHint(state, cost);
     expect(hint).toMatchObject({ kind: 'draw', cushion, shortfall: 1, draw: LOAN_ROUNDING });
     expect(creditHint(fundsOf(state), cost)).toBe(
-      `Cash covers it but leaves less than a ${formatMoney(cushion)} cushion (a month of costs and the next loan payment): draw ${formatMoney(LOAN_ROUNDING)} from your credit line to keep one`,
+      `Cash covers it but leaves less than a ${formatMoney(cushion)} cushion (a month of costs and the next loan payment): draw ${formatMoney(LOAN_ROUNDING)} from your credit line to keep that cushion`,
     );
     state.finance.cash = cost + cushion;
     expect(creditHint(fundsOf(state), cost)).toBeUndefined();
