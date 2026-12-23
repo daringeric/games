@@ -72,6 +72,8 @@ import { ReportPanel, monthClosedMessage, monthClosedTone } from './ui/panel';
 import { PricingPanel } from './ui/pricingPanel';
 import { RateCard } from './ui/rateCard';
 import { JobWatch } from './ui/jobWatch';
+import { LocatedCard, servedStreets } from './ui/locatedCard';
+import { OfficePanel } from './ui/officePanel';
 import { GameSession, describeGame, latestNoticeId, replaceTitle } from './ui/session';
 import { StartScreen } from './ui/startScreen';
 import type { StartChoice } from './ui/startScreen';
@@ -214,7 +216,11 @@ async function boot(): Promise<void> {
     bank: () => bank.open(),
     customers: () => customers.open(),
     marketing: () => marketing.open(),
-    crews: () => watch.watchNext(),
+    office: () => office.open(),
+    crews: () => {
+      located.close();
+      watch.watchNext();
+    },
   });
   // The report panel's links: the Customers dashboard, the Bank, and the full books for its month (customers and openBooks are set up below; the links run later).
   const panel = new ReportPanel({
@@ -229,8 +235,14 @@ async function boot(): Promise<void> {
     scene,
     session,
     toasts,
-    watch: (work) => watch.watch(work),
-    stopWatching: () => ideas.close() || watch.stop(),
+    watch: (work) => {
+      located.close();
+      return watch.watch(work);
+    },
+    // The CO opens its window; a cabinet its card, right where it stands.
+    office: (cabinet) => (cabinet === undefined ? office.open() : showCabinet(cabinet)),
+    elsewhere: () => located.close(),
+    stopWatching: () => ideas.close() || located.close() || watch.stop(),
   });
   // Getting around the map, and following a crew (mapFocus and fitInsets are set up below; both run later).
   const viewControls = new ViewControls({
@@ -250,11 +262,27 @@ async function boot(): Promise<void> {
     onOpen: () => {
       controls.pickTool('inspect');
       controls.reset();
+      located.close();
       watch.stop();
     },
   });
+  // All the electronics in town on one screen, and one cabinet's card on the map.
+  const office = new OfficePanel(session, toasts, { locate: (cabinet) => showMe({ kind: 'focusCabinet', cabinet }) });
+  const located = new LocatedCard(session, toasts, {
+    show: (overlay) => {
+      controls.plan = overlay;
+    },
+    all: (cabinet) => office.open(cabinet),
+  });
+  /** One cabinet's card, with the streets it serves tinted. */
+  const showCabinet = (cabinet: CabinetId) => {
+    ideas.close();
+    watch.stop();
+    controls.pickTool('inspect');
+    located.open(cabinet);
+  };
   const toolbar = controls.toolbar;
-  root.append(hud.root, toolbar.root, panel.root, tray.root, ideas.root, hint.root, watch.root, viewControls.root, toasts.root, controls.card.root);
+  root.append(hud.root, toolbar.root, panel.root, tray.root, ideas.root, hint.root, watch.root, located.root, viewControls.root, toasts.root, controls.card.root);
 
   /** A map point (grid units) in CSS client pixels. */
   const worldToClient = (x: number, y: number) => {
@@ -272,13 +300,13 @@ async function boot(): Promise<void> {
     const set = (name: string, px: number) => document.documentElement.style.setProperty(name, `${Math.round(px)}px`);
     set('--hud-bottom', hudBottom);
     set('--tray-bottom', narrow ? hudBottom : Math.max(hudBottom, bottomOf(tray.root)));
-    set('--hint-bottom', Math.max(hudBottom, bottomOf(hint.root), bottomOf(watch.root)));
+    set('--hint-bottom', Math.max(hudBottom, bottomOf(hint.root), bottomOf(watch.root), bottomOf(located.root)));
   };
   hud.update(session);
   publishHudBottom();
   if (typeof ResizeObserver !== 'undefined') {
     const cards = new ResizeObserver(publishHudBottom);
-    for (const card of [hud.root, tray.root, hint.root, watch.root]) cards.observe(card);
+    for (const card of [hud.root, tray.root, hint.root, watch.root, located.root]) cards.observe(card);
   }
   /** What to do next, and the button it needs marked. Not over the start screen's preview of a town. */
   const updateNextStep = () => {
@@ -448,11 +476,13 @@ async function boot(): Promise<void> {
     }
     controls.reset();
     ideas.close();
+    located.close();
     watch.stop();
     pricing.close();
     bank.close();
     customers.close();
     marketing.close();
+    office.close();
     milestones.close();
     rateCard.close();
     guide.close();
@@ -508,13 +538,22 @@ async function boot(): Promise<void> {
       else if (action.panel === 'bank') bank.open();
       else if (action.panel === 'customers') customers.open();
       else if (action.panel === 'marketing') marketing.open();
-      else controls.olt.open(session.state);
+      else office.open();
       return;
     }
     const point = actionPoint(session.state, action);
     if (!point) {
       toasts.show('That place is no longer on the map.', 'warn', undefined, { pic: 'pin', text: 'No longer there' });
       return;
+    }
+    if (action.kind === 'focusCabinet') {
+      showCabinet(action.cabinet);
+      const streets = servedStreets(session.state, action.cabinet);
+      highlight.show(point.x, point.y);
+      if (streets.length > 0) {
+        frameStreets(streets);
+        return;
+      }
     }
     const still = reducedMotion();
     const focus = mapFocus();
@@ -536,6 +575,8 @@ async function boot(): Promise<void> {
     const y = Math.min(...ys) - pad;
     const target = { x, y, w: Math.max(...xs) + pad - x, h: Math.max(...ys) + pad - y };
     const insets = fitInsets();
+    const about = box(located.root);
+    if (about) insets.top = Math.max(insets.top, about.bottom + 8);
     const card = box(ideas.root);
     // Beside the card on a wide screen, above it on a phone.
     if (card && card.right - card.left > window.innerWidth * 0.6) insets.bottom = Math.max(insets.bottom, window.innerHeight - card.top + 8);
@@ -632,11 +673,13 @@ async function boot(): Promise<void> {
     highlight.clear();
     controls.reset();
     ideas.close();
+    located.close();
     watch.stop();
     pricing.close();
     bank.close();
     customers.close();
     marketing.close();
+    office.close();
     milestones.close();
     scene.sync(session.state);
     fitCamera();
@@ -732,6 +775,9 @@ async function boot(): Promise<void> {
     bank.update(session);
     customers.update(session);
     marketing.update(session);
+    office.update(session);
+    if (controls.tool !== 'inspect') located.close();
+    located.update();
     tray.update(session);
     updateNextStep();
     ideas.update();

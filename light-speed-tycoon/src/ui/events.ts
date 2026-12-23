@@ -160,7 +160,7 @@ export function alertsOf(state: GameState): Alert[] {
       tone: 'warn',
       count: full.length,
       text: full.length === 1 ? 'Cabinet full' : 'Cabinets full',
-      detail: 'Signups are being turned away: add a splitter with the cabinet tool.',
+      detail: 'Signups are being turned away: upgrade it for more ports.',
       go: full.map((cabinet) => ({ kind: 'focusCabinet', cabinet })),
     });
   }

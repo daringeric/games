@@ -307,7 +307,7 @@ function expectWellFormed(advice: Advice): void {
   expect(advice.priority).toBeGreaterThanOrEqual(lo);
   expect(advice.priority).toBeLessThanOrEqual(hi);
   const label =
-    advice.action.kind === 'openPanel' ? { pricing: 'Open Pricing', bank: 'Open Bank', olt: 'Open OLT', customers: 'Open Customers', marketing: 'Open Marketing' }[advice.action.panel] : 'Show me';
+    advice.action.kind === 'openPanel' ? { pricing: 'Open Pricing', bank: 'Open Bank', olt: 'Open the CO', customers: 'Open Customers', marketing: 'Open Marketing' }[advice.action.panel] : 'Show me';
   expect(advice.actionLabel).toBe(label);
   expect(advice.title.length).toBeGreaterThan(0);
   expect(advice.why.length).toBeGreaterThan(0);
@@ -890,7 +890,7 @@ describe('addOltCard', () => {
     state.sales.fullCabinets = [cabinet.id];
     state.network.olt.ponPorts = ponPortsUsed(state);
     const p = plan(state, 'addOltCard');
-    expect(p.advice).toMatchObject({ severity: 'important', action: { kind: 'openPanel', panel: 'olt' }, actionLabel: 'Open OLT', title: 'Add an OLT line card' });
+    expect(p.advice).toMatchObject({ severity: 'important', action: { kind: 'openPanel', panel: 'olt' }, actionLabel: 'Open the CO', title: 'Add an OLT line card' });
     expect(text(p.advice)).toContain(cornerName(state.city, cabinet.node));
     expect(text(p.advice)).toContain(formatMoney(OLT_CARD_COST));
     expect(text(p.advice)).toContain(`${OLT_PORTS_PER_CARD} more`);

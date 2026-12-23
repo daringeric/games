@@ -2232,7 +2232,7 @@ export interface Advice {
   /** Round 4c/4d: what following it costs now, whole dollars (null: no cost, or not a purchase). */
   cost: number | null;
   action: AdviceAction;
-  /** Button label: "Show me" for a place, "Open Pricing" / "Open Bank" / "Open OLT" / "Open Customers" for a panel. */
+  /** Button label: "Show me" for a place, "Open Pricing" / "Open Bank" / "Open the CO" / "Open Customers" for a panel. */
   actionLabel: string;
 }
 

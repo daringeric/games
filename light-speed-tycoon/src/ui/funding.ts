@@ -1,12 +1,12 @@
 // How the player could pay for what a quote card or a panel prices: the
 // "Cash after" row and the financing hint under it ("Draw $X from your credit
 // line to afford it"). Shared by the map's quote cards (tools.ts, which
-// re-exports these) and the OLT panel.
+// re-exports these) and the central office.
 //
 // Owner: ui-bank workstream (round 4, sim-debt: hints from debt.fundingHint
 // that keep a cash cushion and consider term loans). Extracted from tools.ts
 // by the round-4 contract so the Bank's work never touches the map tools; the
-// signatures below are what tools.ts and oltPanel.ts call, so keep them.
+// signatures below are what tools.ts and officePanel.ts call, so keep them.
 
 import { LOAN_ROUNDING } from '../sim/balance';
 import { creditAvailable, fundingHint } from '../sim/debt';

@@ -202,7 +202,7 @@ export function guidePages(by: { touch: boolean; narrow: boolean }): GuidePage[]
       picture: { src: growPicture, alt: 'The next streets to build, drawn on the map', spots: [{ x: 50.5, y: 77, text: 'Juno’s next street', below: true }] },
       items: [
         { look: { face: 'engineer', mood: 'delighted' }, name: 'Ask Juno', text: 'Your engineer finds the best streets for the money you want to spend, and can order them for you.' },
-        { look: { pic: 'co' }, name: 'CO ports', text: `Every splitter uses one of your ${OLT_START_PON_PORTS} PON ports. ${click} the CO to add ${OLT_PORTS_PER_CARD} more for ${formatMoney(OLT_CARD_COST)}.` },
+        { look: { pic: 'co' }, name: 'CO ports', text: `Every splitter uses one of your ${OLT_START_PON_PORTS} PON ports. Open CO in the top bar to add ${OLT_PORTS_PER_CARD} more for ${formatMoney(OLT_CARD_COST)}.` },
       ],
     },
     {

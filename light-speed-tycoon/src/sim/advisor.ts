@@ -958,14 +958,14 @@ function costs(amount: number): string {
   return `Costs ${money(amount)}.`;
 }
 
-const PANEL_LABEL: Record<AdvicePanel, string> = { pricing: 'Open Pricing', bank: 'Open Bank', olt: 'Open OLT', customers: 'Open Customers', marketing: 'Open Marketing' };
+const PANEL_LABEL: Record<AdvicePanel, string> = { pricing: 'Open Pricing', bank: 'Open Bank', olt: 'Open the CO', customers: 'Open Customers', marketing: 'Open Marketing' };
 
 /** The severity of a priority's band. */
 export function severityOf(priority: number): AdviceSeverity {
   return priority >= 300 ? 'urgent' : priority >= 200 ? 'important' : 'tip';
 }
 
-/** "Show me" for a place, "Open Pricing" / "Open Bank" / "Open OLT" / "Open Customers" for a panel. */
+/** "Show me" for a place, "Open Pricing" / "Open Bank" / "Open the CO" / "Open Customers" for a panel. */
 export function actionLabelOf(action: AdviceAction): string {
   return action.kind === 'openPanel' ? PANEL_LABEL[action.panel] : 'Show me';
 }
@@ -1608,7 +1608,7 @@ function splitterPlan(state: GameState, r: Readings, best: SplitterCandidate): A
  * addOltCard: important when no PON port is free and a cabinet needs one
  * for a splitter (splitterCandidates), a tip at NEARLY_FULL_SHARE of the
  * ports in use; nothing once the chassis is full. The card's cost
- * (network.quoteOltCard) and how it is paid. Open OLT.
+ * (network.quoteOltCard) and how it is paid. Open the CO.
  */
 function addOltCardRule(state: GameState, r: Readings): AdvicePlan | null {
   const olt = state.network.olt;
@@ -3156,6 +3156,13 @@ export function homesToWin(state: GameState): { left: number; few: boolean; lit:
   for (const account of state.sales.accounts) subscribed.set(account.parcel, accountUnits(account));
   const signed = signedUp(state, getService(state), subscribed);
   return { left: Math.max(0, Math.round(signed.target - signed.units)), few: signed.passings > 0 && !underSigned(signed), lit: signed.passings > 0 };
+}
+
+/** Homes still likely to sign up at today's prices, by the cabinet that would serve them (cabinets with none are absent): demandWaiting, for the CO window. */
+export function waitingByCabinet(state: GameState): Map<CabinetId, number> {
+  const subscribed = new Map<ParcelId, number>();
+  for (const account of state.sales.accounts) subscribed.set(account.parcel, accountUnits(account));
+  return demandWaiting(state, getService(state), subscribed);
 }
 
 /** What growthWith found: the options (cheapest per customer first), the new-fiber option on its own, a customer's monthly margin, and a marketing cut worth making. */

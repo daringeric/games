@@ -330,7 +330,7 @@
 .tray-alerts { display: contents; }
 
 /* Clear of a card open down the right side. */
-:has(> :is(.ideas-card, .olt-panel, .span-panel):not([hidden])) > .tray { max-width: max(230px, calc(100vw - 700px)); }
+:has(> :is(.ideas-card, .span-panel):not([hidden])) > .tray { max-width: max(230px, calc(100vw - 700px)); }
 
 .bubble {
   position: relative;
@@ -776,6 +776,17 @@
 
 .hud-name { font: 700 12px / 1.1 var(--font-ui); }
 
+/* Laptops: six buttons beside the busiest of clocks and cash. */
+@media (max-width: 1360px) {
+  .btn.icon-btn.hud-action { min-width: 50px; padding: 0 5px; }
+}
+@media (max-width: 1240px) {
+  .btn.icon-btn.hud-action { min-width: 46px; padding: 0 3px; }
+  .btn.icon-btn.menu-button { min-width: 50px; padding: 0 4px; }
+  .hud-name { font-size: 11.5px; }
+  .hud .speed { min-width: 42px; padding: 0 6px; }
+}
+
 /* One row on a phone: ports show once they run low, and what you owe lives in the Bank. */
 @media (max-width: 520px) {
   .hud-stats .chip-pon.is-fine,
@@ -979,8 +990,8 @@
 @media (max-width: 680px), (max-width: 880px) and (min-height: 501px) {
   .hud, .hud.alerting { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 6px; }
   .hud-when { flex: 1; }
-  .hud-actions { display: grid; flex: 1 0 100%; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; order: 1; }
-  .btn.icon-btn.hud-action { width: 100%; min-width: 0; }
+  .hud-actions { display: grid; flex: 1 0 100%; grid-auto-flow: column; grid-auto-columns: minmax(min-content, 1fr); gap: 3px; order: 1; }
+  .btn.icon-btn.hud-action { width: 100%; min-width: 0; padding-right: 2px; padding-left: 2px; }
   .hud-money { order: 2; padding: 0 4px 0 8px; }
   .hud-money .hud-cash { font-size: 17px; line-height: 1.15; }
   .hud-money .cap { font-size: 10.5px; }
@@ -1000,9 +1011,10 @@
 
 /* The smallest phones: the date whole, the names smaller. */
 @media (max-width: 360px) {
-  .hud-name { font-size: 10.5px; }
+  .hud-name { font-size: 9.5px; }
   .hud .speed { min-width: 34px; padding: 0 5px; }
   .hud-actions ~ .menu-button .hud-name, .menu-button .hud-name { display: none; }
+  .btn.icon-btn.menu-button { width: 44px; min-width: 44px; }
   .hud .hud-company { font-size: 11px; white-space: nowrap; }
   .hud .hud-date { overflow: visible; font-size: 13px; }
   .hud .hud-town, .panel:not(.expanded) .mtd-label { display: none; }
@@ -1056,4 +1068,37 @@
   }
 
   .ideas-head > .face-big { width: 40px; height: 40px; }
+}
+
+/* A window's host: a face, and what it says in a bubble (Marketing, the CO) ---------- */
+
+.host { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px 14px; padding-top: 14px; }
+.host-face .face { width: 52px; height: 52px; }
+
+.host-bubble {
+  position: relative;
+  display: grid;
+  justify-self: start;
+  min-width: 0;
+  padding: 9px 14px;
+  border-radius: 16px;
+  background: var(--chip);
+  font-weight: 800;
+}
+
+.host-says { margin: 0; }
+
+.host-bubble::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: -6px;
+  width: 12px;
+  height: 12px;
+  background: inherit;
+  transform: translateY(-50%) rotate(45deg);
+}
+
+@media (max-width: 520px) {
+  .host { grid-template-columns: auto minmax(0, 1fr); }
 }

@@ -286,8 +286,8 @@ export class MarketingPanel {
     this.sheet = sheet;
     addExplain(sheet);
 
-    const face = el('span', { class: 'marketing-face' });
-    const says = el('p', { class: 'marketing-says' });
+    const face = el('span', { class: 'host-face' });
+    const says = el('p', { class: 'host-says' });
     const spend = el('span');
     const gain = el('span');
     const each = el('span');
@@ -303,7 +303,7 @@ export class MarketingPanel {
       [el('span', { text: 'Each month:' }), ...(['flop', 'weak', 'solid', 'hit'] as const).map((o) => el('span', {}, [pic(OUTCOMES[o].pic), OUTCOMES[o].word]))],
     );
     const top = el('div', { class: 'marketing-top' }, [
-      el('div', { class: 'marketing-host' }, [face, el('div', { class: 'marketing-bubble' }, [says, capEl(`${CAST.care.name}, ${CAST.care.job.toLowerCase()}`)]), pick]),
+      el('div', { class: 'host' }, [face, el('div', { class: 'host-bubble' }, [says, capEl(`${CAST.care.name}, ${CAST.care.job.toLowerCase()}`)]), pick]),
       el('div', { class: 'marketing-flow', attrs: { 'aria-live': 'polite' } }, [spend, arrow(), gain, arrow(), each]),
       room,
       words,

@@ -269,6 +269,8 @@ export interface HudActions {
   customers(): void;
   /** Open the Marketing panel (the megaphone). */
   marketing(): void;
+  /** The CO and every cabinet. */
+  office(): void;
   /** Watch the next job being built (the "in progress" chip). */
   crews(): void;
 }
@@ -289,6 +291,7 @@ export class Hud {
   /** Round 4c/4d: opens the Customers dashboard (data-testid hud-customers). */
   readonly customersButton: HTMLButtonElement;
   readonly marketingButton: HTMLButtonElement;
+  readonly officeButton: HTMLButtonElement;
   readonly milestonesButton: HTMLButtonElement;
   readonly bankButton: HTMLButtonElement;
   private readonly speedButtons = new Map<Speed, HTMLButtonElement>();
@@ -380,6 +383,8 @@ export class Hud {
     this.customersButton.setAttribute('data-testid', 'hud-customers');
     this.marketingButton = action('Marketing', 'Marketing: what works in this town', 'megaphone', actions.marketing);
     this.marketingButton.setAttribute('data-testid', 'hud-marketing');
+    this.officeButton = action('CO', 'Central office: ports and every cabinet', 'co', actions.office);
+    this.officeButton.setAttribute('data-testid', 'hud-office');
     this.milestonesButton = action('Milestones', 'Milestones', 'trophy', actions.milestones);
     this.bankButton = action('Bank', 'Bank: credit line and loans', 'bank', actions.bank);
     this.menuButton = el('button', {
@@ -399,7 +404,7 @@ export class Hud {
       el('span', { class: 'cpp-dot', attrs: { 'aria-hidden': 'true' } }),
       named(this.cpp, 'cost per home'),
     ]);
-    this.ponChip = el('span', { class: 'chip chip-pon' }, [pic('co'), named(this.pon, 'CO ports used')]);
+    this.ponChip = el('button', { class: 'chip chip-button chip-pon', attrs: { type: 'button', 'aria-haspopup': 'dialog' }, on: { click: actions.office } }, [pic('co'), named(this.pon, 'CO ports used')]);
     // Counts every order not yet live: permitting as well as crews on site (the tooltip splits them).
     this.buildingChip = el('button', { class: 'chip chip-button chip-building', attrs: { type: 'button' }, on: { click: actions.crews } }, [
       pic('digger'),
@@ -449,7 +454,7 @@ export class Hud {
       this.when,
       el('span', { class: 'hud-money' }, [this.cash, el('small', { class: 'cap', text: 'cash', attrs: { 'aria-hidden': 'true' } })]),
       this.alert,
-      el('div', { class: 'hud-actions' }, [this.pricingButton, this.customersButton, this.marketingButton, this.milestonesButton, this.bankButton]),
+      el('div', { class: 'hud-actions' }, [this.pricingButton, this.customersButton, this.marketingButton, this.officeButton, this.milestonesButton, this.bankButton]),
       this.menuButton,
       stats,
     ]);

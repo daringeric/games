@@ -1,5 +1,5 @@
 // Build tools in the real app: drag-to-draw cable (mouse and touch), the
-// cabinet tool's coverage card and splitters, cabinet removal, the OLT panel
+// cabinet tool's coverage card and splitters, cabinet removal
 // and the cost overlay switch; round 4: storms and outages on the map, and the
 // span panel's underground rebuild; round 4b: the storm-exposure overlay (kept
 // apart from the cost overlay) and the storm-risk line on aerial quotes.
@@ -8,7 +8,7 @@
 
 import { expect, test } from '@playwright/test';
 import type { CDPSession, Page } from '@playwright/test';
-import { CABINET_CANCEL_REFUND, OLT_PORTS_PER_CARD } from '../src/sim/balance';
+import { CABINET_CANCEL_REFUND } from '../src/sim/balance';
 import { nodeOnScreen, open, routeFromCo, watchErrors } from './helpers';
 
 // Headless Chromium draws WebGL in software, so each map redraw is slow here.
@@ -156,135 +156,6 @@ test('cabinet tool: coverage card, then splitters, then removal refunds it', asy
   expect(removed.cash).toBe(split.cash + refund);
   expect(ponPortsUsed(removed)).toBe(ponPortsUsed(split) - permitting.splitters);
   expect(errors).toEqual([]);
-});
-
-test('clicking the CO opens the OLT panel, which adds line cards', async ({ page }) => {
-  const errors = watchErrors(page);
-  await open(page, '/?seed=12345');
-  await page.getByRole('button', { name: 'Got it' }).click();
-  const co = await page.evaluate(() => window.__lst!.getState().city.coNode);
-  const p = await nodeOnScreen(page, co);
-  await page.keyboard.press('i');
-  await page.mouse.click(p.x, p.y);
-
-  const panel = page.getByTestId('olt-panel');
-  await expect(panel).toBeVisible();
-  await expect(panel).toHaveAttribute('role', 'dialog');
-  const before = await snapshot(page);
-  // Its ports as dots: every one free, and a row more that the next line card would add.
-  await expect(panel.getByTestId('olt-ports')).toHaveText(`0/${before.ponPorts}`);
-  const dots = panel.getByRole('img', { name: `0 of ${before.ponPorts} ports in use at the CO` });
-  await expect(dots.locator('i')).toHaveCount(before.ponPorts + OLT_PORTS_PER_CARD);
-  await expect(dots.locator('i.new')).toHaveCount(OLT_PORTS_PER_CARD);
-  await expect(panel.getByTestId('olt-cash-after')).toContainText('cash left after this');
-  // Card counts and the technology are one click away.
-  await expect(panel.getByTestId('olt-cards')).toBeHidden();
-  await panel.getByTestId('olt-details').locator('summary').click();
-  await expect(panel.getByTestId('olt-cards')).toHaveText(/^1 of \d+$/);
-  await panel.getByRole('button', { name: /Add line card/ }).click();
-  await expect.poll(async () => (await snapshot(page)).ponPorts).toBe(before.ponPorts + OLT_PORTS_PER_CARD);
-  const after = await snapshot(page);
-  expect(after.cards).toBe(before.cards + 1);
-  // Read back from state: every card brings the same number of ports.
-  expect(after.ponPorts - before.ponPorts).toBe(after.ponPorts / after.cards);
-  await expect(panel.getByTestId('olt-ports')).toHaveText(`0/${after.ponPorts}`);
-
-  // Esc closes it; the close button does too.
-  await page.keyboard.press('Escape');
-  await expect(panel).toBeHidden();
-  await page.mouse.click(p.x, p.y);
-  await expect(panel).toBeVisible();
-  await panel.getByRole('button', { name: 'Close the central office' }).click();
-  await expect(panel).toBeHidden();
-  expect(errors).toEqual([]);
-});
-
-test('the OLT panel keeps focus, presses and its scrolled cabinet list while the days go by', async ({ page }) => {
-  const errors = watchErrors(page);
-  await open(page, '/?seed=12345');
-  await page.getByRole('button', { name: 'Got it' }).click();
-  // A dozen cabinets (one PON port each), so the panel's list scrolls.
-  const placed = await page.evaluate(() => {
-    const lst = window.__lst!;
-    const { city } = lst.getState();
-    let n = 0;
-    for (const node of city.nodes) {
-      if (n >= 12) break;
-      if (node.id !== city.coNode && lst.dispatch({ type: 'placeCabinet', node: node.id }).ok) n++;
-    }
-    return n;
-  });
-  expect(placed).toBe(12);
-  const co = await page.evaluate(() => window.__lst!.getState().city.coNode);
-  const p = await nodeOnScreen(page, co);
-  await page.keyboard.press('i');
-  await page.mouse.click(p.x, p.y);
-  const panel = page.getByTestId('olt-panel');
-  await expect(panel).toBeVisible();
-  const cards = () => page.evaluate(() => window.__lst!.getState().network.olt.cards);
-  const day = () => page.evaluate(() => window.__lst!.getState().day);
-
-  // Keyboard: focus the button, let days pass with the clock running, then press Enter.
-  const button = panel.getByTestId('olt-add-card');
-  await button.focus();
-  const startDay = await day();
-  await page.evaluate(() => window.__lst!.setSpeed(1));
-  await expect.poll(day, { timeout: 15_000 }).toBeGreaterThanOrEqual(startDay + 2);
-  await page.evaluate(() => window.__lst!.setSpeed(0));
-  await expect(button).toBeFocused();
-  const before = await cards();
-  await page.keyboard.press('Enter');
-  await expect.poll(cards).toBe(before + 1);
-  // Still the same button, still focused after it acted.
-  await expect(button).toBeFocused();
-
-  // Mouse: a press and release that straddle a new day still click.
-  const box = (await button.boundingBox())!;
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down();
-  await page.evaluate(() => window.__lst!.tick(1));
-  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-  await page.mouse.up();
-  await expect.poll(cards).toBe(before + 2);
-
-  // The cabinet list keeps its scroll position as days go by.
-  const list = panel.locator('.olt-cabinets');
-  await list.evaluate((el) => (el.scrollTop = 120));
-  const scrolled = await list.evaluate((el) => el.scrollTop);
-  expect(scrolled).toBeGreaterThan(0);
-  await page.evaluate(() => window.__lst!.tick(1));
-  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-  expect(await list.evaluate((el) => el.scrollTop)).toBe(scrolled);
-  expect(errors).toEqual([]);
-});
-
-test.describe('on a phone', () => {
-  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
-
-  test('the tap that opens the OLT panel never presses the button it lands on', async ({ page }) => {
-    const errors = watchErrors(page);
-    await open(page, '/?seed=12345');
-    await page.getByRole('button', { name: 'Got it' }).tap();
-    const co = await page.evaluate(() => window.__lst!.getState().city.coNode);
-    const p = await nodeOnScreen(page, co);
-    const panel = page.getByTestId('olt-panel');
-    const button = panel.getByTestId('olt-add-card');
-    // Test-only: hold the button where the CO is, so the finger that opens the panel is over it.
-    await page.addStyleTag({ content: `[data-testid="olt-add-card"] { position: fixed !important; z-index: 99; left: ${p.x - 60}px; top: ${p.y - 30}px; width: 120px !important; }` });
-    const cards = () => page.evaluate(() => window.__lst!.getState().network.olt.cards);
-    const before = await cards();
-    await page.touchscreen.tap(p.x, p.y);
-    await expect(panel).toBeVisible();
-    const box = (await button.boundingBox())!;
-    expect(p.x).toBeGreaterThan(box.x);
-    expect(p.x).toBeLessThan(box.x + box.width);
-    await page.evaluate(() => new Promise((r) => setTimeout(r, 400)));
-    expect(await cards()).toBe(before);
-    // The next tap, begun on it, does buy the card.
-    await button.tap();
-    await expect.poll(cards).toBe(before + 1);
-    expect(errors).toEqual([]);
-  });
 });
 
 test('the cost overlay switch flips with a click or the O key', async ({ page }) => {

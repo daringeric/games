@@ -5,7 +5,7 @@
 // aerial spans the button that rebuilds it underground (convertSpan) at
 // quoteConvert's price, with the cash it leaves, or why it cannot. Every other
 // fact (the storms that hit it, outages, dates, the permit) is behind
-// "Details". A non-modal dialog like the OLT panel: the map
+// "Details". A non-modal dialog: the map
 // keeps running behind it; Esc, a map press (routed by MapControls) or the
 // close button shuts it.
 //

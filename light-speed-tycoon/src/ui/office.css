@@ -1,0 +1,189 @@
+/* The central-office window (officePanel.ts): the CO's ports on top, every
+   cabinet below with its buttons, and on a wide screen a plan of the town. */
+
+.sheet.office { width: min(1040px, calc(100vw - 24px)); }
+.office .sheet-body { display: flex; flex-direction: column; gap: 14px; }
+
+.office-words {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+/* The CO: what it has, and what one more card brings. */
+.office-co {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 340px);
+  gap: 14px 24px;
+  align-items: center;
+  padding: 14px 16px;
+  border-radius: 20px;
+  background: var(--page);
+}
+
+.office-have, .office-buy { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.office-buy > [hidden] { display: none; }
+.office-line { display: flex; align-items: center; gap: 12px; }
+.office-line > .stack { margin-right: auto; }
+.office-ports { font-size: 26px; line-height: 1; }
+
+/* A row a line card. */
+.office-dots .dots { grid-template-columns: repeat(16, 16px); justify-content: space-between; gap: 6px 0; }
+.office-dots .dots i { height: 16px; }
+.office-dots .dots i.new { border-width: 1.5px; background: color-mix(in srgb, var(--tone-underground) 14%, transparent); }
+
+.btn.office-add {
+  flex-direction: row;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 56px;
+  padding: 6px 18px;
+  background: var(--card);
+  font: 600 18px / 1.15 var(--font-display);
+  text-align: left;
+}
+
+.btn.office-add:hover { background: var(--hover); }
+.office-add-name { display: grid; gap: 1px; }
+.office-add-name small { font: 700 13.5px / 1.1 var(--font-ui); }
+
+/* Red only for what is wanted now: a full cabinet's upgrade, or a card once the ports run out. */
+.btn.office-add.is-needed,
+.is-urgent .btn.office-upgrade { background: var(--active); color: var(--active-text); box-shadow: 0 3px 0 var(--active-shadow); }
+
+.btn.office-add:disabled,
+.btn.office-upgrade:disabled { background: color-mix(in srgb, var(--card) 45%, transparent); color: var(--text-2); box-shadow: none; opacity: 0.75; }
+
+/* Cabinets ---------------------------------------------------------------------- */
+
+.office-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px 20px; align-items: start; }
+.office-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.office-list-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 14px; }
+
+.sheet.office h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--text);
+  font: 600 19px / 1.2 var(--font-display);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.office h3 .pic { width: 26px; height: 26px; }
+.office-empty { display: flex; align-items: center; gap: 10px; margin: 0; padding: 14px; color: var(--text-2); font-weight: 700; }
+.office-empty[hidden] { display: none; }
+.office-cabinets { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+
+.office-cabinet {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 2.5px solid transparent;
+  border-radius: 18px;
+  background: var(--page);
+}
+
+.office-cabinet.is-pointed { border-color: var(--card-border); }
+.office-cabinet.is-picked { border-color: var(--tone-underground); }
+.office-letter {
+  display: grid;
+  grid-row: span 2;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--success);
+  color: #fff;
+  font: 700 19px / 1 var(--font-display);
+}
+
+.office-letter.tone-plain { background: #6b7770; }
+.office-letter.tone-warn { background: var(--cpp-amber); color: var(--text); }
+.office-letter.tone-bad { background: var(--danger); }
+.office-about { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; min-width: 0; }
+.sheet.office h4 { margin: 0; font: 600 16.5px / 1.2 var(--font-display); }
+
+.office-need { padding: 3px 10px; border-radius: var(--pill); font: 800 12.5px / 1.2 var(--font-ui); white-space: nowrap; }
+.office-need.tone-plain { background: var(--chip); color: var(--text-2); }
+.office-need.tone-good { background: color-mix(in srgb, var(--success) 16%, var(--card)); color: var(--success); }
+.office-need.tone-warn { background: color-mix(in srgb, var(--cpp-amber) 24%, var(--card)); color: color-mix(in srgb, var(--cpp-amber) 62%, var(--text)); }
+.office-need.tone-bad { background: color-mix(in srgb, var(--danger) 13%, var(--card)); color: var(--danger); }
+
+.office-figures { display: flex; align-items: end; gap: 16px; min-width: 0; }
+.office-figures .meter { flex: 1; min-width: 0; font-size: 15px; }
+.office-slots { display: grid; flex: none; gap: 5px; padding-bottom: 5px; }
+.office-slots > span { display: flex; gap: 3px; }
+.office-slots i { width: 9px; height: 12px; border: 1.5px solid color-mix(in srgb, var(--tone-underground) 45%, var(--card)); border-radius: 3px; }
+.office-slots i.on { border-color: var(--tone-underground); background: var(--tone-underground); }
+.office-cabinet .office-words { grid-column: 2 / -1; }
+.office-cabinet .office-words:empty { display: none; }
+
+.office-buttons { display: flex; grid-row: span 2; gap: 8px; }
+
+.btn.office-locate,
+.btn.office-upgrade { flex-direction: row; gap: 7px; min-height: var(--touch); border-radius: 16px; background: var(--card); white-space: nowrap; }
+.btn.office-locate:hover,
+.btn.office-upgrade:hover { background: var(--hover); }
+.btn.office-locate { padding: 0 14px 0 9px; font: 700 14px / 1 var(--font-ui); }
+.btn.office-locate .pic { width: 22px; height: 22px; }
+.btn.office-upgrade { flex-direction: column; justify-content: center; gap: 2px; min-width: 104px; padding: 4px 14px; font: 600 15.5px / 1.1 var(--font-display); }
+.btn.office-upgrade .num { font: 700 13px / 1.1 var(--font-ui); }
+.is-urgent .btn.office-upgrade:hover { background: var(--active); }
+
+/* The plan of the town ------------------------------------------------------------ */
+
+.office-plan { order: -1; margin: 0; padding: 8px; border-radius: 20px; background: var(--grass, #dcebc6); }
+.office-plan svg { display: block; width: 100%; height: auto; max-height: min(230px, 30vh); }
+.plan-streets { fill: none; stroke: #fff; stroke-width: 0.75; stroke-linecap: round; }
+.plan-cable { fill: none; stroke: var(--tone-underground); stroke-width: 0.8; stroke-linecap: round; opacity: 0.75; }
+.plan-co { fill: var(--tone-underground); stroke: #fff; stroke-width: 0.5; }
+.plan-co-name { fill: #fff; font: 700 2.5px / 1 var(--font-display); text-anchor: middle; }
+.plan-dot { fill: var(--success); cursor: pointer; transform-box: fill-box; transform-origin: center; transition: transform 0.15s; }
+.plan-dot.tone-plain { fill: #6b7770; }
+.plan-dot.tone-warn { fill: var(--cpp-amber); }
+.plan-dot.tone-bad { fill: var(--danger); }
+.plan-dot circle { stroke: #fff; stroke-width: 0.5; }
+.plan-dot text { fill: #fff; font: 700 3.6px / 1 var(--font-display); text-anchor: middle; }
+.plan-dot.tone-warn text { fill: var(--text); }
+.plan-dot.is-marked { transform: scale(1.4); }
+.plan-dot.is-marked circle { stroke: var(--text); }
+
+@media (min-width: 940px) {
+  .office-main { grid-template-columns: minmax(0, 1fr) 350px; }
+  .office-plan { position: sticky; top: 0; order: 0; }
+  .office-plan svg { max-height: none; }
+}
+
+/* Narrow: a cabinet's buttons go under its figures, side by side. */
+@media (max-width: 760px) {
+  .office-co { grid-template-columns: minmax(0, 1fr); }
+  .office-cabinet { grid-template-columns: 34px minmax(0, 1fr); padding: 10px; }
+  .office-letter { grid-row: auto; width: 34px; height: 34px; font-size: 17px; }
+  .office-figures, .office-buttons, .office-cabinet .office-words { grid-column: 1 / -1; }
+  .office-buttons { grid-row: auto; order: 1; margin-top: 4px; }
+  .office-buttons .btn { flex: 1; justify-content: center; }
+  .office-dots .dots { grid-template-columns: repeat(16, 1fr); gap: 5px 4px; }
+  .office-dots .dots i { width: auto; height: auto; aspect-ratio: 1; }
+}
+
+/* One cabinet, on the map (locatedCard.ts) ------------------------------------------ */
+
+.located-pic .pic { display: block; width: 34px; height: 34px; }
+.located-card { padding-left: 12px; }
+.located-card .watch-words { width: 250px; }
+.located-card .btn.office-upgrade { min-height: 40px; background: var(--chip); }
+
+@media (max-width: 880px) {
+  .located-card.watch-card { grid-template-columns: 34px 1fr auto; gap: 6px 10px; padding: 8px 8px 10px 10px; }
+  .located-card .located-pic { grid-area: 1 / 1; }
+  .located-card .watch-words { display: block; grid-area: 1 / 2; width: auto; }
+  .located-card .btn.watch-stop { grid-area: 1 / 3; }
+  .located-card .btn.office-upgrade { grid-area: 2 / 1 / 3 / 3; flex-direction: row; gap: 10px; min-height: 44px; }
+  .located-card .btn.located-all { grid-area: 2 / 3; }
+}
