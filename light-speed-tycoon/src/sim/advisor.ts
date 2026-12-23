@@ -3488,7 +3488,7 @@ function growCustomersRule(state: GameState, r: Readings): AdvicePlan | null {
     const n = aboutHomes(best.customers);
     let title: Wording;
     let why: Wording;
-    let action: AdviceAction = CUSTOMERS;
+    let action: AdviceAction = MARKETING;
     let key: string;
     let spend = 0;
     let extra = 0;
@@ -3506,7 +3506,6 @@ function growCustomersRule(state: GameState, r: Readings): AdvicePlan | null {
       const to = state.sales.marketingPerMonth + step;
       title = [`Raise marketing to ${money(to)} a month`, 'Raise your marketing budget'];
       why = [`${lead}: ${money(step)} more marketing a month signs ${n} more a year.`, `${money(step)} more marketing a month signs ${n} more a year.`];
-      action = MARKETING;
       key = ADVICE_KEYS.growCustomers('marketing');
       extra = EXPAND_RESERVE_MONTHS * step;
       spend = extra;
@@ -3544,7 +3543,7 @@ function growCustomersRule(state: GameState, r: Readings): AdvicePlan | null {
   const detail =
     `${lead} (${groupThousands(signed.units)} of the ${groupThousands(signed.passings)} homes you pass). Homes switch over months as they hear of you and their neighbors sign up, ` +
     `so customer bills grow on their own; signed up to their target, your streets would bring in about ${money(mature)} a month after running costs. ` +
-    'The Customers panel shows why the rest have not switched and what each lever would do.';
+    'The Customers panel shows why the rest have not switched, and Marketing what winning them would cost.';
   const why: Wording = [`${lead}: signing up more customers stops the burn.`, 'Signing up more customers is how you stop burning cash.'];
   return plan(makeAdvice('growCustomers', ADVICE_PRIORITY.growCustomersHint, 'Sign up more homes on your streets', why, CUSTOMERS, ADVICE_KEYS.growCustomers('hint'), { detail }));
 }

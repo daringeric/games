@@ -1,18 +1,19 @@
 // The Marketing panel's pure view model: slider stops, what Belle says about
-// the mix, a campaign card's states against the sim's quote, short labels on
-// everything a player sees first, and no jargon.
+// the mix, short labels on everything a player sees first, and no jargon.
+// The areas: areaCampaigns.test.ts; referral credits: referralCredits.test.ts.
 
 import { describe, expect, it } from 'vitest';
 import { homesToWin } from '../sim/advisor';
-import { CAMPAIGN_DAYS, MARKETING_CHANNELS, MARKETING_MAX_PER_MONTH } from '../sim/balance';
-import { customerAreas, quoteCampaign, quoteMarketingMix } from '../sim/customers';
+import { MARKETING_CHANNELS, MARKETING_MAX_PER_MONTH } from '../sim/balance';
+import { quoteMarketingMix } from '../sim/customers';
 import { applyCommand } from '../sim/game';
 import { currentMix, marketingReport, mixTotal } from '../sim/marketing';
 import { addLivePlant, makeGridCity, makeTestState } from '../sim/testing/fixtures';
-import type { CabinetId, CampaignQuote, ChannelId, GameState, MarketingReport, NeighborhoodCampaign } from '../sim/types';
+import type { CabinetId, ChannelId, GameState, MarketingReport } from '../sim/types';
+import { OUTCOMES } from './areaCampaigns';
 import { CUSTOMERS_JARGON } from './customersPanel';
 import { formatMoney } from './format';
-import { campaignCard, campaignLengthWords, CHANNEL_CAPS, gainText, marketerSays, oddsText, OUTCOMES, SPEND_STOPS, stopOf, VERDICTS } from './marketingPanel';
+import { CHANNEL_CAPS, gainText, marketerSays, oddsText, SPEND_STOPS, stopOf, VERDICTS } from './marketingPanel';
 
 const wordsIn = (text: string) => text.split(/\s+/).filter((w) => /[a-z]{2,}/i.test(w)).length;
 
@@ -93,56 +94,6 @@ describe('what Belle says', () => {
         }
       }
     }
-  });
-});
-
-describe('a campaign card', () => {
-  const quote = (over: Partial<CampaignQuote> = {}): CampaignQuote => ({
-    ok: true,
-    reasons: [],
-    cabinet: 1,
-    cost: 1_440,
-    unsignedUnits: 120,
-    unawareUnits: 60,
-    extraSignups: 18.4,
-    splitterCost: 0,
-    costPerCustomer: 78,
-    valueGained: 2_000,
-    pays: true,
-    availableDay: null,
-    ...over,
-  });
-  const campaign: NeighborhoodCampaign = { cabinet: 1, startDay: 250, endDay: 370, cooldownUntil: 490, cost: 1_440, units: 120, outcome: 'hit' };
-
-  it('offers one with its price, what it brings and whether it pays', () => {
-    expect(campaignCard({ campaign: null }, quote(), 300)).toMatchObject({ state: 'ready', cost: 1_440, extra: 18.4, each: 78, pays: true });
-    expect(campaignCard({ campaign: null }, quote(), 300).text).toMatch(/^Costs \$1,440: about 18 more customers within 12 months, about \$78 each\. Pays for itself\.$/);
-    expect(campaignCard({ campaign: null }, quote({ pays: false }), 300).text).toContain("Doesn't pay for itself.");
-    expect(campaignCard({ campaign: null }, quote({ extraSignups: 0.2 }), 300).text).toContain('hardly anyone');
-    const short = campaignCard({ campaign: null }, quote({ ok: false, reasons: ['Not enough cash: the campaign costs $1,440, you have $100'] }), 300);
-    expect(short.state).toBe('blocked');
-    expect(short.text).toMatch(/^Not enough cash/);
-  });
-
-  it('shows one running with how it turned out, then the rest after it', () => {
-    const blocked = quote({ ok: false, reasons: ['A campaign is already running there'], availableDay: 490 });
-    const running = campaignCard({ campaign }, blocked, 310);
-    expect(running).toMatchObject({ state: 'running', cost: null, done: 0.5, outcome: 'hit' });
-    expect(running.text).toContain("it's a hit!");
-    expect(campaignCard({ campaign }, blocked, 400)).toMatchObject({ state: 'resting', cost: null });
-  });
-
-  it('follows the sim: a campaign bought through runCampaign shows as running with its rolled result', () => {
-    const { state, cabinet } = litTown();
-    const area = () => customerAreas(state).find((a) => a.cabinet === cabinet)!;
-    const before = quoteCampaign(state, cabinet);
-    expect(before.ok).toBe(true);
-    expect(campaignCard(area(), before, state.day)).toMatchObject({ state: 'ready', cost: before.cost });
-    expect(applyCommand(state, { type: 'runCampaign', cabinet }).ok).toBe(true);
-    const card = campaignCard(area(), quoteCampaign(state, cabinet), state.day);
-    expect(card.state).toBe('running');
-    expect(Object.keys(OUTCOMES)).toContain(card.outcome);
-    expect(campaignLengthWords()).toBe(`about ${Math.round((CAMPAIGN_DAYS * 12) / 365)} months`);
   });
 });
 

@@ -2013,7 +2013,7 @@ describe('growthOptions and growCustomers (round 4c/4d, spec I.6)', () => {
       expect(p.advice.cost).toBe(best.cost);
       expect(p.spend).toBe(best.cost);
     } else {
-      expect(p.advice.action).toEqual({ kind: 'openPanel', panel: 'customers' });
+      expect(p.advice.action).toEqual({ kind: 'openPanel', panel: 'marketing' });
       expect(p.extraSpend).toBeGreaterThan(0);
     }
     const signed = state.sales.accounts.length / getService(state).passings;

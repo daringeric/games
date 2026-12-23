@@ -1,5 +1,7 @@
-// The Marketing panel: where the marketing money goes, what each kind of it
-// brought, and a campaign for one area. The player mixes the channels and
+// The Marketing panel: everything that wins new customers. Where the
+// marketing money goes and what each kind of it brought, referral credits
+// (referralCredits.ts), and every area with a campaign for it
+// (areaCampaigns.ts). The player mixes the channels and
 // finds out which work in this town: every closed month each channel's result
 // is a roll of its own odds (sim/marketing.ts), shown as a row of marks, with
 // what a new customer cost and a word on whether that is worth it.
@@ -10,24 +12,23 @@
 // Changes apply as they are made (they are free and undoable): a slider
 // re-quotes while it moves and is sent when it is let go.
 
-import { CAMPAIGN_DAYS, CUSTOMER_QUOTE_MONTHS, MARKETING_CHANNELS, MARKETING_MAX_PER_MONTH } from '../sim/balance';
+import { CUSTOMER_QUOTE_MONTHS, MARKETING_CHANNELS, MARKETING_MAX_PER_MONTH } from '../sim/balance';
 import type { MarketingChannelSpec } from '../sim/balance';
 import { homesToWin } from '../sim/advisor';
-import { formatDate } from '../sim/calendar';
-import { customerAreas, quoteCampaign, quoteMarketing, quoteMarketingMix } from '../sim/customers';
+import { quoteMarketing, quoteMarketingMix } from '../sim/customers';
 import { channelSpec, costVerdict, currentMix, marketingReport, mixTotal, suggestMix } from '../sim/marketing';
-import { cornerName } from '../sim/streets';
-import type { CabinetId, CampaignQuote, ChannelId, CustomerArea, GameState, MarketingMix, MarketingMixQuote, MarketingOutcome, MarketingReport, MarketingVerdict } from '../sim/types';
+import type { AdviceAction, CabinetId, ChannelId, GameState, MarketingMix, MarketingMixQuote, MarketingOutcome, MarketingReport, MarketingVerdict } from '../sim/types';
+import { AreaCampaigns, OUTCOMES } from './areaCampaigns';
 import { CAST, faceEl } from './cast';
 import type { Mood } from './cast';
 import { openSheet } from './confirm';
 import type { Sheet } from './confirm';
 import { el, setText } from './dom';
-import { formatMoney, formatNumber, formatPercent, plural } from './format';
-import { addExplain, capEl, factEl, flagEl, pic, ringEl } from './glance';
+import { formatMoney, formatNumber, plural } from './format';
+import { addExplain, capEl, factEl, flagEl, pic } from './glance';
 import type { GlanceTone } from './glance';
 import type { Toasts } from './overlays';
-import type { PictureId } from './pictures';
+import { ReferralCredits } from './referralCredits';
 import type { GameSession } from './session';
 
 /** Real time between forecasts while the clock runs, ms (each plays months forward). */
@@ -46,13 +47,6 @@ export const CHANNEL_CAPS: Readonly<Record<ChannelId, string>> = {
   social: 'streaky, wears out fast',
   radio: 'the whole town at once',
   events: 'often flop, sometimes huge',
-};
-
-export const OUTCOMES: Readonly<Record<MarketingOutcome, { pic: PictureId; word: string }>> = {
-  flop: { pic: 'flop', word: 'Flop' },
-  weak: { pic: 'weak', word: 'Weak' },
-  solid: { pic: 'solid', word: 'Solid' },
-  hit: { pic: 'hit', word: 'Hit' },
 };
 
 export const VERDICTS: Readonly<Record<MarketingVerdict, { word: string; tone: GlanceTone }>> = {
@@ -133,65 +127,6 @@ export function oddsText(spec: Pick<MarketingChannelSpec, 'odds'>): string {
   return `Each month: ${flop}% flop, ${weak}% weak, ${solid}% solid, ${hit}% hit.`;
 }
 
-/** "about 4 months": how long a campaign runs at full strength. */
-export function campaignLengthWords(): string {
-  return `about ${plural(Math.max(1, Math.round((CAMPAIGN_DAYS * 12) / 365)), 'month')}`;
-}
-
-/** Belle says how a campaign started here or in Customers turned out. */
-export function campaignToast(toasts: Toasts, place: string, cost: number, outcome: MarketingOutcome): void {
-  const good = outcome === 'hit' || outcome === 'solid';
-  const { pic: picture, word } = OUTCOMES[outcome];
-  toasts.show(`Campaign started at ${place} for ${formatMoney(cost)}: ${word.toLowerCase()}`, good ? true : 'warn', 'campaign', {
-    who: 'care',
-    mood: outcome === 'hit' ? 'delighted' : good ? 'friendly' : 'worried',
-    pic: picture,
-    text: outcome === 'hit' ? 'Campaign: a hit!' : `Campaign: ${word.toLowerCase()} start`,
-  });
-}
-
-/** One area's campaign as its card shows it (campaignCard). */
-export interface CampaignCard {
-  state: 'ready' | 'blocked' | 'running' | 'resting';
-  /** What it costs, or null while one runs or the area rests. */
-  cost: number | null;
-  /** Customers it should bring within CUSTOMER_QUOTE_MONTHS, and what each costs. */
-  extra: number | null;
-  each: number | null;
-  pays: boolean;
-  /** Share of the campaign already run, 0..1 (running). */
-  done: number;
-  /** How the last or running one turned out, or null. */
-  outcome: MarketingOutcome | null;
-  /** The whole of it in a sentence. */
-  text: string;
-}
-
-/** An area's campaign: the offer, the one running, or the rest after one. Pure. */
-export function campaignCard(area: Pick<CustomerArea, 'campaign'>, quote: CampaignQuote, day: number): CampaignCard {
-  const c = area.campaign;
-  const outcome = c?.outcome ?? null;
-  const base = { cost: null, extra: null, each: null, pays: false, done: 0, outcome };
-  if (c && day < c.endDay) {
-    return { ...base, state: 'running', done: Math.min(1, Math.max(0, (day - c.startDay) / (c.endDay - c.startDay))), text: `Campaign running until ${formatDate(c.endDay)} — ${c.outcome === 'hit' ? "it's a hit!" : c.outcome === 'solid' ? "it's going well." : c.outcome === 'weak' ? "it's off to a slow start." : 'it flopped.'}` };
-  }
-  if (!quote.ok && quote.availableDay != null) return { ...base, state: 'resting', text: `People here need a break first. Next campaign available ${formatDate(quote.availableDay)}.` };
-  const over = `within ${plural(CUSTOMER_QUOTE_MONTHS, 'month')}`;
-  const text =
-    quote.extraSignups < 0.5 || quote.costPerCustomer === null
-      ? `Costs ${formatMoney(quote.cost)} and brings hardly anyone ${over}.`
-      : `Costs ${formatMoney(quote.cost)}: about ${plural(Math.round(quote.extraSignups), 'more customer')} ${over}, about ${formatMoney(quote.costPerCustomer)} each. ${quote.pays ? 'Pays for itself.' : "Doesn't pay for itself."}`;
-  return {
-    ...base,
-    state: quote.ok ? 'ready' : 'blocked',
-    cost: quote.cost,
-    extra: quote.extraSignups,
-    each: quote.costPerCustomer,
-    pays: quote.pays,
-    text: quote.ok ? text : `${quote.reasons[0] ?? 'Not possible here now'}. ${text}`,
-  };
-}
-
 interface ChannelDom {
   root: HTMLElement;
   slider: HTMLInputElement;
@@ -206,15 +141,6 @@ interface ChannelDom {
   about: HTMLElement;
 }
 
-interface AreaDom {
-  root: HTMLElement;
-  place: HTMLElement;
-  view: HTMLElement;
-  words: HTMLElement;
-  run: HTMLButtonElement;
-  key: string;
-}
-
 interface Dom {
   face: HTMLElement;
   says: HTMLElement;
@@ -227,9 +153,19 @@ interface Dom {
   room: HTMLElement;
   pick: HTMLButtonElement;
   channels: Map<ChannelId, ChannelDom>;
-  areas: Map<CabinetId, AreaDom>;
-  areaList: HTMLElement;
-  areasEmpty: HTMLElement;
+  areas: AreaCampaigns;
+  referrals: ReferralCredits;
+}
+
+/** What the panel should open at: one area's campaign, or a part of it. */
+export interface MarketingFocus {
+  cabinet?: CabinetId;
+  section?: 'areas' | 'referrals';
+}
+
+export interface MarketingPanelDeps {
+  /** "Map" on an area: main.ts glides the map there. The sheet closes first. */
+  showMe(action: AdviceAction): void;
 }
 
 export class MarketingPanel {
@@ -242,6 +178,7 @@ export class MarketingPanel {
   constructor(
     private readonly session: GameSession,
     private readonly toasts: Toasts,
+    private readonly deps: MarketingPanelDeps,
   ) {}
 
   get isOpen(): boolean {
@@ -252,13 +189,15 @@ export class MarketingPanel {
     this.sheet?.close();
   }
 
-  /** Open the panel, at an area's campaign when one is given. */
-  open(cabinet?: CabinetId): void {
+  /** Open the panel, at one area or part of it when given. */
+  open(focus: MarketingFocus = {}): void {
     if (!this.sheet?.isOpen) this.build();
-    if (cabinet === undefined) return;
-    const row = this.dom?.areas.get(cabinet)?.root;
-    row?.scrollIntoView({ block: 'center' });
-    row?.classList.add('marketing-flash');
+    const { dom } = this;
+    if (!dom) return;
+    const at = focus.cabinet !== undefined ? dom.areas.rowOf(focus.cabinet) : focus.section === 'referrals' ? dom.referrals.root : focus.section === 'areas' ? dom.areas.root : null;
+    if (!at) return;
+    at.scrollIntoView({ block: focus.section === 'areas' ? 'start' : 'center' });
+    at.classList.add('marketing-flash');
   }
 
   /** Every frame, from main.ts: figures follow the game while the panel is open. */
@@ -318,16 +257,14 @@ export class MarketingPanel {
       list.append(c.root);
     }
 
-    const areaList = el('ul', { class: 'marketing-areas' });
-    const areasEmpty = el('p', { class: 'marketing-words words', text: 'No lit areas yet: a campaign needs homes you can sell to.' });
-    const campaigns = el('section', { class: 'marketing-campaigns', attrs: { 'aria-label': 'Campaigns' } }, [
-      el('div', { class: 'marketing-name' }, [el('h3', { text: 'Campaigns' }), capEl('door-to-door sales in one area')]),
-      el('p', { class: 'marketing-words words', text: `A door-to-door push in one area for ${campaignLengthWords()}, then the boost fades. Best right after an area goes live.` }),
-      areasEmpty,
-      areaList,
-    ]);
-    sheet.body.append(top, list, campaigns);
-    this.dom = { face, says, saysKey: '', spend, gain, each, words, left, room, pick, channels, areas: new Map(), areaList, areasEmpty };
+    const again = () => this.refresh();
+    const referrals = new ReferralCredits(this.session, this.toasts, again);
+    const areas = new AreaCampaigns(this.session, this.toasts, (action) => {
+      this.close();
+      this.deps.showMe(action);
+    }, again);
+    sheet.body.append(top, list, referrals.root, areas.root);
+    this.dom = { face, says, saysKey: '', spend, gain, each, words, left, room, pick, channels, areas, referrals };
     this.refresh();
   }
 
@@ -420,7 +357,8 @@ export class MarketingPanel {
       );
     }
     this.quote();
-    this.refreshAreas(state);
+    dom.referrals.update(state);
+    dom.areas.update(state);
   }
 
   /** The sliders' mix (or the game's) forecast: the totals and each channel's part. */
@@ -473,69 +411,6 @@ export class MarketingPanel {
       const overLimit = /exceed|at most/i.test(result.reason);
       this.toasts.show(`Marketing not changed: ${result.reason}`, false, 'marketing', { who: 'care', mood: 'worried', pic: 'stop', text: overLimit ? 'Over the limit' : "Can't change" });
     }
-    this.refresh();
-  }
-
-  private refreshAreas(state: GameState): void {
-    const dom = this.dom!;
-    const areas = customerAreas(state);
-    dom.areasEmpty.hidden = areas.length > 0;
-    for (const area of areas) {
-      let d = dom.areas.get(area.cabinet);
-      if (!d) {
-        d = this.areaDom(area.cabinet);
-        dom.areas.set(area.cabinet, d);
-        dom.areaList.append(d.root);
-      }
-      const place = cornerName(state.city, area.node);
-      const card = campaignCard(area, quoteCampaign(state, area.cabinet), state.day);
-      setText(d.place, place);
-      setText(d.words, card.text);
-      d.run.setAttribute('aria-label', `Run a campaign at ${place}`);
-      d.run.disabled = card.state !== 'ready';
-      const key = `${card.state}|${card.cost}|${Math.round(card.extra ?? 0)}|${card.each}|${Math.round(card.done * 40)}|${card.outcome}|${area.takeRate}`;
-      if (key === d.key) continue;
-      d.key = key;
-      d.root.classList.toggle('is-running', card.state === 'running');
-      d.run.hidden = card.cost === null;
-      d.run.replaceChildren(pic('megaphone'), formatMoney(card.cost ?? 0));
-      d.view.replaceChildren(
-        ...(card.state === 'running'
-          ? [pic(OUTCOMES[card.outcome ?? 'solid'].pic), el('span', { class: 'marketing-run', attrs: { role: 'img', 'aria-label': `${formatPercent(card.done)} done` } }, [el('i', { attrs: { style: `width:${card.done * 100}%` } })])]
-          : card.state === 'resting'
-            ? [pic('clock'), el('span', { text: 'Resting' })]
-            : [
-                factEl({ pic: 'join', value: `+${formatNumber(Math.round(card.extra ?? 0))}`, cap: 'customers', label: 'more customers' }),
-                factEl({ pic: card.pays ? 'solid' : 'flop', value: card.each === null ? '–' : formatMoney(card.each), cap: card.pays ? 'each, pays off' : 'each, too costly', label: card.pays ? 'each: pays for itself' : 'each: does not pay for itself', tone: card.pays ? 'good' : 'bad' }),
-              ]),
-      );
-      d.root.querySelector('.ring-fact')?.remove();
-      d.root.prepend(ringEl(area.takeRate ?? 0, 'signed up', `${formatPercent(area.takeRate ?? 0)} are customers`));
-    }
-    for (const [id, d] of dom.areas) {
-      if (areas.some((a) => a.cabinet === id)) continue;
-      d.root.remove();
-      dom.areas.delete(id);
-    }
-  }
-
-  private areaDom(cabinet: CabinetId): AreaDom {
-    const place = el('h4');
-    const view = el('div', { class: 'marketing-area-view' });
-    const words = el('p', { class: 'marketing-words words' });
-    const run = el('button', { class: 'btn marketing-run-button', attrs: { type: 'button' }, on: { click: () => this.runCampaign(cabinet) } });
-    const root = el('li', { class: 'marketing-area', attrs: { 'data-cabinet': String(cabinet) } }, [el('div', { class: 'marketing-area-main' }, [place, view, words]), run]);
-    return { root, place, view, words, run, key: '' };
-  }
-
-  private runCampaign(cabinet: CabinetId): void {
-    const result = this.session.dispatch({ type: 'runCampaign', cabinet });
-    if (!result.ok) {
-      this.toasts.show(`No campaign: ${result.reason}`, false, undefined, { who: 'care', mood: 'worried', pic: 'stop', text: 'No campaign' });
-      return;
-    }
-    const outcome = customerAreas(this.session.state).find((a) => a.cabinet === cabinet)?.campaign?.outcome ?? 'solid';
-    campaignToast(this.toasts, cornerName(this.session.state.city, this.session.state.network.cabinets.find((c) => c.id === cabinet)!.node), result.cost, outcome);
     this.refresh();
   }
 }

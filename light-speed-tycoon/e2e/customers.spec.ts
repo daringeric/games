@@ -1,21 +1,20 @@
 // The Customers dashboard end to end: the HUD's Customers button opens it and
 // Esc closes it and hands focus back; pictures and numbers show first with
 // every sentence behind the ? button (a word budget holds it to that); on a
-// lit town each lever changes the game (support level, referral credits) and
-// the figures follow the clock; the megaphones open Marketing at their area;
-// Show me glides the map to the area; and a phone-width pass with no
-// horizontal scroll and full-size buttons. Marketing: marketing.spec.ts.
+// lit town the support level changes the game and the figures follow the
+// clock; Referrals opens Marketing at the credits; and a phone-width pass
+// with no horizontal scroll and full-size buttons. Everything that wins new
+// customers (areas, campaigns, referral credits): marketing.spec.ts.
 //
 // Owner: ui-customers workstream.
 
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { SUPPORT_LEVELS } from '../src/sim/balance';
-import { nodeOnScreen, open, routeFromCo, watchErrors } from './helpers';
+import { open, routeFromCo, watchErrors } from './helpers';
 import { visibleWords } from './words';
 
 const money = (n: number) => `${n < 0 ? '-' : ''}$${Math.abs(n).toLocaleString('en-US')}`;
-const speedOf = (page: Page) => page.locator('.speed[aria-pressed="true"]').getAttribute('data-speed');
 
 interface ToastRecord {
   text: string;
@@ -91,7 +90,7 @@ test('the HUD Customers button opens the Customers dashboard, and Esc closes it'
   expect(errors).toEqual([]);
 });
 
-test('the figures read the game, and support level and referral credits change it', async ({ page }) => {
+test('the figures read the game, and the support level changes it, and Referrals leads to Marketing', async ({ page }) => {
   // Headless Chromium draws WebGL in software, so each map redraw is slow here.
   test.setTimeout(120_000);
   const errors = watchErrors(page);
@@ -126,13 +125,13 @@ test('the figures read the game, and support level and referral credits change i
 
   // Pictures first: a glance reads a few words, the ? button brings the sentences, and it is remembered.
   const seen = async () => (await visibleWords(dialog)).length;
-  expect(await seen()).toBeLessThanOrEqual(140);
+  expect(await seen()).toBeLessThanOrEqual(110);
   const explain = dialog.getByRole('button', { name: 'Explain in words' });
   await explain.click();
   await expect(explain).toHaveAttribute('aria-pressed', 'true');
   expect(await seen()).toBeGreaterThan(200);
   await explain.click();
-  expect(await seen()).toBeLessThanOrEqual(140);
+  expect(await seen()).toBeLessThanOrEqual(110);
 
   // Support level: Great, then the state and the pressed choice follow.
   const support = dialog.getByRole('group', { name: 'Support level' });
@@ -147,19 +146,6 @@ test('the figures read the game, and support level and referral credits change i
   await expect(support.locator('[data-level="good"]')).toHaveAttribute('aria-pressed', 'false');
   await expect(support.locator('[data-level="great"] .customers-choice-verdict')).toHaveText('Your level now.');
 
-  // Referral credits: on, then off again.
-  const referrals = dialog.getByRole('switch', { name: 'Referral credits' });
-  await expect(referrals).toHaveAttribute('aria-checked', 'false');
-  await expect(dialog.locator('.referral-verdict')).toHaveText(/^Turning them on: /);
-  await referrals.click();
-  await expect.poll(toasts).toContainEqual(toast('ok', 'Referral credits on'));
-  expect(await page.evaluate(() => window.__lst!.getState().customers.referrals)).toBe(true);
-  await expect(referrals).toHaveAttribute('aria-checked', 'true');
-  await expect(dialog.locator('.referral-verdict')).toHaveText(/^Keeping them on: /);
-  await referrals.click();
-  await expect.poll(toasts).toContainEqual(toast('ok', 'Referral credits off'));
-  expect(await page.evaluate(() => window.__lst!.getState().customers.referrals)).toBe(false);
-
   // Figures follow the clock while the panel is open.
   const before = await page.evaluate(() => window.__lst!.getState().day);
   await page.evaluate(() => window.__lst!.tick(45));
@@ -170,72 +156,13 @@ test('the figures read the game, and support level and referral credits change i
       return (await dialog.locator('.customers-headline').textContent()) === `${units.toLocaleString('en-US')} ${units === 1 ? 'customer' : 'customers'}`;
     })
     .toBe(true);
-  expect(errors).toEqual([]);
-});
 
-test('campaigns start from the area rows, one after another with the panel open; Show me glides the map', async ({ page }) => {
-  test.setTimeout(120_000);
-  const errors = watchErrors(page);
-  await open(page, '/?seed=12345');
-  await page.evaluate(() => window.__lst!.setSpeed(0));
-  const hint = page.getByRole('button', { name: 'Got it' });
-  if (await hint.isVisible()) await hint.click();
-  const cabinet = await litTownWithCustomers(page, 120);
-  // A second cabinet a street on, so there are two areas to push.
-  const second = await page.evaluate(() => {
-    const lst = window.__lst!;
-    const s = lst.getState();
-    const nodes = s.network.spans.flatMap((span) => { const seg = s.city.segments[span.segment]!; return [seg.a, seg.b]; });
-    for (const node of new Set(nodes)) if (node !== s.city.coNode && lst.dispatch({ type: 'placeCabinet', node }).ok) break;
-    lst.tick(60);
-    return lst.getState().network.cabinets.at(-1)!.id;
-  });
-  expect(second).not.toBe(cabinet.id);
-  const dialog = await openCustomers(page);
-
-  const area = dialog.locator(`.customers-area[data-cabinet="${cabinet.id}"]`);
-  await expect(area).toBeVisible();
-  await expect(area.locator('.customers-area-facts')).toHaveText(/^[\d,]+ homes? · \d+% are customers · lit (\d+ months?|this month)$/);
-  for (const id of [cabinet.id, second]) {
-    const push = dialog.locator(`.customers-area[data-cabinet="${id}"] .customers-push`);
-    await expect(push).toHaveText(/^\$[\d,]+ start campaign$/);
-    await push.evaluate((e) => e.scrollIntoView({ block: 'start' }));
-    await push.click();
-    // The row turns into the running campaign, and the panel is still there for the next one.
-    await expect(push).toHaveText(/^[A-Z][a-z]{2} \d+ campaign ends$/);
-    await expect(push).toBeInViewport();
-    await expect(dialog.getByRole('button', { name: 'Close' })).toBeInViewport({ ratio: 1 });
-  }
-  const run = await page.evaluate(() => window.__lst!.getState().customers.campaigns.map((c) => c.cabinet));
-  expect(run.sort()).toEqual([cabinet.id, second].sort());
-  // Pressing a running one again spends nothing.
-  const cash = await page.evaluate(() => window.__lst!.getState().finance.cash);
-  await area.locator('.customers-push').click({ force: true });
-  expect(await page.evaluate(() => window.__lst!.getState().finance.cash)).toBe(cash);
-  await expect(dialog).toBeVisible();
-
-  // Show me: the sheet closes and the map glides until the cabinet sits in the middle of the free map area.
-  await page.keyboard.press('Escape');
+  // What wins new customers is in Marketing: none of it is here, and the row that needs it goes there.
+  await expect(dialog.getByRole('switch', { name: 'Referral credits' })).toHaveCount(0);
+  await expect(dialog.getByRole('region', { name: 'Areas' })).toHaveCount(0);
+  await reasons.locator('[data-reason="deciding"]').getByRole('button', { name: 'Referral credits, in Marketing' }).click();
   await expect(dialog).toBeHidden();
-  const viewport = page.viewportSize()!;
-  const from = { x: viewport.width / 2, y: viewport.height / 2 };
-  await page.mouse.move(from.x, from.y);
-  await page.mouse.down();
-  await page.mouse.move(from.x - 260, from.y - 200, { steps: 3 });
-  await page.mouse.up();
-  const away = await nodeOnScreen(page, cabinet.node);
-  expect(Math.abs(away.x - viewport.width / 2) > viewport.width / 6 || Math.abs(away.y - viewport.height / 2) > viewport.height / 6).toBe(true);
-  await openCustomers(page);
-  await area.getByRole('button', { name: /^Show me/ }).click();
-  await expect(dialog).toBeHidden();
-  await expect
-    .poll(async () => {
-      const p = await nodeOnScreen(page, cabinet.node);
-      return Math.abs(p.x - viewport.width / 2) < viewport.width / 6 && Math.abs(p.y - viewport.height / 2) < viewport.height / 6;
-    })
-    .toBe(true);
-  // Show me moves the map only: the game stays paused where it was.
-  expect(await speedOf(page)).toBe('0');
+  await expect(page.getByRole('dialog', { name: 'Marketing' }).getByRole('switch', { name: 'Referral credits' })).toBeInViewport({ ratio: 1 });
   expect(errors).toEqual([]);
 });
 
@@ -257,7 +184,7 @@ test('the dashboard fits a phone: one column, no horizontal scroll, full-size bu
     });
   expect(await fits()).toBe(true);
   // Every section, scrolled into view in turn, fits; every visible button is a full touch target.
-  for (const name of ['Growth', 'How happy they are', "Why homes haven't switched", 'Areas', 'Ways to grow']) {
+  for (const name of ['Growth', 'How happy they are', 'Support level', "Why homes haven't switched"]) {
     const section = dialog.getByRole('region', { name });
     await section.scrollIntoViewIfNeeded();
     await expect(section).toBeVisible();

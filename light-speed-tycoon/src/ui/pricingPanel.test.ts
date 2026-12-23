@@ -1,8 +1,7 @@
 // The pricing panel's pure model (pricingPanel.ts): draft checks and the
 // preview of take rates, tier mix and business prices. Moved out of
 // economy.test.ts by the round-4 contract. Round 4c/4d: the marketing budget
-// moved to the Customers dashboard (its checks and forecast lines are in
-// customersPanel.test.ts); here it is a read-only line, and the impact
+// moved out (now marketingPanel.ts); here it is a read-only line, and the impact
 // figures' "after" counts the expected cancellations (spec C). Money is
 // checked against balance.ts constants and sim results, never literal dollar
 // amounts.
@@ -199,7 +198,7 @@ describe('pricing preview', () => {
     expect(at(0)).toBe('delighted');
   });
 
-  it('shows the marketing budget read-only (the Customers dashboard sets it)', () => {
+  it('shows the marketing budget read-only (the Marketing panel sets it)', () => {
     expect(marketingLine(1_234)).toBe(`${formatMoney(1_234)} a month`);
     expect(marketingLine(0)).toBe('None');
   });

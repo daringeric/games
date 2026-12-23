@@ -64,6 +64,7 @@ import { Guide, guideSeen, showsFirstGuide } from './ui/guide';
 import { IdeasPanel } from './ui/ideasPanel';
 import { MapControls } from './ui/mapControls';
 import { MarketingPanel } from './ui/marketingPanel';
+import type { MarketingFocus } from './ui/marketingPanel';
 import { Menu } from './ui/menu';
 import { MilestonesPanel } from './ui/milestonesPanel';
 import { Toasts, noticeTone } from './ui/overlays';
@@ -204,7 +205,7 @@ async function boot(): Promise<void> {
   const hint = new NextStepCard({ guide: (page) => guide.open(page) });
   // Pricing links to Marketing (openMarketing is set below; the link runs later).
   const pricing = new PricingPanel(session, toasts, { marketing: () => openMarketing() });
-  const marketing = new MarketingPanel(session, toasts);
+  const marketing = new MarketingPanel(session, toasts, { showMe: (action) => showMe(action) });
   const bank = new BankPanel(session, toasts);
   const milestones = new MilestonesPanel(() => session.state);
   const rateCard = new RateCard();
@@ -584,8 +585,8 @@ async function boot(): Promise<void> {
     camera.glideToFit(insets, target, performance.now(), reducedMotion() ? 0 : SHOW_ME_GLIDE_MS, true);
   };
   // Round 4c/4d: the Customers dashboard. Its "Show me" glides the map like an advice's (the game stays as it is).
-  /** The Marketing panel, at an area's campaign when one is given. */
-  const openMarketing = (cabinet?: CabinetId) => marketing.open(cabinet);
+  /** The Marketing panel, at a part of it when one is given. */
+  const openMarketing = (focus?: MarketingFocus) => marketing.open(focus);
   const customers = new CustomersPanel(session, toasts, { showMe: (action) => showMe(action), marketing: openMarketing });
   const briefing = new BriefingSheet({
     preference: briefingPref,

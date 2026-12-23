@@ -10,8 +10,8 @@
 // grandfatherMonths), then setPromo if it changed; the sim validates each and
 // its reason is shown on a rejection.
 //
-// Round 4c/4d (ui-customers, spec I.5): the marketing budget moved to the
-// Customers dashboard, where it has a forecast. This panel shows it read-only
+// Round 4c/4d (ui-customers, spec I.5): the marketing budget moved out, and
+// is now in the Marketing panel, where it has a forecast. This panel shows it read-only
 // with a "Change marketing" link (PricingLinks.marketing, wired by main.ts)
 // and Apply no longer sends setMarketing. Spec C: the "after" figure is
 // quotePricing's mrrAfterChurn, after the expected cancellations it lists.
@@ -217,8 +217,7 @@ export function promoOk(promo: PromoDraft): boolean {
  * Check a draft the way setPricing/setPromo will, and preview its effect:
  * target take rates (with the intro promo valued) and tier mix from sales.ts
  * for the edited prices (names and speeds from `base`), business and promo
- * prices. (The marketing budget lives on the Customers dashboard:
- * customersPanel.marketingProblem / marketingForecast.)
+ * prices. (The marketing budget lives in the Marketing panel.)
  */
 export function pricingPreview(base: Pricing, draft: PricingDraft): PricingPreview {
   const tierProblems = tierProblemsOf(base, draft);
@@ -262,7 +261,7 @@ export function pricingPreview(base: Pricing, draft: PricingDraft): PricingPrevi
   };
 }
 
-/** The read-only marketing line (round 4c/4d: the budget is set on the Customers dashboard). */
+/** The read-only marketing line (the budget is set in the Marketing panel). */
 export function marketingLine(marketingPerMonth: number): string {
   return marketingPerMonth > 0 ? `${formatMoney(marketingPerMonth)} a month` : 'None';
 }
@@ -889,7 +888,7 @@ export class PricingPanel {
     const promoLine = el('p', { class: 'promo-hint' });
     const promoAdvice = el('p', { class: 'promo-advice', attrs: { 'aria-live': 'polite' } });
     const verdict = el('span', { class: 'promo-verdict' });
-    // Marketing: read-only here; the Customers dashboard sets it, with a forecast.
+    // Marketing: read-only here; the Marketing panel sets it, with a forecast.
     const marketingValue = el('b', { class: 'num pricing-marketing-value', text: marketingLine(state.sales.marketingPerMonth), attrs: { 'data-testid': 'pricing-marketing' } });
     const marketingLink = el('button', {
       class: 'btn pricing-marketing-link',

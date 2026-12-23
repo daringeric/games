@@ -190,8 +190,8 @@ export function guidePages(by: { touch: boolean; narrow: boolean }): GuidePage[]
       text: `Most homes already pay the cable company ${formatMoney(INCUMBENT_PRICE)} a month for ${INCUMBENT_DOWN_MBPS} Mbps. Give them a reason to switch. These buttons are in the top bar:`,
       items: [
         { look: { toy: 'tag' }, name: 'Pricing', text: 'Set plans and prices. Lower prices win more homes, earning less each.' },
-        { look: { toy: 'customers' }, name: 'Customers', text: 'See who is happy, who left, and why others have not switched.' },
-        { look: { toy: 'megaphone' }, name: 'Marketing', text: 'Win customers faster. Try a few channels and see what works here.' },
+        { look: { toy: 'customers' }, name: 'Customers', text: 'See who is happy, choose your support, and why others stay away.' },
+        { look: { toy: 'megaphone' }, name: 'Marketing', text: 'Win customers faster: ads, referral credits, and a campaign for one area.' },
         { look: { toy: 'trophy' }, name: 'Milestones', text: 'Goals to aim for.' },
       ],
     },

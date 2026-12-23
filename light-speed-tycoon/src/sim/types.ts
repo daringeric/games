@@ -2583,7 +2583,7 @@ export interface HappinessReport {
   areas: { cabinet: CabinetId; happy: number; okay: number; unhappy: number }[];
 }
 
-/** Round 4c/4d: one row of the dashboard's Areas list (customers.customerAreas). */
+/** Round 4c/4d: one row of Marketing's Areas list (customers.customerAreas). */
 export interface CustomerArea {
   cabinet: CabinetId;
   /** The cabinet's corner. */

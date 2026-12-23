@@ -1,14 +1,16 @@
 // The Marketing panel end to end: the HUD megaphone opens it; a slider
 // re-quotes while it moves and spends once it is let go; a closed month
-// leaves a result under every kind of marketing that had money; a campaign
-// costs its price, rolls its result and holds the area until it has rested;
+// leaves a result under every kind of marketing that had money; campaigns
+// start from the area rows, one after another with the panel open, cost their
+// price and hold the area until it has rested; Map glides to the area;
+// referral credits switch on and off;
 // typing keys on a slider never reach the map's shortcuts; and a phone pass
 // with few words, no sideways scroll and full-size buttons.
 
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { MARKETING_CHANNELS } from '../src/sim/balance';
-import { open, routeFromCo, watchErrors } from './helpers';
+import { nodeOnScreen, open, routeFromCo, watchErrors } from './helpers';
 import { visibleWords } from './words';
 
 const money = (n: number) => `$${n.toLocaleString('en-US')}`;
@@ -82,24 +84,89 @@ test('the player sets the mix with sliders, and each closed month shows how ever
   expect(errors).toEqual([]);
 });
 
-test('a campaign costs its price, rolls a result, and holds the area until it has rested', async ({ page }) => {
+test('campaigns start from the area rows, one after another with the panel open, and Map goes to the area', async ({ page }) => {
   test.setTimeout(120_000);
   const errors = watchErrors(page);
   const cabinet = await town(page);
+  const hint = page.getByRole('button', { name: 'Got it' });
+  if (await hint.isVisible()) await hint.click();
+  // A second cabinet a street on, so there are two areas to push.
+  const second = await page.evaluate(() => {
+    const lst = window.__lst!;
+    const s = lst.getState();
+    const nodes = s.network.spans.flatMap((span) => { const seg = s.city.segments[span.segment]!; return [seg.a, seg.b]; });
+    for (const node of new Set(nodes)) if (node !== s.city.coNode && lst.dispatch({ type: 'placeCabinet', node }).ok) break;
+    lst.tick(60);
+    return lst.getState().network.cabinets.at(-1)!.id;
+  });
+  expect(second).not.toBe(cabinet);
   const dialog = await openMarketing(page);
-  const area = dialog.locator(`.marketing-area[data-cabinet="${cabinet}"]`);
-  const run = area.locator('.marketing-run-button');
-  await expect(run).toBeEnabled();
-  const price = Number((await run.textContent())!.replace(/\D/g, ''));
   const cash = () => page.evaluate(() => window.__lst!.getState().finance.cash);
-  const before = await cash();
-  await run.click();
-  expect(before - (await cash())).toBe(price);
-  const record = await page.evaluate((id) => window.__lst!.getState().customers.campaigns.find((c) => c.cabinet === id) ?? null, cabinet);
-  expect(record).toMatchObject({ cabinet, cost: price, outcome: expect.stringMatching(/^(flop|weak|solid|hit)$/) });
-  await expect(area).toHaveClass(/is-running/);
-  await expect(run).toBeHidden();
-  await expect(area.locator('.marketing-run')).toBeVisible();
+  const area = dialog.locator(`.marketing-area[data-cabinet="${cabinet}"]`);
+  await expect(area.locator('.marketing-words')).toHaveText(/^[\d,]+ homes? · \d+% are customers · lit (\d+ months?|this month) · /);
+  for (const id of [cabinet, second]) {
+    const row = dialog.locator(`.marketing-area[data-cabinet="${id}"]`);
+    const push = row.locator('.marketing-push');
+    await expect(push).toHaveText(/^\$[\d,]+ start campaign$/);
+    const price = Number((await push.textContent())!.replace(/\D/g, ''));
+    const before = await cash();
+    await push.click();
+    // The row turns into the running campaign, and the panel is still there for the next one.
+    await expect(push).toHaveText(/^[A-Z][a-z]{2} \d+ campaign ends$/);
+    await expect(push).toBeInViewport();
+    await expect(row.locator('.marketing-run')).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Close' })).toBeInViewport({ ratio: 1 });
+    expect(before - (await cash())).toBe(price);
+    const record = await page.evaluate((id) => window.__lst!.getState().customers.campaigns.find((c) => c.cabinet === id) ?? null, id);
+    expect(record).toMatchObject({ cabinet: id, cost: price, outcome: expect.stringMatching(/^(flop|weak|solid|hit)$/) });
+  }
+  // Pressing a running one again spends nothing.
+  const left = await cash();
+  await area.locator('.marketing-push').click({ force: true });
+  expect(await cash()).toBe(left);
+  await expect(dialog).toBeVisible();
+
+  // Map: the sheet closes and the map glides until the cabinet sits in the middle of the free map area.
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  const node = await page.evaluate((id) => window.__lst!.getState().network.cabinets.find((c) => c.id === id)!.node, cabinet);
+  const viewport = page.viewportSize()!;
+  const from = { x: viewport.width / 2, y: viewport.height / 2 };
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x - 260, from.y - 200, { steps: 3 });
+  await page.mouse.up();
+  const middle = async () => {
+    const p = await nodeOnScreen(page, node);
+    return Math.abs(p.x - viewport.width / 2) < viewport.width / 6 && Math.abs(p.y - viewport.height / 2) < viewport.height / 6;
+  };
+  expect(await middle()).toBe(false);
+  await openMarketing(page);
+  await area.getByRole('button', { name: /^Show me/ }).click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(middle).toBe(true);
+  // It moves the map only: the game stays paused where it was.
+  await expect(page.locator('.speed[aria-pressed="true"]')).toHaveAttribute('data-speed', '0');
+  expect(errors).toEqual([]);
+});
+
+test('referral credits switch on and off, with what they are worth', async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = watchErrors(page);
+  await town(page);
+  const dialog = await openMarketing(page);
+  const credits = () => page.evaluate(() => window.__lst!.getState().customers.referrals);
+  const referrals = dialog.getByRole('switch', { name: 'Referral credits' });
+  await expect(referrals).toHaveAttribute('aria-checked', 'false');
+  await expect(dialog.locator('.referral-verdict')).toHaveText(/^Turning them on: /);
+  await referrals.click();
+  await expect(page.locator('.toasts')).toContainText('Referrals on');
+  expect(await credits()).toBe(true);
+  await expect(referrals).toHaveAttribute('aria-checked', 'true');
+  await expect(dialog.locator('.referral-verdict')).toHaveText(/^Keeping them on: /);
+  await referrals.click();
+  await expect(referrals).toHaveAttribute('aria-checked', 'false');
+  expect(await credits()).toBe(false);
   expect(errors).toEqual([]);
 });
 
@@ -109,8 +176,8 @@ test('fits a phone with few words, no sideways scroll and full-size controls', a
   await page.setViewportSize({ width: 390, height: 844 });
   await town(page);
   const dialog = await openMarketing(page);
-  // Six kinds of marketing with a caption on every figure, and no sentences.
-  expect((await visibleWords(dialog)).length).toBeLessThanOrEqual(170);
+  // Six kinds of marketing, referral credits and an area, with a caption on every figure, and no sentences.
+  expect((await visibleWords(dialog)).length).toBeLessThanOrEqual(190);
   const fit = await dialog.evaluate((el) => {
     const body = el.querySelector<HTMLElement>('.sheet-body')!;
     const small = [...el.querySelectorAll<HTMLElement>('button, input')].filter((b) => b.offsetParent && b.getBoundingClientRect().height < 44).map((b) => b.getAttribute('aria-label') ?? b.textContent);

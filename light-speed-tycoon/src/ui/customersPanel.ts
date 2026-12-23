@@ -1,16 +1,14 @@
 // The Customers dashboard: how many customers and how they grow, how happy
-// they are, why lit homes have not switched (each reason beside the lever
-// that addresses it), each cabinet's area, and two ways to keep customers
-// (support level, referral credits). Pictures, rings, bars and numbers come
-// first; every sentence is `.words`, out of sight until the ? button asks for
-// it, and always read out. Marketing has a panel of its own
-// (marketingPanel.ts); this one links to it, and starts an area's campaign
-// right in its row, one area after another.
+// they are and the support level that keeps them so, and why lit homes have
+// not switched (each reason beside the lever that addresses it). Pictures,
+// rings, bars and numbers come first; every sentence is `.words`, out of
+// sight until the ? button asks for it, and always read out. Everything that
+// wins new customers is in Marketing (marketingPanel.ts): the channels,
+// referral credits, and each area with its campaigns. This one links to it.
 //
-// Data: customers.ts (whyNotSwitched, happinessReport, customerAreas,
-// quoteSupport, quoteReferrals) and the monthly reports (the last 24 months,
-// joined vs left). It changes the game only through commands (setSupport,
-// setReferrals) via the session; "Show me" and "Pricing" go through deps
+// Data: customers.ts (whyNotSwitched, happinessReport, quoteSupport) and the
+// monthly reports (the last 24 months, joined vs left). It changes the game
+// only through setSupport via the session; "Show me" and "Pricing" go through deps
 // (main.ts glides the map to the area, or opens the panel) after closing this
 // sheet, because the modal covers the map. Every money figure is the sim's;
 // the UI only rounds and words them.
@@ -24,14 +22,10 @@
 //
 // Owner: ui-customers workstream (round 4c/4d; the contract wrote the stub).
 
-import { CUSTOMER_QUOTE_MONTHS, REFERRAL_CREDIT, SUPPORT_LEVELS } from '../sim/balance';
-import { formatDate, formatMonth } from '../sim/calendar';
+import { CUSTOMER_QUOTE_MONTHS, SUPPORT_LEVELS } from '../sim/balance';
+import { formatMonth } from '../sim/calendar';
 import {
-  AREA_TREND_MONTHS,
-  customerAreas,
   happinessReport,
-  quoteCampaign,
-  quoteReferrals,
   quoteSupport,
   SUPPORT_LEVEL_IDS,
   whyNotSwitched,
@@ -41,14 +35,11 @@ import { cornerName } from '../sim/streets';
 import type {
   AdviceAction,
   CabinetId,
-  CampaignQuote,
-  CustomerArea,
   GameState,
   HappinessBucket,
   HappinessReason,
   HappinessReport,
   MonthlyReport,
-  ReferralQuote,
   SupportLevel,
   SupportQuote,
   SwitchReasons,
@@ -58,7 +49,7 @@ import type { Sheet } from './confirm';
 import { el, setText } from './dom';
 import { formatMoney, formatNumber, formatPercent, plural } from './format';
 import { addExplain, capEl as captionEl, factEl, pic, ringEl } from './glance';
-import { campaignToast } from './marketingPanel';
+import type { MarketingFocus } from './marketingPanel';
 import type { Toasts } from './overlays';
 import type { PictureId } from './pictures';
 import type { GameSession } from './session';
@@ -66,14 +57,13 @@ import type { GameSession } from './session';
 export interface CustomersPanelDeps {
   /** "Show me" on an area or a happiness reason, or "Open Pricing": main.ts glides the map there and rings it, or opens the panel (as the briefing's Show me). The sheet closes first. */
   showMe(action: AdviceAction): void;
-  /** The Marketing panel, at an area's campaign when one is given. The sheet closes first. */
-  marketing(cabinet?: CabinetId): void;
+  /** The Marketing panel, at a part of it when one is given. The sheet closes first. */
+  marketing(focus?: MarketingFocus): void;
 }
 
-/** What the panel should open at: an area (scrolls to it, e.g. from an advisor card) or a lever section. */
+/** The section the panel should open at. */
 export interface CustomersFocus {
-  cabinet?: CabinetId;
-  section?: 'growth' | 'happiness' | 'reasons' | 'areas' | 'levers' | 'referrals';
+  section?: 'growth' | 'happiness' | 'support' | 'reasons';
 }
 
 // ---------------------------------------------------------------------------
@@ -90,21 +80,6 @@ export const QUOTE_REFRESH_MS = 1_000;
 export function horizonWords(months: number = CUSTOMER_QUOTE_MONTHS): string {
   const years: Record<number, string> = { 12: 'a year', 24: 'two years', 36: 'three years', 48: 'four years', 60: 'five years' };
   return years[months] ?? plural(months, 'month');
-}
-
-/** A forecast count in words: "about 12", "less than one", "none" (n not rounded). */
-export function aboutCount(n: number): string {
-  if (!(n > 0.05)) return 'none';
-  if (n < 0.5) return 'less than one';
-  return `about ${formatNumber(n)}`;
-}
-
-/** "about 12 new customers" / "less than one new customer" / "no new customers". */
-function aboutCustomers(n: number, adjective: string): string {
-  const words = aboutCount(n);
-  if (words === 'none') return `no ${adjective} customers`;
-  const one = words === 'less than one' || Math.round(n) === 1;
-  return `${words} ${adjective} ${one ? 'customer' : 'customers'}`;
 }
 
 /** Words a test can hold the dashboard to: none of the finance or marketing jargon on its face (spec G/H/I: plain words). */
@@ -377,8 +352,7 @@ export type SwitchReasonKey = 'unaware' | 'deciding' | 'notWorth' | 'tooExpensiv
 
 /** What a reason row's lever button does. */
 export type LeverLink =
-  | { kind: 'section'; section: 'referrals'; label: string }
-  | { kind: 'marketing'; label: string }
+  | { kind: 'marketing'; section?: 'referrals'; label: string }
   | { kind: 'pricing'; label: string }
   | { kind: 'showMe'; cabinet: CabinetId; label: string; place: string };
 
@@ -434,7 +408,7 @@ export function switchRows(state: GameState, reasons: SwitchReasons): SwitchRow[
     const count = o[key];
     const links: LeverLink[] = [];
     if (key === 'unaware') links.push({ kind: 'marketing', label: 'Marketing' });
-    if (key === 'deciding') links.push({ kind: 'section', section: 'referrals', label: 'Referrals' });
+    if (key === 'deciding') links.push({ kind: 'marketing', section: 'referrals', label: 'Referrals' });
     if (key === 'notWorth' || key === 'tooExpensive') links.push({ kind: 'pricing', label: 'Pricing' });
     if (key === 'waiting' && waitingArea) {
       const place = placeOf(state, waitingArea.cabinet);
@@ -461,97 +435,11 @@ export function switchIntro(reasons: SwitchReasons): string {
 }
 
 // ---------------------------------------------------------------------------
-// Areas and campaigns
+// Support
 // ---------------------------------------------------------------------------
 
-/** One row of the Areas list (areaRow). */
-export interface AreaRow {
-  cabinet: CabinetId;
-  /** The cabinet's corner. */
-  place: string;
-  passings: number;
-  subscribed: number;
-  takeRate: number | null;
-  monthsLit: number | null;
-  /** subscribed - subscribedBefore, or null when unknown. */
-  trend: number | null;
-  /** "447 homes · 21% are customers · lit 11 months" */
-  facts: string;
-  /** "+37 in 3 months", "No change in 3 months", "New" */
-  trendText: string;
-  /** 'up' | 'down' | 'flat' | 'new' (the trend's tone; the words always say it). */
-  trendTone: 'up' | 'down' | 'flat' | 'new';
-}
-
-/** The campaign button of an area's row (campaignOffer). */
-export interface CampaignOffer {
-  /** ready: a press starts one. blocked: it says why not. running / resting: nothing to press for now. */
-  state: 'ready' | 'blocked' | 'running' | 'resting';
-  /** On the button: "$1,240", "Jun 3". */
-  value: string;
-  /** Under it: "start campaign", "campaign ends", "next campaign". */
-  cap: string;
-  /** Customers it should bring ("+9", "<1"), or null while none can start. */
-  brings: string | null;
-  /** The whole of it, for the tooltip and screen readers. */
-  text: string;
-}
-
-/** What the campaign button of an area says: the price, or when the running one ends, or when the next may start. Pure. */
-export function campaignOffer(area: Pick<CustomerArea, 'campaign'>, quote: CampaignQuote, day: number, place: string): CampaignOffer {
-  const running = area.campaign !== null && day < area.campaign.endDay ? area.campaign : null;
-  if (running) {
-    const until = shortDate(running.endDay);
-    return { state: 'running', value: until, cap: 'campaign ends', brings: null, text: `Campaign at ${place}: running until ${formatDate(running.endDay)}` };
-  }
-  if (!quote.ok && quote.availableDay !== null && quote.availableDay > day) {
-    return { state: 'resting', value: shortDate(quote.availableDay), cap: 'next campaign', brings: null, text: `Campaign at ${place}: people here need a break; the next one can start ${formatDate(quote.availableDay)}` };
-  }
-  const extra = Math.round(quote.extraSignups);
-  const brings = extra >= 1 ? `+${formatNumber(extra)}` : '<1';
-  const gain = extra >= 1 ? `about ${plural(extra, 'more customer')} in ${plural(CUSTOMER_QUOTE_MONTHS, 'month')}` : 'hardly any more customers';
-  return { state: quote.ok ? 'ready' : 'blocked', value: formatMoney(quote.cost), cap: 'start campaign', brings, text: `Start a campaign at ${place} for ${formatMoney(quote.cost)}: ${gain}` };
-}
-
-/** "Jun 3" */
-const shortDate = (day: number): string => formatDate(day).replace(/, \d+$/, '');
-
-/** "lit 11 months" / "lit this month". */
-function litWords(months: number | null): string {
-  if (months === null) return 'not lit yet';
-  return months < 1 ? 'lit this month' : `lit ${plural(months, 'month')}`;
-}
-
-/** An area row: its corner, homes, share signed, months lit and trend. Pure. */
-export function areaRow(state: GameState, area: CustomerArea): AreaRow {
-  const place = cornerName(state.city, area.node);
-  const trend = area.subscribedBefore === null ? null : area.subscribed - area.subscribedBefore;
-  const span = plural(AREA_TREND_MONTHS, 'month');
-  const trendText = trend === null ? 'New' : trend === 0 ? `No change in ${span}` : `${trend > 0 ? '+' : '-'}${formatNumber(Math.abs(trend))} in ${span}`;
-  const share = area.takeRate === null ? 'nobody to sell to yet' : `${formatPercent(area.takeRate)} are customers`;
-  return {
-    cabinet: area.cabinet,
-    place,
-    passings: area.passings,
-    subscribed: area.subscribed,
-    takeRate: area.takeRate,
-    monthsLit: area.monthsLit,
-    trend,
-    facts: `${plural(area.passings, 'home')} · ${share} · ${litWords(area.monthsLit)}`,
-    trendText,
-    trendTone: trend === null ? 'new' : trend > 0 ? 'up' : trend < 0 ? 'down' : 'flat',
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Levers
-// ---------------------------------------------------------------------------
-
-/** "What this does" for each lever. */
-export const LEVER_WHAT: Readonly<Record<'support' | 'referrals', string>> = {
-  support: 'How fast you help customers with problems. Better support keeps them happy: fewer cancel and more tell their neighbors.',
-  referrals: `A customer who brings a neighbor gets ${formatMoney(REFERRAL_CREDIT)} off, and so does the neighbor. Happy customers bring more neighbors.`,
-};
+/** What the support level does. */
+export const SUPPORT_WHAT = 'How fast you help customers with problems. Better support keeps them happy: fewer cancel and more tell their neighbors.';
 
 /** One support level choice (supportOption). */
 export interface SupportOption {
@@ -585,43 +473,6 @@ export function supportOption(current: SupportLevel, customers: number, q: Suppo
   return { level: q.level, name: spec.name, current: isCurrent, price: `${formatMoney(spec.costPerSub)} a customer a month`, effect, verdict };
 }
 
-/** The referral credits lines (referralLines). */
-export interface ReferralLines {
-  on: boolean;
-  /** "On" / "Off" */
-  state: string;
-  /** What credits on would bring: "About 3 referrals a month, about $150 a month in credits: about 1 more customer a month (about $150 each)." */
-  forecast: string;
-  /** "Turning them on: worth about $400 over a year." etc. */
-  verdict: string;
-}
-
-/** Referral credits in words from the credits-on quote (spec I.4). Pure. */
-export function referralLines(on: boolean, q: ReferralQuote): ReferralLines {
-  let forecast: string;
-  if (!q.ok) forecast = '';
-  else if (!(q.referralsPerMonth >= 0.05)) forecast = 'Hardly any referrals expected now, so credits would cost little and bring few customers.';
-  else {
-    const refs = q.referralsPerMonth < 0.5 ? 'Less than one referral' : `About ${plural(Math.round(q.referralsPerMonth), 'referral')}`;
-    // "no more customers a month (about $987 each)" would price customers it says don't come: under the count's own floor, say hardly any.
-    const extra =
-      q.costPerCustomer === null || aboutCount(q.extraPerMonth) === 'none'
-        ? 'almost all would have joined anyway'
-        : `${aboutCustomers(q.extraPerMonth, 'more')} a month (about ${formatMoney(q.costPerCustomer)} each)`;
-    // roughMoney rounds to $10: a few dollars of credits would read "about $0".
-    const credits = q.costPerMonth < 5 ? 'a few dollars a month in credits' : `about ${roughMoney(q.costPerMonth)} a month in credits`;
-    forecast = `${refs} a month, ${credits}: ${extra}.`;
-  }
-  const value = q.netValue;
-  const lead = on ? 'Keeping them on' : 'Turning them on';
-  let verdict: string;
-  if (!q.ok) verdict = '';
-  else if (Math.abs(value) < 50) verdict = `${lead}: about break-even over ${horizonWords()}.`;
-  else if (value > 0) verdict = `${lead}: worth about ${roughMoney(value)} over ${horizonWords()}.`;
-  else verdict = `${lead}: costs about ${roughMoney(-value)} more than it brings in over ${horizonWords()}.`;
-  return { on, state: on ? 'On' : 'Off', forecast, verdict };
-}
-
 // ---------------------------------------------------------------------------
 // The sheet
 // ---------------------------------------------------------------------------
@@ -645,29 +496,12 @@ const FACE_PIC: Readonly<Record<HappinessBucket, PictureId>> = { happy: 'happy',
 const drawn = (cls: string) => el('div', { class: `drawn ${cls}`, attrs: { 'aria-hidden': 'true' } });
 
 /** What a choice is worth over its horizon: up in green, down in red, or level. */
-function worthEl(value: number, over: string): HTMLElement {
+export function worthEl(value: number, over: string): HTMLElement {
   const flat = Math.abs(value) < 50;
   return factEl({ pic: flat ? 'okay' : value > 0 ? 'solid' : 'flop', value: flat ? '$0' : `${value > 0 ? '+' : '-'}${roughMoney(Math.abs(value))}`, cap: `over ${over}`, label: `over ${over}`, tone: flat ? undefined : value > 0 ? 'good' : 'bad' });
 }
 
 const BUCKET_NAMES: Readonly<Record<HappinessBucket, string>> = { happy: 'Happy', okay: 'Okay', unhappy: 'Unhappy' };
-
-/** DOM of one area row. */
-interface AreaDom {
-  root: HTMLElement;
-  place: HTMLElement;
-  facts: HTMLElement;
-  trend: HTMLElement;
-  share: HTMLElement;
-  drawn: HTMLElement;
-  key: string;
-  /** The campaign button, its two lines and what a press does now. */
-  push: HTMLButtonElement;
-  pushValue: HTMLElement;
-  pushCap: HTMLElement;
-  offer: CampaignOffer | null;
-  show: HTMLButtonElement;
-}
 
 /** DOM of one reason row. */
 interface ReasonDom {
@@ -724,7 +558,7 @@ export class CustomersPanel {
     this.sheet?.close();
   }
 
-  /** Open the dashboard, optionally at an area or a section (when it is already open, just go there). */
+  /** Open the dashboard, optionally at a section (when it is already open, just go there). */
   open(focus: CustomersFocus = {}): void {
     if (!this.sheet?.isOpen) this.build();
     this.goTo(focus);
@@ -844,12 +678,7 @@ export class CustomersPanel {
     const switchList = el('ul', { class: 'customers-switch-list' });
     const reasons = section('reasons', "Why homes haven't switched", [switchIntroEl, switchList]);
 
-    // Areas.
-    const areasEmpty = el('p', { class: 'customers-empty', text: 'No lit areas yet: place a cabinet where your fiber reaches homes.' });
-    const areaList = el('ul', { class: 'customers-area-list' });
-    const areas = section('areas', 'Areas', [areasEmpty, areaList]);
-
-    // Levers: support.
+    // Support.
     const supportDom = new Map<SupportLevel, SupportDom>();
     const supportChoices = el('div', { class: 'customers-support-choices', attrs: { role: 'group', 'aria-label': 'Support level' } });
     for (const level of SUPPORT_LEVEL_IDS) {
@@ -869,35 +698,16 @@ export class CustomersPanel {
       supportChoices.append(button);
     }
     const supportError = el('p', { class: 'sheet-error customers-error', attrs: { role: 'alert' } });
-    const support = el('div', { class: 'customers-lever lever-support', attrs: { 'data-section': 'support' } }, [
-      el('div', { class: 'customers-lever-head' }, [pic('headset', 'pic pic-lg'), el('h4', { class: 'customers-lever-title', text: 'Support level' })]),
-      el('p', { class: 'customers-what words', text: LEVER_WHAT.support }),
+    const support = section('support', 'Support level', [
+      el('p', { class: 'customers-what words', text: SUPPORT_WHAT }),
       supportChoices,
       supportError,
     ]);
+    // It is what keeps them happy: right under how happy they are.
+    support.querySelector('h3')!.prepend(pic('headset'));
 
-    // Levers: referral credits.
-    const referralSwitch = el('button', {
-      class: 'customers-switch',
-      attrs: { type: 'button', role: 'switch', 'aria-checked': 'false', 'aria-label': 'Referral credits' },
-    }, [el('span', { class: 'customers-switch-track', attrs: { 'aria-hidden': 'true' } }, [el('span', { class: 'customers-switch-knob' })]), el('span', { class: 'customers-switch-text' })]);
-    referralSwitch.addEventListener('click', () => this.toggleReferrals());
-    const referralDrawn = drawn('customers-choice-drawn');
-    const referralForecast = el('p', { class: 'customers-forecast referral-forecast words' });
-    const referralVerdict = el('p', { class: 'customers-forecast-step referral-verdict words' });
-    const referralError = el('p', { class: 'sheet-error customers-error', attrs: { role: 'alert' } });
-    const referrals = el('div', { class: 'customers-lever lever-referrals', attrs: { 'data-section': 'referrals' } }, [
-      el('div', { class: 'customers-lever-head' }, [pic('people', 'pic pic-lg'), el('h4', { class: 'customers-lever-title', text: 'Referral credits' }), referralSwitch]),
-      el('p', { class: 'customers-what words', text: LEVER_WHAT.referrals }),
-      referralDrawn,
-      referralForecast,
-      referralVerdict,
-      referralError,
-    ]);
-    const levers = section('levers', 'Ways to grow', [support, referrals]);
-
-    sheet.body.append(summary, growth, happiness, reasons, areas, levers);
-    for (const error of [supportError, referralError]) error.hidden = true;
+    sheet.body.append(summary, growth, happiness, support, reasons);
+    supportError.hidden = true;
 
     this.dom = {
       headline,
@@ -927,42 +737,17 @@ export class CustomersPanel {
       switchIntro: switchIntroEl,
       switchList,
       switchRows: new Map(),
-      areasEmpty,
-      areaList,
-      areaRows: new Map(),
       support: supportDom,
       supportError,
-      referralSwitch,
-      referralDrawn,
-      referralForecast,
-      referralVerdict,
-      referralError,
     };
     this.seen = { state: null, revision: -1, quotesAt: -Infinity, quotesRevision: -1 };
     this.refresh(true);
   }
 
-  /** Scroll to an area or a section. */
+  /** Scroll to a section. */
   private goTo(focus: CustomersFocus): void {
-    const dom = this.dom;
-    const sheet = this.sheet;
-    if (!dom || !sheet) return;
-    const scroll = (target: Element | null | undefined) => target?.scrollIntoView({ block: 'start', behavior: 'auto' });
-    if (focus.cabinet !== undefined) {
-      const row = dom.areaRows.get(focus.cabinet);
-      if (row) {
-        scroll(row.root);
-        row.root.classList.remove('customers-flash');
-        void row.root.offsetWidth;
-        row.root.classList.add('customers-flash');
-        return;
-      }
-      scroll(sheet.body.querySelector('[data-section="areas"]'));
-      return;
-    }
     if (!focus.section) return;
-    const target = sheet.body.querySelector<HTMLElement>(`[data-section="${focus.section}"]`);
-    scroll(target);
+    this.sheet?.body.querySelector(`[data-section="${focus.section}"]`)?.scrollIntoView({ block: 'start', behavior: 'auto' });
   }
 
   // -- refreshing -----------------------------------------------------------
@@ -994,12 +779,9 @@ export class CustomersPanel {
     this.refreshGrowth(state);
     this.refreshHappiness(state);
     this.refreshReasons(state, reasons);
-    const areas = customerAreas(state);
     const doQuotes = quotes || this.seen.quotesRevision < 0;
-    this.refreshAreas(state, areas, quotes);
     if (doQuotes) {
       this.refreshSupport(state);
-      this.refreshReferrals(state);
       this.seen.quotesAt = clockNow();
       this.seen.quotesRevision = this.session.revision;
     } else {
@@ -1160,12 +942,9 @@ export class CustomersPanel {
 
   private leverButton(link: LeverLink): HTMLButtonElement {
     const button = el('button', { class: 'btn customers-link', text: link.label, attrs: { type: 'button' } });
-    if (link.kind === 'section') {
-      button.setAttribute('aria-label', 'Go to referral credits');
-      button.addEventListener('click', () => this.goTo({ section: link.section }));
-    } else if (link.kind === 'marketing') {
-      button.setAttribute('aria-label', 'Open Marketing');
-      button.addEventListener('click', () => this.openMarketing());
+    if (link.kind === 'marketing') {
+      button.setAttribute('aria-label', link.section === 'referrals' ? 'Referral credits, in Marketing' : 'Open Marketing');
+      button.addEventListener('click', () => this.openMarketing(link.section ? { section: link.section } : undefined));
     } else if (link.kind === 'pricing') {
       button.setAttribute('aria-label', 'Open Pricing');
       button.addEventListener('click', () => this.show({ kind: 'openPanel', panel: 'pricing' }));
@@ -1174,69 +953,6 @@ export class CustomersPanel {
       button.addEventListener('click', () => this.show({ kind: 'focusCabinet', cabinet: link.cabinet }));
     }
     return button;
-  }
-
-  private refreshAreas(state: GameState, areas: CustomerArea[], quotes: boolean): void {
-    const dom = this.dom!;
-    dom.areasEmpty.hidden = areas.length > 0;
-    const nodes: HTMLElement[] = [];
-    for (const area of areas) {
-      const row = dom.areaRows.get(area.cabinet) ?? this.areaDom(area.cabinet);
-      const view = areaRow(state, area);
-      setText(row.place, view.place);
-      setText(row.facts, view.facts);
-      setText(row.trend, view.trendText);
-      if (quotes || row.offer === null) this.refreshOffer(state, area, row, view.place);
-      const brings = row.offer?.brings ?? null;
-      const key = `${view.passings}|${view.takeRate}|${view.trend}|${brings}`;
-      if (key !== row.key) {
-        row.key = key;
-        row.share.replaceChildren(view.takeRate === null ? pic('cabinet', 'pic pic-lg') : ringEl(view.takeRate, 'buy', `${formatPercent(view.takeRate)} are customers`));
-        const { trend } = view;
-        row.drawn.replaceChildren(
-          ...[
-            factEl({ pic: 'house', value: formatNumber(view.passings), cap: 'homes passed', label: 'homes' }),
-            trend === null || trend === 0 ? null : factEl({ pic: trend > 0 ? 'join' : 'leave', value: `${trend > 0 ? '+' : '-'}${formatNumber(Math.abs(trend))}`, cap: trend > 0 ? 'joined lately' : 'left lately', label: `in ${plural(AREA_TREND_MONTHS, 'month')}`, tone: trend > 0 ? 'good' : 'bad' }),
-            brings === null ? null : factEl({ pic: 'megaphone', value: brings, cap: 'campaign brings', label: `with a campaign, in ${plural(CUSTOMER_QUOTE_MONTHS, 'month')}` }),
-          ].filter((x) => x !== null),
-        );
-      }
-      row.show.setAttribute('aria-label', `Show me ${view.place} on the map`);
-      nodes.push(row.root);
-    }
-    const live = new Set(areas.map((x) => x.cabinet));
-    for (const cabinet of [...dom.areaRows.keys()]) if (!live.has(cabinet)) dom.areaRows.delete(cabinet);
-    placeInOrder(dom.areaList, nodes);
-  }
-
-  /** The campaign button: its price and what it brings, or when the running one ends. */
-  private refreshOffer(state: GameState, area: CustomerArea, row: AreaDom, place: string): void {
-    const offer = campaignOffer(area, quoteCampaign(state, area.cabinet), state.day, place);
-    row.offer = offer;
-    setText(row.pushValue, offer.value);
-    setText(row.pushCap, offer.cap);
-    row.push.setAttribute('aria-label', offer.text);
-    row.push.title = offer.text;
-    row.push.dataset.state = offer.state;
-    // Still focusable: a press while one runs says when the next can start.
-    row.push.setAttribute('aria-disabled', String(offer.state !== 'ready'));
-  }
-
-  /** A new area row's DOM (its figures come from refreshAreas). */
-  private areaDom(cabinet: CabinetId): AreaDom {
-    const place = el('h4', { class: 'customers-area-place' });
-    const facts = el('p', { class: 'customers-area-facts words' });
-    const trend = el('p', { class: 'customers-trend words' });
-    const share = drawn('customers-area-share');
-    const view = drawn('customers-area-drawn');
-    const pushValue = el('b', { class: 'num' });
-    const pushCap = captionEl('');
-    const push = el('button', { class: 'btn customers-push', attrs: { type: 'button' }, on: { click: () => this.runCampaign(cabinet) } }, [pic('megaphone'), el('span', { class: 'stack' }, [pushValue, ' ', pushCap])]);
-    const show = el('button', { class: 'btn icon-btn customers-show', attrs: { type: 'button', title: 'Show me' }, on: { click: () => this.show({ kind: 'focusCabinet', cabinet }) } }, [pic('pin'), captionEl('Map')]);
-    const root = el('li', { class: 'customers-area', attrs: { 'data-cabinet': String(cabinet) } }, [share, el('div', { class: 'customers-area-main' }, [place, view, facts, trend]), push, show]);
-    const row: AreaDom = { root, place, facts, trend, share, drawn: view, key: '', push, pushValue, pushCap, offer: null, show };
-    this.dom!.areaRows.set(cabinet, row);
-    return row;
   }
 
   private refreshSupport(state: GameState): void {
@@ -1262,55 +978,17 @@ export class CustomersPanel {
     }
   }
 
-  private refreshReferrals(state: GameState): void {
-    const dom = this.dom!;
-    const on = state.customers.referrals;
-    const quote = quoteReferrals(state, true);
-    const lines = referralLines(on, quote);
-    dom.referralDrawn.replaceChildren(
-      factEl({ pic: 'join', value: `+${quote.extraPerMonth < 0.5 ? (quote.extraPerMonth > 0.05 ? '<1' : '0') : formatNumber(quote.extraPerMonth)}/mo`, cap: 'more customers', label: 'more customers' }),
-      factEl({ pic: 'coin', value: `${formatMoney(quote.costPerMonth)}/mo`, cap: 'in credits', label: 'in credits' }),
-      worthEl(quote.netValue, horizonWords()),
-    );
-    dom.referralSwitch.setAttribute('aria-checked', String(on));
-    setText(dom.referralSwitch.querySelector('.customers-switch-text')!, lines.state);
-    setText(dom.referralForecast, lines.forecast);
-    setText(dom.referralVerdict, lines.verdict);
-    dom.referralSwitch.disabled = state.gameOver !== null;
-  }
-
-  /** Between quotes: only the settings' own state (which button is pressed, the switch, the current budget). */
+  /** Between quotes: only which support level is pressed. */
   private refreshLeverStates(state: GameState): void {
     const dom = this.dom!;
     for (const level of SUPPORT_LEVEL_IDS) dom.support.get(level)!.button.setAttribute('aria-pressed', String(level === state.customers.supportLevel));
-    dom.referralSwitch.setAttribute('aria-checked', String(state.customers.referrals));
-    setText(dom.referralSwitch.querySelector('.customers-switch-text')!, state.customers.referrals ? 'On' : 'Off');
   }
 
   // -- commands -------------------------------------------------------------
 
-  /** Start a campaign from its row. The panel stays open, so the next area is one press away. */
-  private runCampaign(cabinet: CabinetId): void {
-    const row = this.dom?.areaRows.get(cabinet);
-    if (!row) return;
-    const { offer } = row;
-    if (offer && (offer.state === 'running' || offer.state === 'resting')) {
-      this.toasts.show(offer.text, 'warn', 'campaign', { who: 'care', mood: 'explaining', pic: 'megaphone', text: `${offer.cap === 'campaign ends' ? 'Runs until' : 'Next from'} ${offer.value}` });
-      return;
-    }
-    const result = this.session.dispatch({ type: 'runCampaign', cabinet });
-    if (!result.ok) {
-      this.toasts.show(`No campaign: ${result.reason}`, false, 'campaign', { who: 'care', mood: 'worried', pic: 'stop', text: 'No campaign' });
-      return;
-    }
-    const outcome = customerAreas(this.session.state).find((a) => a.cabinet === cabinet)?.campaign?.outcome ?? 'solid';
-    campaignToast(this.toasts, row.place.textContent ?? '', result.cost, outcome);
-    this.refresh(true);
-  }
-
-  private openMarketing(): void {
+  private openMarketing(focus?: MarketingFocus): void {
     this.close();
-    this.deps.marketing();
+    this.deps.marketing(focus);
   }
 
   /** Close the sheet (the map is under it), then Show me / Open Pricing through main.ts. */
@@ -1339,19 +1017,6 @@ export class CustomersPanel {
     this.refresh(true);
   }
 
-  private toggleReferrals(): void {
-    const dom = this.dom;
-    if (!dom) return;
-    const on = !this.session.state.customers.referrals;
-    const result = this.session.dispatch({ type: 'setReferrals', on });
-    if (!result.ok) {
-      this.fail(dom.referralError, `Referral credits not changed: ${result.reason}`);
-      return;
-    }
-    dom.referralError.hidden = true;
-    this.toasts.show(on ? `Referral credits on: ${formatMoney(REFERRAL_CREDIT)} off for each side of a referral` : 'Referral credits off', true, 'referrals', { who: 'care', pic: 'people', text: on ? 'Referrals on' : 'Referrals off' });
-    this.refresh(true);
-  }
 }
 
 /** Every node the sheet rewrites in place. */
@@ -1383,14 +1048,6 @@ interface PanelDom {
   switchIntro: HTMLElement;
   switchList: HTMLElement;
   switchRows: Map<SwitchReasonKey, ReasonDom>;
-  areasEmpty: HTMLElement;
-  areaList: HTMLElement;
-  areaRows: Map<CabinetId, AreaDom>;
   support: Map<SupportLevel, SupportDom>;
   supportError: HTMLElement;
-  referralSwitch: HTMLButtonElement;
-  referralDrawn: HTMLElement;
-  referralForecast: HTMLElement;
-  referralVerdict: HTMLElement;
-  referralError: HTMLElement;
 }
