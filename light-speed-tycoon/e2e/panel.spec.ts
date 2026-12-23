@@ -193,7 +193,7 @@ test.describe('on a desktop', () => {
     await expect(books).toBeVisible();
     const dayOpened = (await state(page)).day;
     await expect(books.getByRole('heading', { name: 'The full books', exact: true })).toBeVisible();
-    await expect(books.getByRole('combobox', { name: 'Show this briefing' })).toBeVisible();
+    await expect(books.getByRole('radiogroup', { name: 'Show this briefing' })).toBeVisible();
     await expect(books.locator('.briefing-tile')).toHaveCount(7);
     await expect(books.locator('.briefing-part-more h4')).toHaveText(`More figures for ${month}`);
     await expect(books.locator('.briefing-lines-in .briefing-line[data-key="borrowed"] dd')).toHaveText(money(borrowed));
