@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { newGame } from '../sim/game';
 import type { Notice, NoticeKind } from '../sim/types';
 import { CAST } from './cast';
-import { NEWS_WORDS, alertsOf, newsOf } from './events';
+import { INSOLVENCY_GRACE_MONTHS } from '../sim/balance';
+import { makeTestState } from '../sim/testing/fixtures';
+import { NEWS_WORDS, NOTICE_ALERT, alertsOf, newsOf } from './events';
 import { noticeTone } from './overlays';
 import { PICTURES } from './pictures';
 
@@ -55,5 +57,17 @@ describe('alerts', () => {
     state.finance.cash = -500;
     state.gameOver = { day: 1, reason: 'insolvent', message: 'Out of cash' };
     expect(alertsOf(state)).toEqual([]);
+  });
+
+  it('counts down every close in the red, never hidden behind the standing cash alert', () => {
+    const state = makeTestState();
+    const notice = { id: 1, day: state.day, kind: 'insolvencyWarning', message: 'x', cabinet: null, milestone: null } as unknown as Notice;
+    const texts = Array.from({ length: INSOLVENCY_GRACE_MONTHS - 1 }, (_, i) => {
+      state.finance.negativeMonths = i + 1;
+      return newsOf(notice, state).text;
+    });
+    expect(new Set(texts).size).toBe(texts.length);
+    expect(texts.at(-1)).toBe('Overdrawn: 1 month left');
+    expect(NOTICE_ALERT.insolvencyWarning).toBeUndefined();
   });
 });

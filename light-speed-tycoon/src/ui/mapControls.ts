@@ -107,14 +107,14 @@ export class MapControls {
     this.olt = new OltPanel({
       getState: () => deps.session.state,
       dispatch: (cmd) => deps.session.dispatch(cmd),
-      toast: (message, ok) => deps.toasts.show(message, ok),
+      toast: (message, ok, news) => deps.toasts.show(message, ok, undefined, news),
       // One map panel at a time, however it was opened (the map, or the briefing's "Open OLT").
       onOpen: () => this.span.close(),
     });
     this.span = new SpanPanel({
       getState: () => deps.session.state,
       dispatch: (cmd) => deps.session.dispatch(cmd),
-      toast: (message, ok) => deps.toasts.show(message, ok),
+      toast: (message, ok, news) => deps.toasts.show(message, ok, undefined, news),
       onOpen: () => this.olt.close(),
     });
     this.legendMode = el('span', { class: 'cost-legend-mode' });

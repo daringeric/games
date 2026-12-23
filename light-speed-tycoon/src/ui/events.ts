@@ -5,6 +5,7 @@
 // of the map with a badge and a count, there until it is dealt with, and a tap
 // goes to it (alertTray.ts). Pure models, no DOM.
 
+import { INSOLVENCY_GRACE_MONTHS } from '../sim/balance';
 import { bankHealth } from '../sim/debt';
 import { getFeed } from '../sim/feed';
 import { MILESTONES } from '../sim/milestones';
@@ -37,8 +38,11 @@ export function newsOf(notice: Notice, state: GameState): News {
       return say('engineer', 'worried', 'dots', 'CO is full');
     case 'serviceLost':
       return say('care', 'alarmed', 'leave', 'Customers cut off');
-    case 'insolvencyWarning':
-      return say('accountant', 'alarmed', 'cash', 'Cash is below $0');
+    case 'insolvencyWarning': {
+      // A countdown to the end of the game: every close in the red says how long is left.
+      const left = Math.max(1, INSOLVENCY_GRACE_MONTHS - state.finance.negativeMonths);
+      return say('accountant', 'alarmed', 'cash', `Overdrawn: ${plural(left, 'month')} left`);
+    }
     case 'installsPaused':
       return say('accountant', 'worried', 'cash', 'No cash for installs');
     case 'installsResumed':
@@ -189,9 +193,12 @@ export function alertsOf(state: GameState): Alert[] {
   return out;
 }
 
-/** The notices whose standing alert already shows them: another one only raises the bubble's count. */
+/**
+ * The notices whose standing alert already shows them: another one only raises
+ * the bubble's count. Never insolvencyWarning: each one is a step nearer the
+ * end of the game, so each speaks up.
+ */
 export const NOTICE_ALERT: Partial<Record<Notice['kind'], AlertKey>> = {
-  insolvencyWarning: 'cash',
   cabinetFull: 'cabinetFull',
   oltFull: 'coFull',
   installsPaused: 'installs',
