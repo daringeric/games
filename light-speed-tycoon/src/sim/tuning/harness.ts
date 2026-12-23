@@ -21,6 +21,7 @@ import {
 import { dayOf, MONTH_LENGTHS } from '../calendar';
 import { creditLimit, penaltyBps, termCapacity } from '../debt';
 import { applyCommand, newGame, tick } from '../game';
+import { marketingTargetFactor } from '../marketing';
 import { reportKpis } from '../metrics';
 import type { ReportKpis } from '../metrics';
 import { getService, orderFees, quoteCable, spanCharges } from '../network';
@@ -315,7 +316,8 @@ export interface AreaCurve {
   /**
    * Its ceiling take rate at the run's end: the target take rate of every
    * unit it passes (sales.stateTakeRate of its kind there, the incumbent's
-   * local price and the run's prices) over its passings.
+   * local price and the run's prices, with marketing's lift at the end) over
+   * its passings.
    */
   ceiling: number;
   /** Take rate (subscribed units / passings, CustomerStats.areas) at each close from the one its cabinet went live in, with the whole months since it went live. */
@@ -326,12 +328,13 @@ export interface AreaCurve {
 export function areaCurves(result: RunResult): AreaCurve[] {
   const { state } = result;
   const service = getService(state);
+  const lift = marketingTargetFactor(state);
   const target = new Map<CabinetId, number>();
   for (const [segment, cabinet] of service.servingCabinet) {
     for (const pid of parcelsServedBy(state.city, segment)) {
       const parcel = state.city.parcels[pid];
       if (!parcel || parcel.appearsDay > state.day) continue;
-      target.set(cabinet, (target.get(cabinet) ?? 0) + parcel.units * stateTakeRate(state, parcel.kind, cabinet));
+      target.set(cabinet, (target.get(cabinet) ?? 0) + parcel.units * stateTakeRate(state, parcel.kind, cabinet) * lift);
     }
   }
   const curves: AreaCurve[] = [];
