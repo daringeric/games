@@ -3,6 +3,9 @@
 // (round 4) the rules of storms, pricing and a frozen credit line, and
 // (round 4c/4d) the running costs that grow with the company: the base, per
 // customer (each support level's cost), per cabinet and per mile of cable.
+// It opens on what a build needs at a glance (rateGlance): a foot of cable each
+// way as bars, then a picture and a price for the rest. Every rate with its
+// note is in rateCardSections, a tap on its section away.
 //
 // Owner: ui-economy workstream; round 4c/4d's running costs: ui-summary workstream.
 
@@ -125,6 +128,10 @@ import {
   formatRatio,
   plural,
 } from './format';
+import { pic } from './glance';
+import { revealWhenOpened } from './mapPanel';
+import type { PictureId } from './pictures';
+import './smallPanels.css';
 
 export interface RateRow {
   label: string;
@@ -482,6 +489,66 @@ export function financingSection(): RateSection {
   return { title: 'Financing', rows };
 }
 
+export interface RateTile {
+  pic: PictureId;
+  /** The rate's own label in rateCardSections, whose value it shows. */
+  label: string;
+  /** "$1,500" */
+  price: string;
+  /** "per order", "/mo", or '' */
+  per: string;
+}
+
+export interface RateBar {
+  pic: PictureId;
+  label: string;
+  /** Dollars a foot. */
+  perFt: number;
+}
+
+/** What the card opens on: the ways to lay a foot of cable, and the prices a build plan turns on. */
+export function rateGlance(): { cable: RateBar[]; tiles: RateTile[] } {
+  const rows = rateCardSections().flatMap((s) => s.rows);
+  const tile = (pic: PictureId, label: string): RateTile => {
+    const value = rows.find((r) => r.label === label)?.value ?? '';
+    const [, price = value, per = ''] = /^(\$[\d,.]+)\s*(.*)$/.exec(value) ?? [];
+    return { pic, label, price, per };
+  };
+  return {
+    cable: [
+      { pic: 'air', label: 'Overhead', perFt: AERIAL_COST_PER_FT + MAKE_READY_COST_PER_POLE / POLE_SPACING_FT },
+      { pic: 'ground', label: 'Underground bore', perFt: UNDERGROUND_COST_PER_FT },
+      { pic: 'rock', label: 'Through rock', perFt: UNDERGROUND_COST_PER_FT + UNDERGROUND_ROCK_SURCHARGE_PER_FT },
+    ],
+    tiles: [
+      tile('cabinet', 'Cabinet'),
+      tile('co', 'OLT line card'),
+      tile('houseCustomer', 'Home install'),
+      tile('ruler', 'Engineering'),
+      tile('wrench', 'Make-ready'),
+      tile('splitter', `Splitter (1:${SPLIT_RATIO})`),
+      tile('shop', 'Base overhead'),
+      tile('people', 'Per customer'),
+      tile('pole', 'Pole rent'),
+    ],
+  };
+}
+
+/** Each section's picture, by title (rateCardSections). */
+export const RATE_SECTION_PIC: Readonly<Record<string, PictureId>> = {
+  Cable: 'ground',
+  'Per order and per pole': 'ruler',
+  Equipment: 'cabinet',
+  Connections: 'houseCustomer',
+  'Running costs': 'calendar',
+  Customers: 'people',
+  'Cost per passing': 'house',
+  Financing: 'bank',
+  'Frozen line and loan rules': 'stop',
+  'Storms and dig-ins': 'storm',
+  Pricing: 'tag',
+};
+
 export class RateCard {
   private sheet: Sheet | null = null;
 
@@ -497,34 +564,60 @@ export class RateCard {
     if (this.sheet?.isOpen) return;
     const sheet = openSheet({
       title: 'Rate card',
-      subtitle: 'What everything costs. Quotes itemize these for each order.',
       className: 'rate-card',
       onClose: () => {
         if (this.sheet === sheet) this.sheet = null;
       },
     });
     this.sheet = sheet;
-    for (const section of rateCardSections()) {
-      sheet.body.append(
-        el('section', { class: 'rate-section' }, [
-          el('h3', { text: section.title }),
-          el(
-            'dl',
-            {},
-            section.rows.map((row) =>
-              el('div', { class: 'rate-row' }, [
-                el('dt', {}, [
-                  row.band ? el('span', { class: `band-swatch cpp-bg-${row.band}`, attrs: { 'aria-hidden': 'true' } }) : null,
-                  el('span', { text: row.label }),
-                  row.note ? el('small', { text: row.note }) : null,
-                ]),
-                el('dd', { class: 'num', text: row.value }),
-              ]),
-            ),
-          ),
-        ]),
-      );
-    }
+    const { cable, tiles } = rateGlance();
+    const dearest = Math.max(...cable.map((c) => c.perFt));
+    const sections = rateCardSections().map(sectionEl);
+    sheet.body.append(
+      el('p', { class: 'visually-hidden', text: 'What everything costs. Quotes itemize these for each order.' }),
+      el(
+        'dl',
+        { class: 'rate-bars' },
+        cable.map((c) =>
+          el('div', { class: 'rate-bar' }, [
+            pic(c.pic),
+            el('dt', { text: c.label }),
+            el('dd', {}, [
+              el('span', { class: 'meter-track', attrs: { 'aria-hidden': 'true' } }, [el('i', { attrs: { style: `left:0;width:${((c.perFt / dearest) * 100).toFixed(1)}%` } })]),
+              el('b', { class: 'num' }, [formatMoney(c.perFt), el('small', { text: '/ft' })]),
+            ]),
+          ]),
+        ),
+      ),
+      el(
+        'dl',
+        { class: 'rate-tiles' },
+        tiles.map((t) => el('div', { class: 'rate-tile' }, [pic(t.pic, 'pic-big'), el('dt', { text: t.label }), el('dd', { class: 'num' }, [t.price, t.per ? el('small', { text: t.per }) : null])])),
+      ),
+      el('div', { class: 'rate-sections' }, sections),
+    );
+    for (const section of sections) revealWhenOpened(section, sheet.body);
     sheet.dialog.querySelector<HTMLButtonElement>('.sheet-close')?.focus();
   }
+}
+
+/** A section shut to its picture and name; every rate in it with its note inside. */
+function sectionEl(section: RateSection): HTMLElement {
+  return el('details', { class: 'rate-section' }, [
+    el('summary', {}, [pic(RATE_SECTION_PIC[section.title] ?? 'coin'), el('h3', { text: section.title })]),
+    el(
+      'dl',
+      {},
+      section.rows.map((row) =>
+        el('div', { class: 'rate-row' }, [
+          el('dt', {}, [
+            row.band ? el('span', { class: `band-swatch cpp-bg-${row.band}`, attrs: { 'aria-hidden': 'true' } }) : null,
+            el('span', { text: row.label }),
+            row.note ? el('small', { text: row.note }) : null,
+          ]),
+          el('dd', { class: 'num', text: row.value }),
+        ]),
+      ),
+    ),
+  ]);
 }
