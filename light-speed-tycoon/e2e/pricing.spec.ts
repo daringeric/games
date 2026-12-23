@@ -133,18 +133,14 @@ test('the pricing panel previews and applies prices, shows a rejection, and link
   await expect(dialog).toBeHidden();
   await expect(pricingButton).toBeFocused();
 
-  // "Change marketing" closes Pricing and opens the Customers dashboard at its marketing budget, ready to type.
+  // "Change marketing" closes Pricing and opens the Marketing panel.
   await pricingButton.click();
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: /Change marketing/ }).click();
   await expect(dialog).toBeHidden();
-  const customers = page.getByRole('dialog', { name: 'Customers' });
-  await expect(customers).toBeVisible();
-  const budget = customers.getByLabel('Marketing budget per month');
-  await expect(budget).toBeFocused();
-  await expect(budget).toHaveValue(String(startMarketing));
-  await expect(budget).toBeInViewport();
-  expect(await page.evaluate(() => window.__lst!.customersOpen())).toBe(true);
+  const marketing = page.getByRole('dialog', { name: 'Marketing' });
+  await expect(marketing).toBeVisible();
+  await expect(marketing.locator('.marketing-flow')).toContainText(`${money(startMarketing)}/mo`);
   expect(errors).toEqual([]);
 });
 

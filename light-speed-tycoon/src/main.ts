@@ -29,7 +29,7 @@ import './ui/mapView.css';
 // The pictures, gauges and flags cards, bubbles and panels are made of.
 import './ui/glance.css';
 import { buildBriefing } from './sim/advisor';
-import { MONTH_ABBR, dateOf } from './sim/calendar';
+import { MONTH_ABBR, dateOf, formatDate } from './sim/calendar';
 import { newGame } from './sim/game';
 import type { AdviceAction, Briefing, CabinetId, GameState } from './sim/types';
 import { Camera } from './render/camera';
@@ -310,7 +310,7 @@ async function boot(): Promise<void> {
       session.replace(state);
     } catch (err) {
       session.replace(previous);
-      toasts.show(`Could not open that game: ${err instanceof Error ? err.message : String(err)}`, false);
+      toasts.show(`Could not open that game: ${err instanceof Error ? err.message : String(err)}`, false, undefined, { pic: 'warn', text: 'Could not open that game' });
       return false;
     }
     if (!keepKey) {
@@ -318,7 +318,7 @@ async function boot(): Promise<void> {
       autosaveKey = AUTOSAVE_KEY;
     }
     setPreviewing(false);
-    toasts.show(message, true);
+    toasts.show(message, true, undefined, { pic: 'house', text: session.state.company.name });
     return true;
   };
   /**
@@ -351,7 +351,13 @@ async function boot(): Promise<void> {
   };
   const loadSave = (saved: GameState) => replaceGame(saved, 'Saved game loaded');
   /** Ask before anything replaces the game in play; it is autosaved over, so there's no undo. */
-  const confirmReplace = (confirmLabel: string, detail: string) => confirmDialog({ title: replaceTitle(session.state), detail, confirmLabel });
+  const confirmReplace = (confirmLabel: string, detail: string, next?: GameState) =>
+    confirmDialog({
+      title: replaceTitle(session.state),
+      detail,
+      confirmLabel,
+      facts: next ? [{ pic: 'house', value: next.company.name, label: 'takes over' }, { pic: 'calendar', value: formatDate(next.day), label: 'where it is' }] : [],
+    });
   const menu = new Menu(hud.menuButton, {
     newGame: () => {
       const current = session.state.company.name;
@@ -366,19 +372,19 @@ async function boot(): Promise<void> {
     save: () => {
       // A bankrupt town would overwrite the save the game-over dialog offers to go back to.
       if (session.isOver) {
-        toasts.show('This town is bankrupt, so it was not saved over your last save. Export it to keep it.', 'warn');
+        toasts.show('This town is bankrupt, so it was not saved over your last save. Export it to keep it.', 'warn', undefined, { who: 'accountant', mood: 'worried', pic: 'stop', text: 'Bankrupt: not saved' });
         return;
       }
       const ok = writeSave(SAVE_KEY, session.state);
-      toasts.show(ok ? 'Game saved' : 'Could not save: browser storage is unavailable', ok);
+      toasts.show(ok ? 'Game saved' : 'Could not save: browser storage is unavailable', ok, undefined, { pic: ok ? 'check' : 'warn', text: ok ? 'Game saved' : 'Could not save' });
     },
     load: () => {
       const saved = readSave(SAVE_KEY);
       if (!saved) {
-        toasts.show('No saved game yet', false);
+        toasts.show('No saved game yet', false, undefined, { pic: 'stop', text: 'No saved game yet' });
         return;
       }
-      void confirmReplace('Load saved game', `Your current game will be replaced by your last save: ${describeGame(saved)}.`).then((yes) => {
+      void confirmReplace('Load saved game', `Your current game will be replaced by your last save: ${describeGame(saved)}.`, saved).then((yes) => {
         if (yes) loadSave(saved);
       });
     },
@@ -386,10 +392,10 @@ async function boot(): Promise<void> {
     importFile: (file) => {
       importSave(file).then(
         (state) =>
-          confirmReplace('Open imported game', `Your current game will be replaced by ${describeGame(state)} from ${file.name}.`).then((yes) => {
+          confirmReplace('Open imported game', `Your current game will be replaced by ${describeGame(state)} from ${file.name}.`, state).then((yes) => {
             if (yes) replaceGame(state, `Imported ${state.company.name} (${state.city.name})`);
           }),
-        (err: unknown) => toasts.show(`Could not import: ${err instanceof Error ? err.message : 'unreadable file'}`, false),
+        (err: unknown) => toasts.show(`Could not import: ${err instanceof Error ? err.message : 'unreadable file'}`, false, undefined, { pic: 'warn', text: 'Could not import' }),
       );
     },
     briefing: () => reopenBriefing(),
@@ -419,12 +425,12 @@ async function boot(): Promise<void> {
         ? () => {
             const saved = readSave(SAVE_KEY);
             if (saved) loadSave(saved);
-            else toasts.show('Your last save could not be read', false);
+            else toasts.show('Your last save could not be read', false, undefined, { pic: 'warn', text: 'Save could not be read' });
           }
         : undefined,
       startNewTown,
       exportGame: () => exportSave(session.state),
-    });
+    }, session.state.finance.cash);
   };
 
   const fitCamera = () => {
@@ -468,7 +474,7 @@ async function boot(): Promise<void> {
     }
     const point = actionPoint(session.state, action);
     if (!point) {
-      toasts.show('That place is no longer on the map.', 'warn');
+      toasts.show('That place is no longer on the map.', 'warn', undefined, { pic: 'pin', text: 'No longer there' });
       return;
     }
     const still = reducedMotion();
@@ -510,7 +516,7 @@ async function boot(): Promise<void> {
       session.setSpeed(0);
       showMe(action);
     },
-    onStoreFailed: () => toasts.show('Browser storage is unavailable, so that choice lasts until you reload.', 'warn'),
+    onStoreFailed: () => toasts.show('Browser storage is unavailable, so that choice lasts until you reload.', 'warn', undefined, { pic: 'warn', text: 'Kept until you reload' }),
     // Round 4b: snoozes and the shown-suggestions record go through the session like every command.
     dispatch: (cmd) => session.dispatch(cmd),
     rebuild: (span) => buildBriefing(session.state, span),
@@ -531,7 +537,7 @@ async function boot(): Promise<void> {
     }
     if (!last) {
       const now = dateOf(state.day);
-      toasts.show(`No briefing yet: the first one comes at the month close on ${MONTH_ABBR[now.month % 12]} 1.`, 'warn');
+      toasts.show(`No briefing yet: the first one comes at the month close on ${MONTH_ABBR[now.month % 12]} 1.`, 'warn', undefined, { who: 'accountant', pic: 'calendar', text: `First one: ${MONTH_ABBR[now.month % 12]} 1` });
       return;
     }
     const span = briefingPref.frequency === 'quarterly' && last.month % QUARTER_MONTHS === 0 ? QUARTER_MONTHS : 1;
