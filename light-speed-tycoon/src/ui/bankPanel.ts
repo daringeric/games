@@ -1366,6 +1366,8 @@ const sterling = (mood: Mood, pic: PictureId, text: string): News => ({ who: 'ba
 // ---------------------------------------------------------------------------
 
 const ENTER_AMOUNT = 'Enter an amount in whole dollars';
+/** How long the sheet shows what was just done. */
+const DONE_MS = 4_000;
 
 /** The status icons (trusted markup): shape and color, never color alone. */
 const HEALTH_SVG: Readonly<Record<HealthView['icon'], string>> = {
@@ -1578,6 +1580,9 @@ class BankView {
    * figures refresh every game day and would chatter if they were live.
    */
   private readonly live: HTMLElement;
+  /** What was just borrowed or paid: the toast is behind the sheet, so the Bank says it too. */
+  private readonly done = el('div', { class: 'bank-done', attrs: { 'data-testid': 'bank-done', 'aria-hidden': 'true', hidden: '' } });
+  private doneTimer = 0;
   // Health: Sterling, the word, the gauge.
   private readonly healthBox: HTMLElement;
   private readonly face: HTMLElement;
@@ -1955,6 +1960,7 @@ class BankView {
     this.messages.hidden = true;
 
     sheet.body.append(
+      this.done,
       this.live,
       this.healthBox,
       this.cureBox,
@@ -2006,6 +2012,16 @@ class BankView {
     setText(node, message);
     node.hidden = false;
     this.toasts.show(message, 'err', undefined, reason === ENTER_AMOUNT ? sterling('thinking', 'coin', 'Whole dollars only') : refusalNews(reason, 'banker'));
+  }
+
+  /** Good news: a toast, and the same in the sheet while it is open. */
+  private tell(message: string, news: News): void {
+    this.toasts.show(message, 'ok', undefined, news);
+    this.done.replaceChildren(pic('check'), el('b', { class: 'num', text: news.text }));
+    this.done.hidden = false;
+    window.clearTimeout(this.doneTimer);
+    this.doneTimer = window.setTimeout(() => (this.done.hidden = true), DONE_MS);
+    this.announce(message);
   }
 
   private announce(text: string): void {
@@ -2591,7 +2607,7 @@ class BankView {
 
   /** News of a payment made. */
   private paid(message: string, cost: number): void {
-    this.toasts.show(message, 'ok', undefined, sterling('delighted', 'check', `Paid back ${formatMoney(cost)}`));
+    this.tell(message, sterling('delighted', 'check', `Paid back ${formatMoney(cost)}`));
     this.refresh(true);
   }
 
@@ -2610,7 +2626,7 @@ class BankView {
     this.hideError(this.termError);
     const loan = this.session.state.debt.loans.at(-1);
     const terms = loan ? ` at ${plainRate(loan.rateBps)}: ${formatMoney(loan.payment)} a month` : '';
-    this.toasts.show(`Borrowed ${formatMoney(amount)} over ${years} years${terms}`, 'ok', undefined, sterling('delighted', 'cash', `+${formatMoney(amount)}`));
+    this.tell(`Borrowed ${formatMoney(amount)} over ${years} years${terms}`, sterling('delighted', 'cash', `+${formatMoney(amount)}`));
     this.termDirty = false;
     this.otherMode = false;
     this.termDefaultKey = '';
@@ -2630,7 +2646,7 @@ class BankView {
     }
     this.hideError(this.drawError);
     this.drawInput.value = '';
-    this.toasts.show(`Took ${formatMoney(amount)} of emergency cash`, 'ok', undefined, sterling('friendly', 'cash', `+${formatMoney(amount)}`));
+    this.tell(`Took ${formatMoney(amount)} of emergency cash`, sterling('friendly', 'cash', `+${formatMoney(amount)}`));
     this.refresh(true);
   }
 
@@ -2669,7 +2685,7 @@ class BankView {
     dom.form.hidden = true;
     setAttr(dom.toggle, 'aria-expanded', 'false');
     if (quote.paysOff) {
-      this.toasts.show(`Loan ${id} paid off for ${formatMoney(result.cost)}`, 'ok', undefined, sterling('delighted', 'check', `Loan ${id} paid off`));
+      this.tell(`Loan ${id} paid off for ${formatMoney(result.cost)}`, sterling('delighted', 'check', `Loan ${id} paid off`));
       this.refresh(true);
     } else {
       this.paid(`Paid ${formatMoney(amount)} off loan ${id} (${formatMoney(result.cost)} with interest)`, result.cost);

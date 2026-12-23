@@ -419,6 +419,10 @@ test.describe('on a phone', () => {
     await borrow.scrollIntoViewIfNeeded();
     await borrow.tap();
     await expect.poll(toasts).toContainEqual(toast('ok', `Borrowed ${money(third)} over 7 years`));
+    // The toast is behind the sheet: the Bank itself shows the money came, wherever it is scrolled to, then puts it away.
+    await expect(bank.getByTestId('bank-done')).toHaveText(`+${money(third)}`);
+    await expect(bank.getByTestId('bank-done')).toBeInViewport({ ratio: 1 });
+    await expect(bank.getByTestId('bank-done')).toBeHidden({ timeout: 8_000 });
     let now = await state(page);
     expect(now.debt.loans).toHaveLength(1);
     const loan = now.debt.loans[0]!;
