@@ -1,10 +1,11 @@
 // The month-end summary's pure parts (briefing.ts): when it is due at each
-// frequency, the span, the stored preference (storage that throws included),
+// frequency (real trouble only by default: troubles()), the span, the stored
+// preference (storage that throws included),
 // the debug-page gate, the round-4c/4d view model (spec G: the headline per
 // story, the money bars on one scale that sum to the cash change, the group
 // sub-labels with the cost per home passed, the cash card, the customers
 // line, the attention lines and their buttons, the next step with its more
-// tips and Not now, the full books, no jargon on the first view, the
+// tips and Later, the full books, no jargon on the first view, the
 // quarterly header) built from real advisor.buildBriefing results, and
 // where "Show me" points. Money is checked against balance.ts constants and
 // sim results, never literal dollar amounts.
@@ -14,9 +15,8 @@ import { ADVICE_SNOOZE_MONTHS, ADVICE_SNOOZE_URGENT_MONTHS, COVENANT_MAX_LEVERAG
 import { ATTENTION_MAX, buildBriefing } from '../sim/advisor';
 import { applyCommand, runDays } from '../sim/game';
 import { addLivePlant, makeGridCity, makeTestState } from '../sim/testing/fixtures';
-import type { Advice, AttentionItem, Briefing, BriefingChange, BriefingMoney, CovenantMetrics, GameState, MoneyLineKey, Notice } from '../sim/types';
+import type { Advice, AdviceId, AttentionItem, Briefing, BriefingChange, BriefingMoney, CovenantMetrics, CovenantStage, GameState, MoneyLineKey, Notice } from '../sim/types';
 import {
-  BAR_LABEL_MIN_SHARE,
   BRIEFING_FREQUENCIES,
   BRIEFING_STORAGE_KEY,
   BriefingPreference,
@@ -24,10 +24,13 @@ import {
   DEFAULT_BRIEFING_FREQUENCY,
   FREQUENCY_LABEL,
   GLANCE_KEYS,
+  MONEY_PIC,
   MONEY_GROUP_LABEL,
   MONEY_LINE_LABEL,
   NOTICE_TEXT_MAX,
   QUARTER_MONTHS,
+  RUNWAY_TROUBLE_MONTHS,
+  SAY_WORDS,
   SEE_CUSTOMERS,
   STORY_HEADLINE,
   actionPoint,
@@ -51,20 +54,26 @@ import {
   isCloseTimeBriefing,
   moneyBars,
   moneyGroups,
+  monthLook,
   nextStep,
   noticeRows,
+  peopleLook,
   readBriefingFrequency,
   snoozeHint,
   startingBriefingSetting,
+  stepFigure,
+  stepSays,
   summaryHeadline,
   summaryKicker,
   summaryView,
+  troubles,
   wordsText,
   writeBriefingFrequency,
   runwayPhrase,
 } from './briefing';
 import type { PreferenceStorage, SummaryView } from './briefing';
 import { formatMoney, formatMonthLong, formatPercent, formatRatio, formatSignedMoney, plural } from './format';
+import { FLAG_WORDS } from './glance';
 import { HEALTH_TONE, HEALTH_WORD } from './health';
 import { reportRows } from './panel';
 
@@ -88,6 +97,12 @@ const briefingOf = (days: number, span = 1): Briefing => {
   if (!b) throw new Error('no briefing');
   return b;
 };
+
+/** A healthy close: money in the bank, no debt, nothing burning. */
+function calmBriefing(): Briefing {
+  const b = briefingOf(120);
+  return { ...b, headline: { ...b.headline, cash: 50_000 }, forward: { ...b.forward, projectedCash: 52_000, nextPayment: 0, runwayMonths: null, accelerationClosesLeft: null } };
+}
 
 /** A suggestion for view tests (short, as spec B words them). */
 function advice(key: string, over: Partial<Advice> = {}): Advice {
@@ -145,10 +160,10 @@ const throwing: PreferenceStorage = {
 
 describe('when a briefing is due', () => {
   const at = (month: number) => ({ month });
-  const calm = { needsAttention: false };
-  const alarm = { needsAttention: true };
+  const calm = calmBriefing();
+  const alarm: Briefing = { ...calm, headline: { ...calm.headline, cash: -1 } };
 
-  it('shows every month, every quarter at its last month, or only when something needs attention', () => {
+  it('shows every month, every quarter at its last month, or only at real trouble', () => {
     for (let month = 1; month <= 12; month++) {
       expect(briefingDue(at(month), calm, 'monthly')).toBe(true);
       expect(briefingDue(at(month), calm, 'quarterly')).toBe(month % QUARTER_MONTHS === 0);
@@ -188,26 +203,88 @@ describe('when a briefing is due', () => {
     expect(briefingAtClose(state, mar, 'monthly')).toBeNull();
   });
 
-  it('shows attention-only briefings when a close posts a notice that needs action', () => {
+  it('stops the game at an overdrawn close, and lets a quiet one pass', () => {
     const state = litGame(1);
     const quiet = closeNext(state);
-    expect(briefingAtClose(state, quiet, 'attention') !== null).toBe(buildBriefing(state)!.needsAttention);
-    // Overdrawn at the next close: an insolvency warning, which needs the player.
+    expect(troubles(buildBriefing(state)!)).toEqual([]);
+    expect(briefingAtClose(state, quiet, 'attention')).toBeNull();
     state.finance.cash = -1_000_000;
     const overdrawn = closeNext(state);
     const shown = briefingAtClose(state, overdrawn, 'attention');
     expect(shown).not.toBeNull();
-    expect(shown!.needsAttention).toBe(true);
+    expect(troubles(shown!)).toContain('cashGone');
     expect(shown!.notices.some((n) => n.kind === 'insolvencyWarning')).toBe(true);
   });
 });
 
+describe('real trouble (the attention setting)', () => {
+  const calm = calmBriefing();
+  const stats = (b: Briefing, over: Partial<NonNullable<Briefing['report']['debt']>>): Briefing['report'] => ({ ...b.report, debt: { ...b.report.debt!, ...over } });
+  const owing = (now: CovenantStage, before: CovenantStage): Briefing => ({
+    ...calm,
+    headline: { ...calm.headline, debt: 200_000, stage: now },
+    report: stats(calm, { stage: now }),
+    previous: stats(calm, { stage: before }),
+  });
+
+  it('is nothing at a healthy close', () => {
+    expect(troubles(calm)).toEqual([]);
+  });
+
+  it('is cash below zero, not merely low', () => {
+    expect(troubles({ ...calm, headline: { ...calm.headline, cash: 0 } })).toEqual([]);
+    expect(troubles({ ...calm, headline: { ...calm.headline, cash: -1 } })).toEqual(['cashGone']);
+  });
+
+  it('is a loan payment missed at this close, or one the next close cannot cover', () => {
+    expect(troubles({ ...calm, report: stats(calm, { missedPayment: true }) })).toEqual(['missedPayment']);
+    const next = (nextPayment: number, projectedCash: number) => troubles({ ...calm, forward: { ...calm.forward, nextPayment, projectedCash } });
+    expect(next(2_000, -1)).toEqual(['cannotPay']);
+    expect(next(2_000, 0)).toEqual([]);
+    // Nothing due: a dip ahead is the runway's business.
+    expect(next(0, -1)).toEqual([]);
+  });
+
+  it('is the bank charging more, refusing or calling, or its opinion getting worse at this close', () => {
+    expect(troubles(owing('compliant', 'compliant'))).toEqual([]);
+    expect(troubles(owing('warning', 'compliant'))).toEqual(['bank']);
+    // The same warning a month later is old news.
+    expect(troubles(owing('warning', 'warning'))).toEqual([]);
+    expect(troubles(owing('warning', 'penalty'))).toEqual([]);
+    expect(troubles(owing('penalty', 'penalty'))).toEqual(['bank']);
+    expect(troubles(owing('frozen', 'frozen'))).toEqual(['bank']);
+    const called = owing('frozen', 'frozen');
+    expect(troubles({ ...called, forward: { ...called.forward, accelerationClosesLeft: 3 } })).toEqual(['bank']);
+    // The first close there is has nothing before it.
+    expect(troubles({ ...owing('warning', 'compliant'), previous: null })).toEqual(['bank']);
+  });
+
+  it('is under three months of cash at what the business costs to run', () => {
+    const lasts = (runwayMonths: number | null) => troubles({ ...calm, forward: { ...calm.forward, runwayMonths } });
+    expect(RUNWAY_TROUBLE_MONTHS).toBe(3);
+    expect(lasts(2)).toEqual(['runway']);
+    expect(lasts(0)).toEqual(['runway']);
+    expect(lasts(3)).toEqual([]);
+    expect(lasts(null)).toEqual([]);
+  });
+
+  it('is never a storm, a full cabinet or the cable company: the sim may want attention, the game goes on', () => {
+    const state = litGame(120);
+    state.sales.fullCabinets = [state.network.cabinets[0]!.id];
+    const real = buildBriefing(state)!;
+    const items: AttentionItem[] = (['storm', 'outage', 'cabinetFull', 'bankWatch'] as const).map((kind) => ({ kind, action: { kind: 'focusNode', node: 1 }, place: null, count: 1, stage: null }));
+    const busy: Briefing = { ...calm, attention: items, advice: [...real.advice, advice('x', { severity: 'urgent' })], needsAttention: true };
+    expect(troubles(busy)).toEqual([]);
+    expect(briefingDue(busy.report, busy, 'attention')).toBe(false);
+  });
+});
+
 describe('the briefing preference', () => {
-  it('reads and writes localStorage key lst:briefing, defaulting to every month', () => {
+  it('reads and writes localStorage key lst:briefing, defaulting to trouble only', () => {
     const storage = new MemoryStorage();
     expect(BRIEFING_STORAGE_KEY).toBe('lst:briefing');
     expect(readBriefingFrequency(() => storage)).toBe(DEFAULT_BRIEFING_FREQUENCY);
-    expect(DEFAULT_BRIEFING_FREQUENCY).toBe('monthly');
+    expect(DEFAULT_BRIEFING_FREQUENCY).toBe('attention');
     for (const frequency of BRIEFING_FREQUENCIES) {
       expect(writeBriefingFrequency(frequency, () => storage)).toBe(true);
       expect(storage.items.get(BRIEFING_STORAGE_KEY)).toBe(frequency);
@@ -249,12 +326,10 @@ describe('the briefing preference', () => {
     expect(blocked.current).toBe('attention');
   });
 
-  it('labels each frequency for the full books’ select', () => {
-    expect(FREQUENCY_LABEL).toEqual({
-      monthly: 'Every month',
-      quarterly: 'Every quarter',
-      attention: 'Only when something needs attention',
-    });
+  it('shows each frequency as a picture and a word or two, the whole of it as its tooltip', () => {
+    expect(BRIEFING_FREQUENCIES.map((f) => FREQUENCY_LABEL[f].text)).toEqual(['Monthly', 'Quarterly', 'Only trouble']);
+    expect(new Set(BRIEFING_FREQUENCIES.map((f) => FREQUENCY_LABEL[f].pic)).size).toBe(BRIEFING_FREQUENCIES.length);
+    for (const f of BRIEFING_FREQUENCIES) expect(FREQUENCY_LABEL[f].detail.length).toBeGreaterThan(FREQUENCY_LABEL[f].text.length);
   });
 });
 
@@ -386,8 +461,8 @@ describe('money in and money out', () => {
     const b = briefingOf(120);
     const bills = moneyBars({ ...b, money: money({ bills: 20_000 }, { running: { payroll: 21_000 } }) });
     expect(bills.in.segments.map((s) => s.key)).toEqual(['bills']);
-    // Alone and long enough, its label sits inside the bar (as in the mockup); no legend needed.
-    expect(bills.in.segments[0]).toMatchObject({ label: 'Customer bills', inside: true });
+    // Alone, it is the total: no second amount.
+    expect(bills.in.segments[0]).toMatchObject({ label: 'Customer bills' });
     expect(bills.inLegend).toBe(false);
     const borrowed = moneyBars({ ...b, money: money({ bills: 20_000, borrowed: 50_000, otherIn: 1_200 }, { building: { construction: 60_000 } }) });
     expect(borrowed.in.segments.map((s) => [s.key, s.label, s.value])).toEqual([
@@ -395,14 +470,13 @@ describe('money in and money out', () => {
       ['borrowed', 'Borrowed', formatMoney(50_000)],
       ['otherIn', 'Other', formatMoney(1_200)],
     ]);
-    // Several sources: a legend names each (never color alone).
+    // Several sources: each has its picture and amount (never color alone), and no two pictures match.
     expect(borrowed.inLegend).toBe(true);
-    for (const s of borrowed.in.segments) expect(s.inside).toBe(false);
+    expect(new Set(borrowed.in.segments.map((s) => MONEY_PIC[s.key])).size).toBe(3);
+    expect(borrowed.in.segments.every((s) => MONEY_PIC[s.key] !== undefined)).toBe(true);
     expect(borrowed.in.description).toBe(`Money in ${formatMoney(71_200)}: Customer bills ${formatMoney(20_000)}, Borrowed ${formatMoney(50_000)}, Other ${formatMoney(1_200)}.`);
-    // Bills too short to hold their label: the legend names them.
-    const short = moneyBars({ ...b, money: money({ bills: 1_000 }, { running: { payroll: 1_000 / (BAR_LABEL_MIN_SHARE / 2) } }) });
-    expect(short.in.segments[0]!.inside).toBe(false);
-    expect(short.inLegend).toBe(true);
+    // Borrowed money alone says so: it is not earnings.
+    expect(moneyBars({ ...b, money: money({ borrowed: 5_000 }, { running: { payroll: 1_000 } }) }).inLegend).toBe(true);
     // The real briefing (no loans): no borrowed segment.
     expect(moneyBars(b).in.segments.some((s) => s.key === 'borrowed')).toBe(false);
   });
@@ -546,6 +620,64 @@ describe('the customers line', () => {
   });
 });
 
+describe('the month at a glance', () => {
+  const calm = calmBriefing();
+  const month = (change: number, over: Partial<Briefing> = {}): Briefing => ({ ...calm, story: change < 0 ? 'building' : 'earned', cash: { ...calm.cash, change, end: 20_000, runwayMonths: null }, ...over });
+
+  it('shows the cash that moved with a sign, an arrow and a tone, and the accountant’s mood to match', () => {
+    const up = monthLook(month(4_000));
+    expect(up).toMatchObject({ mood: 'delighted', direction: 'up', change: formatSignedMoney(4_000), tone: 'good', flags: [], fuel: null });
+    expect(up.left).toMatchObject({ pic: 'cash', value: `${formatMoney(20_000)} left` });
+    // Building is the player's choice: careful, not bad.
+    const built = monthLook(month(-4_000));
+    expect(built).toMatchObject({ mood: 'explaining', direction: 'down', change: formatSignedMoney(-4_000), tone: 'warn' });
+    expect(built.flags).toMatchObject([{ pic: 'digger', text: 'Building', detail: STORY_HEADLINE.building }]);
+    const short = monthLook(month(-4_000, { story: 'billsShort' }));
+    expect(short).toMatchObject({ mood: 'worried', tone: 'bad' });
+    expect(short.flags[0]).toMatchObject({ text: 'Bills too low', detail: STORY_HEADLINE.billsShort });
+    // Cash that only rose because it was borrowed is not good news.
+    expect(monthLook(month(4_000, { money: money({ bills: 1_000, borrowed: 9_000 }, { running: { payroll: 6_000 } }) })).tone).toBe('plain');
+    expect(monthLook(month(0))).toMatchObject({ change: formatMoney(0), direction: 'flat', tone: 'plain', mood: 'friendly' });
+  });
+
+  it('says it is overdrawn in red, and alarms at a payment that cannot be made', () => {
+    const gone = month(-4_000);
+    const look = monthLook({ ...gone, cash: { ...gone.cash, end: -500 }, headline: { ...gone.headline, cash: -500 } });
+    expect(look).toMatchObject({ mood: 'alarmed', left: { value: formatMoney(-500), label: 'overdrawn', tone: 'bad' } });
+    const risk = monthLook(month(-4_000, { forward: { ...calm.forward, nextPayment: 2_000, projectedCash: -900 } }));
+    expect(risk.mood).toBe('alarmed');
+    expect(risk.flags.map((f) => f.text)).toEqual(['Payment at risk']);
+    const bank = monthLook(month(-4_000, { story: 'bank', headline: { ...calm.headline, debt: 90_000, stage: 'frozen' } }));
+    expect(bank.flags.at(-1)).toMatchObject({ pic: 'bank', text: HEALTH_WORD.frozen, tone: 'bad' });
+    for (const flag of [...risk.flags, ...bank.flags]) expect(flag.text.split(' ').length).toBeLessThanOrEqual(FLAG_WORDS);
+  });
+
+  it('has a fuel gauge only while running the business burns cash', () => {
+    const lasts = (runwayMonths: number | null) => monthLook({ ...month(-4_000), cash: { ...calm.cash, change: -4_000, end: 20_000, runwayMonths } }).fuel;
+    expect(lasts(null)).toBeNull();
+    expect(lasts(0)).toMatchObject({ at: 0, text: '<1 month', tone: 'bad' });
+    expect(lasts(2)).toMatchObject({ text: '2 months', tone: 'bad' });
+    expect(lasts(6)).toMatchObject({ at: 0.5, text: '6 months', tone: 'warn' });
+    expect(lasts(40)).toMatchObject({ at: 1, text: '3 years', tone: 'plain' });
+  });
+
+  it('shows the customers as people, joined and left, and the share of homes', () => {
+    const stats = calm.report.stats!;
+    const look = peopleLook(calm)!;
+    expect(look.facts.map((f) => f.pic)).toEqual(['people', 'join', 'leave']);
+    expect(look.facts[0]!.value).toBe(String(calm.headline.subscribers));
+    expect(look.facts[1]!.value).toBe(`+${stats.grossAdds}`);
+    expect(look.share).toBe(calm.headline.takeRate);
+    const lost = peopleLook({ ...calm, report: { ...calm.report, stats: { ...stats, churned: 3, lostService: 2 } } })!;
+    expect(lost.facts[2]).toMatchObject({ value: '-5', tone: 'bad' });
+    // A quarter knows only the change over all of it.
+    const change = (delta: number): BriefingChange[] => calm.changes.map((c) => (c.key === 'subscribers' ? { ...c, delta } : c));
+    expect(peopleLook({ ...calm, span: 3, changes: change(9) })!.facts.map((f) => [f.pic, f.value]).slice(1)).toEqual([['join', '+9']]);
+    expect(peopleLook({ ...calm, span: 3, changes: change(-4) })!.facts.map((f) => [f.pic, f.value]).slice(1)).toEqual([['leave', '-4']]);
+    expect(peopleLook({ ...calm, headline: { ...calm.headline, subscribers: null } })).toBeNull();
+  });
+});
+
 describe('needs attention', () => {
   const bank = { kind: 'openPanel', panel: 'bank' } as const;
   const item = (over: Partial<AttentionItem> & Pick<AttentionItem, 'kind'>): AttentionItem => ({ action: bank, place: null, count: null, stage: null, ...over });
@@ -606,12 +738,46 @@ describe('your next step', () => {
     expect(steps.empty).toBeNull();
     expect(nextStep({ ...b, advice: [advice('a'), advice('b')], snoozed: 0 }).tipsLabel).toBe('1 more tip');
     expect(nextStep({ ...b, advice: [advice('a')], snoozed: 0 })).toMatchObject({ tips: [], tipsLabel: null });
-    // Not now says how long it hides a suggestion.
+    // Later says how long it hides a suggestion.
     expect(steps.next!.snoozeHint).toBe(snoozeHint('tip'));
     expect(steps.tips[1]!.snoozeHint).toBe(snoozeHint('urgent'));
     const months = (n: number) => (n === 1 ? 'Hide this until next month' : `Hide this for ${n} months`);
     expect(snoozeHint('important')).toBe(months(ADVICE_SNOOZE_MONTHS));
     expect(snoozeHint('urgent')).toBe(months(ADVICE_SNOOZE_URGENT_MONTHS));
+  });
+
+  it('is said by the person whose job it is, in a few words, with the figure that matters', () => {
+    const b = briefingOf(120);
+    const who = (id: AdviceId) => nextStep({ ...b, advice: [advice('a', { id })], snoozed: 0 }).next!.who;
+    expect(['addSplitter', 'addOltCard', 'expand', 'firstBuild'].map((id) => who(id as AdviceId))).toEqual(['engineer', 'engineer', 'engineer', 'engineer']);
+    expect(['paymentShort', 'loansCalled', 'covenantCure'].map((id) => who(id as AdviceId))).toEqual(['banker', 'banker', 'banker']);
+    expect(who('cashRunway')).toBe('accountant');
+    expect(who('support')).toBe('care');
+    expect(who('incumbentPromo')).toBe('rival');
+    // The longest titles lose the second street, then fall back to the kind's own words.
+    expect(stepSays({ id: 'addSplitter', title: 'Add a splitter at Elm St & 3rd Ave' })).toBe('Add a splitter at Elm St & 3rd Ave');
+    expect(stepSays({ id: 'addSplitter', title: 'Add a splitter at Old Mill Rd & Upper 3rd Ave' })).toBe('Add a splitter at Old Mill Rd');
+    expect(stepSays({ id: 'expand', title: 'Build one more cabinet for all the homes over there' })).toBe('Build your next cabinet');
+    expect(stepSays({ id: 'incumbentPromo', title: 'Answer the cable company at Elm St' })).toMatch(/^My cable/);
+    // What it costs, by the month when it is paid by the month.
+    expect(stepFigure(advice('a', { cost: 1_800 }), b)).toMatchObject({ pic: 'coin', value: formatMoney(1_800) });
+    expect(stepFigure(advice('growCustomers:marketing', { id: 'growCustomers', cost: 500 }), b)).toMatchObject({ value: `${formatMoney(500)}/mo` });
+    expect(stepFigure(advice('growCustomers:campaign:1', { id: 'growCustomers', cost: 1_500 }), b)).toMatchObject({ value: formatMoney(1_500) });
+    // No cost: what it is about.
+    const short = { ...b, forward: { ...b.forward, projectedCash: -900 } };
+    expect(stepFigure(advice('paymentShort', { id: 'paymentShort', cost: null }), short)).toMatchObject({ value: formatMoney(-900), tone: 'bad' });
+    expect(stepFigure(advice('pricing:g', { id: 'pricing', cost: null }), b)).toBeNull();
+  });
+
+  it('keeps every real suggestion to SAY_WORDS words', () => {
+    for (const days of [1, 40, 95, 120, 300]) {
+      const state = litGame(days);
+      state.sales.fullCabinets = [state.network.cabinets[0]!.id];
+      const b = buildBriefing(state);
+      if (!b) continue;
+      const { next, tips } = nextStep(b);
+      for (const card of [next, ...tips]) if (card) expect(card.say.split(/\s+/).filter((w) => /\w/.test(w)).length, card.say).toBeLessThanOrEqual(SAY_WORDS);
+    }
   });
 
   it('never says "Nothing pressing" while cash falls', () => {
@@ -620,11 +786,13 @@ describe('your next step', () => {
     expect(falling.next).toBeNull();
     expect(falling.empty).not.toMatch(/nothing pressing/i);
     expect(falling.empty).toBeTruthy();
+    expect(falling.emptySays).not.toMatch(/nothing pressing/i);
+    expect(falling.emptySays).toBeTruthy();
     const rising = nextStep({ ...b, advice: [], snoozed: 0, cash: { ...b.cash, change: 2_000 } });
     expect(rising.empty).toMatch(/^Nothing pressing/);
   });
 
-  it('Not now snoozes through a command: the rebuilt summary leaves it out and counts it', () => {
+  it('Later snoozes through a command: the rebuilt summary leaves it out and counts it', () => {
     const state = litGame(120);
     state.sales.fullCabinets = [state.network.cabinets[0]!.id];
     const before = summaryView(buildBriefing(state)!);
@@ -834,7 +1002,8 @@ describe('the full books', () => {
 describe('no jargon on the first view', () => {
   const JARGON = [/leverage/i, /covenant/i, /DSCR/i, /\bARR\b/, /\bOCF\b/, /\bbps\b/i, /×/];
   const check = (view: SummaryView) => {
-    for (const text of firstViewText(view)) {
+    // The attention lines lead the full books, in the same plain words.
+    for (const text of [...firstViewText(view), ...view.attention.flatMap((a) => [a.text, a.button])]) {
       for (const word of JARGON) expect(text, `"${text}"`).not.toMatch(word);
       expect(text).not.toMatch(/NaN|undefined|null|Infinity/);
     }
