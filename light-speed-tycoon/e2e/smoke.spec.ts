@@ -12,7 +12,7 @@ test('lay fiber from the CO, light homes, and see it in the HUD', async ({ page 
   page.on('pageerror', (err) => errors.push(err.message));
 
   await open(page, '/?seed=12345');
-  await expect(page.locator('canvas')).toBeVisible();
+  await expect(page.locator('canvas:not(.street-names)')).toBeVisible();
   await expect(page.getByTestId('hud-date')).toHaveText('Jan 1, 2027');
   await page.getByRole('button', { name: 'Got it' }).click();
 

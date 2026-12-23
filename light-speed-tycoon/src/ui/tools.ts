@@ -269,6 +269,13 @@ export class ToolController {
     return view;
   }
 
+  /** What the inspect card is about right now (a building, a street, a cabinet, the CO), or null with no card. */
+  inspected(state: GameState): string | null {
+    if (this.tool !== 'inspect') return null;
+    const { card, overlay } = this.view(state);
+    return card && `${card.title}|${JSON.stringify(overlay)}`;
+  }
+
   /**
    * What of the hover position the view depends on: nothing while dragging
    * (the drag's corners are keyed instead), the nearest corner for the cable

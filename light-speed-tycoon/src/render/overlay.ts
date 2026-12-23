@@ -72,8 +72,8 @@ const REACH_BANDS = 4;
 
 /**
  * Three meshes: `context` (existing cabinets' coverage) and `lines` (street
- * highlights, reach shading, route bands) lie on the ground, behind the
- * buildings; `marks` (rings, lot outlines, drop points) show through
+ * highlights, reach shading, route bands, lot outlines) lie on the ground,
+ * behind the buildings; `marks` (rings and drop points) show through
  * everything. The planned cable itself is a tube like the real one.
  */
 export class OverlayLayer {
@@ -152,6 +152,7 @@ export class OverlayLayer {
   private redraw(city: City, spec: OverlaySpec): void {
     const lines = new Soup();
     this.drawLines(lines, city, spec);
+    this.drawOutlines(lines, city, spec);
     this.replace(this.lines, lines);
     const marks = new Soup();
     this.drawMarks(marks, city, spec);
@@ -268,11 +269,10 @@ export class OverlayLayer {
     }
   }
 
-  /** Lot outlines, drop points, cabinet ring, and the origin and cursor rings. */
-  private drawMarks(soup: Soup, city: City, spec: OverlaySpec): void {
+  /** Around whole properties, on the ground: what stands there hides the far side of the line. */
+  private drawOutlines(soup: Soup, city: City, spec: OverlaySpec): void {
     const { theme, grow } = this;
     const { overlay } = theme;
-    const c = theme.cell;
     const lattice = streetLattice(city);
     const L = LEVEL.mark;
     const lot = (id: ParcelId, pad: number, width: number, color: string, alpha: number) => {
@@ -282,6 +282,28 @@ export class OverlayLayer {
       soup.outline(roundRectPoints({ x: r.x - pad, y: r.y - pad, w: r.w + 2 * pad, h: r.h + 2 * pad }, theme.lot.radius + pad), width, L, color, alpha);
     };
     for (const id of spec.wrongSide ?? []) lot(id, 1.5, 2.2, overlay.blocked, 0.9);
+    if (spec.parcel !== undefined) {
+      lot(spec.parcel, 2, 4.6, overlay.snapFill, 1);
+      lot(spec.parcel, 2, 2.2, overlay.snapRing, 1);
+    }
+    for (const [id, color] of [
+      [spec.origin, theme.cable.underground.tube],
+      [spec.snap, overlay.snapRing],
+    ] as const) {
+      if (id !== city.coNode) continue;
+      // Ring the whole building rather than covering it.
+      const f = coFootprint(city, theme);
+      const pad = 4;
+      soup.outline(roundRectPoints({ x: f.x - pad, y: f.y - pad, w: f.w + 2 * pad, h: f.h + 2 * pad }, 9, 4), 2 * grow, L, color, 1);
+    }
+  }
+
+  /** Drop points, cabinet ring, and the origin and cursor rings. */
+  private drawMarks(soup: Soup, city: City, spec: OverlaySpec): void {
+    const { theme, grow } = this;
+    const { overlay } = theme;
+    const c = theme.cell;
+    const L = LEVEL.mark;
     if (spec.served && spec.served.length > 0) {
       const plans = buildingPlans(city, theme);
       const r = 3 * Math.min(2, grow);
@@ -292,7 +314,6 @@ export class OverlayLayer {
         soup.ring(at.x, at.y, r, r * 0.45, L, theme.demarc.emphasis, 1, 12);
       }
     }
-    if (spec.parcel !== undefined) lot(spec.parcel, 2, 2.6, overlay.snapFill, 1);
     if (spec.ring && city.nodes[spec.ring.node]) {
       const at = cabinetCenter(city, spec.ring.node, theme);
       const color = spec.ring.tone === 'remove' ? overlay.remove : overlay.snapRing;
@@ -304,14 +325,8 @@ export class OverlayLayer {
       [spec.snap, overlay.snapRing],
     ] as const) {
       const node = id === undefined ? undefined : city.nodes[id];
-      if (!node) continue;
-      if (id === city.coNode) {
-        // Ring the whole building rather than covering it.
-        const f = coFootprint(city, theme);
-        const pad = 4;
-        soup.outline(roundRectPoints({ x: f.x - pad, y: f.y - pad, w: f.w + 2 * pad, h: f.h + 2 * pad }, 9, 4), 2 * grow, L, ring, 1);
-        continue;
-      }
+      // The CO is outlined on the ground instead (drawOutlines).
+      if (!node || id === city.coNode) continue;
       const r = 6.5 * grow;
       soup.disc(node.x * c, node.y * c, r, L, overlay.snapFill, 0.9, 24);
       soup.ring(node.x * c, node.y * c, r, r * 0.34, L, ring, 1, 28);

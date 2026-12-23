@@ -1397,7 +1397,7 @@ body {
 
 /* Phone portrait: the clock and menu on top, money and the pricing and
    milestones buttons next, then the chips (labels dropped, numbers kept). */
-@media (max-width: 600px) {
+@media (max-width: 680px) {
   /* The pricing and milestones buttons span the date and menu columns, so the
      menu column is only as wide as the menu button and the date keeps room. */
   .hud,

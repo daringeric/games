@@ -54,6 +54,7 @@ function rig(tool: ToolId, drawFromCorner = true): Rig {
   };
   const handlers = {
     hover: vi.fn(),
+    mapMoved: vi.fn(),
     click: vi.fn(),
     cancel: vi.fn(() => false),
     pickTool: vi.fn(),
@@ -238,11 +239,26 @@ describe('Input', () => {
     r.fire('pointermove', { ...finger, clientX: 300 + DRAG_SLOP * 4, clientY: 300 });
     r.fire('pointerup', { ...finger, clientX: 300 + DRAG_SLOP * 4, clientY: 300 });
     expect(r.camera.panBy).toHaveBeenCalled();
+    expect(r.handlers.mapMoved).toHaveBeenCalledTimes(1);
     expect(r.handlers.hover).not.toHaveBeenCalled();
     expect(r.handlers.click).not.toHaveBeenCalled();
     r.fire('pointerdown', { ...finger, clientX: 300, clientY: 300 });
     r.fire('pointerup', { ...finger, clientX: 300, clientY: 300 });
     expect(r.handlers.click).toHaveBeenCalledTimes(1);
     expect(r.handlers.hover).toHaveBeenCalledTimes(1);
+  });
+
+  it('points at nothing with the finger left down after a pinch, and says the map moved', () => {
+    const r = rig('inspect');
+    const at = (type: string, id: number, x: number, y: number) => r.fire(type, { pointerType: 'touch', pointerId: id, clientX: x, clientY: y });
+    at('pointerdown', 1, 300, 300);
+    at('pointerdown', 2, 400, 300);
+    expect(r.handlers.mapMoved).toHaveBeenCalledTimes(1);
+    at('pointermove', 2, 440, 320);
+    at('pointerup', 1, 300, 300);
+    at('pointermove', 2, 430, 330);
+    at('pointerup', 2, 430, 330);
+    expect(r.handlers.hover).not.toHaveBeenCalled();
+    expect(r.handlers.click).not.toHaveBeenCalled();
   });
 });

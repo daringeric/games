@@ -88,6 +88,8 @@ export class MapControls {
    * press reports its position, then held there until the pointer moves.
    */
   private cardHold: 'next' | { x: number; y: number } | null = null;
+  /** The tap being handled put its own card away: nothing is pointed at after it. */
+  private putAway = false;
   private input: Input | null = null;
   private costOverlay = false;
   private exposureOverlay = false;
@@ -139,7 +141,19 @@ export class MapControls {
         const at = scene.pinAt(screen.x, screen.y)?.pick ?? (tools.tool === 'inspect' ? scene.standingAt(screen.x, screen.y) : null);
         return at && { x: at.x / theme.cell, y: at.y / theme.cell };
       },
+      // The inspect card is about what was tapped, so it goes once the map moves under it. A quote stays: the next tap orders it.
+      mapMoved: () => {
+        if (tools.tool !== 'inspect') return;
+        tools.clearHover();
+        pointer.onMap = false;
+      },
       hover: (grid, screen, touch) => {
+        if (this.putAway) {
+          this.putAway = false;
+          tools.clearHover();
+          pointer.onMap = false;
+          return;
+        }
         if (touch !== undefined) tools.touch = touch;
         pointer.x = screen.x;
         pointer.y = screen.y;
@@ -161,7 +175,10 @@ export class MapControls {
         }
         // A map press puts the span panel away (a press on a span opens that one again below).
         this.span.close();
+        const before = touch && pointer.onMap ? tools.inspected(session.state) : null;
         this.report(touch ? tools.tap(session.state, dispatch, grid.x, grid.y) : tools.click(session.state, dispatch, grid.x, grid.y));
+        // A finger has no way to point elsewhere: a second tap on the same thing puts its card away.
+        this.putAway = before !== null && before === tools.inspected(session.state);
       },
       dragStart(start, pick, touch) {
         tools.touch = touch;

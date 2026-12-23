@@ -47,6 +47,8 @@ export interface InputHandlers {
   aim?(screen: { x: number; y: number }): { x: number; y: number } | null;
   /** Cursor moved over the map (grid units), or left it (null); `touch` when a finger moved. */
   hover(grid: { x: number; y: number } | null, screen: { x: number; y: number }, touch?: boolean): void;
+  /** One finger began to pan the map, or two to pinch or twist it. */
+  mapMoved?(): void;
   /** A click or tap on the map; `touch` for a finger, which has no hover to preview with. */
   click(grid: { x: number; y: number }, touch: boolean, screen: { x: number; y: number }): void;
   /** Esc / right-click: end the current action. Returns true if something was cancelled. */
@@ -194,6 +196,7 @@ export class Input {
         this.cancelDrawing();
         this.press = null;
         this.startPinch();
+        this.handlers.mapMoved?.();
         return;
       }
     }
@@ -246,6 +249,7 @@ export class Input {
         } else if (press.touch) {
           // Otherwise a one-finger drag pans in every tool; a mouse drag only where panning was chosen.
           press.pan = true;
+          this.handlers.mapMoved?.();
         }
         if (this.spaceHeld) this.spaceUsedForPan = true;
       }
@@ -259,9 +263,10 @@ export class Input {
       press.lastX = p.x;
       press.lastY = p.y;
     }
-    // A finger points at something only when it taps or draws: no card for whatever slides under a pan.
-    const pushing = press?.touch === true && !press.drawing;
-    if (!pushing) this.handlers.hover(this.target(p), p, e.pointerType === 'touch');
+    // A finger points at something only when it taps or draws, never while it moves the map
+    // (nor does the last one down after a pinch, which has no press of its own).
+    const touch = e.pointerType === 'touch';
+    if (!touch || press?.drawing) this.handlers.hover(this.target(p), p, touch);
     this.updateCursor();
   };
 

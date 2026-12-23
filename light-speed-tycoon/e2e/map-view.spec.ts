@@ -103,6 +103,15 @@ test('watching a crew: the HUD button flies there, slows the clock, and gives it
   expect(errors).toEqual([]);
 });
 
+test('the date in the top bar is never cut off, whatever the width', async ({ page }) => {
+  await open(page, '/?seed=42');
+  for (const width of [360, 520, 601, 640, 681, 760, 881, 1000]) {
+    await page.setViewportSize({ width, height: 900 });
+    const date = page.locator('.hud-date');
+    await expect.poll(() => date.evaluate((e) => e.scrollWidth - e.clientWidth), { message: `at ${width}px` }).toBeLessThanOrEqual(1);
+  }
+});
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
@@ -121,5 +130,55 @@ test.describe('on a phone', () => {
     }
     await page.getByTestId('view-street').tap();
     await expect(page.getByTestId('view-street')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('only a tap opens a building’s card; moving the map or tapping it again puts it away', async ({ page }) => {
+    const errors = watchErrors(page);
+    await open(page, '/?seed=12345');
+    await page.getByRole('button', { name: 'Got it' }).tap();
+    await page.getByTestId('view-crew').tap();
+    await expect(page.getByTestId('view-crew')).toHaveAttribute('aria-pressed', 'true');
+    await page.waitForTimeout(900);
+    const card = page.locator('.float-card');
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', ...at: [number, number][]) =>
+      cdp.send('Input.dispatchTouchEvent', { type, touchPoints: at.map(([x, y], id) => ({ x, y, id })) });
+    /** A point over a building, clear of the panels. */
+    const spot = async () =>
+      page.evaluate(() => {
+        const { city, day } = window.__lst!.getState();
+        for (const p of city.parcels) {
+          const at = window.__lst!.worldToScreen(p.x + p.w / 2, p.y + p.h / 2);
+          if (p.appearsDay <= day && at.x > 60 && at.x < 250 && at.y > 330 && at.y < 520 && document.elementFromPoint(at.x, at.y)?.tagName === 'CANVAS') return at;
+        }
+        throw new Error('no building in view');
+      });
+
+    // Pinch, and lift the fingers one at a time with the last one still moving.
+    await touch('touchStart', [120, 420]);
+    await touch('touchStart', [120, 420], [220, 420]);
+    for (let i = 1; i <= 5; i++) await touch('touchMove', [120 - i * 2, 420], [220 + i * 2, 420]);
+    await touch('touchEnd', [110, 420]);
+    for (let i = 1; i <= 4; i++) await touch('touchMove', [110 + i * 3, 420]);
+    await touch('touchEnd');
+    await page.waitForTimeout(150);
+    await expect(card).toBeHidden();
+
+    let at = await spot();
+    await page.touchscreen.tap(at.x, at.y);
+    await expect(card).toBeVisible();
+    await page.touchscreen.tap(at.x, at.y);
+    await expect(card).toBeHidden();
+
+    await page.touchscreen.tap(at.x, at.y);
+    await expect(card).toBeVisible();
+    await touch('touchStart', [150, 420]);
+    for (let i = 1; i <= 5; i++) await touch('touchMove', [150 - i * 6, 420]);
+    await touch('touchEnd');
+    await expect(card).toBeHidden();
+    at = await spot();
+    await page.touchscreen.tap(at.x, at.y);
+    await expect(card).toBeVisible();
+    expect(errors).toEqual([]);
   });
 });
