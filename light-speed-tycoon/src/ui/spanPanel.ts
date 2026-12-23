@@ -1,7 +1,7 @@
 // The span panel, opened by clicking a live cable span with the inspect tool:
 // how long it is, what it cost, its pole rent and how exposed its street is as
 // pictures and figures; whether it is out of service or being rebuilt as a
-// flag; a year of storm repairs overhead and underground as two bars; and for
+// flag; a year of repairs overhead and underground as two bars; and for
 // aerial spans the button that rebuilds it underground (convertSpan) at
 // quoteConvert's price, with the cash it leaves, or why it cannot. Every other
 // fact (the storms that hit it, outages, dates, the permit) is behind
@@ -303,7 +303,7 @@ export class SpanPanel {
       this.danger.root,
       this.info.root,
       this.glance,
-      el('h3', { class: 'span-sub span-compare-title' }, [pic('wrench'), 'Storm repairs a year']),
+      el('h3', { class: 'span-sub span-compare-title' }, [pic('wrench'), 'Repairs a year']),
       this.compare,
       this.rebuildBox,
       more,
@@ -406,7 +406,7 @@ export class SpanPanel {
       this.compare.replaceChildren(
         compareEl({
           kind: 'compare',
-          unit: 'a year in storm repairs',
+          unit: 'a year in repairs',
           options: model.risk.map((r) => ({ pic: METHOD_PIC[r.method], label: r.label.toLowerCase(), value: Math.round(r.repairsPerYear), text: formatMoney(r.repairsPerYear) })),
         }),
       );
