@@ -1,21 +1,22 @@
-// The month-end summary (round 4; round 4c/4d's "Summary B + next step"): a
-// close pauses the game on a sheet that shows the money in and out on one
-// scale, the cash card, the customers line, what needs attention and the
-// advisor's next step; Continue (or Esc, or the backdrop) resumes the speed
-// the player had. Every action: Continue, See the full books and Back (the
-// tiles, the itemized money, the notices, the look ahead and the frequency
-// select live there), the frequency setting and its persistence, a money
-// group's lines, Show me moving the map, Not now (snoozed, counted, still
-// snoozed after a reload), the more tips, See customers (the Customers
-// dashboard), Open the Bank (the Bank), a phone-width pass and a desktop
-// pass. Debug pages start with briefings off, so every test here opens with
-// ?briefing=... (helpers.openWithBriefings).
+// The month-end summary: a close pauses the game on a sheet that is read at a
+// glance (the accountant's face, how much cash moved, money in and out on one
+// scale, the customers and one next step); Continue (or Esc, or the backdrop)
+// resumes the speed the player had. Every action: Continue, See the full
+// books and Back (what needs attention, the tiles, the itemized money, the
+// notices, the look ahead and how often it shows live there), the frequency
+// and its persistence, a money group's lines, Show me moving the map, Later
+// (snoozed, counted, still snoozed after a reload), the more tips, See
+// customers (the Customers dashboard), Open the Bank (the Bank), a word
+// budget, a phone-width pass and a desktop pass. Debug pages start with
+// briefings off, so every test here opens with ?briefing=... : every month
+// unless the test is about the frequency (the default is trouble only).
 //
 // Owner: ui-summary workstream (round 4c/4d); ui-briefing / briefing-advisor-polish before.
 
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { nodeOnScreen, openWithBriefings, watchErrors } from './helpers';
+import { visibleWords } from './words';
 
 const SEED = '/?seed=12345';
 
@@ -31,8 +32,11 @@ const briefingSheet = (page: Page) => page.locator('dialog.briefing');
 const continueButton = (sheet: Locator) => sheet.getByRole('button', { name: 'Continue', exact: true });
 const booksButton = (sheet: Locator) => sheet.getByRole('button', { name: 'See the full books' });
 const backButton = (sheet: Locator) => sheet.getByRole('button', { name: 'Back to the summary' });
-const frequencySelect = (sheet: Locator) => sheet.getByRole('combobox', { name: 'Show this briefing' });
-const HEADLINES = /^(You earned more than you spent|You spent more than you earned, because you're building|Your bills don't cover your running costs yet|The bank .+)$/;
+const frequencyChoice = (sheet: Locator) => sheet.getByRole('radiogroup', { name: 'Show this briefing' });
+const chosenFrequency = (sheet: Locator) => frequencyChoice(sheet).locator('input:checked');
+/** The first view's word budget (it was 131 words). */
+const WORDS_MAX = 45;
+const HEADLINES = /^(You earned more than you spent|You spent more than you earned, because you're building|Your bills don't cover your running costs yet|The bank [^.]+)\. /;
 /** Price 1 Gig 30% over the market (test-only state through a real command): the advisor's pricing tip fires at every close. */
 const overprice = (page: Page) =>
   page.evaluate(() => {
@@ -69,8 +73,8 @@ async function revealCard(sheet: Locator, key: string): Promise<Locator> {
   return card;
 }
 
-/** The headline's computed text color. */
-const headlineColor = (sheet: Locator) => sheet.locator('.briefing-headline').evaluate((el) => getComputedStyle(el).color);
+/** An element's computed text color. */
+const colorOf = (at: Locator) => at.evaluate((el) => getComputedStyle(el).color);
 /** What a CSS color value computes to inside the sheet (a throwaway probe element, removed at once). */
 const probeColor = (sheet: Locator, value: string) =>
   sheet.locator('.sheet-body').evaluate((body, v) => {
@@ -88,7 +92,7 @@ async function dismissHint(page: Page): Promise<void> {
 
 test('a month close pauses the game on the summary; Continue resumes the speed the player had', async ({ page }) => {
   const errors = watchErrors(page);
-  await openWithBriefings(page, SEED);
+  await openWithBriefings(page, SEED, 'monthly');
   await dismissHint(page);
   await setSpeed(page, 2);
   // A long advance stops at the close that opened the summary.
@@ -102,43 +106,53 @@ test('a month close pauses the game on the summary; Continue resumes the speed t
   // No month-closed toast behind it: the summary says it all.
   await expect(page.locator('.toast').filter({ hasText: 'Jan 2027 closed' })).toHaveCount(0);
 
-  // The header: the month and the company, then the headline from the period's story.
+  // The header: the accountant, the month, how much cash moved (sign and arrow) and what is left.
   const company = await page.evaluate(() => window.__lst!.getState().company.name);
   await expect(sheet.locator('.briefing-kicker')).toHaveText(`January 2027 · ${company}`);
-  await expect(sheet.locator('.briefing-headline')).toHaveText(HEADLINES);
-  // First view, top to bottom: money in, money out (with its three groups), the cash card, the customers line, the next step.
-  await expect(sheet.locator('.sheet-body > *')).toHaveClass([/briefing-money-in/, /briefing-money-out/, /briefing-cash/, /briefing-customers/, /briefing-next/]);
+  const hero = sheet.locator('.briefing-hero');
+  await expect(hero.locator('.face')).toHaveAttribute('data-who', 'accountant');
+  const change = await page.evaluate(() => window.__lst!.getState().finance.reports.at(-1)!.net);
+  await expect(hero.locator('.briefing-hero-change b')).toHaveText(new RegExp(`^${change < 0 ? '-' : '\\+'}\\$[\\d,]+$`));
+  await expect(hero.locator('.briefing-hero-arrow')).toHaveText(change < 0 ? '▼' : '▲');
+  await expect(hero.locator('.fact').first()).toContainText(/^\$[\d,]+ left/);
+  // The headline from the period's story and the cash in words are the sheet's description, for screen readers.
+  await expect(sheet).toHaveAccessibleDescription(HEADLINES);
+  await expect(sheet).toHaveAccessibleDescription(/(Cash went (down|up) \$[\d,]+|Cash stayed the same)\. \$[\d,]+ left\.$/);
+  // First view, top to bottom: money in, money out, the customers, the next step.
+  await expect(sheet.locator('.sheet-body > *')).toHaveClass([/briefing-money-in/, /briefing-money-out/, /briefing-people/, /briefing-next/]);
   await expect(sheet.getByRole('heading', { name: 'Money in' })).toBeVisible();
   await expect(sheet.getByRole('heading', { name: 'Money out' })).toBeVisible();
   await expect(sheet.locator('.briefing-bar-out')).toHaveAttribute('aria-label', /^Money out \$[\d,]+: Running the business \$[\d,]+/);
-  await expect(sheet.locator('.briefing-cash-title')).toHaveText(/^(Cash went (down|up) \$[\d,]+|Cash stayed the same)$/);
-  await expect(sheet.locator('.briefing-cash-left')).toHaveText(/^\$[\d,]+ (left|overdrawn)$/);
-  await expect(sheet.locator('.briefing-customers-text')).toHaveText(/^\d[\d,]* customers?( \([+-]\d[\d,]*\))?\. /);
+  await expect(sheet.locator('.briefing-people .fact b')).toHaveText([/^\d[\d,]*$/, /^\+\d[\d,]*$/, /^(-\d[\d,]*|0)$/]);
+  await expect(sheet.getByRole('button', { name: /^See customers: \d[\d,]* customers?( \([+-]\d[\d,]*\))?\. / })).toBeVisible();
   await expect(sheet.locator('.briefing-step-label')).toHaveText('Your next step');
+  await expect(sheet.locator('.briefing-card-main .face')).toHaveAttribute('data-who', /^(engineer|accountant|banker|crew|care|rival)$/);
   await expect(sheet.locator('.briefing-attention-list')).toHaveCount(0);
-  // No jargon on the first view.
+  // No jargon on the first view, on screen or spoken.
   const firstView = (await sheet.locator('.sheet-body').innerText()) + (await sheet.locator('.sheet-head').innerText());
   expect(firstView).not.toMatch(/leverage|covenant|DSCR|\bARR\b|\bOCF\b|\bbps\b|×/i);
   // The frequency lives in the full books, not here.
-  await expect(frequencySelect(sheet)).toHaveCount(0);
+  await expect(frequencyChoice(sheet)).toHaveCount(0);
 
-  // Each money-out group is a button that opens its lines, closed by default.
+  // Each part of the money out is its picture and amount: a button that says what it is and opens its lines, closed by default.
   const groups = sheet.locator('.briefing-group');
-  await expect(groups).toHaveCount(3);
-  await expect(groups.locator('.briefing-group-name')).toHaveText(['Running the business', 'Building fiber', 'Loan payments']);
+  const spent = await page.evaluate(() => {
+    const t = window.__lst!.getState().finance.reports.at(-1)!.totals;
+    return (t.construction ?? 0) + (t.equipment ?? 0) + (t.install ?? 0) < 0;
+  });
+  await expect(groups).toHaveCount(spent ? 2 : 1);
   for (const g of await groups.all()) await expect(g).toHaveAttribute('aria-expanded', 'false');
-  const running = groups.first();
-  await expect(sheet.locator('.group-running .briefing-group-lines')).toBeHidden();
+  const running = sheet.getByRole('button', { name: /^\$[\d,]+ Running the business: / });
+  const lines = sheet.locator('.group-running .briefing-group-lines');
+  await expect(lines).toBeHidden();
   await running.click();
   await expect(running).toHaveAttribute('aria-expanded', 'true');
-  const lines = sheet.locator('.group-running .briefing-group-lines');
   await expect(lines).toBeVisible();
+  await expect(lines.locator('.briefing-group-name')).toHaveText('Running the business');
   // Running the business lists the overhead's base line first.
   await expect(lines.locator('.briefing-line').first()).toHaveAttribute('data-key', /^overhead/);
   await running.click();
   await expect(lines).toBeHidden();
-  // The building group names the cost per home passed against the target.
-  await expect(sheet.locator('.group-building .briefing-group-note')).toHaveText(/(per home passed, target \$[\d,]+|^No homes passed yet, target \$[\d,]+ each)$/);
 
   // Paused: the day does not move while it shows.
   await page.waitForTimeout(1200);
@@ -155,7 +169,7 @@ test('a month close pauses the game on the summary; Continue resumes the speed t
 
 test('See the full books holds the tiles, the itemized money, the notices, the look ahead and the frequency; Back returns; Continue works there', async ({ page }) => {
   const errors = watchErrors(page);
-  await openWithBriefings(page, SEED);
+  await openWithBriefings(page, SEED, 'monthly');
   await dismissHint(page);
   await setSpeed(page, 2);
   await tick(page, 31);
@@ -175,7 +189,9 @@ test('See the full books holds the tiles, the itemized money, the notices, the l
   // The overhead's lines are itemized under running the business.
   await expect(books.locator('.group-running .briefing-line[data-key="overheadBase"]')).toHaveCount(1);
   await expect(books.locator('.briefing-forward-row')).toHaveCount(4);
-  await expect(frequencySelect(sheet)).toHaveValue('monthly');
+  await expect(chosenFrequency(sheet)).toHaveValue('monthly');
+  // The cash in sentences, where the first view has a figure and a picture.
+  await expect(books.locator('.briefing-cash-line')).not.toHaveCount(0);
   // Back to the summary, focus on the button that opened the books.
   await backButton(sheet).click();
   await expect(sheet).toHaveAttribute('data-mode', 'summary');
@@ -193,7 +209,7 @@ test('See the full books holds the tiles, the itemized money, the notices, the l
 
 test('Esc and the backdrop act as Continue, and a paused game stays paused', async ({ page }) => {
   const errors = watchErrors(page);
-  await openWithBriefings(page, SEED);
+  await openWithBriefings(page, SEED, 'monthly');
   await dismissHint(page);
   await setSpeed(page, 4);
   await tick(page, 40);
@@ -233,14 +249,23 @@ test('every quarter: nothing at the Jan and Feb closes, the quarter at the Mar c
   await booksButton(sheet).click();
   await expect(sheet.locator('.briefing-tile dt').first()).toHaveText('Net this quarter');
   await expect(sheet.locator('.briefing-part h4').first()).toHaveText('Money in and out this quarter');
-  await expect(frequencySelect(sheet)).toHaveValue('quarterly');
+  await expect(chosenFrequency(sheet)).toHaveValue('quarterly');
   expect(errors).toEqual([]);
 });
 
-test('only when something needs attention: quiet closes pass, an overdrawn close stops the game', async ({ page }) => {
+test('trouble only: quiet closes pass, storms and full cabinets included, and an overdrawn close stops the game', async ({ page }) => {
   const errors = watchErrors(page);
   await openWithBriefings(page, SEED, 'attention');
-  await tick(page, 31);
+  // A full cabinet and a storm (test-only state) have their own faces on the map: the close passes.
+  await cabinetAtCo(page);
+  await tick(page, 30);
+  await fillCabinet(page);
+  await page.evaluate(() => {
+    const s = window.__lst!.getState();
+    s.notices.push({ id: s.nextNoticeId++, day: s.day, kind: 'storm', message: 'A storm hit near Elm St.', cabinet: null, milestone: null });
+  });
+  await tick(page, 1);
+  expect(await day(page)).toBe(31);
   expect(await briefingOpen(page)).toBe(false);
   // Overdrawn at the next close (test-only state, as other specs set cash): an insolvency warning needs the player.
   const message = await page.evaluate(() => {
@@ -253,24 +278,34 @@ test('only when something needs attention: quiet closes pass, an overdrawn close
   const sheet = page.getByRole('dialog', { name: 'February 2027 briefing' });
   await expect(sheet).toBeVisible();
   await expect(sheet).toHaveClass(/briefing-attention/);
-  // The cash card says it plainly.
-  await expect(sheet.locator('.briefing-cash-left')).toHaveText(/^\$[\d,]+ overdrawn$/);
+  // The accountant is alarmed and the cash is in the red, in words for screen readers too.
+  await expect(sheet.locator('.briefing-hero .fact').first()).toHaveClass(/is-bad/);
+  await expect(sheet.locator('.briefing-hero .fact').first()).toContainText(/^-\$[\d,]+ overdrawn/);
+  await expect(sheet).toHaveAccessibleDescription(/\$[\d,]+ overdrawn\.$/);
   // The notice is in the full books, not toasted behind the sheet.
   await expect(page.locator('.toast').filter({ hasText: message!.slice(0, 40) })).toHaveCount(0);
   await booksButton(sheet).click();
   await expect(sheet.locator('.briefing-notice').filter({ hasText: message!.slice(0, 40) })).toHaveCount(1);
-  await expect(frequencySelect(sheet)).toHaveValue('attention');
+  await expect(chosenFrequency(sheet)).toHaveValue('attention');
   expect(errors).toEqual([]);
 });
 
-test('the frequency chosen in the full books persists across a reload', async ({ page }) => {
+test('trouble only is the default; the frequency chosen in the full books persists across a reload', async ({ page }) => {
   const errors = watchErrors(page);
+  // The stored preference, and nothing stored yet.
   await openWithBriefings(page, SEED);
+  await dismissHint(page);
+  expect(await page.evaluate(() => localStorage.getItem('lst:briefing'))).toBeNull();
   await tick(page, 31);
+  expect(await briefingOpen(page)).toBe(false);
+  await reopenFromMenu(page);
   const sheet = briefingSheet(page);
   await expect(sheet).toBeVisible();
   await booksButton(sheet).click();
-  await frequencySelect(sheet).selectOption('quarterly');
+  await expect(chosenFrequency(sheet)).toHaveValue('attention');
+  await expect(frequencyChoice(sheet).getByRole('radio')).toHaveCount(3);
+  await frequencyChoice(sheet).locator('label', { hasText: 'Quarterly' }).click();
+  await expect(chosenFrequency(sheet)).toHaveValue('quarterly');
   expect(await page.evaluate(() => localStorage.getItem('lst:briefing'))).toBe('quarterly');
   await continueButton(sheet).click();
   await expect(sheet).toBeHidden();
@@ -285,7 +320,7 @@ test('the frequency chosen in the full books persists across a reload', async ({
   const quarter = page.getByRole('dialog', { name: 'Jan–Mar 2027 briefing' });
   await expect(quarter).toBeVisible();
   await booksButton(quarter).click();
-  await expect(frequencySelect(quarter)).toHaveValue('quarterly');
+  await expect(chosenFrequency(quarter)).toHaveValue('quarterly');
   expect(errors).toEqual([]);
 });
 
@@ -293,7 +328,7 @@ test('Show me on the splitter advice glides the map to the cabinet and rings it;
   // A pan and a glide redraw the map many times.
   test.setTimeout(90_000);
   const errors = watchErrors(page);
-  await openWithBriefings(page, SEED);
+  await openWithBriefings(page, SEED, 'monthly');
   await dismissHint(page);
   const cabinet = await cabinetAtCo(page);
   await tick(page, 31);
@@ -316,12 +351,17 @@ test('Show me on the splitter advice glides the map to the cabinet and rings it;
   await reopenFromMenu(page);
   await expect(page.getByRole('dialog', { name: 'January 2027 briefing' })).toBeVisible();
   await expect(pressedSpeed(page)).toHaveAttribute('data-speed', '0');
-  // The full cabinet needs attention too, with its own Show me.
+  // The full cabinet needs attention too: the books say so first, with its own Show me.
+  await booksButton(sheet).click();
   await expect(sheet.locator('.briefing-alert[data-kind="cabinetFull"]').getByRole('button', { name: /^Show me: The cabinet at .+ is full/ })).toBeVisible();
+  await backButton(sheet).click();
   const key = `addSplitter:cabinet:${cabinet.id}`;
   const card = await revealCard(sheet, key);
   const show = card.getByRole('button', { name: /^Show me: Add a splitter/ });
   await expect(show).toBeVisible();
+  // The engineer says it, with what it costs.
+  await expect(card.locator('.face')).toHaveAttribute('data-who', 'engineer');
+  await expect(card.locator('.fact')).toHaveText(/^\$[\d,]+ to do it$/);
   // The ring lives about 2.5 s, and a slow software-rendered page can take that long to answer a click:
   // record where it was last drawn instead of racing it.
   await page.evaluate(() => {
@@ -361,12 +401,12 @@ test('Show me on the splitter advice glides the map to the cabinet and rings it;
 
 test('Open the Bank on a bank line opens the Bank; See customers opens the Customers dashboard', async ({ page }) => {
   const errors = watchErrors(page);
-  await openWithBriefings(page, SEED);
+  await openWithBriefings(page, SEED, 'monthly');
   await tick(page, 31);
   const sheet = briefingSheet(page);
   await expect(sheet).toBeVisible();
   // See customers: the sheet closes on the Customers dashboard, the game still paused.
-  await sheet.getByRole('button', { name: 'See customers' }).click();
+  await sheet.getByRole('button', { name: /^See customers/ }).click();
   await expect(sheet).toBeHidden();
   const customers = page.getByRole('dialog', { name: 'Customers' });
   await expect(customers).toBeVisible();
@@ -381,6 +421,7 @@ test('Open the Bank on a bank line opens the Bank; See customers opens the Custo
   });
   await reopenFromMenu(page);
   await expect(sheet).toBeVisible();
+  await booksButton(sheet).click();
   const line = sheet.locator('.briefing-alert[data-kind="bankWatch"]');
   await expect(line).toBeVisible();
   await expect(line).toContainText('Bank health: Watch');
@@ -392,9 +433,9 @@ test('Open the Bank on a bank line opens the Bank; See customers opens the Custo
   expect(errors).toEqual([]);
 });
 
-test('the bank leads the headline when it is worried, in its own plain words', async ({ page }) => {
+test('the bank leads when it is worried: a flag with its picture and its own plain word', async ({ page }) => {
   const errors = watchErrors(page);
-  await openWithBriefings(page, SEED);
+  await openWithBriefings(page, SEED, 'monthly');
   await tick(page, 31);
   const sheet = briefingSheet(page);
   await expect(sheet).toBeVisible();
@@ -406,45 +447,44 @@ test('the bank leads the headline when it is worried, in its own plain words', a
     s.debt.covenant.stage = 'warning';
   });
   await reopenFromMenu(page);
-  await expect(sheet.locator('.briefing-headline')).toHaveText('The bank is worried about your loans');
-  await expect(sheet.locator('.briefing-health')).toHaveText('Bank health: Warning');
-  // The headline really draws in the bank's amber (its tone class must win over the base rule's text color).
-  await expect(sheet.locator('.briefing-headline')).toHaveClass(/tone-warn/);
+  const flag = sheet.locator('.briefing-hero .flag');
+  await expect(sheet).toHaveAccessibleDescription(/^The bank is worried about your loans\. Bank health: Warning\./);
+  await expect(flag.locator('span').nth(1)).toHaveText('Warning');
+  await expect(flag).toHaveClass(/is-warn/);
+  await expect(flag).toHaveAttribute('title', /Bank health: Warning/);
+  await expect(sheet.locator('.briefing-hero .face')).toHaveAttribute('data-who', 'accountant');
   // The bank's next step speaks the Bank's words, behind its "More about this" too: no leverage, covenant, × or "term loan #".
   const cure = await revealCard(sheet, 'covenantCure');
   const more = cure.locator('.briefing-card-detail');
-  if (await more.count()) {
-    await more.locator('summary').click();
-    await expect(more.locator('p')).toBeVisible();
-  }
+  await expect(cure.locator('.face')).toHaveAttribute('data-who', 'banker');
+  await more.locator('summary').click();
+  await expect(more.locator('p').first()).toBeVisible();
   expect(await cure.innerText()).toMatch(/the bank's checks/);
   expect(await cure.innerText()).not.toMatch(/leverage|covenant|DSCR|×|term loan #|credit line/i);
-  expect(await headlineColor(sheet)).toEqual(await probeColor(sheet, 'color-mix(in srgb, var(--cpp-amber) 72%, var(--text))'));
-  expect(await headlineColor(sheet)).not.toEqual(await probeColor(sheet, 'var(--text)'));
   // Debt is never success green.
   await booksButton(sheet).click();
   const debt = sheet.locator('.briefing-tile-debt');
   await expect(debt.locator('.briefing-tile-detail')).toHaveText('Bank health: Warning');
   await expect(debt.locator('.briefing-tile-value')).toHaveClass(/tone-warn/);
-  // Higher interest: the headline turns the bank's red.
+  // Higher interest: the flag turns the bank's red.
   await page.keyboard.press('Escape');
   await expect(sheet).toBeHidden();
   await page.evaluate(() => {
     window.__lst!.getState().debt.covenant.stage = 'penalty';
   });
   await reopenFromMenu(page);
-  await expect(sheet.locator('.briefing-health')).toHaveText('Bank health: Higher interest');
-  await expect(sheet.locator('.briefing-headline')).toHaveClass(/tone-danger/);
-  expect(await headlineColor(sheet)).toEqual(await probeColor(sheet, 'var(--danger)'));
+  await expect(flag.locator('span').nth(1)).toHaveText('Higher interest');
+  await expect(flag).toHaveClass(/is-bad/);
+  expect(await colorOf(flag)).toEqual(await probeColor(sheet, 'var(--danger)'));
   expect(errors).toEqual([]);
 });
 
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  test('one column with no sideways scroll, the legend stacked, Continue always in reach and big enough', async ({ page }) => {
+  test('a few words, one column with no sideways scroll, Continue always in reach and big enough', async ({ page }) => {
     const errors = watchErrors(page);
-    await openWithBriefings(page, SEED);
+    await openWithBriefings(page, SEED, 'monthly');
     await cabinetAtCo(page);
     await tick(page, 31);
     await fillCabinet(page);
@@ -456,9 +496,17 @@ test.describe('on a phone', () => {
     const sheet = briefingSheet(page);
     await expect(sheet).toBeVisible();
     await expect(sheet.locator('.briefing-card-main')).toHaveCount(1);
-    await expect(sheet.locator('.briefing-alert')).not.toHaveCount(0);
+    // Read in three seconds: pictures and figures, few words, nothing to scroll for.
+    const words = await visibleWords(sheet);
+    expect(words.length, words.join(' ')).toBeLessThanOrEqual(WORDS_MAX);
+    expect(await sheet.locator('.sheet-body').evaluate((b) => b.scrollHeight - b.clientHeight)).toBeLessThanOrEqual(1);
+    // The amounts share a row.
+    const tops = await sheet.locator('.briefing-group').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+    expect(new Set(tops).size).toBe(1);
     // Open every group and the more tips: the widest the first view gets.
-    for (const g of await sheet.locator('.briefing-group:not([disabled])').all()) await g.tap();
+    for (const g of await sheet.locator('.briefing-group').all()) await g.tap();
+    // Building names the cost per home passed against the target.
+    await expect(sheet.locator('.group-building .briefing-group-note')).toHaveText(/(per home passed, target \$[\d,]+|^No homes passed yet, target \$[\d,]+ each)$/);
     if (await sheet.locator('.briefing-tips-summary').count()) await sheet.locator('.briefing-tips-summary').tap();
 
     const layout = async () =>
@@ -472,13 +520,11 @@ test.describe('on a phone', () => {
             return b.width > 0 && (b.left < r.left - 1 || b.right > r.right + 1);
           })
           .map((el) => el.className || el.tagName);
-        const legend = [...dialog.querySelectorAll<HTMLElement>('.briefing-group-item')].map((t) => Math.round(t.getBoundingClientRect().left));
         return {
           pageScroll: document.documentElement.scrollWidth - window.innerWidth,
           bodyScroll: body.scrollWidth - body.clientWidth,
           inView: r.left >= 0 && r.right <= window.innerWidth && r.top >= 0 && r.bottom <= window.innerHeight,
           wide,
-          legendColumns: new Set(legend).size,
         };
       });
     const first = await layout();
@@ -486,8 +532,6 @@ test.describe('on a phone', () => {
     expect(first.bodyScroll).toBeLessThanOrEqual(0);
     expect(first.inView).toBe(true);
     expect(first.wide).toEqual([]);
-    // The legend stacks: one group per row.
-    expect(first.legendColumns).toBe(1);
     // One column: every section starts at the same left edge.
     const lefts = await sheet.locator('.sheet-body > *').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().left)));
     expect(new Set(lefts).size).toBe(1);
@@ -495,7 +539,7 @@ test.describe('on a phone', () => {
     const go = continueButton(sheet);
     await expect(go).toBeInViewport();
     expect((await go.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    for (const button of await sheet.locator('.briefing-show, .briefing-snooze, .briefing-group, .briefing-alert-action, .briefing-see-customers, .briefing-tips-summary, .briefing-books-open').all()) {
+    for (const button of await sheet.locator('.briefing-show, .briefing-snooze, .briefing-group, .briefing-people, .briefing-card-detail > summary, .briefing-tips-summary, .briefing-books-open').all()) {
       expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
     // Scrolled to the end, Continue is still in reach (the footer stays).
@@ -511,7 +555,7 @@ test.describe('on a phone', () => {
     expect(books.pageScroll).toBeLessThanOrEqual(0);
     expect(books.bodyScroll).toBeLessThanOrEqual(0);
     expect(books.wide).toEqual([]);
-    expect((await frequencySelect(sheet).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    for (const target of await sheet.locator('.briefing-often, .briefing-alert-action').all()) expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await expect(go).toBeInViewport();
     await backButton(sheet).tap();
     // Shift+Tab from Continue reaches See the full books, then the body.
@@ -523,56 +567,42 @@ test.describe('on a phone', () => {
     expect(errors).toEqual([]);
   });
 
-  test('the money-in label is never cut short: a segment too narrow for it hands its name to the legend', async ({ page }) => {
+  test('money in by source: a picture in a segment only where it fits, and each with its amount when there is more than one', async ({ page }) => {
     const errors = watchErrors(page);
-    await openWithBriefings(page, SEED);
+    await openWithBriefings(page, SEED, 'monthly');
     await cabinetAtCo(page);
     await tick(page, 31);
     await page.keyboard.press('Escape');
     await expect(briefingSheet(page)).toBeHidden();
-    // Bills as the only source at 30% of the month's money out (test-only report edit, as other specs set the
-    // covenant): wide enough for the view to label it inside (BAR_LABEL_MIN_SHARE), too narrow on a phone's bar.
+    // A sliver of bills beside a big loan (test-only report edit, as other specs set the covenant).
     await page.evaluate(() => {
       const s = window.__lst!.getState();
-      const report = s.finance.reports[s.finance.reports.length - 1]!;
-      const totals = report.totals as Record<string, number>;
-      let out = 0;
-      for (const [category, amount] of Object.entries(totals)) if (category !== 'revenue' && category !== 'loanProceeds' && amount < 0) out -= amount;
-      totals.loanProceeds = 0;
-      totals.revenue = Math.round(out * 0.3);
+      const totals = s.finance.reports[s.finance.reports.length - 1]!.totals as Record<string, number>;
+      totals.loanProceeds = 100_000;
+      totals.revenue = 3_000;
     });
     await page.getByRole('button', { name: 'Menu' }).tap();
     await page.getByRole('menuitem', { name: /Latest briefing/ }).tap();
     const sheet = briefingSheet(page);
     await expect(sheet).toBeVisible();
-    const seg = sheet.locator('.briefing-bar-in .briefing-seg[data-key="bills"]');
-    await expect(seg).toHaveCount(1);
-    const share = await seg.evaluate((el) => el.getBoundingClientRect().width / el.parentElement!.getBoundingClientRect().width);
-    expect(share).toBeGreaterThan(0.25);
-    expect(share).toBeLessThan(0.35);
-    // Hidden inside the segment, named (with its amount) in the legend instead.
-    await expect(sheet.locator('.briefing-seg-label')).toBeHidden();
+    const seg = (key: string) => sheet.locator(`.briefing-bar-in .briefing-seg[data-key="${key}"]`);
+    await expect(seg('bills')).toHaveCount(1);
+    // Too narrow for its picture: the amount under the bar has it, never a clipped one.
+    await expect(seg('bills').locator('.pic')).toBeHidden();
+    await expect(seg('borrowed').locator('.pic')).toBeVisible();
     const legend = sheet.locator('.briefing-in-legend');
-    await expect(legend).toBeVisible();
-    await expect(legend.locator('li[data-key="bills"]')).toContainText('Customer bills');
-    // No visible label anywhere is clipped.
-    const clipped = await sheet.locator('.briefing-seg-label').evaluateAll((els) =>
-      els.filter((el) => (el as HTMLElement).offsetParent !== null && el.scrollWidth > el.clientWidth).length,
-    );
-    expect(clipped).toBe(0);
-    // Turned sideways the bar is wide enough again: the label comes back inside and the legend goes.
-    await page.setViewportSize({ width: 844, height: 390 });
-    await expect(sheet.locator('.briefing-seg-label')).toBeVisible();
-    await expect(legend).toBeHidden();
-    expect(await sheet.locator('.briefing-seg-label').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await expect(legend.locator('li')).toHaveText(['$3,000 Customer bills', '$100,000 Borrowed']);
+    await expect(legend.locator('li .pic')).toHaveCount(2);
+    // Borrowed money is never the green of earnings.
+    expect(await colorOf(sheet.locator('.total-in'))).toEqual(await probeColor(sheet, 'var(--text)'));
     expect(errors).toEqual([]);
   });
 });
 
-test('Not now hides a suggestion, counts it, and the snooze survives a reload to the next close; the more tips list the rest', async ({ page }) => {
+test('Later hides a suggestion, counts it, and the snooze survives a reload to the next close; the more tips list the rest', async ({ page }) => {
   test.setTimeout(90_000);
   const errors = watchErrors(page);
-  await openWithBriefings(page, SEED);
+  await openWithBriefings(page, SEED, 'monthly');
   await dismissHint(page);
   expect(await overprice(page)).toBe(true);
   await cabinetAtCo(page);
@@ -583,27 +613,28 @@ test('Not now hides a suggestion, counts it, and the snooze survives a reload to
   const shown = await page.evaluate(() => window.__lst!.getState().advisor.shown.map((e) => ({ key: e.key, lastDay: e.lastDay })));
   expect(shown).toContainEqual({ key: 'pricing:fiber1g', lastDay: 31 });
 
-  // The more tips: a quiet disclosure, closed, naming how many there are; each tip has Show me and Not now.
+  // The more tips: a quiet disclosure, closed, naming how many there are; each tip has its button and Later.
   const tips = sheet.locator('.briefing-tips');
   const tipCount = await sheet.locator('.briefing-card-tip').count();
   expect(tipCount).toBeGreaterThan(0);
   await expect(tips).not.toHaveAttribute('open');
-  await expect(sheet.locator('.briefing-tips-summary')).toHaveText(tipCount === 1 ? '1 more tip' : `${tipCount} more tips`);
+  await expect(sheet.locator('.briefing-tips-summary')).toHaveText(`+${tipCount}`);
+  await expect(sheet.locator('.briefing-tips-summary')).toHaveAttribute('aria-label', tipCount === 1 ? '1 more tip' : `${tipCount} more tips`);
   await sheet.locator('.briefing-tips-summary').click();
   await expect(tips).toHaveAttribute('open');
   for (const tip of await sheet.locator('.briefing-card-tip').all()) {
     await expect(tip.locator('.briefing-show')).toBeVisible();
-    await expect(tip.getByRole('button', { name: /^Not now: / })).toBeVisible();
+    await expect(tip.getByRole('button', { name: /^Later: / })).toBeVisible();
   }
   const cards = await sheet.locator('.briefing-card').count();
   await expect(sheet.locator('.briefing-snoozed')).toHaveCount(0);
 
-  // Not now re-renders in place: the card is gone, counted, and focus stays in the next step.
+  // Later re-renders in place: the card is gone, counted, and focus stays in the next step.
   const card = await revealCard(sheet, 'pricing:fiber1g');
-  const notNow = card.getByRole('button', { name: /^Not now: / });
-  await expect(notNow).toHaveText('Not now');
-  await expect(notNow).toHaveAttribute('title', 'Hide this for 3 months');
-  await notNow.click();
+  const later = card.getByRole('button', { name: /^Later: / });
+  await expect(later).toHaveText('Later');
+  await expect(later).toHaveAttribute('title', 'Hide this for 3 months');
+  await later.click();
   await expect(sheet).toBeVisible();
   await expect(sheet.locator('.briefing-card[data-key="pricing:fiber1g"]')).toHaveCount(0);
   await expect(sheet.locator('.briefing-snoozed')).toHaveText('1 snoozed suggestion');
@@ -645,7 +676,7 @@ test.describe('on a desktop screen', () => {
 
   test('a centered card: the header, both bars on one scale and Continue in view without scrolling', async ({ page }) => {
     const errors = watchErrors(page);
-    await openWithBriefings(page, SEED);
+    await openWithBriefings(page, SEED, 'monthly');
     await dismissHint(page);
     await cabinetAtCo(page);
     await tick(page, 31);
@@ -681,8 +712,10 @@ test.describe('on a desktop screen', () => {
     expect(Math.abs(layout.inWidth - (layout.trackWidth * layout.moneyIn) / scale)).toBeLessThan(2);
     expect(Math.abs(layout.outWidth - (layout.trackWidth * layout.moneyOut) / scale)).toBeLessThan(2);
     await expect(continueButton(sheet)).toBeInViewport();
-    await expect(sheet.locator('.briefing-headline')).toBeInViewport();
-    // The company name leads the header.
+    await expect(sheet.locator('.briefing-hero-change')).toBeInViewport();
+    const words = await visibleWords(sheet);
+    expect(words.length, words.join(' ')).toBeLessThanOrEqual(WORDS_MAX);
+    // The company name is in the header for screen readers (the HUD shows it).
     const company = await page.evaluate(() => window.__lst!.getState().company.name);
     expect((await sheet.locator('.briefing-kicker').textContent())!.endsWith(` · ${company}`)).toBe(true);
     expect(errors).toEqual([]);
