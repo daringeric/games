@@ -2,7 +2,7 @@
 
 import { DEFAULT_DIFFICULTY, OLT_START_CARDS, OLT_START_PON_PORTS } from './balance';
 import { newAdvisorState, noteAdviceShown, snoozeAdvice } from './advisor';
-import { acceptBuyout, declineBuyout, newBuyout } from './buyout';
+import { acceptBuyout, declineBuyout, newBuyout, stepMarket } from './buyout';
 import { isFirstOfMonth } from './calendar';
 import { generateCity } from './citygen';
 import type { CityGenOptions } from './citygen';
@@ -81,7 +81,7 @@ export function newGame(seed: number, opts: NewGameOptions = {}): GameState {
     seed: base,
     company: { name, difficulty },
     day: 0,
-    rng: { events: deriveSeed(base, 'events'), sales: deriveSeed(base, 'sales'), weather: deriveSeed(base, 'weather'), marketing: deriveSeed(base, 'marketing') },
+    rng: { events: deriveSeed(base, 'events'), sales: deriveSeed(base, 'sales'), weather: deriveSeed(base, 'weather'), marketing: deriveSeed(base, 'marketing'), market: deriveSeed(base, 'market') },
     nextId: 1,
     city,
     network: {
@@ -310,6 +310,7 @@ export function tick(state: GameState): void {
   // Parcels appear by day, so take passings before the day moves on.
   const passings = closing ? getService(state).passings : 0;
   state.day += 1;
+  if (closing) withRng(state, 'market', (rng) => stepMarket(state, rng));
   if (closing) withRng(state, 'sales', (rng) => closeMonth(state, passings, rng));
   if (state.gameOver) return;
   advanceNetwork(state);

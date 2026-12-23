@@ -197,7 +197,7 @@ describe('newGame', () => {
       seed: 42,
       company: { name: defaultCompanyName(city.name), difficulty: DEFAULT_DIFFICULTY },
       day: 0,
-      rng: { events: deriveSeed(42, 'events'), sales: deriveSeed(42, 'sales'), weather: deriveSeed(42, 'weather'), marketing: deriveSeed(42, 'marketing') },
+      rng: { events: deriveSeed(42, 'events'), sales: deriveSeed(42, 'sales'), weather: deriveSeed(42, 'weather'), marketing: deriveSeed(42, 'marketing'), market: deriveSeed(42, 'market') },
       nextId: 1,
       city,
       network: {
@@ -213,7 +213,7 @@ describe('newGame', () => {
       customers: newCustomers(),
       marketing: newMarketing(42, MARKETING_DEFAULT_PER_MONTH),
       internet: { circuits: [], strain: 0, slowSince: null, month: { rentDollarDays: 0 } },
-      buyout: { offer: null, declined: 0, nextDay: 0 },
+      buyout: { offer: null, declined: 0, nextDay: 0, market: { mood: 'steady', tenths: 100, closesLeft: 12 } },
       weather: newWeather(),
       advisor: newAdvisorState(),
       milestones: [],

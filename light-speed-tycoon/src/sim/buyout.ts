@@ -2,20 +2,26 @@
 // pay every month and the business earns more than it costs to run and to pay
 // its loans, a national fiber company offers to buy it. Selling ends the game;
 // saying no keeps it going, and the next offer is for what the company is
-// worth by then.
+// worth by then: more if it earns more, less if buyers have cooled.
 //
-// Pure functions of the state, but for reviewBuyout (the month close) and the
-// two commands. Nothing here draws a random number.
+// Pure functions of the state, but for stepMarket and reviewBuyout (the month
+// close) and the two commands. Only stepMarket draws random numbers.
 
 import {
   BUYOUT_AGAIN_DAYS,
   BUYOUT_BONUS_YEARS,
+  BUYOUT_CRASH_CHANCE,
   BUYOUT_FLOW_MONTHS,
   BUYOUT_HAPPY_GOAL,
   BUYOUT_LIT_SHARE,
+  BUYOUT_MARKET_RANGE,
+  BUYOUT_MARKET_STEP,
+  BUYOUT_MARKET_TENTHS,
+  BUYOUT_MARKET_WOBBLE,
+  BUYOUT_MOOD_CLOSES,
   BUYOUT_OPEN_DAYS,
+  BUYOUT_REBOUND_CHANCE,
   BUYOUT_TAKE_GOAL,
-  BUYOUT_YEARS,
 } from './balance';
 import { formatDate } from './calendar';
 import { totalDebt } from './debt';
@@ -23,14 +29,66 @@ import { formatMoney } from './finance';
 import { operatingCashFlow } from './metrics';
 import { getService } from './network';
 import { postNotice } from './notices';
-import type { BuyoutState, CommandResult, GameState } from './types';
+import type { Rng } from './rng';
+import type { BuyoutMood, BuyoutState, CommandResult, GameState } from './types';
 
 /** The company that buys. */
 export const BUYER_NAME = 'Summit Fiber';
 
-/** No offer yet, and none turned down. */
+/** No offer yet, none turned down, and an ordinary market for the first year. */
 export function newBuyout(): BuyoutState {
-  return { offer: null, declined: 0, nextDay: 0 };
+  return { offer: null, declined: 0, nextDay: 0, market: { mood: 'steady', tenths: BUYOUT_MARKET_TENTHS.steady, closesLeft: 12 } };
+}
+
+function nextMood(mood: BuyoutMood, rng: Rng): BuyoutMood {
+  const roll = rng.next();
+  if (mood === 'hot') return roll < BUYOUT_CRASH_CHANCE ? 'cold' : 'steady';
+  if (mood === 'cold') return roll < BUYOUT_REBOUND_CHANCE ? 'hot' : 'steady';
+  return roll < 0.5 ? 'hot' : 'cold';
+}
+
+const MOOD_NEWS: Record<'buyersUp' | 'buyersDown', Record<BuyoutMood, string>> = {
+  buyersUp: {
+    hot: 'Big carriers are racing to buy fiber companies. Offers are heading up.',
+    steady: 'Buyers are coming back. Offers are heading up to normal.',
+    cold: '',
+  },
+  buyersDown: {
+    hot: '',
+    steady: 'The buying rush is over. Offers are heading down to normal.',
+    cold: 'Interest rates jumped and buyers have cooled. Offers are heading down.',
+  },
+};
+
+/**
+ * One close of the market for companies like yours (rng: the 'market'
+ * stream): what buyers pay moves toward its mood, with a wobble, and a mood
+ * that has run its time gives way to another. The player hears of a change of
+ * mood once the town is lit enough for it to matter. An open offer keeps its
+ * price.
+ */
+export function stepMarket(state: GameState, rng: Rng): void {
+  const { market } = state.buyout;
+  market.closesLeft -= 1;
+  if (market.closesLeft <= 0) {
+    const from = market.mood;
+    market.mood = nextMood(from, rng);
+    market.closesLeft = rng.int(BUYOUT_MOOD_CLOSES[0], BUYOUT_MOOD_CLOSES[1]);
+    const kind = BUYOUT_MARKET_TENTHS[market.mood] > BUYOUT_MARKET_TENTHS[from] ? 'buyersUp' : 'buyersDown';
+    const homes = townHomes(state);
+    if (homes.total > 0 && homes.share >= BUYOUT_LIT_SHARE) postNotice(state, kind, MOOD_NEWS[kind][market.mood]);
+  }
+  const pull = BUYOUT_MARKET_TENTHS[market.mood] - market.tenths;
+  const step = Math.max(-BUYOUT_MARKET_STEP, Math.min(BUYOUT_MARKET_STEP, pull));
+  const wobble = rng.int(-BUYOUT_MARKET_WOBBLE, BUYOUT_MARKET_WOBBLE);
+  market.tenths = Math.max(BUYOUT_MARKET_RANGE[0], Math.min(BUYOUT_MARKET_RANGE[1], market.tenths + step + wobble));
+}
+
+/** Which way what buyers pay is heading: a step or more from where its mood pulls it. */
+export function marketTrend(state: GameState): 'up' | 'down' | 'flat' {
+  const { mood, tenths } = state.buyout.market;
+  const pull = BUYOUT_MARKET_TENTHS[mood] - tenths;
+  return pull >= BUYOUT_MARKET_STEP ? 'up' : pull <= -BUYOUT_MARKET_STEP ? 'down' : 'flat';
 }
 
 /** The town's homes and businesses that exist today, and those of them on lit streets. */
@@ -90,7 +148,7 @@ export interface BuyoutExtra {
 export interface CompanyValue {
   /** Operating cash flow over the last twelve closes (scaled up to a year from fewer), >= 0. */
   earnings: number;
-  /** Years of earnings a buyer pays: BUYOUT_YEARS and a bonus per extra met. */
+  /** Years of earnings a buyer pays, to a tenth: what the market pays and a bonus per extra met. */
   years: number;
   extras: BuyoutExtra[];
   /** earnings x years, to the nearest $1,000. */
@@ -124,8 +182,9 @@ export function companyValue(state: GameState): CompanyValue {
     extra('popular', homes.lit > 0 ? units / homes.lit : 0, BUYOUT_TAKE_GOAL),
     extra('happy', rated > 0 ? happy / rated : 0, BUYOUT_HAPPY_GOAL),
   ];
-  const years = BUYOUT_YEARS + BUYOUT_BONUS_YEARS * extras.filter((e) => e.ok).length;
-  const price = Math.round((earnings * years) / 1_000) * 1_000;
+  const tenths = state.buyout.market.tenths + 10 * BUYOUT_BONUS_YEARS * extras.filter((e) => e.ok).length;
+  const years = tenths / 10;
+  const price = Math.round((earnings * tenths) / 10_000) * 1_000;
   const debt = totalDebt(state);
   const { cash } = state.finance;
   return { earnings, years, extras, price, debt, cash, takeHome: price + cash - debt };
@@ -150,7 +209,7 @@ export function reviewBuyout(state: GameState): void {
   const { price, earnings, years } = companyValue(state);
   if (price <= 0) return;
   buyout.offer = { day: state.day, untilDay: state.day + BUYOUT_OPEN_DAYS, price, earnings, years };
-  postNotice(state, 'buyoutOffer', `${BUYER_NAME} offers ${formatMoney(price)} for ${state.company.name}: ${years} years of what it earns. The offer stands until ${formatDate(buyout.offer.untilDay)}.`);
+  postNotice(state, 'buyoutOffer', `${BUYER_NAME} offers ${formatMoney(price)} for ${state.company.name}: ${years} times what it earns in a year. The offer stands until ${formatDate(buyout.offer.untilDay)}.`);
 }
 
 /** Take the open offer: the company is sold and the game ends, won. No cash moves; GameOver.sale has the figures. */

@@ -2,11 +2,12 @@
 // and how an offer comes, lapses, is turned down and is taken.
 
 import { describe, expect, it } from 'vitest';
-import { BUYOUT_AGAIN_DAYS, BUYOUT_BONUS_YEARS, BUYOUT_FLOW_MONTHS, BUYOUT_LIT_SHARE, BUYOUT_OPEN_DAYS, BUYOUT_YEARS } from './balance';
-import { buyoutChecks, companyValue, newBuyout, reviewBuyout, townHomes } from './buyout';
+import { BUYOUT_AGAIN_DAYS, BUYOUT_BONUS_YEARS, BUYOUT_FLOW_MONTHS, BUYOUT_LIT_SHARE, BUYOUT_MARKET_RANGE, BUYOUT_MARKET_TENTHS, BUYOUT_OPEN_DAYS } from './balance';
+import { buyoutChecks, companyValue, marketTrend, newBuyout, reviewBuyout, stepMarket, townHomes } from './buyout';
 import { totalDebt } from './debt';
 import { applyCommand, newGame, tick } from './game';
 import { getService } from './network';
+import { Rng } from './rng';
 import { deserialize, serialize } from './save';
 import type { GameState, MonthlyReport } from './types';
 
@@ -32,6 +33,8 @@ function litTown(share: number, reports: MonthlyReport[]): GameState {
   state.finance.reports = reports;
   return on(state, 400, share);
 }
+
+const NORMAL = BUYOUT_MARKET_TENTHS.steady / 10;
 
 const good = (n = 12) => Array.from({ length: n }, () => month(50_000, 30_000, 60_000, { happy: 95, okay: 3, unhappy: 2 }));
 
@@ -72,10 +75,10 @@ describe('what it pays', () => {
     const value = companyValue(state);
     expect(value.earnings).toBe(240_000);
     expect(value.extras.map((e) => [e.id, e.ok])).toEqual([['everyHome', true], ['popular', false], ['happy', true]]);
-    expect(value.years).toBe(BUYOUT_YEARS + 2 * BUYOUT_BONUS_YEARS);
+    expect(value.years).toBe(NORMAL + 2 * BUYOUT_BONUS_YEARS);
     expect(value.price).toBe(240_000 * value.years);
     expect(value.takeHome).toBe(value.price + state.finance.cash - totalDebt(state));
-    expect(companyValue(litTown(0.96, good())).years).toBe(BUYOUT_YEARS + BUYOUT_BONUS_YEARS);
+    expect(companyValue(litTown(0.96, good())).years).toBe(NORMAL + BUYOUT_BONUS_YEARS);
   });
 
   it('judges happiness over the year, so one bad month does not decide it', () => {
@@ -121,8 +124,24 @@ describe('an offer', () => {
     expect(state.buyout.offer).not.toBeNull();
     on(state, state.day + 1);
     reviewBuyout(state);
-    expect(state.buyout).toEqual({ offer: null, declined: 0, nextDay: state.day + BUYOUT_AGAIN_DAYS });
+    expect(state.buyout).toEqual({ ...newBuyout(), nextDay: state.day + BUYOUT_AGAIN_DAYS });
     expect(state.notices.at(-1)!.kind).toBe('buyoutLapsed');
+  });
+
+  it('can come back lower when buyers have cooled, though the company earns as much', () => {
+    const state = litTown(1, good());
+    state.buyout.market.tenths = BUYOUT_MARKET_TENTHS.hot;
+    reviewBuyout(state);
+    const first = state.buyout.offer!;
+    // Once made, an offer keeps its price whatever the market does.
+    state.buyout.market.tenths = BUYOUT_MARKET_TENTHS.cold;
+    reviewBuyout(state);
+    expect(state.buyout.offer).toBe(first);
+    applyCommand(state, { type: 'declineBuyout' });
+    reviewBuyout(on(state, 400 + BUYOUT_AGAIN_DAYS));
+    const second = state.buyout.offer!;
+    expect(second.earnings).toBe(first.earnings);
+    expect(second.price).toBeLessThan(first.price * 0.7);
   });
 
   it('comes back for what the company is worth then, after a no', () => {
@@ -130,7 +149,7 @@ describe('an offer', () => {
     reviewBuyout(state);
     const first = state.buyout.offer!.price;
     expect(applyCommand(state, { type: 'declineBuyout' })).toEqual({ ok: true, cost: 0 });
-    expect(state.buyout).toEqual({ offer: null, declined: 1, nextDay: 400 + BUYOUT_AGAIN_DAYS });
+    expect(state.buyout).toEqual({ ...newBuyout(), declined: 1, nextDay: 400 + BUYOUT_AGAIN_DAYS });
     expect(state.gameOver).toBeNull();
     state.finance.reports = Array.from({ length: 12 }, () => month(80_000, 30_000, 0));
     reviewBuyout(state);
@@ -165,11 +184,82 @@ describe('an offer', () => {
   });
 });
 
+describe('what buyers pay', () => {
+  /** Ten years of closes on their own, for many towns. */
+  const runs = Array.from({ length: 40 }, (_, seed) => {
+    const state = newGame(1);
+    const rng = new Rng(seed * 7919 + 1);
+    return Array.from({ length: 120 }, () => {
+      stepMarket(state, rng);
+      return { ...state.buyout.market };
+    });
+  });
+
+  it('stays in range, moves a little at a time, and starts out ordinary', () => {
+    for (const run of runs) {
+      let last = BUYOUT_MARKET_TENTHS.steady;
+      for (const { tenths } of run) {
+        expect(tenths).toBeGreaterThanOrEqual(BUYOUT_MARKET_RANGE[0]);
+        expect(tenths).toBeLessThanOrEqual(BUYOUT_MARKET_RANGE[1]);
+        expect(Math.abs(tenths - last)).toBeLessThanOrEqual(8);
+        last = tenths;
+      }
+      expect(run.slice(0, 11).every((m) => m.mood === 'steady')).toBe(true);
+    }
+  });
+
+  it('goes both up and down in every town, and is fair over many of them', () => {
+    for (const run of runs) {
+      expect(Math.min(...run.map((m) => m.tenths))).toBeLessThan(90);
+      expect(Math.max(...run.map((m) => m.tenths))).toBeGreaterThan(110);
+    }
+    const all = runs.flat().map((m) => m.tenths);
+    const mean = all.reduce((a, b) => a + b, 0) / all.length;
+    expect(mean).toBeGreaterThan(95);
+    expect(mean).toBeLessThan(105);
+  });
+
+  it('says which way it is heading', () => {
+    const state = newGame(1);
+    expect(marketTrend(state)).toBe('flat');
+    state.buyout.market.mood = 'cold';
+    expect(marketTrend(state)).toBe('down');
+    state.buyout.market.tenths = 72;
+    expect(marketTrend(state)).toBe('flat');
+    state.buyout.market.mood = 'hot';
+    expect(marketTrend(state)).toBe('up');
+  });
+
+  it('is news only once the town is lit enough to sell', () => {
+    const turn = (state: GameState) => {
+      state.buyout.market.closesLeft = 1;
+      stepMarket(state, new Rng(5));
+      return state.notices.filter((n) => n.kind === 'buyersUp' || n.kind === 'buyersDown');
+    };
+    expect(turn(litTown(0.3, good()))).toEqual([]);
+    const told = turn(litTown(1, good()));
+    expect(told).toHaveLength(1);
+    expect(told[0]!.message).toMatch(/Offers are heading (up|down)/);
+  });
+
+  it('runs on its own stream: the rest of the game plays the same whatever it does', () => {
+    const a = newGame(3);
+    const b = newGame(3);
+    b.rng.market = 99;
+    for (let i = 0; i < 400; i++) {
+      tick(a);
+      tick(b);
+    }
+    expect(a.buyout.market).not.toEqual(b.buyout.market);
+    expect({ ...a, rng: { ...a.rng, market: 0 }, buyout: null }).toEqual({ ...b, rng: { ...b.rng, market: 0 }, buyout: null });
+  });
+});
+
 describe('saves', () => {
   const offered = () => {
     const state = newGame(1);
     state.day = 40;
-    state.buyout = { offer: { day: 31, untilDay: 123, price: 900_000, earnings: 90_000, years: 10 }, declined: 2, nextDay: 0 };
+    state.buyout = { offer: { day: 31, untilDay: 123, price: 900_000, earnings: 90_000, years: 10 }, declined: 2, nextDay: 0, market: { mood: 'cold', tenths: 73, closesLeft: 4 } };
     return state;
   };
 
@@ -188,6 +278,16 @@ describe('saves', () => {
     expect(Object.keys(loaded)).toEqual(Object.keys(newGame(1)));
   });
 
+  it('from before the market moved load with an ordinary one, and keep their offer', () => {
+    const raw = JSON.parse(serialize(offered())) as Record<string, Record<string, unknown>>;
+    delete raw.buyout!.market;
+    delete raw.rng!.market;
+    const loaded = deserialize(JSON.stringify(raw));
+    expect(loaded.buyout).toEqual({ ...newBuyout(), offer: offered().buyout.offer, declined: 2 });
+    expect(loaded.rng).toEqual(newGame(1).rng);
+    expect(Object.keys(loaded.rng)).toEqual(Object.keys(newGame(1).rng));
+  });
+
   it('are refused when the offer or the sale makes no sense', () => {
     const broken = (edit: (raw: GameState) => void) => {
       const raw = JSON.parse(serialize(offered())) as GameState;
@@ -197,6 +297,8 @@ describe('saves', () => {
     expect(broken((s) => (s.buyout.offer!.price = 0))).toThrow(/buyout.offer.price/);
     expect(broken((s) => (s.buyout.offer!.day = 41))).toThrow(/buyout.offer.day/);
     expect(broken((s) => (s.buyout.offer!.untilDay = 30))).toThrow(/untilDay/);
+    expect(broken((s) => (s.buyout.market.tenths = 300))).toThrow(/buyout.market.tenths/);
+    expect(broken((s) => (s.buyout.market.mood = 'wild' as never))).toThrow(/buyout.market.mood/);
     expect(broken((s) => (s.gameOver = { day: 40, reason: 'sold', message: 'Sold' }))).toThrow(/gameOver.sale/);
     expect(broken((s) => (s.gameOver = { day: 40, reason: 'sold', message: 'Sold', sale: { price: 10, debt: 2, cash: 3, takeHome: 12 } }))).toThrow(/takeHome/);
     expect(broken((s) => (s.gameOver = { day: 40, reason: 'insolvent', message: 'x', sale: { price: 1, debt: 0, cash: 0, takeHome: 1 } }))).toThrow(/only on a company/);

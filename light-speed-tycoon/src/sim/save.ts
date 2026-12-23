@@ -37,6 +37,8 @@ import {
   OLT_MAX_CARDS,
   OLT_PORTS_PER_CARD,
   START_YEAR,
+  BUYOUT_MARKET_RANGE,
+  BUYOUT_MOOD_CLOSES,
   INTERNET_CIRCUITS_MAX,
 } from './balance';
 import { isAdviceKey, newAdvisorState } from './advisor';
@@ -83,6 +85,7 @@ import type {
   PriceLockResume,
   Sales,
   StreetClass,
+  BuyoutMood,
   SupportLevel,
   TierId,
   Zone,
@@ -228,7 +231,8 @@ export function deserialize(json: string): GameState {
  *   after `marketing`, with a circuit that carries what the town already
  *   uses once the save checks out (internet.seedCircuits, in deserialize).
  * - Before the company could be sold: buyout = buyout.newBuyout() right
- *   after `internet`.
+ *   after `internet`. Before what buyers pay moved: buyout.market = the
+ *   ordinary one, rng.market = deriveSeed(seed, 'market').
  */
 function upgradeEarlyV4(save: Json): void {
   const weather = save.weather;
@@ -268,6 +272,8 @@ function upgradeEarlyV4(save: Json): void {
   if (!('marketing' in save) && isRecord(sales)) insertAfter(save, 'customers', 'marketing', spreadBudget(seed, sales));
   if (!('internet' in save)) insertAfter(save, 'marketing', 'internet', newInternet());
   if (!('buyout' in save)) insertAfter(save, 'internet', 'buyout', newBuyout());
+  if (isRecord(save.buyout) && !('market' in save.buyout)) save.buyout.market = newBuyout().market;
+  if (isRecord(save.rng) && !('market' in save.rng)) insertAfter(save.rng, 'marketing', 'market', deriveSeed(seed, 'market'));
   const customers = save.customers;
   if (isRecord(customers)) {
     if (Array.isArray(customers.streets)) {
@@ -466,7 +472,7 @@ export function migrateV3toV4(v3: V3State): GameState {
     seed: v3.seed,
     company: { name: defaultCompanyName(v3.city.name), difficulty: DEFAULT_DIFFICULTY },
     day: v3.day,
-    rng: { events: v3.rng.events, sales: v3.rng.sales, weather: deriveSeed(v3.seed, 'weather'), marketing: deriveSeed(v3.seed, 'marketing') },
+    rng: { events: v3.rng.events, sales: v3.rng.sales, weather: deriveSeed(v3.seed, 'weather'), marketing: deriveSeed(v3.seed, 'marketing'), market: deriveSeed(v3.seed, 'market') },
     nextId: v3.nextId,
     city: v3.city,
     network: {
@@ -774,6 +780,8 @@ const NOTICE_KINDS = members<NoticeKind>({
   internetFull: true,
   buyoutOffer: true,
   buyoutLapsed: true,
+  buyersUp: true,
+  buyersDown: true,
   circuitLive: true,
   serviceRestored: true,
   gameOver: true,
@@ -793,6 +801,8 @@ const V4_NOTICE_KINDS: readonly NoticeKind[] = [
   'internetFull',
   'buyoutOffer',
   'buyoutLapsed',
+  'buyersUp',
+  'buyersDown',
   'circuitLive',
   'serviceRestored',
 ];
@@ -870,6 +880,7 @@ const OPS_FIELDS = members<Exclude<keyof OpsStats, 'overhead'>>({
 const COVENANT_STAGES = members<CovenantStage>({ compliant: true, warning: true, penalty: true, frozen: true });
 const CHANNELS = members<ChannelId>({ hangers: true, doorTeam: true, mail: true, social: true, radio: true, events: true });
 const OUTCOMES = members<MarketingOutcome>({ flop: true, weak: true, solid: true, hit: true });
+const BUYOUT_MOODS = members<BuyoutMood>({ hot: true, steady: true, cold: true });
 const SUPPORT_LEVEL_IDS = members<SupportLevel>({ basic: true, good: true, great: true });
 const GAME_OVER_REASONS = members<GameOverReason>({ insolvent: true, default: true, sold: true });
 /** How a game could end before the company could be sold. */
@@ -1005,6 +1016,7 @@ function checkState(save: Json, version: Version): void {
   if (version >= 2) int(rng.sales, 'rng.sales', 0, UINT32_MAX);
   if (version >= 4) int(rng.weather, 'rng.weather', 0, UINT32_MAX);
   if (version >= 4) int(rng.marketing, 'rng.marketing', 0, UINT32_MAX);
+  if (version >= 4) int(rng.market, 'rng.market', 0, UINT32_MAX);
   const nextId = int(save.nextId, 'nextId', 1);
   const city = checkCity(obj(save.city, 'city'));
   const ctx: Context = { version, day, nextId, city, nextStormId: 1 };
@@ -1157,10 +1169,14 @@ function checkBuyout(buyout: Json, ctx: Context): void {
     int(offer.untilDay, 'buyout.offer.untilDay', day);
     int(offer.price, 'buyout.offer.price', 1);
     int(offer.earnings, 'buyout.offer.earnings', 0);
-    int(offer.years, 'buyout.offer.years', 1, SANE_CLOSES_MAX);
+    num(offer.years, 'buyout.offer.years', 1, SANE_CLOSES_MAX);
   }
   int(buyout.declined, 'buyout.declined', 0);
   int(buyout.nextDay, 'buyout.nextDay', 0);
+  const market = obj(buyout.market, 'buyout.market');
+  oneOf(market.mood, 'buyout.market.mood', BUYOUT_MOODS);
+  int(market.tenths, 'buyout.market.tenths', BUYOUT_MARKET_RANGE[0], BUYOUT_MARKET_RANGE[1]);
+  int(market.closesLeft, 'buyout.market.closesLeft', 1, BUYOUT_MOOD_CLOSES[1]);
 }
 
 /** The company (v4, round 4b): a name already in normalizeCompanyName's form, a known difficulty. */

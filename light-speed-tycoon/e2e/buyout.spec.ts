@@ -40,6 +40,7 @@ test('an offer waits under the top bar, stops the clock, and a no keeps the game
   const sheet = page.getByRole('dialog', { name: 'An offer for your company' });
   await expect(sheet).toContainText('$900,000');
   await expect(sheet).toContainText('You walk away with');
+  await expect(sheet.getByTestId('buyout-market')).toContainText('Normal');
   const day = await page.evaluate(() => window.__lst!.getState().day);
   await page.waitForTimeout(1300);
   expect(await page.evaluate(() => window.__lst!.getState().day)).toBe(day);

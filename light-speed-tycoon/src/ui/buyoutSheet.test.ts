@@ -7,7 +7,7 @@ import { applyCommand, newGame } from '../sim/game';
 import { getService } from '../sim/network';
 import { townHomes } from '../sim/buyout';
 import type { GameState, MonthlyReport } from '../sim/types';
-import { buyoutExtras, buyoutSteps, saleSum } from './buyoutSheet';
+import { buyoutExtras, buyoutSteps, marketView, saleSum } from './buyoutSheet';
 import { alertsOf } from './events';
 import { gameOverSubtitle, soldFacts } from './gameOverDialog';
 import { overdraftStatus } from './hud';
@@ -66,6 +66,20 @@ describe('the offer', () => {
     expect(alertsOf(state)[0]).toMatchObject({ key: 'offer', tone: 'good', text: 'Offer: $900,000', go: [{ kind: 'openPanel', panel: 'buyout' }] });
     applyCommand(state, { type: 'declineBuyout' });
     expect(alertsOf(state)).toEqual([]);
+  });
+});
+
+describe('what buyers pay', () => {
+  it('says low, normal or high, and which way it is going', () => {
+    const at = (tenths: number, mood: 'hot' | 'steady' | 'cold') => {
+      const state = newGame(1);
+      state.buyout.market = { mood, tenths, closesLeft: 5 };
+      return marketView(state);
+    };
+    expect(at(100, 'steady')).toEqual({ words: 'Normal', figure: '10 times earnings', at: 0.5, tone: 'plain' });
+    expect(at(128, 'cold')).toMatchObject({ words: 'High, going down', figure: '12.8 times earnings', tone: 'good' });
+    expect(at(71, 'cold')).toMatchObject({ words: 'Low', tone: 'bad' });
+    expect(at(71, 'hot').words).toBe('Low, going up');
   });
 });
 

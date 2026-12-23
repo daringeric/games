@@ -75,6 +75,45 @@
 
 .btn.goal-offer { justify-self: stretch; min-height: 46px; justify-content: center; }
 
+/* What buyers pay: low, normal, high, and where today is. */
+.market {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 7px 10px;
+  padding: 10px 12px 11px;
+  border-radius: 16px;
+  background: var(--card);
+}
+
+.market-name { font: 600 16px / 1.15 var(--font-display); }
+.market-words { font: 800 14px / 1.2 var(--font-ui); text-align: right; }
+.market.is-good .market-words { color: var(--success); }
+.market.is-bad .market-words { color: var(--danger); }
+
+.market-scale {
+  position: relative;
+  grid-column: 1 / -1;
+  height: 10px;
+  border-radius: 5px;
+  background: linear-gradient(90deg, #e9a08f 0 30%, #e2e8d6 30% 70%, #8fcfa5 70% 100%);
+}
+
+.market-scale i {
+  position: absolute;
+  top: -4px;
+  width: 6px;
+  height: 18px;
+  margin-left: -3px;
+  border: 2px solid var(--card);
+  border-radius: 5px;
+  background: var(--text);
+  box-sizing: content-box;
+}
+
+.market-figure { grid-column: 1 / -1; color: var(--text-2); font: 700 12.5px / 1.2 var(--font-ui); }
+.buyout-raise .market { background: var(--chip); }
+
 /* The offer ------------------------------------------------------------------------- */
 
 .sheet.buyout { width: min(540px, calc(100vw - 24px)); }

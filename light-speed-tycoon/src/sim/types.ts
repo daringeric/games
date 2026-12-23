@@ -1079,6 +1079,8 @@ export type NoticeKind =
   | 'circuitLive' // a circuit on order went live
   | 'buyoutOffer' // a buyer offers to buy the company
   | 'buyoutLapsed' // an offer nobody answered ran out
+  | 'buyersUp' // buyers have started paying more for companies like yours
+  | 'buyersDown' // ... or less
   | 'serviceRestored' // round 4: repairs finished and interrupted streets have service again
   | 'gameOver' // insolvency, default or a sale ended the game
   | 'milestone';
@@ -1129,9 +1131,21 @@ export interface BuyoutOffer {
   untilDay: number;
   /** Whole dollars. */
   price: number;
-  /** The year's earnings it is worked out on, and how many years of them it pays. */
+  /** The year's earnings it is worked out on, and how many years of them it pays (to a tenth). */
   earnings: number;
   years: number;
+}
+
+/** How keen buyers are: 'hot' pays the most, 'cold' the least. */
+export type BuyoutMood = 'hot' | 'steady' | 'cold';
+
+/** The market for companies like yours. It moves on its own; nothing the player does changes it. */
+export interface BuyoutMarket {
+  mood: BuyoutMood;
+  /** What buyers pay today, in tenths of a year's earnings: 104 = 10.4 years. */
+  tenths: number;
+  /** Month closes until the mood changes. */
+  closesLeft: number;
 }
 
 /** Selling the company (buyout.ts). */
@@ -1141,6 +1155,7 @@ export interface BuyoutState {
   declined: number;
   /** No new offer before this day. */
   nextDay: number;
+  market: BuyoutMarket;
 }
 
 // ---------------------------------------------------------------------------
@@ -1156,6 +1171,8 @@ export interface RngStreams {
   weather: number;
   /** Marketing mix: uint32 state for the channels' monthly results, the town taste's drift and campaign results (marketing.ts, customers.runCampaign), deriveSeed(seed, 'marketing'). */
   marketing: number;
+  /** uint32 state for what buyers pay (buyout.stepMarket), deriveSeed(seed, 'market'). */
+  market: number;
 }
 
 // ---------------------------------------------------------------------------

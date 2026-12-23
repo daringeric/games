@@ -1,10 +1,10 @@
 // Selling the company (sim/buyout.ts): the goal card in Milestones, with its
 // three steps and what the company is worth today, and the offer itself: what
-// the buyer pays, what is left after the loans, what would raise the next
-// offer, and the two answers. The game waits while an offer is open.
+// the buyer pays, what is left after the loans, what buyers are paying these
+// days, what would raise the next offer, and the two answers. The game waits while an offer is open.
 
-import { BUYOUT_AGAIN_DAYS, BUYOUT_FLOW_MONTHS } from '../sim/balance';
-import { BUYER_NAME, buyoutChecks, companyValue, townHomes } from '../sim/buyout';
+import { BUYOUT_AGAIN_DAYS, BUYOUT_FLOW_MONTHS, BUYOUT_MARKET_RANGE, BUYOUT_MARKET_TENTHS } from '../sim/balance';
+import { BUYER_NAME, buyoutChecks, companyValue, marketTrend, townHomes } from '../sim/buyout';
 import type { BuyoutCheckId, BuyoutExtraId } from '../sim/buyout';
 import { formatDate } from '../sim/calendar';
 import type { GameState } from '../sim/types';
@@ -79,6 +79,42 @@ export function buyoutExtras(state: GameState): GoalRow[] {
   }));
 }
 
+export interface MarketView {
+  /** "Low", "Normal" or "High", and which way it is going: "High, going down". */
+  words: string;
+  /** "10.4 times earnings" */
+  figure: string;
+  /** Where today stands between the lowest and the highest, 0..1. */
+  at: number;
+  tone: 'good' | 'plain' | 'bad';
+}
+
+/** What buyers pay these days. */
+export function marketView(state: GameState): MarketView {
+  const { tenths } = state.buyout.market;
+  const { hot, steady, cold } = BUYOUT_MARKET_TENTHS;
+  const [low, high] = BUYOUT_MARKET_RANGE;
+  const level = tenths <= (cold + steady) / 2 ? 'Low' : tenths >= (hot + steady) / 2 ? 'High' : 'Normal';
+  const trend = marketTrend(state);
+  return {
+    words: trend === 'flat' ? level : `${level}, going ${trend}`,
+    figure: `${tenths / 10} times earnings`,
+    at: (tenths - low) / (high - low),
+    tone: level === 'High' ? 'good' : level === 'Low' ? 'bad' : 'plain',
+  };
+}
+
+/** The market as a scale from low to high, with a needle at today. */
+export function marketEl(state: GameState): HTMLElement {
+  const m = marketView(state);
+  return el('div', { class: `market is-${m.tone}`, attrs: { 'data-testid': 'buyout-market' } }, [
+    el('span', { class: 'market-name', text: 'What buyers pay' }),
+    el('b', { class: 'market-words', text: m.words }),
+    el('span', { class: 'market-scale', attrs: { 'aria-hidden': 'true' } }, [el('i', { attrs: { style: `left:${(m.at * 100).toFixed(1)}%` } })]),
+    el('small', { class: 'market-figure num', text: m.figure }),
+  ]);
+}
+
 export interface SumLine {
   name: string;
   value: string;
@@ -127,6 +163,8 @@ export function goalCard(state: GameState, seeOffer: () => void): HTMLElement {
       ]),
     ]),
     el('ol', { class: 'goal-rows' }, buyoutSteps(state).map(goalRowEl)),
+    // Nothing to sell yet: nothing to say about what it would fetch.
+    price > 0 ? marketEl(state) : null,
     offer ? el('button', { class: 'btn sheet-primary goal-offer', text: 'See the offer', attrs: { type: 'button' }, on: { click: seeOffer } }) : null,
   ]);
 }
@@ -177,7 +215,9 @@ export class BuyoutSheet {
       saleSumEl(saleSum({ price: offer.price, cash: value.cash, debt: value.debt })),
       el('section', { class: 'buyout-raise' }, [
         el('h3', { text: 'Or hold out for more' }),
-        el('p', { text: `The next offer goes up as you earn more, and by a whole year of earnings (${formatMoney(value.earnings)}) for each of these:` }),
+        el('p', { text: 'The next offer could be higher or lower. It depends on what you earn, and on the market:' }),
+        marketEl(state),
+        el('p', { text: `Each of these adds a year of earnings (${formatMoney(value.earnings)}):` }),
         el('ul', { class: 'goal-rows' }, buyoutExtras(state).map(goalRowEl)),
       ]),
       el('p', { class: 'buyout-until' }, [pic('calendar', 'pic-small'), `Good until ${formatDate(offer.untilDay)}. Say no and they may be back in ${Math.round(BUYOUT_AGAIN_DAYS / 30)} months.`]),

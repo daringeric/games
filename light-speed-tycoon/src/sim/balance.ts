@@ -27,7 +27,8 @@
 // at the end of this file are the architect's first guesses; the round-4cd
 // tuner owns them (tuning/targets4cd.test.ts).
 
-import type { ChannelId, CircuitOfferId, CppBand, DemandSegmentId, DifficultyId, MarketingMix, MarketingOutcome, ParcelKind, SupportLevel, TermYears, TierId, Zone } from './types';
+import type {
+  BuyoutMood, ChannelId, CircuitOfferId, CppBand, DemandSegmentId, DifficultyId, MarketingMix, MarketingOutcome, ParcelKind, SupportLevel, TermYears, TierId, Zone } from './types';
 
 
 export const START_YEAR = 2027;
@@ -1328,9 +1329,23 @@ export const INTERNET_PACE_MONTHS = 3;
 export const BUYOUT_LIT_SHARE = 0.8;
 /** Month closes the business must pay for itself over (loan payments included, builds not). */
 export const BUYOUT_FLOW_MONTHS = 3;
-/** Years of earnings (operating cash flow of the last twelve closes) a buyer pays ... */
-export const BUYOUT_YEARS = 10;
-/** ... and this many more for each of: every home lit, */
+/**
+ * What buyers pay, in tenths of a year's earnings (operating cash flow of the
+ * last twelve closes): where each mood of the market pulls it. A hot market
+ * pays nearly twice a cold one, so holding out is a bet.
+ */
+export const BUYOUT_MARKET_TENTHS: Readonly<Record<BuyoutMood, number>> = { hot: 130, steady: 100, cold: 70 };
+/** The most it moves toward its mood in one close, and the wobble on top (tenths). */
+export const BUYOUT_MARKET_STEP = 6;
+export const BUYOUT_MARKET_WOBBLE = 2;
+/** The lowest and highest it can stand at. */
+export const BUYOUT_MARKET_RANGE = [60, 140] as const;
+/** Closes a mood lasts: the fewest and the most. */
+export const BUYOUT_MOOD_CLOSES = [6, 18] as const;
+/** What a hot or a cold market turns into: the share of times it swings all the way over instead of settling. */
+export const BUYOUT_CRASH_CHANCE = 0.5;
+export const BUYOUT_REBOUND_CHANCE = 0.25;
+/** This many more years of earnings for each of: every home lit, */
 export const BUYOUT_BONUS_YEARS = 1;
 /** this share of the homes passed buying, */
 export const BUYOUT_TAKE_GOAL = 0.45;

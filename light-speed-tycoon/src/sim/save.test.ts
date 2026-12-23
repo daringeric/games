@@ -1024,6 +1024,7 @@ function withoutRound4(state: GameState): Save {
   const copy: Save = structuredClone(state);
   delete copy.rng.weather;
   delete copy.rng.marketing;
+  delete copy.rng.market;
   // The marketing mix: the save's own budget over the default mix, nothing learned yet.
   expect(copy.marketing).toEqual(newMarketing(state.seed, copy.sales.marketingPerMonth, copy.sales.month.marketingDollarDays));
   delete copy.marketing;
@@ -1196,7 +1197,7 @@ describe('schemaVersion 3 saves', () => {
 
     const state = deserialize(text);
     expect(state.schemaVersion).toBe(4);
-    expect(state.rng).toEqual({ events: v3.rng.events, sales: v3.rng.sales, weather: deriveSeed(v3.seed, 'weather'), marketing: deriveSeed(v3.seed, 'marketing') });
+    expect(state.rng).toEqual({ events: v3.rng.events, sales: v3.rng.sales, weather: deriveSeed(v3.seed, 'weather'), marketing: deriveSeed(v3.seed, 'marketing'), market: deriveSeed(v3.seed, 'market') });
     expect(state.weather).toEqual(newWeather());
     expect(state.debt.acceleration).toBeNull();
     expect(state.finance.reports.every((r) => r.ops === undefined && r.debt?.sweep === undefined)).toBe(true);
@@ -1545,7 +1546,7 @@ describe('v4 saves from before the marketing mix', () => {
     expect(old.customers.campaigns.length).toBeGreaterThan(0);
 
     const state = deserialize(text);
-    expect(state.rng).toEqual({ ...old.rng, marketing: deriveSeed(old.seed, 'marketing') });
+    expect(state.rng).toEqual({ ...old.rng, marketing: deriveSeed(old.seed, 'marketing'), market: deriveSeed(old.seed, 'market') });
     expect(state.marketing).toEqual(newMarketing(old.seed, old.sales.marketingPerMonth, old.sales.month.marketingDollarDays));
     expect(state.marketing.mix).toEqual(defaultMix(old.sales.marketingPerMonth));
     expect(mixTotal(state.marketing.mix)).toBe(old.sales.marketingPerMonth);
@@ -1556,6 +1557,7 @@ describe('v4 saves from before the marketing mix', () => {
 
     const copy: Save = structuredClone(state);
     delete copy.rng.marketing;
+    delete copy.rng.market;
     delete copy.marketing;
     withoutCircuits(copy);
     for (const street of copy.customers.streets) {

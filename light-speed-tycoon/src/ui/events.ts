@@ -99,6 +99,10 @@ export function newsOf(notice: Notice, state: GameState): News {
       return say('banker', 'delighted', 'cash', 'Offer for your company');
     case 'buyoutLapsed':
       return say('banker', 'thinking', 'cash', 'The offer ran out');
+    case 'buyersUp':
+      return say('banker', 'delighted', 'cash', 'Buyers are paying more');
+    case 'buyersDown':
+      return say('banker', 'worried', 'cash', 'Buyers are paying less');
     case 'gameOver':
       return state.gameOver?.reason === 'sold' ? say('banker', 'delighted', 'cash', 'Company sold') : say('accountant', 'alarmed', 'stop', 'Game over');
   }
