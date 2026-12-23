@@ -10,6 +10,7 @@ import { newCustomers, runCampaign, setReferrals, setSupport, stepCustomers } fr
 import { drawCredit, endDebtDay, newDebt, prepayLoan, repayCredit, takeTermLoan } from './debt';
 import { closeMonth } from './finance';
 import { answerIncumbent, setIntroPromo } from './incumbent';
+import { newMarketing, setMarketingMix, stepMarketing } from './marketing';
 import {
   addOltCard,
   addSplitter,
@@ -23,7 +24,7 @@ import {
 } from './network';
 import { deriveSeed, withRng } from './rng';
 import { accrueDay, newSales, setMarketing, setPricing, stepSales } from './sales';
-import type { CableMethod, City, Command, CommandResult, DifficultyId, GameState, IntroPromo, SupportLevel, TermYears, TierSetting } from './types';
+import type { CableMethod, City, Command, CommandResult, DifficultyId, GameState, IntroPromo, MarketingMix, SupportLevel, TermYears, TierSetting } from './types';
 import { newWeather, stepWeather } from './weather';
 
 export interface NewGameOptions {
@@ -46,13 +47,16 @@ export interface NewGameOptions {
  * empty network with an OLT of OLT_START_CARDS
  * line cards (OLT_START_PON_PORTS GPON ports), rng.events = deriveSeed(seed,
  * 'events'), rng.sales = deriveSeed(seed, 'sales'), rng.weather =
- * deriveSeed(seed, 'weather'), city = opts.city ??
+ * deriveSeed(seed, 'weather'), rng.marketing = deriveSeed(seed,
+ * 'marketing'), city = opts.city ??
  * generateCity(deriveSeed(seed, 'citygen'), opts.cityOptions), default pricing
  * and marketing, no subscribers, milestones, notices or capex, no debt
  * (debt.newDebt()), no storms yet (weather.newWeather()), an advisor with
  * nothing snoozed or shown (advisor.newAdvisorState()) and (round 4c/4d)
  * the customers model at its defaults (customers.newCustomers(): Good
- * support, referral credits off, nothing known yet). The difficulty and
+ * support, referral credits off, nothing known yet) and marketing on the
+ * default mix in a town whose taste the seed decides
+ * (marketing.newMarketing(seed)). The difficulty and
  * the company name change nothing else: a seed replays identically at every
  * level but for the cash. Throws RangeError for an unknown difficulty or a
  * name normalizeCompanyName rejects (the start screen validates first).
@@ -75,7 +79,7 @@ export function newGame(seed: number, opts: NewGameOptions = {}): GameState {
     seed: base,
     company: { name, difficulty },
     day: 0,
-    rng: { events: deriveSeed(base, 'events'), sales: deriveSeed(base, 'sales'), weather: deriveSeed(base, 'weather') },
+    rng: { events: deriveSeed(base, 'events'), sales: deriveSeed(base, 'sales'), weather: deriveSeed(base, 'weather'), marketing: deriveSeed(base, 'marketing') },
     nextId: 1,
     city,
     network: {
@@ -89,6 +93,7 @@ export function newGame(seed: number, opts: NewGameOptions = {}): GameState {
     debt: newDebt(),
     sales: newSales(),
     customers: newCustomers(),
+    marketing: newMarketing(base),
     weather: newWeather(),
     advisor: newAdvisorState(),
     milestones: [],
@@ -129,7 +134,8 @@ function reject(reason: string): CommandResult {
  * customers.runCampaign, setSupport { level: string } to
  * customers.setSupport, setReferrals { on: boolean } to
  * customers.setReferrals (each checks values: an existing live cabinet, a
- * known level, cash).
+ * known level, cash). setMarketingMix { mix } goes to
+ * marketing.setMarketingMix, which checks all of it.
  */
 export function applyCommand(state: GameState, cmd: Command): CommandResult {
   // Commands also come from replays, scripts and the console, so check field
@@ -190,6 +196,8 @@ export function applyCommand(state: GameState, cmd: Command): CommandResult {
     case 'setMarketing':
       if (typeof fields.perMonth !== 'number') return reject('setMarketing needs a monthly budget');
       return setMarketing(state, fields.perMonth);
+    case 'setMarketingMix':
+      return setMarketingMix(state, fields.mix as MarketingMix);
     case 'drawCredit':
       if (typeof fields.amount !== 'number') return reject('drawCredit needs an amount in dollars');
       return drawCredit(state, fields.amount);
@@ -268,6 +276,8 @@ function describeType(type: unknown): string {
  *     storms, dig-ins and the month's outage accruals. It sees today's
  *     network progress (a span that went live today can be hit), and the
  *     sales step sees its outages the same day (no signups on a cut-off street)
+ *   marketing.stepMarketing for the new day (marketing stream on the month's
+ *     first): the month's result per channel, wear and brand
  *   customers.stepCustomers for the new day (round 4c/4d, no rng): the lit
  *     streets' awareness, campaign strength, waits and memories, before
  *     the signups that read them
@@ -288,6 +298,7 @@ export function tick(state: GameState): void {
   if (state.gameOver) return;
   advanceNetwork(state);
   withRng(state, 'weather', (rng) => stepWeather(state, rng));
+  stepMarketing(state);
   stepCustomers(state);
   withRng(state, 'sales', (rng) => stepSales(state, rng));
 }

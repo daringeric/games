@@ -27,7 +27,8 @@
 // at the end of this file are the architect's first guesses; the round-4cd
 // tuner owns them (tuning/targets4cd.test.ts).
 
-import type { CppBand, DemandSegmentId, DifficultyId, ParcelKind, SupportLevel, TermYears, TierId, Zone } from './types';
+import type { ChannelId, CppBand, DemandSegmentId, DifficultyId, MarketingMix, MarketingOutcome, ParcelKind, SupportLevel, TermYears, TierId, Zone } from './types';
+
 
 export const START_YEAR = 2027;
 /**
@@ -281,7 +282,9 @@ export const MARKETING_DEFAULT_PER_MONTH = 500;
 export const MARKETING_MAX_PER_MONTH = 100_000;
 // Round 4c/4d: marketing raises awareness, with diminishing returns
 // (AWARENESS_MARKETING_MAX_PER_DAY, AWARENESS_MARKETING_HALF_SAT_PER_PASSING
-// below), in place of round 4b's boost to the signup ramp.
+// below), in place of round 4b's boost to the signup ramp. The marketing mix
+// (MARKETING_CHANNELS, at the end of the customers section) splits the budget
+// over channels, and also speeds up switching where people know you already.
 
 // ---------------------------------------------------------------------------
 // Churn (at each month close, per subscribed unit)
@@ -893,8 +896,12 @@ export const DEFAULT_SUPPORT_LEVEL: SupportLevel = 'good';
  * with happy customers' word of mouth (HAPPY_SCORE_MIN) streets filled too
  * fast (the Seed round broke even around month 10 and passed ~70% of the
  * town); at 1/525 SMART's areas lit 3-5 years sit at 40-55% take.
+ * Marketing mix: 1/525 -> 1/1000 without marketing. The marketing budget now buys the rest
+ * (MARKETING_SWITCH_MAX): about $2 a home a month brings a street that knows you back to
+ * about 1/525, so a well-run company still reaches 40-55% in 3-5 years, and one that spends
+ * nothing gets there clearly later. At 1/525 for everybody, no budget could make a difference.
  */
-export const SWITCH_BASE_PER_DAY = 1 / 525;
+export const SWITCH_BASE_PER_DAY = 1 / 1000;
 /**
  * dealFactor = clamp(1 + SWITCH_PER_ADVANTAGE x (deal advantage - the
  * default lineup's), SWITCH_DEAL_MIN, SWITCH_DEAL_MAX): every 0.1 of
@@ -945,6 +952,108 @@ export const CAMPAIGN_FADE_DAYS = 61;
 export const CAMPAIGN_SWITCH_BOOST = 1;
 /** No new campaign in an area until this many days after the last one there ended (NeighborhoodCampaign.cooldownUntil). */
 export const CAMPAIGN_COOLDOWN_DAYS = 120;
+/**
+ * How a campaign turns out, rolled when it is bought: percent chance of each
+ * result (mostly solid) ...
+ */
+export const CAMPAIGN_ODDS: Readonly<Record<MarketingOutcome, number>> = { flop: 5, weak: 20, solid: 60, hit: 15 };
+/** ... and what it does to the campaign's strength, x 1000. The odds average exactly 1000, so campaigns are worth what they were before the roll. */
+export const CAMPAIGN_RESULT_STRENGTH: Readonly<Record<MarketingOutcome, number>> = { flop: 500, weak: 750, solid: 1000, hit: 1500 };
+
+// The marketing mix (marketing.ts) ----------------------------------------------------
+
+/** One marketing channel's published character. Dollars are per month, per home passed (per home in town with `townWide`). */
+export interface MarketingChannelSpec {
+  id: ChannelId;
+  name: string;
+  /** One short plain line for the player: when to use it. */
+  hint: string;
+  /** Percent chance of each monthly result; sums to 100. */
+  odds: Readonly<Record<MarketingOutcome, number>>;
+  /** Paid per home in town, reached or not: worth little until you pass a good part of it. */
+  townWide: boolean;
+  /** Pull a dollar per home buys before returns diminish (1: the plain "effective dollar per home" the effects below count in). */
+  value: number;
+  /** Dollars per home at which its returns have halved (pull = value x d / (1 + d / this)). */
+  halfAt: number;
+  /** The town taste is rolled evenly within 1 +/- this. */
+  tasteSpread: number;
+  /** Dollars per home a month that wear it out halfway in the long run (wear settles at x^2 / (1 + x^2), x = dollars / this). */
+  wearAt: number;
+  /** What is left of it once fully worn out. */
+  wearFloor: number;
+  /** Days to wear out, and to recover at rest, most of the way. */
+  wearDays: number;
+}
+
+/**
+ * The six channels. Tuned with tuning/marketing.test.ts: the default mix at
+ * about $2 a home pulls about 2 effective dollars, what $2 did when marketing
+ * was one number; all of a budget on one channel pulls clearly less than a
+ * spread, unless the town likes that channel.
+ */
+export const MARKETING_CHANNELS: readonly MarketingChannelSpec[] = [
+  { id: 'hangers', name: 'Door hangers', hint: 'Cheap and steady. Best on newly lit streets.', odds: { flop: 5, weak: 20, solid: 65, hit: 10 }, townWide: false, value: 1.6, halfAt: 1.6, tasteSpread: 0.35, wearAt: 1.6, wearFloor: 0.6, wearDays: 120 },
+  { id: 'doorTeam', name: 'Door-to-door team', hint: 'Pricey but strong. Best where few homes have signed up.', odds: { flop: 10, weak: 20, solid: 50, hit: 20 }, townWide: false, value: 1.3, halfAt: 7, tasteSpread: 0.45, wearAt: 5, wearFloor: 0.7, wearDays: 150 },
+  { id: 'mail', name: 'Postcards', hint: 'Average at everything. Very steady.', odds: { flop: 2, weak: 13, solid: 80, hit: 5 }, townWide: false, value: 1.2, halfAt: 4, tasteSpread: 0.25, wearAt: 4, wearFloor: 0.85, wearDays: 200 },
+  { id: 'social', name: 'Social ads', hint: 'Up and down. Wears out fast.', odds: { flop: 20, weak: 25, solid: 30, hit: 25 }, townWide: false, value: 1.8, halfAt: 2.4, tasteSpread: 0.7, wearAt: 1.3, wearFloor: 0.3, wearDays: 45 },
+  { id: 'radio', name: 'Local radio', hint: 'Reaches the whole town. Good once you pass a lot of it.', odds: { flop: 10, weak: 25, solid: 50, hit: 15 }, townWide: true, value: 2.2, halfAt: 4, tasteSpread: 0.6, wearAt: 3, wearFloor: 0.6, wearDays: 120 },
+  { id: 'events', name: 'Town events', hint: 'Often flop, sometimes a big hit. Best with happy customers.', odds: { flop: 35, weak: 15, solid: 20, hit: 30 }, townWide: false, value: 1.2, halfAt: 3, tasteSpread: 0.55, wearAt: 2.2, wearFloor: 0.5, wearDays: 90 },
+];
+/** What a month's result does to a channel, x 1000 (its odds' average is divided out, so a typical month is worth the published value). */
+export const MARKETING_RESULT_STRENGTH: Readonly<Record<MarketingOutcome, number>> = { flop: 250, weak: 650, solid: 1000, hit: 1800 };
+/** Percent of the budget per channel in the default mix (a new game's, an older save's): the four that work in a small network. */
+export const MARKETING_DEFAULT_MIX: Readonly<MarketingMix> = { hangers: 30, doorTeam: 20, mail: 30, social: 20, radio: 0, events: 0 };
+/** The hidden town taste drifts by at most this at each close (x 1000), inside its spread: what a player learned stays true for years. */
+export const MARKETING_TASTE_DRIFT = 15;
+
+/** Street fit of door hangers: this on a street lit up to HANGER_NEW_DAYS ago ... */
+export const HANGER_FIT_NEW = 1.5;
+/** ... falling evenly to this on one lit HANGER_OLD_DAYS ago or more. */
+export const HANGER_FIT_OLD = 0.7;
+export const HANGER_NEW_DAYS = 60;
+export const HANGER_OLD_DAYS = 365;
+/** Street fit of the door team: DOOR_FIT_MAX where nobody has signed up, less DOOR_FIT_PER_TAKE x the street's take rate, at least DOOR_FIT_MIN. */
+export const DOOR_FIT_MAX = 1.5;
+export const DOOR_FIT_PER_TAKE = 2.2;
+export const DOOR_FIT_MIN = 0.5;
+/** Street fit of town events: EVENTS_FIT_BASE + EVENTS_FIT_HAPPY x the happy share of the street's customers (they bring their neighbors). */
+export const EVENTS_FIT_BASE = 0.6;
+export const EVENTS_FIT_HAPPY = 0.8;
+
+/**
+ * Marketing speeds up switching: 1 + MARKETING_SWITCH_MAX x p / (p +
+ * MARKETING_SWITCH_HALF) on a street everybody knows you on, p its pull
+ * (effective dollars per home a month), times the street's awareness (a
+ * nudge only works on people who know you).
+ */
+export const MARKETING_SWITCH_MAX = 4.5;
+export const MARKETING_SWITCH_HALF = 8;
+/** Months of steady marketing lift the take-rate target by up to this share of itself (~5 points on a ~50% target) as long as customers are happy ... */
+export const MARKETING_TARGET_LIFT = 0.1;
+/** ... halfway at this pull ... */
+export const MARKETING_BRAND_HALF = 2.5;
+/** ... building up, and fading, over about this many days. */
+export const MARKETING_BRAND_DAYS = 240;
+/** Wear counts dollars over at least this many homes: a small first area does not wear a channel out. */
+export const MARKETING_WEAR_MIN_HOMES = 250;
+
+/** Closed months of marketing results kept. */
+export const MARKETING_HISTORY_MONTHS = 24;
+/** Closed months the report's averages and verdicts look back over. */
+export const MARKETING_AVERAGE_MONTHS = 6;
+/** Closed months a channel needs in them before it gets a verdict. */
+export const MARKETING_VERDICT_MIN_MONTHS = 2;
+/**
+ * Verdicts by dollars per customer: a customer brings the price back at least this many times within the quotes' horizon
+ * (marketing.customerWorth, CUSTOMER_QUOTE_MONTHS). `fair` at 1 is a campaign's `pays` line; dearer than that is `poor`.
+ */
+export const MARKETING_VERDICT_RETURN: Readonly<Record<'great' | 'good' | 'fair', number>> = { great: 4, good: 2, fair: 1 };
+/** A quote trusts what n closed months showed about a channel by n / (n + this); the rest stays the published average. */
+export const MARKETING_LEARN_MONTHS = 2;
+/** A month shows something about a channel only when it got at least this many dollars per home (and MARKETING_READ_MIN in all). */
+export const MARKETING_READ_PER_HOME = 0.1;
+export const MARKETING_READ_MIN = 50;
 
 // Referral credits (customers.ts) ---------------------------------------------------
 
@@ -1136,8 +1245,10 @@ export const CANOPY_SPAN = 0.1;
  * advisor.growthOptions: a lever (marketing, a campaign, referral credits) is
  * sensible when its cost per new customer is paid back by this many months
  * of what a customer brings (what a unit pays less overhead.perCustomerCost).
+ * Marketing mix: 18 -> 12, the horizon of the quotes, a campaign's `pays` and the channels'
+ * verdicts (marketing.customerWorth), so the advisor never recommends what the panel calls poor.
  */
-export const GROWTH_PAYBACK_MONTHS = 18;
+export const GROWTH_PAYBACK_MONTHS = 12;
 /**
  * advisor growCustomers: the marketing budget's last MARKETING_STEP is worth
  * cutting when what it saves per customer it loses is more than this many

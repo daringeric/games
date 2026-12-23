@@ -318,7 +318,7 @@ describe('the retention offer (round 4b)', () => {
   function contested(marketing = 0, aware = false): Area & { promo: IncumbentPromo } {
     const made = area({ take: 1 });
     made.state.sales.marketingPerMonth = marketing;
-    if (aware) made.state.customers.streets = [...getService(made.state).litSegments].sort((a, b) => a - b).map((segment) => ({ segment, litDay: 0, awareness: AWARENESS_PPM }));
+    if (aware) made.state.customers.streets = [...getService(made.state).litSegments].sort((a, b) => a - b).map((segment) => ({ segment, litDay: 0, awareness: AWARENESS_PPM, organic: AWARENESS_PPM }));
     reviewIncumbent(made.state);
     return { ...made, promo: made.state.sales.incumbentPromos[0]! };
   }

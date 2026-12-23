@@ -19,6 +19,9 @@
 // GameState.customers (customers.newCustomers() for saves without it),
 // OpsStats.overhead (null on reports written before it) and the optional
 // MonthlyReport.customers.
+// The marketing mix extended it in place once more: GameState.marketing,
+// rng.marketing, StreetAwareness.organic and NeighborhoodCampaign.outcome
+// (upgradeEarlyV4).
 //
 // Owner: the round-4cd contract (architect). Workstreams do not change the
 // saved shape; migration tests run against the frozen v1, v2 and v3
@@ -40,6 +43,7 @@ import { dateOf, formatMonth } from './calendar';
 import { COMPANY_NAME_MAX, defaultCompanyName, normalizeCompanyName } from './company';
 import { AWARENESS_PPM, newCustomers, seedStreets } from './customers';
 import { formatMoney, groupThousands } from './finance';
+import { MARKETING_PPM, newMarketing } from './marketing';
 import { getService } from './network';
 import { postNotice } from './notices';
 import { newDebt } from './debt';
@@ -52,6 +56,7 @@ import type {
   BuildStage,
   CableMethod,
   CableSpan,
+  ChannelId,
   CovenantStage,
   Debt,
   DifficultyId,
@@ -59,6 +64,8 @@ import type {
   GameState,
   LedgerCategory,
   LedgerEntry,
+  MarketingOutcome,
+  MarketingState,
   MilestoneId,
   MonthAccrual,
   MonthlyReport,
@@ -115,6 +122,8 @@ const SANE_CURE_CLOSES_MAX = 1_000;
 const SANE_CLOSES_MAX = 10_000;
 /** Largest storm severity a save may carry (the rule, STORM_SEVERITY_MAX, is tunable). */
 const SANE_SEVERITY_MAX = 100;
+/** Largest multiplier x 1000 (a channel's taste) or percent (a closed month's worth) a save may carry: the spreads are tunable. */
+const SANE_MILLI_FACTOR_MAX = 100_000;
 /** Most days of one month (an outage-days entry counts days in the open month). */
 const MONTH_DAYS_MAX = 31;
 /** Most entries a save's advisor lists may hold (the rule, advisor.ADVISOR_MEMORY_MAX, may change). */
@@ -202,6 +211,13 @@ export function deserialize(json: string): GameState {
  *   (customers.seedStreets, in deserialize); every report's ops.overhead =
  *   null (right after outageCredits). Reports keep no `customers` (it is
  *   optional).
+ * - Before the marketing mix: rng.marketing = deriveSeed(seed, 'marketing');
+ *   marketing = marketing.newMarketing(seed) right after `customers`, its
+ *   budget and the open month's marketing dollar-days spread over the default
+ *   mix, no history (the town's taste is the one its seed gives a new game);
+ *   every street's organic awareness = its awareness (past marketing is
+ *   nobody's to claim); every campaign record's outcome = 'solid' (what it
+ *   was priced and played as).
  */
 function upgradeEarlyV4(save: Json): void {
   const weather = save.weather;
@@ -236,6 +252,30 @@ function upgradeEarlyV4(save: Json): void {
     }
   }
   if (!('customers' in save) && 'sales' in save) insertAfter(save, 'sales', 'customers', newCustomers());
+  const seed = isWhole(save.seed, UINT32_MAX) ? save.seed : 0;
+  if (isRecord(save.rng) && !('marketing' in save.rng)) insertAfter(save.rng, 'weather', 'marketing', deriveSeed(seed, 'marketing'));
+  if (!('marketing' in save) && isRecord(sales)) insertAfter(save, 'customers', 'marketing', spreadBudget(seed, sales));
+  const customers = save.customers;
+  if (isRecord(customers)) {
+    if (Array.isArray(customers.streets)) {
+      for (const street of customers.streets) if (isRecord(street) && !('organic' in street)) insertAfter(street, 'awareness', 'organic', street.awareness);
+    }
+    if (Array.isArray(customers.campaigns)) {
+      for (const campaign of customers.campaigns) if (isRecord(campaign) && !('outcome' in campaign)) insertAfter(campaign, 'units', 'outcome', 'solid');
+    }
+  }
+}
+
+/** Whether a value is a whole number in 0..max. */
+function isWhole(value: unknown, max: number): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= max;
+}
+
+/** The marketing state of a save from before the mix: its budget and the open month's marketing dollar-days over the default mix (0 for figures checkSales will reject). */
+function spreadBudget(seed: number, sales: Json): MarketingState {
+  const budget = isWhole(sales.marketingPerMonth, SANE_BUDGET_MAX) ? sales.marketingPerMonth : 0;
+  const month = isRecord(sales.month) ? sales.month.marketingDollarDays : 0;
+  return newMarketing(seed, budget, isWhole(month, SANE_BUDGET_MAX * MONTH_DAYS_MAX) ? month : 0);
 }
 
 /**
@@ -330,7 +370,7 @@ export type V3Account = Omit<Account, 'locks'>;
 /** A month's sales accruals as schemaVersion 2 and 3 saved them (no outage credits). */
 export type V3MonthAccrual = Omit<MonthAccrual, 'outageCreditDollarDays'>;
 /** A schemaVersion 3 game: the round-3 shape (no company, weather, locks, promos, frozen counters or advisor). */
-export type V3State = Omit<GameState, 'schemaVersion' | 'company' | 'rng' | 'network' | 'debt' | 'sales' | 'customers' | 'weather' | 'advisor'> & {
+export type V3State = Omit<GameState, 'schemaVersion' | 'company' | 'rng' | 'network' | 'debt' | 'sales' | 'customers' | 'marketing' | 'weather' | 'advisor'> & {
   schemaVersion: 3;
   rng: { events: number; sales: number };
   network: Omit<Network, 'spans'> & { spans: V3Span[] };
@@ -397,6 +437,8 @@ function trailingFrozenCloses(reports: readonly MonthlyReport[]): number {
  *   sales.month.outageCreditDollarDays = 0.
  * - round 4c/4d: customers = customers.newCustomers() (toCurrent then seeds
  *   its lit streets from the plant: customers.seedStreets).
+ * - the marketing mix: rng.marketing = deriveSeed(seed, 'marketing'), its
+ *   budget and the open month's marketing spread over the default mix.
  * Keys are written in newGame's order so migrated and fresh saves hash alike.
  */
 export function migrateV3toV4(v3: V3State): GameState {
@@ -410,7 +452,7 @@ export function migrateV3toV4(v3: V3State): GameState {
     seed: v3.seed,
     company: { name: defaultCompanyName(v3.city.name), difficulty: DEFAULT_DIFFICULTY },
     day: v3.day,
-    rng: { events: v3.rng.events, sales: v3.rng.sales, weather: deriveSeed(v3.seed, 'weather') },
+    rng: { events: v3.rng.events, sales: v3.rng.sales, weather: deriveSeed(v3.seed, 'weather'), marketing: deriveSeed(v3.seed, 'marketing') },
     nextId: v3.nextId,
     city: v3.city,
     network: {
@@ -455,6 +497,7 @@ export function migrateV3toV4(v3: V3State): GameState {
       incumbentPromos: [],
     },
     customers: newCustomers(),
+    marketing: newMarketing(v3.seed, sales.marketingPerMonth, sales.month.marketingDollarDays),
     weather: newWeather(),
     advisor: newAdvisorState(),
     milestones: v3.milestones,
@@ -799,6 +842,8 @@ const OPS_FIELDS = members<Exclude<keyof OpsStats, 'overhead'>>({
   outageCredits: true,
 });
 const COVENANT_STAGES = members<CovenantStage>({ compliant: true, warning: true, penalty: true, frozen: true });
+const CHANNELS = members<ChannelId>({ hangers: true, doorTeam: true, mail: true, social: true, radio: true, events: true });
+const OUTCOMES = members<MarketingOutcome>({ flop: true, weak: true, solid: true, hit: true });
 const SUPPORT_LEVEL_IDS = members<SupportLevel>({ basic: true, good: true, great: true });
 const GAME_OVER_REASONS = members<GameOverReason>({ insolvent: true, default: true });
 const STATS_FIELDS = members<keyof MonthlyStats>({
@@ -931,6 +976,7 @@ function checkState(save: Json, version: Version): void {
   int(rng.events, 'rng.events', 0, UINT32_MAX);
   if (version >= 2) int(rng.sales, 'rng.sales', 0, UINT32_MAX);
   if (version >= 4) int(rng.weather, 'rng.weather', 0, UINT32_MAX);
+  if (version >= 4) int(rng.marketing, 'rng.marketing', 0, UINT32_MAX);
   const nextId = int(save.nextId, 'nextId', 1);
   const city = checkCity(obj(save.city, 'city'));
   const ctx: Context = { version, day, nextId, city, nextStormId: 1 };
@@ -943,6 +989,7 @@ function checkState(save: Json, version: Version): void {
   if (version >= 3) checkDebt(obj(save.debt, 'debt'), ctx);
   checkSales(obj(save.sales, 'sales'), ctx);
   if (version >= 4) checkCustomers(obj(save.customers, 'customers'), ctx);
+  if (version >= 4) checkMarketing(obj(save.marketing, 'marketing'));
   checkProgress(save, ctx);
 }
 
@@ -966,7 +1013,8 @@ function checkCustomers(customers: Json, ctx: Context): void {
     const path = `customers.streets[${i}]`;
     const street = obj(value, path);
     int(street.litDay, `${path}.litDay`, 0, day);
-    int(street.awareness, `${path}.awareness`, 0, AWARENESS_PPM);
+    const awareness = int(street.awareness, `${path}.awareness`, 0, AWARENESS_PPM);
+    int(street.organic, `${path}.organic`, 0, awareness);
     return ref(street.segment, `${path}.segment`, city.segments, 'segment');
   });
   ascending(segments, 'customers.streets (by segment)');
@@ -980,6 +1028,7 @@ function checkCustomers(customers: Json, ctx: Context): void {
     int(campaign.cooldownUntil, `${path}.cooldownUntil`, end);
     int(campaign.cost, `${path}.cost`, 0, SANE_DEBT_MAX);
     int(campaign.units, `${path}.units`, 0);
+    oneOf(campaign.outcome, `${path}.outcome`, OUTCOMES);
     return cabinet;
   });
   ascending(cabinets, 'customers.campaigns (by cabinet)');
@@ -1005,6 +1054,52 @@ function checkCustomers(customers: Json, ctx: Context): void {
   const month = obj(customers.month, 'customers.month');
   int(month.referralMilli, 'customers.month.referralMilli', 0);
   int(month.campaignSpend, 'customers.month.campaignSpend', 0, SANE_DEBT_MAX);
+}
+
+/** Exactly one whole number in min..max per marketing channel. */
+function perChannel(value: unknown, path: string, min: number, max: number): void {
+  const record = obj(value, path);
+  for (const key of Object.keys(record)) oneOf(key, `${path} key`, CHANNELS);
+  for (const id of CHANNELS) int(record[id], `${path}.${id}`, min, max);
+}
+
+/**
+ * The marketing state (v4, the marketing mix): dollars, taste and wear per
+ * channel, the brand, the open month (its results rolled for every channel or
+ * none) and the closed months. The mix need not add up to the budget
+ * (marketing.currentMix reads it scaled to it).
+ */
+function checkMarketing(marketing: Json): void {
+  perChannel(marketing.mix, 'marketing.mix', 0, SANE_BUDGET_MAX);
+  perChannel(marketing.taste, 'marketing.taste', 1, SANE_MILLI_FACTOR_MAX);
+  perChannel(marketing.fatigue, 'marketing.fatigue', 0, MARKETING_PPM);
+  int(marketing.brand, 'marketing.brand', 0, MARKETING_PPM);
+  const month = obj(marketing.month, 'marketing.month');
+  perChannel(month.dollarDays, 'marketing.month.dollarDays', 0, SANE_BUDGET_MAX * MONTH_DAYS_MAX);
+  perChannel(month.signupsMilli, 'marketing.month.signupsMilli', 0, Number.MAX_SAFE_INTEGER);
+  if (month.outcomes !== null) {
+    const outcomes = obj(month.outcomes, 'marketing.month.outcomes');
+    for (const key of Object.keys(outcomes)) oneOf(key, 'marketing.month.outcomes key', CHANNELS);
+    for (const id of CHANNELS) oneOf(outcomes[id], `marketing.month.outcomes.${id}`, OUTCOMES);
+  }
+  const history = list(marketing.history, 'marketing.history');
+  if (history.length > SANE_CLOSES_MAX) corrupt('marketing.history', `should hold at most ${SANE_CLOSES_MAX} months, got ${history.length}`);
+  history.forEach((value, i) => {
+    const path = `marketing.history[${i}]`;
+    const record = obj(value, path);
+    int(record.year, `${path}.year`, 0);
+    int(record.month, `${path}.month`, 1, 12);
+    const order = list(record.channels, `${path}.channels`).map((row, k) => {
+      const at = `${path}.channels[${k}]`;
+      const channel = obj(row, at);
+      int(channel.spend, `${at}.spend`, 0, SANE_BUDGET_MAX);
+      int(channel.signupsMilli, `${at}.signupsMilli`, 0);
+      oneOf(channel.outcome, `${at}.outcome`, OUTCOMES);
+      nullableInt(channel.worth, `${at}.worth`, 0, SANE_MILLI_FACTOR_MAX);
+      return CHANNELS.indexOf(oneOf(channel.channel, `${at}.channel`, CHANNELS));
+    });
+    ascending(order, `${path}.channels (by channel)`);
+  });
 }
 
 /** The company (v4, round 4b): a name already in normalizeCompanyName's form, a known difficulty. */

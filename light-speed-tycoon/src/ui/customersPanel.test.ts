@@ -369,7 +369,7 @@ describe('areas and campaigns', () => {
     expect(short.disabled).toBe(true);
     expect(short.reason).toBe('Not enough cash: the campaign costs $1,440, you have $100');
     expect(short.line).not.toBe('');
-    const campaign = { cabinet: 1, startDay: 250, endDay: 372, cooldownUntil: 492, cost: 1_440, units: 120 };
+    const campaign = { cabinet: 1, startDay: 250, endDay: 372, cooldownUntil: 492, cost: 1_440, units: 120, outcome: 'solid' as const };
     const running = campaignButton(quote({ ok: false, reasons: ['A campaign is already running there'], availableDay: 492 }), area({ campaign }), 300);
     expect(running).toMatchObject({ disabled: true, reason: 'A campaign is already running there', line: '', status: `A campaign runs here until ${formatDate(372)}.` });
     const resting = campaignButton(quote({ ok: false, reasons: ['A campaign ran there recently: the area needs a rest first'], availableDay: 492 }), area({ campaign }), 400);

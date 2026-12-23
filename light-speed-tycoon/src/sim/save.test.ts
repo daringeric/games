@@ -23,6 +23,7 @@ import { closesUntilAcceleration, creditAvailable, newDebt, termCapacity, totalD
 import { applyCommand, newGame, runDays, tick } from './game';
 import { getService } from './network';
 import { deserialize, fnv1a, hashState, SaveError, serialize } from './save';
+import { CHANNEL_IDS, defaultMix, mixTotal, newMarketing } from './marketing';
 import { deriveSeed } from './rng';
 import { newSales, subscriberUnits } from './sales';
 import { nearestNode, nearestSegment } from './streets';
@@ -994,11 +995,16 @@ function v2Fixture(name: 'v2-grid' | 'v2-town'): string {
 /**
  * A migrated game with everything round 4 added taken out again (the weather
  * stream and state, span outages and conversions, price locks, the promo
- * settings, the frozen counters), to compare with the save it came from.
+ * settings, the frozen counters) and the marketing mix, to compare with the
+ * save it came from.
  */
 function withoutRound4(state: GameState): Save {
   const copy: Save = structuredClone(state);
   delete copy.rng.weather;
+  delete copy.rng.marketing;
+  // The marketing mix: the save's own budget over the default mix, nothing learned yet.
+  expect(copy.marketing).toEqual(newMarketing(state.seed, copy.sales.marketingPerMonth, copy.sales.month.marketingDollarDays));
+  delete copy.marketing;
   delete copy.weather;
   for (const span of copy.network.spans) {
     expect(span.outage).toBeNull();
@@ -1167,7 +1173,7 @@ describe('schemaVersion 3 saves', () => {
 
     const state = deserialize(text);
     expect(state.schemaVersion).toBe(4);
-    expect(state.rng).toEqual({ events: v3.rng.events, sales: v3.rng.sales, weather: deriveSeed(v3.seed, 'weather') });
+    expect(state.rng).toEqual({ events: v3.rng.events, sales: v3.rng.sales, weather: deriveSeed(v3.seed, 'weather'), marketing: deriveSeed(v3.seed, 'marketing') });
     expect(state.weather).toEqual(newWeather());
     expect(state.debt.acceleration).toBeNull();
     expect(state.finance.reports.every((r) => r.ops === undefined && r.debt?.sweep === undefined)).toBe(true);
@@ -1482,6 +1488,173 @@ describe('round 4b: schemaVersion 4 extended in place', () => {
           deserialize(serialize(state));
         } catch (err) {
           failures.push(`${label}: loaded, then ${String(err)}`);
+        }
+      }
+    }
+    expect(failures).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The marketing mix
+// ---------------------------------------------------------------------------
+
+/**
+ * Saves written by the last build where marketing was one number (schema 4,
+ * round 4c/4d), frozen before the mix: v4-town is the SMART bot on the
+ * seed-2027 town after two years (day 741, 243 accounts, a campaign under
+ * way, a budget it set itself); v4-grid a hand-played 4 x 3 Gridville (seed
+ * 11, day 430) with great support, referral credits and a campaign under way.
+ */
+function v4Fixture(name: 'v4-grid' | 'v4-town'): string {
+  return readFileSync(new URL(`./testing/${name}.save.json`, import.meta.url), 'utf8');
+}
+
+describe('v4 saves from before the marketing mix', () => {
+  it.each(['v4-grid', 'v4-town'] as const)('spreads the frozen %s save\'s budget over the default mix and keeps everything else', (name) => {
+    const text = v4Fixture(name);
+    const old: Save = JSON.parse(text);
+    expect(old.schemaVersion).toBe(4);
+    expect(old.marketing).toBeUndefined();
+    expect(old.rng.marketing).toBeUndefined();
+    expect(old.sales.marketingPerMonth).toBeGreaterThan(0);
+    expect(old.sales.month.marketingDollarDays).toBeGreaterThan(0);
+    expect(old.customers.campaigns.length).toBeGreaterThan(0);
+
+    const state = deserialize(text);
+    expect(state.rng).toEqual({ ...old.rng, marketing: deriveSeed(old.seed, 'marketing') });
+    expect(state.marketing).toEqual(newMarketing(old.seed, old.sales.marketingPerMonth, old.sales.month.marketingDollarDays));
+    expect(state.marketing.mix).toEqual(defaultMix(old.sales.marketingPerMonth));
+    expect(mixTotal(state.marketing.mix)).toBe(old.sales.marketingPerMonth);
+    expect(mixTotal(state.marketing.month.dollarDays)).toBe(old.sales.month.marketingDollarDays);
+    expect(state.marketing.history).toEqual([]);
+    // The town it always was: the taste a new game on its seed gets.
+    expect(state.marketing.taste).toEqual(newGame(old.seed, { city: state.city }).marketing.taste);
+
+    const copy: Save = structuredClone(state);
+    delete copy.rng.marketing;
+    delete copy.marketing;
+    for (const street of copy.customers.streets) {
+      expect(street.organic).toBe(street.awareness);
+      delete street.organic;
+    }
+    for (const campaign of copy.customers.campaigns) {
+      expect(campaign.outcome).toBe('solid');
+      delete campaign.outcome;
+    }
+    expect(copy).toEqual(old);
+
+    // Same key order as a fresh game, so it hashes like one.
+    const fresh = newGame(old.seed, { city: state.city });
+    expect(Object.keys(state)).toEqual(Object.keys(fresh));
+    expect(Object.keys(state.rng)).toEqual(Object.keys(fresh.rng));
+    expect(Object.keys(state.marketing)).toEqual(Object.keys(fresh.marketing));
+    expect(serialize(deserialize(serialize(state)))).toBe(serialize(state));
+  });
+
+  it.each(['v4-grid', 'v4-town'] as const)('closes the frozen %s save\'s open month to the dollar and plays on, reloaded or not', (name) => {
+    const play = (reload: boolean): GameState => {
+      let state = deserialize(v4Fixture(name));
+      const reports = state.finance.reports.length;
+      for (let i = 0; i < 4; i++) {
+        runDays(state, 23);
+        if (reload) state = deserialize(serialize(state));
+      }
+      expect(state.gameOver).toBeNull();
+      const closed = state.finance.reports.slice(reports);
+      expect(closed.length).toBeGreaterThanOrEqual(3);
+      expect(state.marketing.history.map((m) => m.channels.reduce((t, c) => t + c.spend, 0))).toEqual(
+        closed.map((r) => -(r.totals.marketing ?? 0) - (r.customers?.referralCredits ?? 0) - (r.customers?.campaignSpend ?? 0)),
+      );
+      return state;
+    };
+    expect(hashState(play(true))).toBe(hashState(play(false)));
+  });
+
+  it.each(['v1-grid', 'v1-town', 'v2-grid', 'v2-town', 'v3-grid', 'v3-town'] as const)('brings the frozen %s save to the mix too', (name) => {
+    const text = readFileSync(new URL(`./testing/${name}.save.json`, import.meta.url), 'utf8');
+    const state = deserialize(text);
+    expect(state.marketing.mix).toEqual(defaultMix(state.sales.marketingPerMonth));
+    expect(state.marketing.history).toEqual([]);
+    expect(state.rng.marketing).toBe(deriveSeed(state.seed, 'marketing'));
+    for (const street of state.customers.streets) expect(street.organic).toBe(street.awareness);
+    runDays(state, 40);
+    expect(deserialize(serialize(state))).toEqual(state);
+  });
+});
+
+/** The frozen town a few months on with every channel funded: history, wear, an open month with its results rolled. */
+function mixedGame(): Save {
+  const state = deserialize(v4Fixture('v4-grid'));
+  applyCommand(state, { type: 'setMarketingMix', mix: { hangers: 100, doorTeam: 200, mail: 100, social: 300, radio: 50, events: 250 } });
+  runDays(state, 100);
+  return JSON.parse(serialize(state));
+}
+
+describe('marketing mix fields', () => {
+  const base = mixedGame();
+  const withMix = (mutate: (save: Save) => void): string => {
+    const save: Save = structuredClone(base);
+    mutate(save);
+    return JSON.stringify(save);
+  };
+
+  it('load as saved', () => {
+    expect(base.marketing.history.length).toBeGreaterThan(1);
+    expect(base.marketing.month.outcomes).not.toBeNull();
+    expect(serialize(deserialize(JSON.stringify(base)))).toBe(JSON.stringify(base));
+  });
+
+  const cases: Array<[string, (save: Save) => void, RegExp]> = [
+    ['a missing marketing stream value', (s) => (s.rng.marketing = 1.5), /rng\.marketing should be an integer in 0\.\.4294967295/],
+    ['a marketing state that is a list', (s) => (s.marketing = []), /marketing should be an object|marketing\.mix/],
+    ['a mix without a channel', (s) => delete s.marketing.mix.radio, /marketing\.mix\.radio should be an integer/],
+    ['a mix with an unknown channel', (s) => (s.marketing.mix.billboards = 5), /marketing\.mix/],
+    ['a negative channel budget', (s) => (s.marketing.mix.mail = -5), /marketing\.mix\.mail should be an integer/],
+    ['a taste of nothing', (s) => (s.marketing.taste.mail = 0), /marketing\.taste\.mail should be an integer/],
+    ['more than full wear', (s) => (s.marketing.fatigue.social = 1_000_001), /marketing\.fatigue\.social should be an integer/],
+    ['a brand below nothing', (s) => (s.marketing.brand = -1), /marketing\.brand should be an integer/],
+    ['fractional dollar-days', (s) => (s.marketing.month.dollarDays.mail = 0.5), /marketing\.month\.dollarDays\.mail should be an integer/],
+    ['an unknown result this month', (s) => (s.marketing.month.outcomes.mail = 'miracle'), /marketing\.month\.outcomes\.mail should be one of "flop", "weak", "solid", "hit", got "miracle"/],
+    ['results for only some channels', (s) => delete s.marketing.month.outcomes.events, /marketing\.month\.outcomes\.events should be one of/],
+    ['a history that is not a list', (s) => (s.marketing.history = {}), /marketing\.history should be an array/],
+    ['a month 13', (s) => (s.marketing.history[0].month = 13), /marketing\.history\[0\]\.month should be an integer in 1\.\.12/],
+    ['a past month\'s unknown channel', (s) => (s.marketing.history[0].channels[0].channel = 'tv'), /marketing\.history\[0\]\.channels\[0\]\.channel should be one of/],
+    ['a channel twice in a month', (s) => s.marketing.history[0].channels.push(s.marketing.history[0].channels[0]), /marketing\.history\[0\]\.channels/],
+    ['negative signups', (s) => (s.marketing.history[0].channels[0].signupsMilli = -1), /signupsMilli should be an integer/],
+    ['a street that knows you better without marketing than with it', (s) => (s.customers.streets[0].organic = s.customers.streets[0].awareness + 1), /customers\.streets\[0\]\.organic should be an integer/],
+    ['a campaign with an unknown result', (s) => (s.customers.campaigns[0].outcome = 'legendary'), /customers\.campaigns\[0\]\.outcome should be one of/],
+  ];
+
+  it.each(cases)('reject %s', (_name, mutate, message) => {
+    expectSaveError(withMix(mutate), message);
+  });
+
+  it('reject or load a playable game for any single-field corruption', () => {
+    const paths: Array<Array<string | number>> = [];
+    const walk = (value: unknown, path: Array<string | number>): void => {
+      if (path[0] === 'marketing' && (path[1] !== 'history' || path.length < 3 || path[2] === 0)) paths.push(path);
+      if (Array.isArray(value)) value.forEach((v, i) => walk(v, [...path, i]));
+      else if (typeof value === 'object' && value !== null) for (const [key, v] of Object.entries(value)) walk(v, [...path, key]);
+    };
+    walk({ marketing: base.marketing }, []);
+    expect(paths.length).toBeGreaterThan(8 * CHANNEL_IDS.length);
+    const DELETE = Symbol('delete');
+    const failures: string[] = [];
+    for (const path of paths) {
+      for (const replacement of [DELETE, null, 'x', -1, 0, 1.5, true, {}, [], 1e9] as unknown[]) {
+        const save: Save = structuredClone(base);
+        const parent = path.slice(0, -1).reduce((node: Save, key) => node[key], save);
+        const key = path[path.length - 1] as string | number;
+        if (replacement === DELETE) delete parent[key];
+        else parent[key] = replacement;
+        const label = `${path.join('.')} = ${replacement === DELETE ? '<deleted>' : JSON.stringify(replacement)}`;
+        try {
+          const state = deserialize(JSON.stringify(save));
+          runDays(state, 35);
+          deserialize(serialize(state));
+        } catch (err) {
+          if (!(err instanceof SaveError)) failures.push(`${label}: threw ${String(err)}`);
         }
       }
     }

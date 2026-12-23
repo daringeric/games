@@ -24,6 +24,7 @@ import {
   INCUMBENT_PROMO_CHURN,
   INCUMBENT_PROMO_DISCOUNT,
   MARKETING_MAX_PER_MONTH,
+  MARKETING_SWITCH_MAX,
   MAX_SPLITTERS_PER_CABINET,
   REFERRAL_CREDIT,
   REFERRAL_WOM_MULTIPLIER,
@@ -75,9 +76,10 @@ import {
   SUPPORT_LEVEL_IDS,
   splittersCost,
 } from './customers';
+import { customerWorth } from './marketing';
 import { applyCommand, newGame, runDays, tick } from './game';
 import { getService, litSinceDays } from './network';
-import { withRng } from './rng';
+import { deriveSeed, withRng } from './rng';
 import { deserialize, hashState, serialize } from './save';
 import { cabinetPortCapacity, cabinetPortsUsed, closeDayAfter, closeSalesMonth, defaultPricing, segmentDeals, stepSales, subscriberUnits } from './sales';
 import { addLivePlant, makeGridCity, makeTestState } from './testing/fixtures';
@@ -123,7 +125,7 @@ function twoAreas(rngSales = 7): { state: GameState; a: CabinetId; b: CabinetId 
 
 /** Every lit street known to `share` of its households, lit today. */
 function aware(state: GameState, share = 1): void {
-  state.customers.streets = [...getService(state).litSegments].sort((a, b) => a - b).map((segment) => ({ segment, litDay: state.day, awareness: Math.round(share * AWARENESS_PPM) }));
+  state.customers.streets = [...getService(state).litSegments].sort((a, b) => a - b).map((segment) => ({ segment, litDay: state.day, awareness: Math.round(share * AWARENESS_PPM), organic: Math.round(share * AWARENESS_PPM) }));
 }
 
 /** The next day's customers and sales steps only (no close, no network or weather). */
@@ -268,13 +270,14 @@ describe('switching responds to the deal', () => {
     expect(cut).toBeGreaterThan(kept * 1.15);
   });
 
-  it('expects gap x awareness x SWITCH_BASE_PER_DAY x the deal x word of mouth x campaign x the promo\'s boost a day', () => {
-    const { state, cabinet } = litTown({ aware: 0.5 });
+  it('expects gap x awareness x SWITCH_BASE_PER_DAY x the deal x word of mouth x campaign x the promo\'s boost x marketing\'s a day', () => {
+    // No marketing first: with some, its own factor comes on top (the last check).
+    const { state, cabinet } = litTown({ aware: 0.5, marketing: 0 });
     const segment = state.customers.streets[0]!.segment;
     const rate = (contested = false) => switchingDay(state)(segment, cabinet, contested).rate;
     expect(rate()).toBeCloseTo(0.5 * SWITCH_BASE_PER_DAY, 15);
     // A campaign at full strength.
-    state.customers.campaigns = [{ cabinet, startDay: state.day, endDay: state.day + CAMPAIGN_DAYS + CAMPAIGN_FADE_DAYS, cooldownUntil: state.day + 400, cost: 0, units: 0 }];
+    state.customers.campaigns = [{ cabinet, startDay: state.day, endDay: state.day + CAMPAIGN_DAYS + CAMPAIGN_FADE_DAYS, cooldownUntil: state.day + 400, cost: 0, units: 0, outcome: 'solid' }];
     expect(campaignStrength(state.customers.campaigns[0]!, state.day)).toBe(1);
     expect(rate()).toBeCloseTo(0.5 * SWITCH_BASE_PER_DAY * campaignSwitchFactor(1), 15);
     expect(campaignSwitchFactor(1)).toBeGreaterThan(1);
@@ -295,16 +298,22 @@ describe('switching responds to the deal', () => {
     state.customers.referrals = true;
     expect(rate()).toBeCloseTo(0.5 * SWITCH_BASE_PER_DAY * womSwitchFactor(1, true), 15);
     expect(womSwitchFactor(1, true)).toBeCloseTo(1 + SWITCH_WOM_BOOST * REFERRAL_WOM_MULTIPLIER, 12);
+    // Marketing: faster among those who know you, by the channels' pull on the street.
+    expect(applyCommand(state, { type: 'setMarketing', perMonth: 500 }).ok).toBe(true);
+    const push = rate() / (0.5 * SWITCH_BASE_PER_DAY * womSwitchFactor(1, true));
+    expect(push).toBeGreaterThan(1);
+    expect(push).toBeLessThan(1 + 0.5 * MARKETING_SWITCH_MAX);
   });
 
   it('signs up in proportion to awareness', () => {
     let half = 0;
     let all = 0;
     for (const rngSales of [1, 2, 3, 4, 5, 6]) {
-      const a = litTown({ rngSales, aware: 0.5 });
-      const b = litTown({ rngSales, aware: 1 });
-      // Sales steps only: awareness stays where it was put.
-      for (let d = 0; d < 30; d++) {
+      // No marketing: its speed-up also grows with awareness.
+      const a = litTown({ rngSales, aware: 0.5, marketing: 0 });
+      const b = litTown({ rngSales, aware: 1, marketing: 0 });
+      // Sales steps only: awareness stays where it was put. (60 days, was 30: without marketing homes switch half as fast, so the count is as large.)
+      for (let d = 0; d < 60; d++) {
         for (const s of [a.state, b.state]) {
           s.day++;
           withRng(s, 'sales', (rng) => stepSales(s, rng));
@@ -353,7 +362,7 @@ describe('awareness', () => {
     state.day = 5;
     stepCustomers(state);
     const lit = [...getService(state).litSegments].sort((x, y) => x - y);
-    expect(state.customers.streets).toEqual(lit.map((segment) => ({ segment, litDay: 5, awareness: Math.round(AWARENESS_ON_LIT * AWARENESS_PPM) })));
+    expect(state.customers.streets).toEqual(lit.map((segment) => ({ segment, litDay: 5, awareness: Math.round(AWARENESS_ON_LIT * AWARENESS_PPM), organic: Math.round(AWARENESS_ON_LIT * AWARENESS_PPM) })));
     expect(awarenessOf(state, lit[0]!)).toBeCloseTo(AWARENESS_ON_LIT, 6);
     // Take cabinet B away: its streets go dark and leave the list.
     const bStreets = lit.filter((s) => getService(state).servingCabinet.get(s) === b);
@@ -741,7 +750,7 @@ describe('happiness', () => {
   });
 
   it('brings neighbors: a street\'s happy share speeds its switching up', () => {
-    const { state, cabinet } = litTown({ aware: 1 });
+    const { state, cabinet } = litTown({ aware: 1, marketing: 0 });
     state.customers.supportLevel = HAPPY_LEVEL;
     const segment = state.customers.streets[0]!.segment;
     const parcels = state.city.parcels.filter((p) => p.segment === segment);
@@ -900,6 +909,26 @@ describe('forecasts', () => {
     }
   });
 
+  it('expects no word of mouth from streets without a customer yet: a new town\'s forecast is right on average, not a fifth high', () => {
+    for (const seed of [1, 99]) {
+      const state = bigTown(seed);
+      runDays(state, 31);
+      const quote = quoteMarketing(state, state.sales.marketingPerMonth);
+      const text = serialize(state);
+      let actual = 0;
+      const replicates = 4;
+      for (let r = 0; r < replicates; r++) {
+        const copy = deserialize(text);
+        copy.rng.sales = deriveSeed(r, 'sales');
+        copy.rng.marketing = deriveSeed(r, 'marketing');
+        runDays(copy, Math.round((CUSTOMER_QUOTE_MONTHS * 365) / 12));
+        actual += (copy.sales.connectsTotal - state.sales.connectsTotal) / CUSTOMER_QUOTE_MONTHS / replicates;
+      }
+      expect(quote.signupsPerMonth / actual, `seed ${seed}: ${quote.signupsPerMonth} vs ${actual}`).toBeGreaterThan(0.9);
+      expect(quote.signupsPerMonth / actual, `seed ${seed}: ${quote.signupsPerMonth} vs ${actual}`).toBeLessThan(1.1);
+    }
+  });
+
   it('does not stop at today\'s free ports: it lets signups take the splitters a player adds as a cabinet fills, and the quotes charge for them', () => {
     // One splitter (32 ports) for 128 homes that all know you: today's free ports hold a fraction of a year's signups.
     const { state, cabinet } = litTown({ splitters: 1, aware: 1 });
@@ -929,10 +958,11 @@ describe('forecasts', () => {
     const q = quoteCampaign(fresh.state, fresh.cabinet);
     expect(q.extraSignups).toBeGreaterThan(0);
     expect(q.costPerCustomer).toBe(Math.round((q.cost + q.splitterCost) / q.extraSignups));
-    expect(q.pays).toBe(q.valueGained > q.cost + q.splitterCost);
+    expect(q.pays).toBe(q.costPerCustomer! <= customerWorth(fresh.state));
   });
 
-  it('says what more marketing buys: more where few know you, nothing where everybody does', () => {
+  // The marketing mix: this said "nothing where everybody does"; marketing now speeds up switching too, so it works in a town that knows you (less than where few do).
+  it('says what more marketing buys: more where few know you, less where everybody does', () => {
     const fresh = litTown({ marketing: 0 }).state;
     step(fresh, 1);
     const q = quoteMarketing(fresh, 2_000);
@@ -942,7 +972,8 @@ describe('forecasts', () => {
     expect(quoteMarketing(fresh, 4_000).extraPerMonth).toBeLessThan(2 * q.extraPerMonth);
     expect(quoteMarketing(fresh, 0)).toMatchObject({ extraPerMonth: 0, costPerCustomer: null });
     const known = litTown({ aware: 1 }).state;
-    expect(quoteMarketing(known, 2_000).extraPerMonth).toBeLessThan(0.01);
+    expect(quoteMarketing(known, 2_000).extraPerMonth).toBeGreaterThan(0);
+    expect(quoteMarketing(known, 2_000).extraPerMonth).toBeLessThan(q.extraPerMonth);
     expect(quoteMarketing(known, MARKETING_MAX_PER_MONTH + 1).ok).toBe(false);
   });
 

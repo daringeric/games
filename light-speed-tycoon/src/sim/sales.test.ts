@@ -157,7 +157,7 @@ function litTown(opts: { city?: City; rngSales?: number; splitters?: number; mar
 
 /** Round 4c/4d: every lit street known to everybody (CustomersState.streets at AWARENESS_PPM, lit today). */
 function fullyAware(state: GameState): void {
-  state.customers.streets = [...getService(state).litSegments].sort((a, b) => a - b).map((segment) => ({ segment, litDay: state.day, awareness: AWARENESS_PPM }));
+  state.customers.streets = [...getService(state).litSegments].sort((a, b) => a - b).map((segment) => ({ segment, litDay: state.day, awareness: AWARENESS_PPM, organic: AWARENESS_PPM }));
 }
 
 /** Advance to the next day and run only the customers and sales steps (no month close, no network progress, no weather). */
@@ -2127,8 +2127,9 @@ describe('quotePromo', () => {
     return state;
   }
 
+  // No marketing here: a budget heavy for this small town (the default is $2.60 a home) signs most of them up by itself, so a promo mostly discounts them.
   it('pays in a freshly lit town, where many households are waiting, and says so', () => {
-    const { state } = litTown();
+    const { state } = litTown({ marketing: 0 });
     const before = JSON.stringify(state);
     const q = quotePromo(state, { ...SUGGESTED_PROMO });
     expect(JSON.stringify(state)).toBe(before);
@@ -2162,7 +2163,7 @@ describe('quotePromo', () => {
     expect(q.extraSignups).toBeLessThan(fresh.extraSignups);
     expect(q.valueGained).toBeLessThan(fresh.valueGained);
     // Round 4c (spec C): the offer the panel starts at pays in the fresh town and not in the mature one.
-    expect(quotePromo(litTown().state, { ...SUGGESTED_PROMO }).pays).toBe(true);
+    expect(quotePromo(litTown({ marketing: 0 }).state, { ...SUGGESTED_PROMO }).pays).toBe(true);
     const settled = quotePromo(state, { ...SUGGESTED_PROMO });
     expect(settled.pays).toBe(false);
     expect(settled.advice.startsWith(`Doesn't pay now: your streets were lit over ${PROMO_BOOST_YOUNG_MONTHS === 12 ? 'a year' : `${PROMO_BOOST_YOUNG_MONTHS} months`} ago`), settled.advice).toBe(true);
