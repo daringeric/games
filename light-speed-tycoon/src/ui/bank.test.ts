@@ -9,7 +9,9 @@
 // dedupe, minimum, none when nothing is safe or borrowing is impossible),
 // the borrow, draw, repay and prepay previews (over and near a limit, by
 // stage), the loan rows, the slip ladder, the frozen line's sweep and
-// countdown, and no jargon on the first view.
+// countdown, no jargon on the first view, and the pictures: where the gauge's
+// pointer stands and goes, what is owed as one bar, the next payment, and the
+// few words each sentence is shown as (its flag), never without its sentence.
 
 import { describe, expect, it } from 'vitest';
 import {
@@ -56,48 +58,64 @@ import {
   bankFigures,
   bankHeader,
   borrowBlocked,
+  borrowBlockedFlag,
   borrowChips,
+  borrowOutcome,
   borrowPreview,
   closeDayAfter,
   coverageCheck,
   cppLine,
+  creditBlockedFlag,
   creditView,
   cureAction,
   cureAdvice,
+  cureFlag,
   debtCheck,
   defaultTermAmount,
+  drawOutcome,
   drawPreview,
   drawPresets,
+  effectFlag,
   effectWords,
+  frozenFlags,
   frozenView,
+  healthSay,
   healthView,
   inFirstMonth,
   isBankNotice,
   loanRow,
   messagesLabel,
   nextCloseDay,
+  nextPaymentView,
   overLimitConsequence,
+  oweView,
   parseAmount,
   paymentWarning,
   perDollar,
   plainRate,
   prefillLine,
   prefillTermAmount,
+  prepayOutcome,
   prepayPreview,
+  problemFlag,
   rateRows,
   recoveringLine,
+  refusalNews,
+  repayOutcome,
   repayPresets,
   repayPreview,
   repricedLines,
   safeAmountLine,
+  slipGlance,
   slipLadder,
-  slipOpenByDefault,
   stepBackLine,
   termDetailLines,
   trimNumber,
   yearsOfProfit,
 } from './bankPanel';
+import { GAUGE_STEPS, gaugePoint, healthPoint, pointAfter } from './bankGlance';
 import { formatBpsDelta, formatMoney, plural } from './format';
+import type { Flag } from './glance';
 import { CALLED_WORD, HEALTH_WORD, stepBackText } from './health';
 
 /** Words that may appear only inside a disclosure, next to their plain meaning. */
@@ -714,11 +732,6 @@ describe('what happens if I slip?', () => {
     for (const s of ladder) expect(s.text).not.toMatch(JARGON);
   });
 
-  it('opens by itself whenever the health is not Good', () => {
-    expect(slipOpenByDefault('good')).toBe(false);
-    for (const level of ['watch', 'warning', 'penalty', 'frozen'] as const) expect(slipOpenByDefault(level)).toBe(true);
-  });
-
   it('says the missed-payment rule and how to step back, with the progress', () => {
     expect(MISSED_PAYMENT_RULE).toBe("If you can't make a payment, borrowing stops at once and you pay a late fee.");
     expect(stepBackLine('compliant', 0)).toBe(`${COVENANT_CURE_CLOSES} ${stepBackText().slice(String(COVENANT_CURE_CLOSES).length + 1)}`);
@@ -783,5 +796,220 @@ describe('effect words', () => {
     expect(effectWords('warning', OVER, NEAR)).toEqual({ tone: 'warn', text: "you'd pass both checks again, but close to a limit" });
     expect(effectWords('frozen', OVER, NONE).text).toBe("you'd owe nothing, and the bank clears everything at the next month close");
     expect(overLimitConsequence('frozen')).toBe('the bank would stop lending at the next month close');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The pictures
+// ---------------------------------------------------------------------------
+
+const wordCount = (text: string) => text.split(/\s+/).filter(Boolean).length;
+/** Every flag: at most four words (an arrow is a sign, not a word), a plain one, and its whole sentence behind the tap. */
+function expectFlag(f: Flag | null): Flag {
+  expect(f).not.toBeNull();
+  expect(wordCount(f!.text.replace(/→/g, ''))).toBeLessThanOrEqual(4);
+  expect(f!.text).not.toMatch(JARGON);
+  expect(f!.text).not.toMatch(/—/);
+  expect(f!.detail?.length ?? 0).toBeGreaterThan(f!.text.length);
+  return f!;
+}
+
+describe('the gauge', () => {
+  const step = (at: number) => Math.floor(at * GAUGE_STEPS.length);
+
+  it('points inside the step the health word names, at every level', () => {
+    for (const level of GAUGE_STEPS) {
+      for (const m of [NONE, SAFE, NEAR, OVER]) {
+        const point = gaugePoint(level, m);
+        expect(point.level).toBe(level);
+        expect(step(point.at)).toBe(GAUGE_STEPS.indexOf(level));
+      }
+    }
+  });
+
+  it('moves toward Watch as the debt grows, and starts at the near end with none', () => {
+    const at = [0, 50_000, 200_000, 400_000].map((debt) => gaugePoint('good', metrics(debt)).at);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(new Set(at).size).toBe(at.length);
+    // The nearer limit counts: the same debt with heavier payments stands closer to Watch.
+    expect(gaugePoint('good', metrics(200_000, 100_000, 70_000)).at).toBeGreaterThan(gaugePoint('good', metrics(200_000, 100_000, 30_000)).at);
+    // Debt with no profit to measure it by: as far as the step goes, never NaN.
+    expect(gaugePoint('watch', metrics(200_000, 0, 30_000)).at).toBeCloseTo(gaugePoint('watch', OVER).at);
+  });
+
+  it('stands at the far end once the loans are called', () => {
+    const called = healthPoint(health('frozen', { called: true, metrics: OVER }));
+    expect(called.level).toBe('frozen');
+    expect(called.at).toBeGreaterThan(healthPoint(health('frozen', { metrics: OVER })).at);
+  });
+
+  it('previews where the bank would put it: over a limit, the step the next close brings', () => {
+    expect(pointAfter('compliant', SAFE).level).toBe('good');
+    expect(pointAfter('compliant', NEAR).level).toBe('watch');
+    expect(pointAfter('compliant', OVER).level).toBe('warning');
+    expect(pointAfter('warning', OVER).level).toBe('penalty');
+    expect(pointAfter('penalty', OVER).level).toBe('frozen');
+    expect(pointAfter('warning', NONE).level).toBe('good');
+  });
+});
+
+describe('the first view in pictures', () => {
+  it('gives Sterling at most five plain words for every health', () => {
+    const said = [
+      health('good'),
+      health('good', { noDebt: true, metrics: NONE }),
+      health('watch', { nearLimit: true, metrics: NEAR }),
+      health('watch', { failingNow: true, metrics: OVER }),
+      health('warning', { metrics: OVER }),
+      health('penalty', { metrics: OVER }),
+      health('frozen', { metrics: OVER }),
+      health('frozen', { metrics: OVER, closesUntilCalled: 0 }),
+      health('frozen', { metrics: OVER, called: true }),
+    ].map(healthSay);
+    expect(new Set(said).size).toBe(said.length);
+    for (const text of said) {
+      expect(wordCount(text)).toBeLessThanOrEqual(5);
+      expect(text).not.toMatch(JARGON);
+    }
+    expect(healthSay(health('penalty'))).toContain(plainRate(PENALTY_STEP_UP_BPS));
+  });
+
+  it('draws what is owed as one bar: each loan, then the emergency cash', () => {
+    const state = makeTradingState(30_000);
+    expect(oweView(state)).toMatchObject({ total: 0, parts: [], label: 'You owe nothing' });
+    state.debt.loans = [makeLoan({ id: 1, balance: 60_000 }), makeLoan({ id: 2, balance: 30_000 })];
+    state.debt.credit.balance = 10_000;
+    const view = oweView(state);
+    expect(view).toMatchObject({ total: 100_000, loans: 90_000, credit: 10_000 });
+    expect(view.parts.map((p) => [p.kind, p.share])).toEqual([
+      ['loan', 0.6],
+      ['loan', 0.3],
+      ['credit', 0.1],
+    ]);
+    expect(view.parts[1]!.label).toBe(`Loan 2: ${formatMoney(30_000)}`);
+  });
+
+  it('shows the next payment and whether the cash covers it, with the shortfall when it does not', () => {
+    expect(nextPaymentView(0, 5_000, LATER)).toBeNull();
+    expect(nextPaymentView(3_120, 5_000, LATER)).toMatchObject({ amount: formatMoney(3_120), when: 'Oct 1', covered: true, short: '' });
+    expect(nextPaymentView(3_120, 2_000, LATER)).toMatchObject({ covered: false, short: `${formatMoney(1_120)} short`, label: paymentWarning(3_120, 2_000, LATER) });
+    // Overdrawn by then: short by the whole payment, not by more than it.
+    expect(nextPaymentView(3_120, -9_000, LATER)!.short).toBe(`${formatMoney(3_120)} short`);
+  });
+});
+
+describe('a few words for every sentence', () => {
+  it('says what a loan does to the health, as the preview does', () => {
+    const cases: [Parameters<typeof effectFlag>[0], CovenantMetrics, CovenantMetrics, string, Flag['tone']][] = [
+      ['compliant', SAFE, SAFE, 'Still Good', 'good'],
+      ['compliant', NEAR, SAFE, 'Back to Good', 'good'],
+      ['compliant', SAFE, NEAR, 'Close to the limit', 'warn'],
+      ['compliant', SAFE, OVER, 'Warning next month', 'bad'],
+      ['warning', OVER, OVER, 'Higher interest next month', 'bad'],
+      ['penalty', OVER, OVER, HEALTH_WORD.frozen, 'bad'],
+      ['warning', OVER, SAFE, 'Back inside the limits', 'good'],
+      ['warning', SAFE, SAFE, 'Still inside the limits', 'good'],
+      ['compliant', SAFE, NONE, "You'd owe nothing", 'good'],
+    ];
+    const toneOf = { ok: 'good', warn: 'warn', danger: 'bad' } as const;
+    for (const [stage, before, after, text, tone] of cases) {
+      const words = effectWords(stage, before, after);
+      const f = expectFlag(effectFlag(stage, before, after, `If you borrow $1: ${words.text}.`));
+      expect(f).toMatchObject({ text, tone });
+      expect(tone).toBe(toneOf[words.tone]);
+    }
+  });
+
+  it('draws borrowing: the pointer, the cash and the payment, before and after', () => {
+    const quote = termQuote();
+    const out = borrowOutcome(quote, health('good'), 'compliant', 100_000)!;
+    expect(expectFlag(out.flag).detail).toBe(borrowPreview(quote, 'compliant')!.text);
+    expect(out.change).toMatchObject({ cash: { before: 100_000, after: quote.cashAfter }, facts: [{ value: `${formatMoney(quote.payment)}/mo` }] });
+    expect(out.change!.to.at).toBeGreaterThan(out.change!.from.at);
+    expect(borrowOutcome(termQuote({ ok: false, maxAmount: 0 }), health('frozen'), 'frozen', 0)).toBeNull();
+  });
+
+  it('shows an amount that cannot be used as its problem alone, naming the limit it broke', () => {
+    const state = makeTradingState(40_000, 20_000);
+    state.finance.cash = 30_000;
+    state.debt.credit.balance = 20_000;
+    state.debt.loans = [makeLoan({ id: 1, balance: 40_000 })];
+    const h = bankHealth(state);
+    const line = creditOffer(state);
+    const max = termCapacity(state);
+    const { cash } = state.finance;
+    const cases: [ReturnType<typeof borrowOutcome>, string][] = [
+      [borrowOutcome(quoteTermLoan(state, Number.NaN, 5), h, 'compliant', cash), 'Whole dollars only'],
+      [borrowOutcome(quoteTermLoan(state, TERM_LOAN_MIN - 1, 5), h, 'compliant', cash), `At least ${formatMoney(TERM_LOAN_MIN)}`],
+      [borrowOutcome(quoteTermLoan(state, max + 1, 5), h, 'compliant', cash), `At most ${formatMoney(max)}`],
+      [drawOutcome(quoteDraw(state, line.available + 1), h, 'compliant', line.available, cash), `At most ${formatMoney(line.available)}`],
+      [repayOutcome(quoteRepay(state, 20_001), h, 'compliant', line, cash), `At most ${formatMoney(20_000)}`],
+      [prepayOutcome(quotePrepay(state, 1, 40_001), h, 'compliant', state.debt.loans[0]!, cash), `At most ${formatMoney(40_000)}`],
+      [prepayOutcome(quotePrepay(state, 1, 40_000), h, 'compliant', state.debt.loans[0]!, cash), 'Not enough cash'],
+    ];
+    for (const [out, text] of cases) {
+      expect(out!.change).toBeNull();
+      expect(expectFlag(out!.flag).text).toBe(text);
+    }
+    expect(expectFlag(problemFlag('Something the bank has not said before.')).text).toBe('Not possible now');
+  });
+
+  it('draws paying back: less cash, a pointer that moves toward Good, and a loan’s smaller payment', () => {
+    const state = makeTradingState(40_000, 20_000);
+    state.finance.cash = 200_000;
+    state.debt.credit.balance = 20_000;
+    state.debt.loans = [makeLoan({ id: 1, balance: 40_000 })];
+    const h = bankHealth(state);
+    const back = repayOutcome(quoteRepay(state, 10_000), h, 'compliant', creditOffer(state), 200_000).change!;
+    expect(back.cash).toEqual({ before: 200_000, after: 190_000 });
+    expect(back.to.at).toBeLessThan(back.from.at);
+    const early = quotePrepay(state, 1, 10_000);
+    const part = prepayOutcome(early, h, 'compliant', state.debt.loans[0]!, 200_000).change!;
+    expect(part.cash.after).toBe(200_000 - early.total);
+    expect(part.facts[0]!.value).toBe(`${formatMoney(state.debt.loans[0]!.payment)} → ${formatMoney(early.paymentAfter)}/mo`);
+  });
+
+  it('flags the cure, the way back, why nothing can be borrowed, and what the bank is doing', () => {
+    const cure = (kind: CureOption['kind']): CureOption => ({ kind, loan: 1, amount: 42_000, after: SAFE, cashAfter: 80_000, text: '' });
+    for (const kind of ['repayCredit', 'prepayLoan', 'repayAll', 'grow'] as const) {
+      expect(expectFlag(cureFlag(cure(kind), false, '', 0)).detail).toBe(cureAdvice(cure(kind)));
+    }
+    const recovering = recoveringLine('warning', 1, true, 50_000);
+    expect(expectFlag(cureFlag(null, false, recovering, 1)).text).toBe(`1/${COVENANT_CURE_CLOSES} good months`);
+    expect(cureFlag(null, false, '', 0)).toBeNull();
+
+    expect(borrowBlockedFlag(50_000, health('good'))).toBeNull();
+    for (const h of [health('frozen'), health('frozen', { called: true }), health('good', { metrics: { ...SAFE, arr: 0 } }), health('good')]) {
+      expect(expectFlag(borrowBlockedFlag(0, h)).detail).toBe(borrowBlocked(0, h));
+    }
+    for (const [h, o] of [
+      [health('frozen'), offer({ frozen: true, available: 0 })],
+      [health('good'), offer({ limit: 0, available: 0 })],
+      [health('good'), offer({ balance: 60_000, available: 0 })],
+    ] as const) {
+      const view = creditView(o, h);
+      expect(expectFlag(creditBlockedFlag(view, h, o)).detail).toBe(view.why);
+    }
+    expect(creditBlockedFlag(creditView(offer(), health('good')), health('good'), offer())).toBeNull();
+
+    const base = { lastSweep: null, nextSweep: 4_200, closesUntilCall: 4, called: null, day: LATER, owed: 150_000, frozen: true };
+    const frozen = frozenFlags(frozenView(base)!, base);
+    expect(expectFlag(frozen.sweep!).text).toContain(formatMoney(4_200));
+    expect(expectFlag(frozen.countdown!).text).toBe('4 months left');
+    const calledInfo = { ...base, called: [50_000, 50_000, 50_000] };
+    const called = frozenFlags(frozenView(calledInfo)!, calledInfo);
+    expect(expectFlag(called.called!)).toMatchObject({ text: 'Due over 3 months', tone: 'bad' });
+    expect(expectFlag(called.end!).text).toMatch(/game over/);
+
+    for (const s of slipLadder(health('warning'))) expect(wordCount(slipGlance(s.key).short)).toBeLessThanOrEqual(5);
+  });
+
+  it('tells a refusal in at most five words, through Sterling', () => {
+    for (const reason of ['Not enough cash: need $5,000, have $1,200', 'The bank has frozen your credit until you pass the covenant tests again.']) {
+      const news = refusalNews(reason);
+      expect(news.who).toBe('banker');
+      expect(wordCount(news.text)).toBeLessThanOrEqual(5);
+    }
+    expect(refusalNews('Not enough cash: need $5,000, have $1,200').text).toBe(`${formatMoney(3_800)} short`);
   });
 });
