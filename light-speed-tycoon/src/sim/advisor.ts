@@ -636,6 +636,13 @@ export const ADVICE_KEY_MAX_LENGTH = 64;
 export const ADVISOR_MEMORY_MAX = 32;
 /** Most keys one noteAdviceShown may carry. */
 export const ADVICE_SHOWN_MAX = 16;
+/**
+ * Keys that can be put off without the advisor suggesting them today: what
+ * the characters under the top bar say on their own (`say:...`,
+ * src/ui/suggestions.ts), and an area push Belle suggests where the advisor
+ * would pick another area.
+ */
+const OWN_KEYS = /^(say:|growCustomers:campaign:)/;
 
 /** The advisor of a new game (and of saves from before round 4b): nothing snoozed, nothing shown. */
 export function newAdvisorState(): AdvisorState {
@@ -678,15 +685,16 @@ export function repeatOf(state: GameState, key: string): number {
  * shows again at once). Replaces any snooze on the key; drops ended
  * snoozes; keeps at most ADVISOR_MEMORY_MAX, always this one (the
  * soonest-ending of the others go first), ascending key. Free: { ok: true, cost: 0 }. Rejects (state untouched) a key
- * that is not isAdviceKey or not a current suggestion.
+ * that is not isAdviceKey, or neither a current suggestion nor one of OWN_KEYS.
  */
 export function snoozeAdvice(state: GameState, key: string): CommandResult {
   if (!isAdviceKey(key)) return { ok: false, reason: `Not a suggestion key: ${JSON.stringify(key)}` };
   // What advise() shows (a rule may show its next subject past a snoozed one), else what fires, snoozed or not.
   const plan = planAll(state).plans.find((p) => p.advice.key === key) ?? planAll(state, true).plans.find((p) => p.advice.key === key);
-  if (!plan) return { ok: false, reason: 'That suggestion no longer applies' };
-  const months = plan.advice.severity === 'urgent' ? ADVICE_SNOOZE_URGENT_MONTHS : ADVICE_SNOOZE_MONTHS;
-  const snooze: AdviceSnooze = { key, untilDay: closeDayAfter(state.day, Math.max(1, months)), severity: plan.advice.severity };
+  if (!plan && !OWN_KEYS.test(key)) return { ok: false, reason: 'That suggestion no longer applies' };
+  const severity = plan?.advice.severity ?? 'tip';
+  const months = severity === 'urgent' ? ADVICE_SNOOZE_URGENT_MONTHS : ADVICE_SNOOZE_MONTHS;
+  const snooze: AdviceSnooze = { key, untilDay: closeDayAfter(state.day, Math.max(1, months)), severity };
   // The new snooze is always kept: when the memory is full, the soonest-ending of the others go.
   let others = state.advisor.snoozes.filter((s) => s.key !== key && s.untilDay > state.day);
   if (others.length > ADVISOR_MEMORY_MAX - 1) {
@@ -2600,14 +2608,13 @@ function rampShares(state: GameState, passings: number, months: number): number[
   const days = Math.max(0, Math.round(months * DAYS_PER_MONTH));
   const promo = state.sales.promo;
   const pulls = expectedPulls(state, undefined, passings);
-  const target = stateTakeRate(state, 'home');
   const deal = dealFactor(state.sales.pricing, 'home', INCUMBENT_PRICE, promo);
   const boost = promoSignupFactor(promo);
   let awareness = AWARENESS_ON_LIT;
   let open = 1;
   const shares = [0];
   for (let d = 0; d < days; d++) {
-    const pull = streetPull(pulls, { age: d, take: target * (1 - open), happyShare: 0 });
+    const pull = streetPull(pulls, { age: d, happyShare: 0 });
     open *= 1 - switchRate(awareness, deal, 1, 1, d < PROMO_BOOST_YOUNG_DAYS ? boost : 1, marketingSwitchFactor(pull, awareness));
     awareness += (1 - awareness) * Math.min(1, awarenessGainPerDay(marketingAwarenessPerDay(pull, 1), 0, 0, false));
     shares.push(1 - open);
@@ -2893,6 +2900,15 @@ function shrinksBurn(state: GameState, r: Readings, plan: BuildOutPlan & { lit?:
 }
 
 /**
+ * A retention offer cut some customers' bills lately (a promo of cable's the
+ * player answered), and the closed months the bank averages do not all show it
+ * yet: earnings look better than they are, so nothing suggests a loan on them.
+ */
+export function discountUnseen(state: GameState): boolean {
+  return state.sales.incumbentPromos.some((p) => p.answered && state.day < p.endDay && state.day - p.startDay < ARR_TRAILING_MONTHS * DAYS_PER_MONTH);
+}
+
+/**
  * The build expand (or, on a new company with no cabinet, firstBuild)
  * suggests, or null. Only when compliant (stage and today's figures, loans
  * not called) with both covenants at least COVENANT_RISK_MARGIN inside their
@@ -2909,7 +2925,7 @@ function shrinksBurn(state: GameState, r: Readings, plan: BuildOutPlan & { lit?:
  * EXPAND_INSTALL_MONTHS (expectedAreaInstalls); it is paid from cash, or
  * with a covenant-safe term loan (expandFunding: within maxSafeTermLoan at
  * EXPAND_COVENANT_HEADROOM, none once an earlier suggestion borrowed or
- * said not to). Round 4c/4d (spec B): the corners come from rankedCorners
+ * said not to, nor while discountUnseen). Round 4c/4d (spec B): the corners come from rankedCorners
  * (every candidate, those the cash and the largest safe loan could pay for
  * first); past any corner the player snoozed, at least EXPAND_CANDIDATES_MAX
  * are priced (coverage.buildOutPlan), then more until one the cash covers
@@ -2942,7 +2958,7 @@ function chooseBuild(state: GameState, r: Readings, thin = false): BuildChoice |
   const cash = state.finance.cash - r.claims.spend;
   if (cash < base) return null;
   const years = longestTerm();
-  const safeLoan = r.claims.borrowed || r.claims.holdBorrowing ? 0 : maxSafeTermLoan(state, years, EXPAND_COVENANT_HEADROOM);
+  const safeLoan = r.claims.borrowed || r.claims.holdBorrowing || discountUnseen(state) ? 0 : maxSafeTermLoan(state, years, EXPAND_COVENANT_HEADROOM);
   const passingsToday = r.service().passings;
   const severity = severityOf(first ? ADVICE_PRIORITY.firstBuild : ADVICE_PRIORITY.expandCash);
   const keyOf = (node: NodeId) => (first ? ADVICE_KEYS.firstBuild(node) : ADVICE_KEYS.expand(node));
@@ -3306,9 +3322,10 @@ function growthWith(state: GameState, r: Readings, all = false): Growth {
     (now.totalDebt === 0 && now.annualDebtService === 0) || covenantsWithin(covenantMetrics(state, { addDebt: 0, addAnnualDebtService: 0, addAnnualOperatingCashFlow: -annualCut }), EXPAND_COVENANT_HEADROOM);
   const levers: GrowthOption[] = [];
   const lit = r.service().passings > 0;
+  const { orders } = state.marketing;
   if (lit && roomy && (all || underSigned(r.signed()))) {
-    // A neighborhood campaign where the most households have not signed up.
-    const areas = customerAreas(state)
+    // An area push where the most households have not signed up, unless Belle starts them or the player wants none.
+    const areas = (orders.pushes === 'ask' ? customerAreas(state) : [])
       .filter((a) => a.passings > a.subscribed && (a.campaign === null || state.day >= a.campaign.cooldownUntil))
       .sort((a, b) => b.passings - b.subscribed - (a.passings - a.subscribed) || a.cabinet - b.cabinet)
       .slice(0, CAMPAIGN_QUOTES_MAX);
@@ -3325,10 +3342,10 @@ function growthWith(state: GameState, r: Readings, all = false): Growth {
       }
     }
     if (campaign) levers.push(campaign);
-    // One marketing step more.
+    // One marketing step more (Belle only asks once she spends all she may).
     const m = state.sales.marketingPerMonth;
     const next = Math.min(MARKETING_MAX_PER_MONTH, m + MARKETING_STEP);
-    if (next > m && covers(EXPAND_RESERVE_MONTHS * (next - m)) && keepsCovenants(12 * (next - m))) {
+    if (next > m && (!orders.runs || m === orders.budget) && covers(EXPAND_RESERVE_MONTHS * (next - m)) && keepsCovenants(12 * (next - m))) {
       const up = forecastCustomers(state, { marketingPerMonth: next });
       const customers = Math.max(0, up.signups - forecast.signups);
       const cost = (next - m) * months + Math.max(0, splittersCost(state, up.splitters) - splittersCost(state, forecast.splitters));
@@ -3361,10 +3378,10 @@ function growthWith(state: GameState, r: Readings, all = false): Growth {
   const options = [...levers, ...(build ? [build] : [])].sort(
     (a, b) => (a.costPerCustomer ?? Number.POSITIVE_INFINITY) - (b.costPerCustomer ?? Number.POSITIVE_INFINITY) || order[a.lever] - order[b.lever],
   );
-  // The last marketing step: worth cutting when what it saves per customer it loses is well past the payback a raise needs.
+  // The last marketing step (Belle cuts her own): worth cutting when what it saves per customer it loses is well past the payback a raise needs.
   let trim: Growth['trim'] = null;
   const m = state.sales.marketingPerMonth;
-  if (lit && m > 0 && !levers.some((o) => o.lever === 'marketing')) {
+  if (lit && m > 0 && !orders.runs && !levers.some((o) => o.lever === 'marketing')) {
     const to = Math.max(0, m - MARKETING_STEP);
     const down = forecastCustomers(state, { marketingPerMonth: to });
     const lost = Math.max(0, forecast.signups - down.signups);
@@ -3393,14 +3410,14 @@ function aboutHomes(customers: number): string {
   return n >= 1 ? `about ${count(n, 'home', 'homes')}` : 'less than one home';
 }
 
-/** What a growth option is, for the detail: "A campaign at Elm St & 4th would sign about 20 homes for $1,500 ($75 each)". */
+/** What a growth option is, for the detail: "An area push at Elm St & 4th would sign about 20 homes for $1,500 ($75 each)". */
 function optionPhrase(state: GameState, option: GrowthOption): string {
   const each = option.costPerCustomer === null ? '' : ` (${money(option.costPerCustomer)} each)`;
   switch (option.lever) {
     case 'campaign': {
       const cabinet = state.network.cabinets.find((c) => c.id === option.cabinet);
       const place = cabinet ? cornerName(state.city, cabinet.node) : 'one of your areas';
-      return `a neighborhood campaign at ${place} would sign ${aboutHomes(option.customers)} for ${money(option.cost)}${each}`;
+      return `an area push at ${place} would sign ${aboutHomes(option.customers)} for ${money(option.cost)}${each}`;
     }
     case 'marketing':
       return `${money(Math.round(option.cost / CUSTOMER_QUOTE_MONTHS))} a month more marketing would sign ${aboutHomes(option.customers)} more in ${CUSTOMER_QUOTE_MONTHS} months for ${money(option.cost)}${each}`;
@@ -3418,10 +3435,10 @@ function optionPhrase(state: GameState, option: GrowthOption): string {
  * closed months only, nothing hidden), when moving all the poor one's money
  * there, or else half of it, signs at least GROW_MIN_CUSTOMERS more over
  * CUSTOMER_QUOTE_MONTHS as customers.quoteMarketingMix sees it. Null
- * otherwise, or while snoozed. Open Marketing.
+ * otherwise, while Belle runs marketing, or while snoozed. Open Marketing.
  */
 function mixMove(state: GameState, r: Readings): AdvicePlan | null {
-  if (state.sales.marketingPerMonth <= 0) return null;
+  if (state.sales.marketingPerMonth <= 0 || state.marketing.orders.runs) return null;
   const rows = marketingReport(state).channels.filter((c) => c.spend > 0 && c.average !== null);
   const poor = rows.filter((c) => c.verdict === 'poor').sort((a, b) => b.spend - a.spend)[0];
   const good = rows.filter((c) => c.verdict === 'great' || c.verdict === 'good').sort((a, b) => (a.average?.costPerCustomer ?? 0) - (b.average?.costPerCustomer ?? 0))[0];
@@ -3505,8 +3522,8 @@ function growCustomersRule(state: GameState, r: Readings): AdvicePlan | null {
     if (best.lever === 'campaign') {
       const cabinet = state.network.cabinets.find((c) => c.id === best.cabinet);
       const place = cabinet ? cornerName(state.city, cabinet.node) : 'your streets';
-      title = [`Run a campaign at ${place}`, `Run a campaign at ${firstStreet(place)}`, 'Run a neighborhood campaign'];
-      why = [`${lead}: a campaign here signs ${n} for ${money(best.cost)}.`, `A campaign here signs ${n} for ${money(best.cost)}.`];
+      title = [`Start an area push at ${place}`, `Area push at ${place}`, `Start an area push at ${firstStreet(place)}`, 'Start an area push'];
+      why = [`${lead}: going door to door here signs ${n} for ${money(best.cost)}.`, `Going door to door here signs ${n} for ${money(best.cost)}.`];
       if (cabinet) action = { kind: 'focusCabinet', cabinet: cabinet.id };
       key = ADVICE_KEYS.growCustomers('campaign', best.cabinet ?? 0);
       spend = best.cost;

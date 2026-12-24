@@ -70,6 +70,7 @@ import {
   buildBriefing,
   buildTrough,
   closeDayOf,
+  discountUnseen,
   COVENANT_RISK_MARGIN,
   SUGGESTED_BORROWING_HEADROOM,
   EXPAND_CANDIDATES_MAX,
@@ -1593,6 +1594,25 @@ describe('expand', () => {
     expect(covenantsWithin(covenantMetrics(after), EXPAND_COVENANT_HEADROOM)).toBe(true);
   });
 
+  it('waits with a loan until the months closed show what a discount against cable costs', () => {
+    const state = growing();
+    const first = plan(state, 'expand');
+    state.finance.reports = makeTradingState(60_000, 20_000).finance.reports;
+    state.finance.cash = first.keep + Math.round(first.spend / 2);
+    const borrows = () => planFor(state, 'expand')?.commands.some((c) => c.type === 'takeTermLoan') ?? false;
+    expect(borrows()).toBe(true);
+    const endDay = closeDayAfter(state.day, 6);
+    const promo = { cabinet: state.network.cabinets[0]!.id, startDay: state.day, endDay, price: incumbentPromoPrice(), quietUntil: closeDayAfter(endDay, 6), triggerTakePct: 45, answered: false, answeredWithPromo: false };
+    state.sales.incumbentPromos = [promo];
+    expect(discountUnseen(state)).toBe(false);
+    promo.answered = true;
+    expect(discountUnseen(state)).toBe(true);
+    expect(borrows()).toBe(false);
+    // Once the closed months hold it, what the bank sees is what there is.
+    promo.startDay = state.day - Math.ceil((ARR_TRAILING_MONTHS * DAYS_PER_YEAR) / 12);
+    expect(discountUnseen(state)).toBe(false);
+  });
+
   it('never fires beside covenantCure: not with a covenant within COVENANT_RISK_MARGIN of its limit, snoozed or not', () => {
     const state = growing();
     state.finance.reports = makeTradingState(60_000, 20_000).finance.reports;
@@ -2022,35 +2042,36 @@ describe('growthOptions and growCustomers (round 4c/4d, spec I.6)', () => {
   });
 
   describe('moving marketing money to what works', () => {
-    /** A 256-home grid lit three months ago, $1,000 a month on postcards and $300 on a door team, with half a year of results: postcards poor, the door team great. */
+    /** A 256-home grid lit three months ago, $1,000 a month on postcards and $300 on local radio, with half a year of results: postcards poor, radio great. */
     function mixedTown(): GameState {
       const state = makeTestState(makeGridCity({ cols: 8, rows: 8, coAt: [4, 4] }));
       addLivePlant(state, { splitters: 16 });
       runDays(state, 90);
-      expect(applyCommand(state, { type: 'setMarketingMix', mix: { hangers: 0, doorTeam: 300, mail: 1_000, social: 0, radio: 0, events: 0 } }).ok).toBe(true);
+      expect(applyCommand(state, { type: 'setMarketingMix', mix: { hangers: 0, mail: 1_000, social: 0, radio: 300, events: 0 } }).ok).toBe(true);
       state.marketing.history = Array.from({ length: 6 }, (_, i) => ({
         year: 2027,
         month: i + 4,
         channels: [
-          { channel: 'doorTeam', spend: 300, signupsMilli: 3_000, outcome: 'solid', worth: 140 },
           { channel: 'mail', spend: 1_000, signupsMilli: 500, outcome: 'solid', worth: 80 },
+          { channel: 'radio', spend: 300, signupsMilli: 3_000, outcome: 'solid', worth: 140 },
         ],
+        pushes: { spend: 0, signupsMilli: 0 },
       }));
       return state;
     }
 
     it('names the poor channel and the good one, and its command moves the money without changing the total', () => {
       const state = mixedTown();
-      expect(marketingReport(state).channels.map((c) => c.verdict)).toEqual(['new', 'great', 'poor', 'new', 'new', 'new']);
+      expect(marketingReport(state).channels.map((c) => c.verdict)).toEqual(['new', 'poor', 'new', 'great', 'new']);
       const p = plan(state, 'growCustomers');
       expect(p.advice).toMatchObject({ key: ADVICE_KEYS.growCustomers('mix'), severity: 'tip', priority: ADVICE_PRIORITY.growCustomers, action: { kind: 'openPanel', panel: 'marketing' }, cost: null });
-      expect(p.advice.title).toMatch(/^(Move \$[\d,]+ from postcards to door-to-door team|Put more into door-to-door team)$/);
-      expect(p.advice.why).toBe('Customers cost $2,000 with postcards versus $100 with door-to-door team.');
+      expect(p.advice.title).toMatch(/^(Move \$[\d,]+ from postcards to local radio|Put more into local radio)$/);
+      expect(p.advice.why).toBe('Customers cost $2,000 with postcards versus $100 with local radio.');
       const [command] = p.commands;
       if (command?.type !== 'setMarketingMix') throw new Error('expected setMarketingMix');
       expect(mixTotal(command.mix)).toBe(1_300);
       expect(command.mix.mail).toBeLessThan(1_000);
-      expect(command.mix.doorTeam).toBe(1_300 - command.mix.mail);
+      expect(command.mix.radio).toBe(1_300 - command.mix.mail);
       // The quote it rests on agrees, and the player can do it for nothing.
       const more = (quoteMarketingMix(state, command.mix).signupsPerMonth - quoteMarketingMix(state, currentMix(state)).signupsPerMonth) * CUSTOMER_QUOTE_MONTHS;
       expect(more).toBeGreaterThanOrEqual(GROW_MIN_CUSTOMERS);
@@ -2063,7 +2084,7 @@ describe('growthOptions and growCustomers (round 4c/4d, spec I.6)', () => {
       const keyOf = (state: GameState) => planFor(state, 'growCustomers')?.advice.key;
       const fair = mixedTown();
       for (const month of fair.marketing.history) for (const c of month.channels) c.signupsMilli = c.spend * 4;
-      expect(marketingReport(fair).channels[2]!.verdict).not.toBe('poor');
+      expect(marketingReport(fair).channels[1]!.verdict).not.toBe('poor');
       expect(keyOf(fair)).not.toBe(key);
       const early = mixedTown();
       early.marketing.history = early.marketing.history.slice(0, 1);
@@ -2555,6 +2576,20 @@ describe('buildBriefing', () => {
 });
 
 describe('snoozes and repeats (round 4b)', () => {
+  it('puts off what the characters say themselves, which is never in the briefing', () => {
+    const state = makeTestState(makeGridCity({ cols: 4, rows: 4, coAt: [2, 2] }));
+    const tip = { key: 'say:fewHomes', severity: 'tip' } as const;
+    expect(isSnoozed(state, tip)).toBe(false);
+    expect(applyCommand(state, { type: 'snoozeAdvice', key: tip.key })).toEqual({ ok: true, cost: 0 });
+    expect(isSnoozed(state, tip)).toBe(true);
+    // Kept in the save, and over after its months.
+    expect(isSnoozed(deserialize(serialize(state)), tip)).toBe(true);
+    state.day = closeDayAfter(state.day, ADVICE_SNOOZE_MONTHS) + 1;
+    expect(isSnoozed(state, tip)).toBe(false);
+    // Any other key has to be advice there is.
+    expect(applyCommand(state, { type: 'snoozeAdvice', key: 'pricing:fiber1g' }).ok).toBe(false);
+  });
+
   /** A lit game whose 1 Gig is priced 30% over the market (and, with `twoTiers`, 500 Meg 40% under it): the pricing tip fires. */
   function overpriced(twoTiers = false): GameState {
     const state = litGame(150);

@@ -653,8 +653,8 @@ describe('rate card', () => {
 
   it('lists the customer levers (round 4c/4d): campaigns, referral credits and the intro promo, and tree-lined streets under storms', () => {
     const customers = sections.find((s) => s.title === 'Customers')!;
-    expect(customers.rows.map((r) => r.label)).toEqual(['Neighborhood campaign', 'Campaign length', 'Referral credit', 'Intro promo reach']);
-    expect(value('Neighborhood campaign')).toBe(`${formatMoney(CAMPAIGN_COST_PER_UNIT)} a home`);
+    expect(customers.rows.map((r) => r.label)).toEqual(['Area push', 'Area push length', 'Referral credit', 'Intro promo reach']);
+    expect(value('Area push')).toBe(`${formatMoney(CAMPAIGN_COST_PER_UNIT)} a home`);
     expect(customers.rows[0]!.note).toContain(formatMoney(CAMPAIGN_COST_MIN));
     expect(value('Referral credit')).toBe(`${formatMoney(REFERRAL_CREDIT)} off, both sides`);
     expect(value('Intro promo reach')).toBe(`streets lit within ${plural(PROMO_BOOST_YOUNG_MONTHS, 'month')}`);

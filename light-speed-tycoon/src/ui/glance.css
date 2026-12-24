@@ -327,7 +327,82 @@
   pointer-events: none;
 }
 
-.tray-alerts { display: contents; }
+.tray-alerts,
+.tray-people { display: contents; }
+.bubble[hidden] { display: none; }
+
+/* Nothing new, or no room: the face alone. */
+.bubble.is-quiet { width: 46px; padding: 0; }
+.bubble.is-quiet .bubble-words { display: none; }
+
+/* Phones only: everybody else, behind one face. */
+.bubble.bubble-team { display: none; }
+
+/* Something new to say, not read yet. */
+.bubble-new {
+  position: absolute;
+  top: -3px;
+  right: -2px;
+  width: 11px;
+  height: 11px;
+  border: 2.5px solid var(--card);
+  border-radius: 50%;
+  background: var(--danger);
+}
+
+/* What one of them says: a card that hangs from the face ------------------------- */
+
+.say-card {
+  position: absolute;
+  z-index: 12;
+  top: var(--say-top, 180px);
+  left: var(--say-left, 16px);
+  display: grid;
+  gap: 12px;
+  width: min(400px, calc(100vw - 24px));
+  padding: 14px 16px 16px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--card);
+  box-shadow: 0 5px 0 var(--shadow), 0 14px 34px rgb(35 48 58 / 24%);
+  color: var(--text);
+  animation: say-in 220ms cubic-bezier(0.2, 1.4, 0.5, 1);
+  transform-origin: var(--say-notch, 23px) 0;
+}
+
+.say-card[hidden] { display: none; }
+.say-card:focus { outline: none; }
+
+/* The corner that points at who is speaking. */
+.say-card::before {
+  position: absolute;
+  top: -8px;
+  left: calc(var(--say-notch, 23px) - 9px);
+  width: 18px;
+  height: 18px;
+  border-radius: 4px 0 0;
+  background: inherit;
+  content: '';
+  transform: rotate(45deg);
+}
+
+.say-head { display: flex; align-items: center; gap: 13px; min-height: 72px; }
+.say-words { flex: 1; display: grid; gap: 3px; min-width: 0; }
+.say-words small { color: var(--text-2); font: 700 12.5px / 1.2 var(--font-ui); }
+.say-words h3 { margin: 0; font: 600 20px / 1.15 var(--font-display); }
+.btn.say-close { flex: none; align-self: flex-start; }
+.say-detail { margin: 0; font: 600 15px / 1.45 var(--font-ui); }
+.say-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.say-actions .btn { min-height: 44px; padding: 0 16px; border-radius: 22px; font: 700 14.5px / 1.1 var(--font-ui); }
+.say-actions .btn { background: var(--chip); }
+.say-actions .btn:hover { background: var(--hover); }
+.say-actions .btn.primary { background: var(--active); box-shadow: 0 3px 0 var(--active-shadow); color: var(--active-text); }
+.say-actions .btn.say-later { background: none; box-shadow: none; color: var(--text-2); }
+.say-others { display: none; }
+
+@keyframes say-in {
+  from { opacity: 0; transform: scale(0.85); }
+}
 
 /* Clear of a card open down the right side. */
 :has(> :is(.ideas-card, .span-panel):not([hidden])) > .tray { max-width: max(230px, calc(100vw - 700px)); }
@@ -509,6 +584,22 @@
 
   .bubble-words b { font-size: 11.5px; line-height: 1.1; white-space: normal; }
   .bubble-words small { display: none; }
+  .bubble.is-quiet { width: 76px; }
+  .bubble.is-quiet .bubble-words { display: grid; }
+  .bubble.is-extra { display: none; }
+  .bubble.bubble-team:not([hidden]) { display: flex; }
+  .bubble-team .bubble-face { display: flex; justify-content: center; width: 64px; height: 34px; }
+  .bubble-team .face { --ring-width: 2px; flex: none; width: 32px; height: 32px; margin: 0 -7px; }
+
+  /* What one of them says takes the width, with the others' faces to tap. */
+  .say-card { top: calc(var(--hint-bottom, 112px) + 10px); right: 8px; left: 8px; width: auto; }
+  .say-card::before { display: none; }
+  .say-actions .btn { flex: 1 1 auto; }
+  .say-others { display: flex; justify-content: space-between; margin: 0 -6px -6px; padding-top: 10px; border-top: 2px solid var(--chip); }
+  .say-other { display: grid; justify-items: center; gap: 3px; min-width: 48px; padding: 4px 2px 6px; border: 0; border-radius: 12px; background: none; color: var(--text-2); cursor: pointer; }
+  .say-other .face { --ring-width: 2px; width: 40px; height: 40px; }
+  .say-other small { font: 700 11.5px / 1 var(--font-ui); }
+  .say-other:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
 
   /* Following a crew: their card has this place. */
   :has(> .watch-card:not([hidden])) > .tray { display: none; }

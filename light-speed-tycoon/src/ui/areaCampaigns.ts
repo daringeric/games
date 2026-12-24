@@ -1,6 +1,6 @@
-// The Marketing panel's areas (marketingPanel.ts): one row per cabinet with
-// how many of its homes buy, how that has moved lately, what a door-to-door
-// campaign there would bring and whether it pays, the button that starts it,
+// Every area with its area push, under the Marketing window's "Show all areas"
+// (marketingPanel.ts): one row per cabinet with how many of its homes buy, how
+// that has moved lately, what going door to door there would bring and whether it pays, the button that starts it,
 // and the way to the area on the map. One area after another: a press never
 // closes the panel, and a row never moves.
 //
@@ -55,7 +55,7 @@ export interface CampaignOffer {
   state: 'ready' | 'blocked' | 'running' | 'resting';
   /** On the button: "$1,240", "Jun 3". */
   value: string;
-  /** Under it: "start campaign", "campaign ends", "next campaign". */
+  /** Under it: "start", "push ends", "next push". */
   cap: string;
   /** Customers it should bring ("+9", "<1"), or null while none can start. */
   brings: string | null;
@@ -82,10 +82,10 @@ export function campaignOffer(area: Pick<CustomerArea, 'campaign'>, quote: Campa
   const c = area.campaign;
   if (c !== null && day < c.endDay) {
     const done = Math.min(1, Math.max(0, (day - c.startDay) / (c.endDay - c.startDay)));
-    return { ...none, state: 'running', value: shortDate(c.endDay), cap: 'campaign ends', done, outcome: c.outcome, text: `Campaign at ${place}, running until ${formatDate(c.endDay)}: ${OUTCOME_SO_FAR[c.outcome]}` };
+    return { ...none, state: 'running', value: shortDate(c.endDay), cap: 'push ends', done, outcome: c.outcome, text: `Area push at ${place}, running until ${formatDate(c.endDay)}: ${OUTCOME_SO_FAR[c.outcome]}` };
   }
   if (!quote.ok && quote.availableDay !== null && quote.availableDay > day) {
-    return { ...none, state: 'resting', value: shortDate(quote.availableDay), cap: 'next campaign', text: `People at ${place} need a break first. The next campaign can start ${formatDate(quote.availableDay)}.` };
+    return { ...none, state: 'resting', value: shortDate(quote.availableDay), cap: 'next push', text: `People at ${place} need a break first. The next area push can start ${formatDate(quote.availableDay)}.` };
   }
   const extra = Math.round(quote.extraSignups);
   const some = extra >= 1 && quote.costPerCustomer !== null;
@@ -97,11 +97,11 @@ export function campaignOffer(area: Pick<CustomerArea, 'campaign'>, quote: Campa
     ...none,
     state: quote.ok ? 'ready' : 'blocked',
     value: formatMoney(quote.cost),
-    cap: 'start campaign',
+    cap: 'start',
     brings: extra >= 1 ? `+${formatNumber(extra)}` : '<1',
     each: some ? formatMoney(quote.costPerCustomer!) : null,
     pays: some && quote.pays,
-    text: `${why}Start a campaign at ${place} for ${formatMoney(quote.cost)}: ${gain}`,
+    text: `${why}Start an area push at ${place} for ${formatMoney(quote.cost)}: ${gain}`,
   };
 }
 
@@ -132,12 +132,24 @@ export function areaRow(state: GameState, area: CustomerArea): AreaRow {
 function campaignToast(toasts: Toasts, place: string, cost: number, outcome: MarketingOutcome): void {
   const good = outcome === 'hit' || outcome === 'solid';
   const { pic: picture, word } = OUTCOMES[outcome];
-  toasts.show(`Campaign started at ${place} for ${formatMoney(cost)}: ${word.toLowerCase()}`, good ? true : 'warn', 'campaign', {
+  toasts.show(`Area push started at ${place} for ${formatMoney(cost)}: ${word.toLowerCase()}`, good ? true : 'warn', 'campaign', {
     who: 'care',
     mood: outcome === 'hit' ? 'delighted' : good ? 'friendly' : 'worried',
     pic: picture,
-    text: outcome === 'hit' ? 'Campaign: a hit!' : `Campaign: ${word.toLowerCase()} start`,
+    text: outcome === 'hit' ? 'Area push: a hit!' : `Area push: ${word.toLowerCase()} start`,
   });
+}
+
+/** Start an area push, and say how it went. Whether it started. */
+export function startPush(session: GameSession, toasts: Toasts, cabinet: CabinetId): boolean {
+  const result = session.dispatch({ type: 'runCampaign', cabinet });
+  if (!result.ok) {
+    toasts.show(`No area push: ${result.reason}`, false, 'campaign', { who: 'care', mood: 'worried', pic: 'stop', text: 'No area push' });
+    return false;
+  }
+  const area = customerAreas(session.state).find((a) => a.cabinet === cabinet);
+  campaignToast(toasts, area ? cornerName(session.state.city, area.node) : 'one of your areas', result.cost, area?.campaign?.outcome ?? 'solid');
+  return true;
 }
 
 interface AreaDom {
@@ -168,12 +180,7 @@ export class AreaCampaigns {
     /** After a campaign starts. */
     private readonly changed: () => void,
   ) {
-    this.root = el('section', { class: 'marketing-campaigns', attrs: { 'aria-label': 'Areas', 'data-section': 'areas' } }, [
-      el('div', { class: 'marketing-name' }, [el('h3', { text: 'Areas' }), capEl('door-to-door campaigns, one area at a time')]),
-      el('p', { class: 'marketing-words words', text: `A door-to-door push in one area for ${campaignLengthWords()}, then the boost fades. Best right after an area goes live.` }),
-      this.empty,
-      this.list,
-    ]);
+    this.root = el('div', { class: 'marketing-campaigns', attrs: { 'data-section': 'areas' } }, [this.empty, this.list]);
   }
 
   /** The row of this area, if it has one. */
@@ -226,7 +233,7 @@ export class AreaCampaigns {
     if (trend !== null && trend !== 0) {
       facts.push(factEl({ pic: trend > 0 ? 'join' : 'leave', value: `${trend > 0 ? '+' : '-'}${formatNumber(Math.abs(trend))}`, cap: trend > 0 ? 'joined lately' : 'left lately', label: `in ${plural(AREA_TREND_MONTHS, 'month')}`, tone: trend > 0 ? 'good' : 'bad' }));
     }
-    if (offer.brings !== null) facts.push(factEl({ pic: 'megaphone', value: offer.brings, cap: 'campaign brings', label: `with a campaign, in ${plural(CUSTOMER_QUOTE_MONTHS, 'month')}` }));
+    if (offer.brings !== null) facts.push(factEl({ pic: 'megaphone', value: offer.brings, cap: 'a push brings', label: `with an area push, in ${plural(CUSTOMER_QUOTE_MONTHS, 'month')}` }));
     if (offer.each !== null) {
       const tone: GlanceTone = offer.pays ? 'good' : 'bad';
       facts.push(factEl({ pic: offer.pays ? 'solid' : 'flop', value: offer.each, cap: offer.pays ? 'each, pays off' : 'each, too costly', label: offer.pays ? 'each: pays for itself' : 'each: does not pay for itself', tone }));
@@ -234,7 +241,7 @@ export class AreaCampaigns {
     if (offer.outcome !== null) {
       const { pic: picture, word } = OUTCOMES[offer.outcome];
       facts.push(
-        factEl({ pic: picture, value: word, cap: 'campaign so far', label: 'campaign' }),
+        factEl({ pic: picture, value: word, cap: 'push so far', label: 'area push' }),
         el('span', { class: 'marketing-run', attrs: { role: 'img', 'aria-label': `${formatPercent(offer.done)} done` } }, [el('i', { attrs: { style: `width:${offer.done * 100}%` } })]),
       );
     }
@@ -263,13 +270,6 @@ export class AreaCampaigns {
       this.toasts.show(offer.text, 'warn', 'campaign', { who: 'care', mood: 'explaining', pic: 'megaphone', text: `${offer.state === 'running' ? 'Runs until' : 'Next from'} ${offer.value}` });
       return;
     }
-    const result = this.session.dispatch({ type: 'runCampaign', cabinet });
-    if (!result.ok) {
-      this.toasts.show(`No campaign: ${result.reason}`, false, 'campaign', { who: 'care', mood: 'worried', pic: 'stop', text: 'No campaign' });
-      return;
-    }
-    const outcome = customerAreas(this.session.state).find((a) => a.cabinet === cabinet)?.campaign?.outcome ?? 'solid';
-    campaignToast(this.toasts, row.place.textContent ?? '', result.cost, outcome);
-    this.changed();
+    if (startPush(this.session, this.toasts, cabinet)) this.changed();
   }
 }

@@ -57,15 +57,15 @@ describe('the campaign button of an area', () => {
 
   it('names the price and what it brings before a press', () => {
     const offer = campaignOffer({ campaign: null }, quote(), 90, 'Mill Rd & 28th St');
-    expect(offer).toMatchObject({ state: 'ready', value: '$1,240', cap: 'start campaign', brings: '+9', each: '$144', pays: true });
-    expect(offer.text).toBe(`Start a campaign at Mill Rd & 28th St for $1,240: about 9 more customers in ${CUSTOMER_QUOTE_MONTHS} months, about $144 each. Pays for itself.`);
+    expect(offer).toMatchObject({ state: 'ready', value: '$1,240', cap: 'start', brings: '+9', each: '$144', pays: true });
+    expect(offer.text).toBe(`Start an area push at Mill Rd & 28th St for $1,240: about 9 more customers in ${CUSTOMER_QUOTE_MONTHS} months, about $144 each. Pays for itself.`);
     expect(campaignOffer({ campaign: null }, quote({ pays: false }), 90, 'A')).toMatchObject({ pays: false, text: expect.stringContaining("Doesn't pay for itself.") });
     expect(campaignOffer({ campaign: null }, quote({ extraSignups: 0.2 }), 90, 'A')).toMatchObject({ state: 'ready', brings: '<1', each: null, pays: false, text: expect.stringContaining('hardly anyone') });
   });
 
   it('says when a running one ends, when the next may start, and keeps the price when it cannot be paid', () => {
-    expect(campaignOffer({ campaign }, quote({ ok: false, availableDay: 300 }), 150, 'A')).toMatchObject({ state: 'running', cap: 'campaign ends', brings: null, each: null, done: 0.5, outcome: 'hit', text: expect.stringContaining("it's a hit!") });
-    expect(campaignOffer({ campaign }, quote({ ok: false, availableDay: 300 }), 250, 'A')).toMatchObject({ state: 'resting', cap: 'next campaign', brings: null, outcome: null });
+    expect(campaignOffer({ campaign }, quote({ ok: false, availableDay: 300 }), 150, 'A')).toMatchObject({ state: 'running', cap: 'push ends', brings: null, each: null, done: 0.5, outcome: 'hit', text: expect.stringContaining("it's a hit!") });
+    expect(campaignOffer({ campaign }, quote({ ok: false, availableDay: 300 }), 250, 'A')).toMatchObject({ state: 'resting', cap: 'next push', brings: null, outcome: null });
     expect(campaignOffer({ campaign: null }, quote({ ok: false, reasons: ['Not enough cash'] }), 90, 'A')).toMatchObject({ state: 'blocked', value: '$1,240', text: expect.stringMatching(/^Not enough cash\. /) });
     for (const day of [150, 250]) expect(campaignOffer({ campaign }, quote({ ok: false, availableDay: 300 }), day, 'A').value).toMatch(/^[A-Z][a-z]{2} \d{1,2}$/);
   });

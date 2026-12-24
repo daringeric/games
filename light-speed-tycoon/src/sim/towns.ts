@@ -10,6 +10,7 @@
 // The neighbors are fixed by the game's seed: the same three towns every
 // time it is asked. Rules: pure sim (no DOM, Date, Math.random).
 
+import { handToBelle } from './autoMarketing';
 import { BUYOUT_FLOW_MONTHS, NEIGHBOR_TOWNS, OLT_START_CARDS, OLT_START_PON_PORTS, TOWN_OPEN_COST, TOWN_SITE_PER_MONTH } from './balance';
 import { buyoutChecks, townHomes } from './buyout';
 import type { TownHomes } from './buyout';
@@ -106,6 +107,10 @@ export function openTown(state: GameState, id: number): CommandResult {
     marketing: newMarketing(seed),
     weather: newWeather(),
   };
+  // Marketing starts the way it is run here.
+  const { orders } = state.marketing;
+  if (orders.runs) handToBelle(town.sales, town.marketing);
+  town.marketing.orders.pushes = orders.pushes;
   state.towns.push(town);
   state.towns.sort((a, b) => a.id - b.id);
   showTown(state, id);

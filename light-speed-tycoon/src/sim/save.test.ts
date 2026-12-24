@@ -1618,7 +1618,7 @@ describe('v4 saves from before the marketing mix', () => {
 /** The frozen town a few months on with every channel funded: history, wear, an open month with its results rolled. */
 function mixedGame(): Save {
   const state = deserialize(v4Fixture('v4-grid'));
-  applyCommand(state, { type: 'setMarketingMix', mix: { hangers: 100, doorTeam: 200, mail: 100, social: 300, radio: 50, events: 250 } });
+  applyCommand(state, { type: 'setMarketingMix', mix: { hangers: 200, mail: 200, social: 300, radio: 50, events: 250 } });
   runDays(state, 100);
   return JSON.parse(serialize(state));
 }

@@ -287,12 +287,12 @@ export function customersSection(): RateSection {
     title: 'Customers',
     rows: [
       {
-        label: 'Neighborhood campaign',
+        label: 'Area push',
         value: `${formatMoney(CAMPAIGN_COST_PER_UNIT)} a home`,
         note: `Per home not signed up in a cabinet's area, at least ${formatMoney(CAMPAIGN_COST_MIN)}; start one in Customers or Marketing`,
       },
       {
-        label: 'Campaign length',
+        label: 'Area push length',
         value: aboutMonths(CAMPAIGN_DAYS),
         note: `At full strength, then it fades over ${aboutMonths(CAMPAIGN_FADE_DAYS)}; the area then rests ${aboutMonths(CAMPAIGN_COOLDOWN_DAYS)} before the next one`,
       },

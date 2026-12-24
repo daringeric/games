@@ -39,7 +39,7 @@ const TASTES = [1, 2027, 424242, 99, 12345, 7] as const;
 const SENSIBLE = 1_800;
 const AMPLE = 3_000;
 
-const NONE: MarketingMix = { hangers: 0, doorTeam: 0, mail: 0, social: 0, radio: 0, events: 0 };
+const NONE: MarketingMix = { hangers: 0, mail: 0, social: 0, radio: 0, events: 0 };
 
 function evenly(channels: readonly ChannelId[], perMonth: number): MarketingMix {
   const mix = { ...NONE };

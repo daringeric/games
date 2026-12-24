@@ -191,7 +191,7 @@ export function guidePages(by: { touch: boolean; narrow: boolean }): GuidePage[]
       items: [
         { look: { toy: 'tag' }, name: 'Pricing', text: 'Set plans and prices. Lower prices win more homes, earning less each.' },
         { look: { toy: 'customers' }, name: 'Customers', text: 'Who is happy, your support, and why others stay away.' },
-        { look: { toy: 'megaphone' }, name: 'Marketing', text: 'Ads, referral credits and area campaigns.' },
+        { look: { toy: 'megaphone' }, name: 'Marketing', text: 'Set a budget. Belle spends it.' },
         { look: { toy: 'trophy' }, name: 'Milestones', text: 'How close you are to selling.' },
         { look: { toy: 'town' }, name: 'Towns', text: 'Make money, then open a second one.' },
       ],
@@ -214,7 +214,7 @@ export function guidePages(by: { touch: boolean; narrow: boolean }): GuidePage[]
       name: 'Your team',
       title: 'Meet your team',
       first: null,
-      text: `When one of them needs you, their face shows up ${by.narrow ? 'on the left' : 'under the top bar'}. ${click} it to go straight to the problem.`,
+      text: `They stand ${by.narrow ? 'on the left' : 'under the top bar'}. ${click} a face to hear what it has to say. A red dot means something new.`,
       items: [
         { look: { face: 'engineer', mood: 'friendly' }, name: 'Juno', text: 'Where to build next, and full cabinets.' },
         { look: { face: 'accountant', mood: 'friendly' }, name: 'Penny', text: 'Your cash, and each month’s results.' },

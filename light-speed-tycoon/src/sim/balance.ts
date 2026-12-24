@@ -988,23 +988,22 @@ export interface MarketingChannelSpec {
 }
 
 /**
- * The six channels. Tuned with tuning/marketing.test.ts: the default mix at
+ * The five channels. Tuned with tuning/marketing.test.ts: the default mix at
  * about $2 a home pulls about 2 effective dollars, what $2 did when marketing
  * was one number; all of a budget on one channel pulls clearly less than a
  * spread, unless the town likes that channel.
  */
 export const MARKETING_CHANNELS: readonly MarketingChannelSpec[] = [
-  { id: 'hangers', name: 'Door hangers', hint: 'Cheap and steady. Best on newly lit streets.', odds: { flop: 5, weak: 20, solid: 65, hit: 10 }, townWide: false, value: 1.6, halfAt: 1.6, tasteSpread: 0.35, wearAt: 1.6, wearFloor: 0.6, wearDays: 120 },
-  { id: 'doorTeam', name: 'Door-to-door team', hint: 'Pricey but strong. Best where few homes have signed up.', odds: { flop: 10, weak: 20, solid: 50, hit: 20 }, townWide: false, value: 1.3, halfAt: 7, tasteSpread: 0.45, wearAt: 5, wearFloor: 0.7, wearDays: 150 },
-  { id: 'mail', name: 'Postcards', hint: 'Average at everything. Very steady.', odds: { flop: 2, weak: 13, solid: 80, hit: 5 }, townWide: false, value: 1.2, halfAt: 4, tasteSpread: 0.25, wearAt: 4, wearFloor: 0.85, wearDays: 200 },
+  { id: 'hangers', name: 'Door hangers', hint: 'Cheap and steady. Best on newly lit streets.', odds: { flop: 5, weak: 20, solid: 65, hit: 10 }, townWide: false, value: 1.6, halfAt: 3, tasteSpread: 0.35, wearAt: 2.1, wearFloor: 0.6, wearDays: 120 },
+  { id: 'mail', name: 'Postcards', hint: 'Average at everything. Very steady.', odds: { flop: 2, weak: 13, solid: 80, hit: 5 }, townWide: false, value: 1.2, halfAt: 7.5, tasteSpread: 0.25, wearAt: 5.3, wearFloor: 0.85, wearDays: 200 },
   { id: 'social', name: 'Social ads', hint: 'Up and down. Wears out fast.', odds: { flop: 20, weak: 25, solid: 30, hit: 25 }, townWide: false, value: 1.8, halfAt: 2.4, tasteSpread: 0.7, wearAt: 1.3, wearFloor: 0.3, wearDays: 45 },
   { id: 'radio', name: 'Local radio', hint: 'Reaches the whole town. Good once you pass a lot of it.', odds: { flop: 10, weak: 25, solid: 50, hit: 15 }, townWide: true, value: 2.2, halfAt: 4, tasteSpread: 0.6, wearAt: 3, wearFloor: 0.6, wearDays: 120 },
   { id: 'events', name: 'Town events', hint: 'Often flop, sometimes a big hit. Best with happy customers.', odds: { flop: 35, weak: 15, solid: 20, hit: 30 }, townWide: false, value: 1.2, halfAt: 3, tasteSpread: 0.55, wearAt: 2.2, wearFloor: 0.5, wearDays: 90 },
 ];
 /** What a month's result does to a channel, x 1000 (its odds' average is divided out, so a typical month is worth the published value). */
 export const MARKETING_RESULT_STRENGTH: Readonly<Record<MarketingOutcome, number>> = { flop: 250, weak: 650, solid: 1000, hit: 1800 };
-/** Percent of the budget per channel in the default mix (a new game's, an older save's): the four that work in a small network. */
-export const MARKETING_DEFAULT_MIX: Readonly<MarketingMix> = { hangers: 30, doorTeam: 20, mail: 30, social: 20, radio: 0, events: 0 };
+/** Percent of the budget per channel in the default mix (a new game's, an older save's): the three that work in a small network. */
+export const MARKETING_DEFAULT_MIX: Readonly<MarketingMix> = { hangers: 40, mail: 40, social: 20, radio: 0, events: 0 };
 /** The hidden town taste drifts by at most this at each close (x 1000), inside its spread: what a player learned stays true for years. */
 export const MARKETING_TASTE_DRIFT = 15;
 
@@ -1014,10 +1013,6 @@ export const HANGER_FIT_NEW = 1.5;
 export const HANGER_FIT_OLD = 0.7;
 export const HANGER_NEW_DAYS = 60;
 export const HANGER_OLD_DAYS = 365;
-/** Street fit of the door team: DOOR_FIT_MAX where nobody has signed up, less DOOR_FIT_PER_TAKE x the street's take rate, at least DOOR_FIT_MIN. */
-export const DOOR_FIT_MAX = 1.5;
-export const DOOR_FIT_PER_TAKE = 2.2;
-export const DOOR_FIT_MIN = 0.5;
 /** Street fit of town events: EVENTS_FIT_BASE + EVENTS_FIT_HAPPY x the happy share of the street's customers (they bring their neighbors). */
 export const EVENTS_FIT_BASE = 0.6;
 export const EVENTS_FIT_HAPPY = 0.8;
@@ -1038,6 +1033,28 @@ export const MARKETING_BRAND_HALF = 2.5;
 export const MARKETING_BRAND_DAYS = 240;
 /** Wear counts dollars over at least this many homes: a small first area does not wear a channel out. */
 export const MARKETING_WEAR_MIN_HOMES = 250;
+
+/**
+ * Belle, who runs marketing when she is told to (autoMarketing.ts). Dollars a
+ * month she tries; a customer is worth BELLE_CUSTOMER_MONTHS of what one
+ * brings in, and she stops where the next dollars bring less than they cost.
+ */
+export const BELLE_SPEND_STOPS: readonly number[] = [0, 100, 200, 300, 400, 500, 750, 1_000, 1_500, 2_000, 3_000, 4_000, 6_000, 8_000, 10_000, 15_000, 20_000, 30_000, 50_000, 75_000, 100_000];
+export const BELLE_CUSTOMER_MONTHS = 12;
+/** She changes what she spends only when it leaves the company better off by this share of the dollars added or cut. */
+export const BELLE_STEP_GAIN = 0.15;
+/** She spends at most this share of the cash on hand a month. */
+export const BELLE_CASH_SHARE = 0.1;
+/** She moves money between channels only when at least this share of it would move. */
+export const BELLE_SHIFT_SHARE = 0.2;
+/** Fewest customers an area push must promise before she suggests it. */
+export const BELLE_PUSH_MIN_CUSTOMERS = 3;
+/** Months of budget one push she starts herself may cost at most; it is paid off before the next. */
+export const BELLE_PUSH_MONTHS = 3;
+/** She starts one only with this many times its price in cash. */
+export const BELLE_PUSH_CASH = 3;
+/** Things she did, kept for the Marketing window. */
+export const BELLE_LOG_MAX = 12;
 
 /** Closed months of marketing results kept. */
 export const MARKETING_HISTORY_MONTHS = 24;

@@ -362,15 +362,15 @@ export interface SwitchRow {
   countText: string;
   /** Share of every home counted here (the bar's length), 0..1. */
   share: number;
-  /** "Marketing or a neighborhood campaign" */
+  /** "Marketing or an area push" */
   lever: string;
   links: LeverLink[];
 }
 
 /** The reasons' words (spec I.5's pairs). */
 export const SWITCH_WORDS: Readonly<Record<SwitchReasonKey, { label: string; lever: string }>> = {
-  unaware: { label: "Don't know you yet", lever: 'Marketing or a neighborhood campaign' },
-  deciding: { label: "Know you, haven't switched yet", lever: 'Time and word of mouth; referral credits, a campaign or lower prices speed it up' },
+  unaware: { label: "Don't know you yet", lever: 'Marketing or an area push' },
+  deciding: { label: "Know you, haven't switched yet", lever: 'Time and word of mouth; referral credits, an area push or lower prices speed it up' },
   notWorth: { label: 'Not worth switching at your price', lever: 'Lower prices or an intro promo' },
   tooExpensive: { label: 'Too expensive for them', lever: 'A cheaper plan' },
   waiting: { label: 'Waiting for install', lever: 'Add a splitter where a cabinet is full, or keep cash for installs' },

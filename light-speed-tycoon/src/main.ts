@@ -40,6 +40,7 @@ import { Scene } from './render/scene';
 import { toyTown } from './render/theme';
 import type { Theme } from './render/theme';
 import { AlertTray } from './ui/alertTray';
+import { startPush } from './ui/areaCampaigns';
 import { preloadCast } from './ui/cast';
 import { BankPanel } from './ui/bankPanel';
 import {
@@ -141,11 +142,11 @@ function openGame(): Opening {
       const saved = readSave(key);
       if (saved?.seed === seed) return { state: saved, autosaveKey: key, resumed: true, start: null };
     }
-    return { state: newGame(seed), autosaveKey: SEED_AUTOSAVE_KEY, resumed: false, start: showStart ? { fixedSeed: true } : null };
+    return { state: newGame(seed, { belle: true }), autosaveKey: SEED_AUTOSAVE_KEY, resumed: false, start: showStart ? { fixedSeed: true } : null };
   }
   const saved = readSave(AUTOSAVE_KEY);
   if (saved) return { state: saved, autosaveKey: AUTOSAVE_KEY, resumed: true, start: null };
-  return { state: newGame(randomSeed()), autosaveKey: AUTOSAVE_KEY, resumed: false, start: showStart ? { fixedSeed: false } : null };
+  return { state: newGame(randomSeed(), { belle: true }), autosaveKey: AUTOSAVE_KEY, resumed: false, start: showStart ? { fixedSeed: false } : null };
 }
 
 /** The name of the town a seed generates (the same town at every difficulty). */
@@ -153,9 +154,9 @@ function townOf(seed: number): string {
   return newGame(seed).city.name;
 }
 
-/** The game the start screen's choice makes. */
+/** The game the start screen's choice makes. Belle runs marketing from the first day (Marketing switches her off). */
 function gameFor(choice: StartChoice): GameState {
-  return newGame(choice.seed, { difficulty: choice.difficulty, companyName: choice.companyName });
+  return newGame(choice.seed, { difficulty: choice.difficulty, companyName: choice.companyName, belle: true });
 }
 
 /** The toast that greets a game started from the start screen. */
@@ -247,7 +248,7 @@ async function boot(): Promise<void> {
     // The CO opens its window; a cabinet its card, right where it stands.
     office: (cabinet) => (cabinet === undefined ? office.open() : showCabinet(cabinet)),
     elsewhere: () => located.close(),
-    stopWatching: () => ideas.close() || located.close() || watch.stop(),
+    stopWatching: () => tray.card.close() || ideas.close() || located.close() || watch.stop(),
   });
   // Getting around the map, and following a crew (mapFocus and fitInsets are set up below; both run later).
   const viewControls = new ViewControls({
@@ -258,7 +259,32 @@ async function boot(): Promise<void> {
   const watch = new JobWatch({ camera, session, workAt: (work) => scene.workAt(work), focus: () => mapFocus() });
   // The faces at the edge of the map: what needs the player, and the engineer's ideas (both run later).
   preloadCast();
-  const tray = new AlertTray({ go: (action) => showMe(action), ideas: () => ideas.toggle() });
+  const tray = new AlertTray({
+    go: (action) => showMe(action),
+    ideas: () => ideas.toggle(),
+    act: (suggestion, { does }) => {
+      if (does.kind === 'ideas') ideas.open();
+      else if (does.kind === 'books') openBooks();
+      else if (does.kind === 'go') showMe(does.action);
+      else if (does.kind === 'push') startPush(session, toasts, does.cabinet);
+      else {
+        for (const command of does.commands) {
+          const result = session.dispatch(command);
+          if (result.ok) continue;
+          toasts.show(`Not done: ${result.reason}`, false, 'say', { who: suggestion.who, mood: 'worried', pic: 'stop', text: 'That did not work' });
+          return;
+        }
+        toasts.show(does.done, true, 'say', { who: suggestion.who, mood: 'delighted', pic: 'check', text: does.done });
+      }
+    },
+    later: ({ key }) => {
+      if (key !== null) session.dispatch({ type: 'snoozeAdvice', key });
+    },
+    opened: () => {
+      ideas.close();
+      located.close();
+    },
+  });
   const ideas = new IdeasPanel(session, toasts, {
     show: (overlay) => {
       controls.plan = overlay;
@@ -288,7 +314,7 @@ async function boot(): Promise<void> {
     located.open(cabinet);
   };
   const toolbar = controls.toolbar;
-  root.append(hud.root, toolbar.root, panel.root, tray.root, ideas.root, hint.root, watch.root, located.root, viewControls.root, toasts.root, controls.card.root);
+  root.append(hud.root, toolbar.root, panel.root, tray.root, tray.card.root, ideas.root, hint.root, watch.root, located.root, viewControls.root, toasts.root, controls.card.root);
 
   /** A map point (grid units) in CSS client pixels. */
   const worldToClient = (x: number, y: number) => {

@@ -1198,7 +1198,7 @@ export interface RngStreams {
 // ---------------------------------------------------------------------------
 
 /** The kinds of marketing money can go to (balance.MARKETING_CHANNELS, in this order everywhere). */
-export type ChannelId = 'hangers' | 'doorTeam' | 'mail' | 'social' | 'radio' | 'events';
+export type ChannelId = 'hangers' | 'mail' | 'social' | 'radio' | 'events';
 
 /** How a month of a channel (or a neighborhood campaign) turned out, worst first. */
 export type MarketingOutcome = 'flop' | 'weak' | 'solid' | 'hit';
@@ -1229,7 +1229,46 @@ export interface MarketingMonthRecord {
   month: number;
   /** Channels that got money, in channel order (none: no marketing that month). */
   channels: MarketingChannelMonth[];
+  /** The area pushes bought in it. */
+  pushes: PushTotals;
 }
+
+/** Area pushes (customers.runCampaign) bought in a month. */
+export interface PushTotals {
+  /** What they cost, whole dollars. */
+  spend: number;
+  /** Customers they should bring in all, x 1000: what they were quoted, times how they turned out. */
+  signupsMilli: number;
+}
+
+/** Who starts area pushes: nobody, the player when Belle suggests one, or Belle. */
+export type PushMode = 'off' | 'ask' | 'auto';
+
+/** What the player has told Belle, who looks after marketing (autoMarketing.ts). */
+export interface MarketingOrders {
+  /** She decides how much of the budget to spend each month, and on what. Off: the mix stays as the player set it. */
+  runs: boolean;
+  /** The most to spend a month, whole dollars. While `runs` is off, what is spent. */
+  budget: number;
+  pushes: PushMode;
+  /** What pushes she started herself cost beyond the budget of their month: later months' budgets pay it off first. */
+  ahead: number;
+}
+
+/** Why Belle set the month's spending where it is. */
+export type SpendReason =
+  | 'pays' // more would cost more than the customers it brings
+  | 'few' // the same, with few homes left to win
+  | 'full' // all of the budget pays for itself
+  | 'cash' // cash is short
+  | 'dark' // nothing is lit, so there is nobody to tell
+  | 'push'; // the budget is paying for an area push
+
+/** Something Belle did (MarketingState.log). */
+export type MarketingDeed =
+  | { kind: 'spend'; day: number; from: number; to: number; why: SpendReason }
+  | { kind: 'shift'; day: number; from: ChannelId; to: ChannelId; amount: number }
+  | { kind: 'push'; day: number; node: NodeId; cost: number; signupsMilli: number; outcome: MarketingOutcome };
 
 /** The open month's marketing figures. */
 export interface MarketingMonth {
@@ -1239,6 +1278,8 @@ export interface MarketingMonth {
   signupsMilli: Record<ChannelId, number>;
   /** Hidden until the close: this month's result per channel, rolled on its first daily step (null before). */
   outcomes: Record<ChannelId, MarketingOutcome> | null;
+  /** Area pushes bought so far this month. */
+  pushes: PushTotals;
 }
 
 /** Marketing's saved state (GameState.marketing; marketing.newMarketing for a new game). */
@@ -1258,6 +1299,9 @@ export interface MarketingState {
   month: MarketingMonth;
   /** The newest MARKETING_HISTORY_MONTHS closed months, oldest first. */
   history: MarketingMonthRecord[];
+  orders: MarketingOrders;
+  /** What Belle did lately, oldest first, at most BELLE_LOG_MAX. */
+  log: MarketingDeed[];
 }
 
 /**
@@ -1547,10 +1591,12 @@ export type Command =
   | { type: 'setPromo'; promo: IntroPromo | null }
   /** Round 4: rebuild a live aerial span underground (permit, then construction; the aerial cable serves until it is live). Cost = quoteConvert(...).cost. */
   | { type: 'convertSpan'; span: SpanId }
-  /** Set the monthly marketing budget (whole dollars), keeping the mix's proportions (the default mix from $0). Free; spend accrues daily. */
+  /** Set the monthly marketing budget (whole dollars). Belle plans within it while she runs marketing; else the mix keeps its proportions (the default mix from $0). Free; spend accrues daily. */
   | { type: 'setMarketing'; perMonth: number }
-  /** Set each channel's whole dollars a month (every channel given); the budget becomes their sum. Free. See marketing.setMarketingMix. */
+  /** Set each channel's whole dollars a month (every channel given); the budget becomes their sum, and Belle stops running it. Free. See marketing.setMarketingMix. */
   | { type: 'setMarketingMix'; mix: MarketingMix }
+  /** Tell Belle whether to run marketing, and who starts area pushes. Free. See autoMarketing.setOrders. */
+  | { type: 'setMarketingOrders'; runs?: boolean; pushes?: PushMode }
   /** Draw whole dollars (>= 1, <= available) from the credit line. Cost = -amount (cash in). */
   | { type: 'drawCredit'; amount: number }
   /** Repay whole dollars (>= 1, <= balance, <= cash) of the credit line. Cost = amount. */

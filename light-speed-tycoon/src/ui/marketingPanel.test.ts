@@ -13,7 +13,8 @@ import type { CabinetId, ChannelId, GameState, MarketingReport } from '../sim/ty
 import { OUTCOMES } from './areaCampaigns';
 import { CUSTOMERS_JARGON } from './customersPanel';
 import { formatMoney } from './format';
-import { CHANNEL_CAPS, gainText, marketerSays, oddsText, SPEND_STOPS, stopOf, VERDICTS } from './marketingPanel';
+import { marketerSays } from './belleWords';
+import { CHANNEL_CAPS, gainText, oddsText, SPEND_STOPS, stopOf, VERDICTS } from './marketingMix';
 
 const wordsIn = (text: string) => text.split(/\s+/).filter((w) => /[a-z]{2,}/i.test(w)).length;
 

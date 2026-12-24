@@ -58,7 +58,8 @@ type Save = any;
 
 /** A small lit town (every street cabled live, a cabinet at the CO with room) with subscribers after `days`. */
 function litTown(days = 75): GameState {
-  const state = makeTestState(makeGridCity({ cols: 2, rows: 2 }));
+  // Luck that signs a few homes up within the 75 days.
+  const state = makeTestState(makeGridCity({ cols: 2, rows: 2 }), { rngSales: 5 });
   addLivePlant(state, { splitters: 4 });
   runDays(state, days);
   return state;

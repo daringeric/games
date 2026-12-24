@@ -118,9 +118,9 @@ test('the figures read the game, and the support level changes it, and Referrals
   expect(await reasons.locator('.customers-switch-row').count()).toBeGreaterThanOrEqual(5);
   // Homes that know you and would switch at your prices are "deciding", not "not worth it at your price".
   await expect(reasons.locator('[data-reason="deciding"] .customers-switch-label')).toHaveText("Know you, haven't switched yet");
-  await expect(reasons.locator('[data-reason="deciding"] .customers-switch-lever')).toHaveText('Time and word of mouth; referral credits, a campaign or lower prices speed it up');
+  await expect(reasons.locator('[data-reason="deciding"] .customers-switch-lever')).toHaveText('Time and word of mouth; referral credits, an area push or lower prices speed it up');
   await expect(reasons.locator('[data-reason="tooExpensive"] .customers-switch-lever')).toHaveText('A cheaper plan');
-  await expect(reasons.locator('[data-reason="unaware"] .customers-switch-lever')).toHaveText('Marketing or a neighborhood campaign');
+  await expect(reasons.locator('[data-reason="unaware"] .customers-switch-lever')).toHaveText('Marketing or an area push');
   await expect(reasons.locator('[data-reason="notWorth"] .customers-switch-lever')).toHaveText('Lower prices or an intro promo');
 
   // Pictures first: a glance reads a few words, the ? button brings the sentences, and it is remembered.

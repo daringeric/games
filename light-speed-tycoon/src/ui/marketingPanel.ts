@@ -1,164 +1,57 @@
-// The Marketing panel: everything that wins new customers. Where the
-// marketing money goes and what each kind of it brought, referral credits
-// (referralCredits.ts), and every area with a campaign for it
-// (areaCampaigns.ts). The player mixes the channels and
-// finds out which work in this town: every closed month each channel's result
-// is a roll of its own odds (sim/marketing.ts), shown as a row of marks, with
-// what a new customer cost and a word on whether that is worth it.
+// The Marketing window. The player sets what to spend a month and Belle does
+// the rest (autoMarketing.ts), so there is no mix to keep checking: one dial
+// and her switch, whether it is working, what she did lately, and who starts
+// an area push (off, ask first, or Belle by herself). The mix itself, slider
+// by slider (marketingMix.ts), and referral credits (referralCredits.ts) are
+// folded away below for a player who would rather run it.
 //
-// Everything here comes from marketingReport and the quotes: what the player
-// can know. The town's hidden taste, and the month under way, stay unsaid.
-//
-// Changes apply as they are made (they are free and undoable): a slider
-// re-quotes while it moves and is sent when it is let go.
+// Changes apply as they are made (they are free and undoable), except an area
+// push, whose button names its price.
 
-import { titleIn } from './townMap';
-import { CUSTOMER_QUOTE_MONTHS, MARKETING_CHANNELS, MARKETING_MAX_PER_MONTH } from '../sim/balance';
-import type { MarketingChannelSpec } from '../sim/balance';
+import { bestPush, pushKey } from '../sim/autoMarketing';
+import type { PushIdea } from '../sim/autoMarketing';
 import { homesToWin } from '../sim/advisor';
-import { quoteMarketing, quoteMarketingMix } from '../sim/customers';
-import { channelSpec, costVerdict, currentMix, marketingReport, mixTotal, suggestMix } from '../sim/marketing';
-import type { AdviceAction, CabinetId, ChannelId, GameState, MarketingMix, MarketingMixQuote, MarketingOutcome, MarketingReport, MarketingVerdict } from '../sim/types';
-import { AreaCampaigns, OUTCOMES } from './areaCampaigns';
+import { CUSTOMER_QUOTE_MONTHS, MARKETING_CHANNELS } from '../sim/balance';
+import { formatDate } from '../sim/calendar';
+import { customerAreas } from '../sim/customers';
+import { channelSpec, costVerdict, currentMix, customerWorth, marketingImpact, marketingReport } from '../sim/marketing';
+import { cornerName } from '../sim/streets';
+import type { AdviceAction, CabinetId, GameState, PushMode, SpendReason } from '../sim/types';
+import { AreaCampaigns, campaignLengthWords, startPush } from './areaCampaigns';
+import { belleSays, BUDGET_STOPS, deedLine, marketerSays, moreWouldPay, pushWords, reasonNow, spendingWords } from './belleWords';
 import { CAST, faceEl } from './cast';
-import type { Mood } from './cast';
 import { openSheet } from './confirm';
 import type { Sheet } from './confirm';
 import { el, setText } from './dom';
 import { formatMoney, formatNumber, plural } from './format';
-import { addExplain, capEl, factEl, flagEl, pic } from './glance';
-import type { GlanceTone } from './glance';
+import { addExplain, capEl, pic } from './glance';
+import { MixSliders, stopOf } from './marketingMix';
 import type { Toasts } from './overlays';
 import { ReferralCredits } from './referralCredits';
 import type { GameSession } from './session';
+import { titleIn } from './townMap';
 
 /** Real time between forecasts while the clock runs, ms (each plays months forward). */
 const QUOTE_REFRESH_MS = 1_000;
-/** Closed months of results shown per channel. */
-export const RESULTS_SHOWN = 6;
+/** Things Belle did, shown at once. */
+const DEEDS_SHOWN = 4;
 
-/** The slider's stops, dollars a month: fine steps where a small company spends, coarse above. */
-export const SPEND_STOPS: readonly number[] = [0, 100, 200, 300, 400, 500, 750, 1_000, 1_500, 2_000, 3_000, 4_000, 6_000, 8_000, 10_000, 15_000].filter((d) => d <= MARKETING_MAX_PER_MONTH);
+const PUSH_CHOICES: readonly { mode: PushMode; name: string }[] = [
+  { mode: 'off', name: 'Off' },
+  { mode: 'ask', name: 'Ask me first' },
+  { mode: 'auto', name: 'Automatic' },
+];
 
-/** What each kind of marketing is like, in a few words. */
-export const CHANNEL_CAPS: Readonly<Record<ChannelId, string>> = {
-  hangers: 'cheap, best on new streets',
-  doorTeam: 'strong, costs more',
-  mail: 'steady, few surprises',
-  social: 'streaky, wears out fast',
-  radio: 'the whole town at once',
-  events: 'often flop, sometimes huge',
-};
-
-export const VERDICTS: Readonly<Record<MarketingVerdict, { word: string; tone: GlanceTone }>> = {
-  // Belle says it once for all of them.
-  new: { word: '', tone: 'plain' },
-  great: { word: 'Great buy', tone: 'good' },
-  good: { word: 'Good buy', tone: 'good' },
-  fair: { word: 'So-so', tone: 'warn' },
-  poor: { word: 'Waste', tone: 'bad' },
-};
-
-/** The stop nearest a budget (the default mix need not sit on one). */
-export function stopOf(dollars: number): number {
-  let best = 0;
-  SPEND_STOPS.forEach((stop, i) => {
-    if (Math.abs(stop - dollars) < Math.abs((SPEND_STOPS[best] ?? 0) - dollars)) best = i;
-  });
-  return best;
+/** Where an amount sits on the dial, 0..1. */
+export function dialAt(dollars: number): number {
+  const above = BUDGET_STOPS.findIndex((stop) => stop >= dollars);
+  if (above === -1) return 1;
+  if (above === 0) return 0;
+  const low = BUDGET_STOPS[above - 1]!;
+  return (above - 1 + (dollars - low) / (BUDGET_STOPS[above]! - low)) / (BUDGET_STOPS.length - 1);
 }
 
-/** "+12", "+3.8", "0": customers a month as a row shows them. */
-export function gainText(perMonth: number): string {
-  if (!(perMonth >= 0.05)) return '0';
-  return perMonth < 9.95 ? `+${perMonth.toFixed(1)}` : `+${formatNumber(Math.round(perMonth))}`;
-}
-
-export interface MarketerSays {
-  mood: Mood;
-  text: string;
-  /** The channel it is about, or null. */
-  channel: ChannelId | null;
-}
-
-/** What there is to win: homes that can buy (`lit`), whether few of them are left, and whether MORE_MONEY more a month would pay (`more`). */
-export interface Prospects {
-  lit: boolean;
-  few: boolean;
-  more: boolean;
-}
-
-/** The raise Belle weighs, dollars a month. */
-const MORE_MONEY = 500;
-
-/** Would MORE_MONEY more a month, on today's mix, sign customers at a good price? */
-export function moreWouldPay(state: GameState): boolean {
-  const now = quoteMarketing(state, state.sales.marketingPerMonth);
-  const raised = quoteMarketing(state, state.sales.marketingPerMonth + MORE_MONEY);
-  const extra = raised.extraPerMonth - now.extraPerMonth;
-  if (!raised.ok || !(extra >= 0.05)) return false;
-  const verdict = costVerdict(state, MORE_MONEY / extra);
-  return verdict === 'great' || verdict === 'good';
-}
-
-/** What Belle makes of it in a few words: whether there is anyone to win, else the worst channel, whether more money would pay, or the best channel. Pure. */
-export function marketerSays(report: MarketingReport, { lit, few, more }: Prospects = { lit: true, few: false, more: false }): MarketerSays {
-  if (!lit) return { mood: 'explaining', text: 'Light a street first. Then we tell everyone!', channel: null };
-  if (few) return { mood: 'explaining', text: 'Few homes left to win. Light new streets!', channel: null };
-  const funded = report.channels.filter((c) => c.spend > 0);
-  if (report.total.spend === 0) return { mood: 'friendly', text: 'Pick a few and see what sticks.', channel: null };
-  const judged = funded.filter((c) => c.verdict !== 'new' && c.average !== null);
-  const raise: MarketerSays = { mood: 'friendly', text: 'Lots of homes to win. More money would pay off.', channel: null };
-  if (judged.length === 0 && more) return raise;
-  if (judged.length === 0) return { mood: 'thinking', text: 'Give it a couple of months.', channel: null };
-  const cost = (c: (typeof judged)[number]) => c.average?.costPerCustomer ?? Infinity;
-  const byCost = [...judged].sort((a, b) => cost(a) - cost(b));
-  const worst = byCost.at(-1)!;
-  if (worst.verdict === 'poor') return { mood: 'worried', text: `${channelSpec(worst.channel).name}: money down the drain.`, channel: worst.channel };
-  if (more) return raise;
-  const tired = funded.find((c) => c.fatigue >= 0.6);
-  if (tired) return { mood: 'thinking', text: `${channelSpec(tired.channel).name}: people are tired of it.`, channel: tired.channel };
-  const best = byCost[0]!;
-  return { mood: 'delighted', text: `${channelSpec(best.channel).name}: your best buy.`, channel: best.channel };
-}
-
-/** A channel's chances in words: "Flops 1 in 5, hits 1 in 4." Pure. */
-export function oddsText(spec: Pick<MarketingChannelSpec, 'odds'>): string {
-  const { flop, weak, solid, hit } = spec.odds;
-  return `Each month: ${flop}% flop, ${weak}% weak, ${solid}% solid, ${hit}% hit.`;
-}
-
-interface ChannelDom {
-  root: HTMLElement;
-  slider: HTMLInputElement;
-  amount: HTMLElement;
-  gain: HTMLElement;
-  results: HTMLElement;
-  past: HTMLElement;
-  resultsKey: string;
-  verdict: HTMLElement;
-  lately: HTMLElement;
-  tired: HTMLElement;
-  about: HTMLElement;
-}
-
-interface Dom {
-  face: HTMLElement;
-  says: HTMLElement;
-  saysKey: string;
-  spend: HTMLElement;
-  gain: HTMLElement;
-  each: HTMLElement;
-  words: HTMLElement;
-  left: HTMLElement;
-  room: HTMLElement;
-  pick: HTMLButtonElement;
-  channels: Map<ChannelId, ChannelDom>;
-  areas: AreaCampaigns;
-  referrals: ReferralCredits;
-}
-
-/** What the panel should open at: one area's campaign, or a part of it. */
+/** What the panel should open at: one area's push, or a part of it. */
 export interface MarketingFocus {
   cabinet?: CabinetId;
   section?: 'areas' | 'referrals';
@@ -169,12 +62,63 @@ export interface MarketingPanelDeps {
   showMe(action: AdviceAction): void;
 }
 
+/** A part of the window that folds away behind a button. */
+class Fold {
+  readonly button: HTMLButtonElement;
+  readonly body: HTMLElement;
+
+  constructor(
+    readonly names: { show: string; hide: string },
+    id: string,
+    children: Node[],
+    private readonly onOpen: () => void,
+  ) {
+    this.body = el('div', { class: 'marketing-fold', attrs: { id, hidden: '' } }, children);
+    this.button = el('button', { class: 'btn marketing-show', attrs: { type: 'button', 'aria-expanded': 'false', 'aria-controls': id }, on: { click: () => this.set(this.body.hidden) } }, [names.show]);
+  }
+
+  get open(): boolean {
+    return !this.body.hidden;
+  }
+
+  set(open: boolean): void {
+    this.body.hidden = !open;
+    this.button.setAttribute('aria-expanded', String(open));
+    setText(this.button, open ? this.names.hide : this.names.show);
+    if (open) this.onOpen();
+  }
+}
+
+interface Dom {
+  face: HTMLElement;
+  says: HTMLElement;
+  saysKey: string;
+  spendCap: HTMLElement;
+  amount: HTMLElement;
+  dial: HTMLInputElement;
+  now: HTMLElement;
+  runs: HTMLButtonElement;
+  impact: HTMLElement;
+  deeds: HTMLElement;
+  deedsCard: HTMLElement;
+  cols: HTMLElement;
+  modes: Map<PushMode, HTMLButtonElement>;
+  push: HTMLElement;
+  pushKey: string;
+  mixNow: HTMLElement;
+  areasFold: Fold;
+  mixFold: Fold;
+  areas: AreaCampaigns;
+  mix: MixSliders;
+  referrals: ReferralCredits;
+}
+
 export class MarketingPanel {
   private sheet: Sheet | null = null;
   private dom: Dom | null = null;
-  private seen = { state: null as GameState | null, revision: -1, at: -Infinity };
-  /** The mix as the sliders have it while one is being dragged. */
-  private draft: MarketingMix | null = null;
+  private seen = { state: null as GameState | null, town: -1, revision: -1, at: -Infinity };
+  /** The budget as the dial has it while it is being moved. */
+  private draft: number | null = null;
 
   constructor(
     private readonly session: GameSession,
@@ -195,7 +139,14 @@ export class MarketingPanel {
     if (!this.sheet?.isOpen) this.build();
     const { dom } = this;
     if (!dom) return;
-    const at = focus.cabinet !== undefined ? dom.areas.rowOf(focus.cabinet) : focus.section === 'referrals' ? dom.referrals.root : focus.section === 'areas' ? dom.areas.root : null;
+    let at: HTMLElement | null = null;
+    if (focus.cabinet !== undefined || focus.section === 'areas') {
+      dom.areasFold.set(true);
+      at = focus.cabinet === undefined ? dom.areas.root : dom.areas.rowOf(focus.cabinet);
+    } else if (focus.section === 'referrals') {
+      dom.mixFold.set(true);
+      at = dom.referrals.root;
+    }
     if (!at) return;
     at.scrollIntoView({ block: focus.section === 'areas' ? 'start' : 'center' });
     at.classList.add('marketing-flash');
@@ -204,10 +155,13 @@ export class MarketingPanel {
   /** Every frame, from main.ts: figures follow the game while the panel is open. */
   update(session: GameSession): void {
     if (!this.isOpen || !this.dom) return;
-    const replaced = session.state !== this.seen.state;
+    const replaced = session.state !== this.seen.state || session.state.town !== this.seen.town;
     if (!replaced && session.revision === this.seen.revision) return;
     if (!replaced && performance.now() - this.seen.at < QUOTE_REFRESH_MS) return;
-    if (replaced) this.draft = null;
+    if (replaced) {
+      this.draft = null;
+      this.dom.mix.reset();
+    }
     this.refresh();
   }
 
@@ -228,190 +182,240 @@ export class MarketingPanel {
 
     const face = el('span', { class: 'host-face' });
     const says = el('p', { class: 'host-says' });
-    const spend = el('span');
-    const gain = el('span');
-    const each = el('span');
-    const words = el('p', { class: 'marketing-words words' });
-    // Fuller cabinets: what it takes to fit the new customers in.
-    const left = el('span');
-    const room = el('ul', { class: 'flags marketing-room' });
-    const pick = el('button', { class: 'btn marketing-pick', attrs: { type: 'button', title: "Same budget, shifted to what's worked best so far", 'data-testid': 'marketing-pick' }, on: { click: () => this.useSuggestion() } }, [pic('bulb'), 'Move to what works']);
-    const arrow = () => pic('arrow', 'pic marketing-arrow');
-    const key = el(
-      'p',
-      { class: 'marketing-key', attrs: { 'aria-hidden': 'true' } },
-      [el('span', { text: 'Each month:' }), ...(['flop', 'weak', 'solid', 'hit'] as const).map((o) => el('span', {}, [pic(OUTCOMES[o].pic), OUTCOMES[o].word]))],
-    );
-    const top = el('div', { class: 'marketing-top' }, [
-      el('div', { class: 'host' }, [face, el('div', { class: 'host-bubble' }, [says, capEl(`${CAST.care.name}, ${CAST.care.job.toLowerCase()}`)]), pick]),
-      el('div', { class: 'marketing-flow', attrs: { 'aria-live': 'polite' } }, [spend, arrow(), gain, arrow(), each]),
-      room,
-      words,
-      el('div', { class: 'marketing-extra' }, [left, key]),
+    const spendCap = capEl('');
+    const amount = el('b', { class: 'num marketing-budget-amount' });
+    const dial = el('input', { class: 'marketing-slider marketing-dial', attrs: { type: 'range', min: '0', max: String(BUDGET_STOPS.length - 1), step: '1', 'aria-label': 'Marketing budget, dollars a month' } });
+    dial.addEventListener('input', () => {
+      this.draft = BUDGET_STOPS[Number(dial.value)] ?? 0;
+      this.drawBudget();
+    });
+    dial.addEventListener('change', () => this.setBudget());
+    const now = el('p', { class: 'marketing-now', attrs: { 'aria-live': 'polite' } });
+    const runs = el('button', { class: 'marketing-toggle', attrs: { type: 'button', role: 'switch', 'data-testid': 'belle-runs' }, on: { click: () => this.flipRuns() } }, [el('span', { class: 'marketing-toggle-track', attrs: { 'aria-hidden': 'true' } }, [el('i')]), 'Belle runs it']);
+    const budget = el('section', { class: 'marketing-card marketing-budget', attrs: { 'aria-label': 'Budget' } }, [
+      el('div', { class: 'marketing-card-head' }, [el('div', { class: 'marketing-spend-up-to' }, [spendCap, el('span', {}, [amount, ' ', capEl('a month')])]), runs]),
+      dial,
+      now,
+      el('p', { class: 'marketing-words words', text: 'With Belle running it, this is the most she may spend. Each month she spends only what should bring in more than it costs, moves money to what works here, and leaves the rest in the bank.' }),
     ]);
 
-    const channels = new Map<ChannelId, ChannelDom>();
-    const list = el('ul', { class: 'marketing-channels' });
-    for (const spec of MARKETING_CHANNELS) {
-      const c = this.channelDom(spec);
-      channels.set(spec.id, c);
-      list.append(c.root);
+    const impact = el('div', { class: 'marketing-impact' });
+    const deeds = el('ul', { class: 'marketing-deeds' });
+    const deedsCard = el('section', { class: 'marketing-card', attrs: { 'aria-label': 'What Belle did' } }, [el('h3', { text: 'What Belle did' }), deeds]);
+    const cols = el('div', { class: 'marketing-cols' }, [
+      el('section', { class: 'marketing-card', attrs: { 'aria-label': 'Is it working?' } }, [
+        el('h3', { text: 'Is it working?' }),
+        impact,
+        el('p', { class: 'marketing-words words', text: 'Customers who joined because of ads and area pushes. A few of them would have found you later on their own.' }),
+      ]),
+      deedsCard,
+    ]);
+
+    const modes = new Map<PushMode, HTMLButtonElement>();
+    const choices = el('div', { class: 'marketing-modes', attrs: { role: 'radiogroup', 'aria-label': 'Area pushes' } });
+    for (const { mode, name } of PUSH_CHOICES) {
+      const button = el('button', { class: 'btn marketing-mode', text: name, attrs: { type: 'button', role: 'radio', 'data-mode': mode }, on: { click: () => this.setPushes(mode), keydown: (e) => this.modeKey(e as KeyboardEvent, mode) } });
+      modes.set(mode, button);
+      choices.append(button);
     }
+    const push = el('div', { class: 'marketing-push-now', attrs: { 'aria-live': 'polite' } });
 
     const again = () => this.refresh();
-    const referrals = new ReferralCredits(this.session, this.toasts, again);
-    const areas = new AreaCampaigns(this.session, this.toasts, (action) => {
-      this.close();
-      this.deps.showMe(action);
-    }, again);
-    sheet.body.append(top, list, referrals.root, areas.root);
-    this.dom = { face, says, saysKey: '', spend, gain, each, words, left, room, pick, channels, areas, referrals };
-    this.refresh();
-  }
-
-  private channelDom(spec: MarketingChannelSpec): ChannelDom {
-    const { id } = spec;
-    const slider = el('input', {
-      class: 'marketing-slider',
-      attrs: { type: 'range', min: '0', max: String(SPEND_STOPS.length - 1), step: '1', 'aria-label': `${spec.name}, dollars a month`, 'data-channel': id },
-    });
-    const amount = el('b', { class: 'num marketing-amount' });
-    const gain = el('span', { class: 'marketing-gain' });
-    const verdict = el('span', { class: 'marketing-verdict' });
-    const lately = capEl('');
-    const tired = el('span', { class: 'marketing-tired', attrs: { hidden: '' } }, [pic('clock'), 'Worn out']);
-    const results = el('span', { class: 'marketing-results', attrs: { role: 'img' } });
-    const past = el('span', { class: 'marketing-odds-fact' }, [results, capEl(`last ${RESULTS_SHOWN} months`)]);
-    const about = el('p', { class: 'marketing-words words' });
-    const { flop, weak, solid, hit } = spec.odds;
-    // The odds as a bar: how the month's roll can land.
-    const odds = el(
-      'span',
-      { class: 'marketing-odds', attrs: { role: 'img', 'aria-label': oddsText(spec), title: oddsText(spec) } },
-      ([['flop', flop], ['weak', weak], ['solid', solid], ['hit', hit]] as const).map(([o, pct]) => el('i', { class: `odds-${o}`, attrs: { style: `width:${pct}%` } })),
-    );
-    slider.addEventListener('input', () => {
-      this.draft = { ...(this.draft ?? currentMix(this.session.state)), [id]: SPEND_STOPS[Number(slider.value)] ?? 0 };
-      this.quote();
-    });
-    slider.addEventListener('change', () => this.apply());
-    const root = el('li', { class: 'marketing-channel', attrs: { 'data-channel': id } }, [
-      pic(id, 'pic pic-xl'),
-      el('div', { class: 'marketing-channel-head' }, [el('span', { class: 'marketing-name' }, [el('h3', { text: spec.name }), capEl(CHANNEL_CAPS[id])]), el('span', { class: 'marketing-judged' }, [verdict, lately])]),
-      el('div', { class: 'marketing-spend' }, [slider, amount]),
-      el('div', { class: 'marketing-line' }, [el('span', { class: 'marketing-odds-fact' }, [odds, capEl('monthly odds')]), past, tired, gain]),
-      about,
+    const areas = new AreaCampaigns(this.session, this.toasts, (action) => this.show(action), again);
+    const areasFold = new Fold({ show: 'Show all areas', hide: 'Hide areas' }, 'marketing-areas', [areas.root], again);
+    const pushes = el('section', { class: 'marketing-card', attrs: { 'aria-label': 'Area pushes' } }, [
+      el('div', { class: 'marketing-card-head' }, [el('div', { class: 'marketing-name' }, [el('h3', { text: 'Area pushes' }), capEl(`a team knocks on every door in one area for ${campaignLengthWords()}`)]), choices]),
+      push,
+      el('p', { class: 'marketing-words words', text: 'A door-to-door push in one area, then the boost fades. Best right after an area goes live.' }),
+      areasFold.button,
+      areasFold.body,
     ]);
-    return { root, slider, amount, gain, results, past, resultsKey: '(not drawn)', verdict, lately, tired, about };
+
+    const mix = new MixSliders(this.session, this.toasts, again);
+    const referrals = new ReferralCredits(this.session, this.toasts, again);
+    const mixNow = capEl('');
+    const mixFold = new Fold({ show: 'Show', hide: 'Hide' }, 'marketing-mix', [mix.root, referrals.root], again);
+    const mixCard = el('section', { class: 'marketing-card', attrs: { 'aria-label': 'The mix' } }, [
+      el('div', { class: 'marketing-card-head' }, [el('div', { class: 'marketing-name' }, [el('h3', { text: 'The mix' }), mixNow]), mixFold.button]),
+      mixFold.body,
+    ]);
+
+    sheet.body.append(
+      el('div', { class: 'host' }, [face, el('div', { class: 'host-bubble' }, [says, capEl(`${CAST.care.name}, marketing`)])]),
+      budget,
+      cols,
+      pushes,
+      mixCard,
+    );
+    this.dom = { face, says, saysKey: '', spendCap, amount, dial, now, runs, impact, deeds, deedsCard, cols, modes, push, pushKey: '(not drawn)', mixNow, areasFold, mixFold, areas, mix, referrals };
+    this.refresh();
   }
 
   /** Every figure from the game as it stands. */
   private refresh(): void {
-    const dom = this.dom;
+    const { dom } = this;
     if (!dom) return;
     const { state } = this.session;
-    this.seen = { state, revision: this.session.revision, at: performance.now() };
-    const report = marketingReport(state);
-
+    this.seen = { state, town: state.town, revision: this.session.revision, at: performance.now() };
+    const { orders, log } = state.marketing;
+    const why = reasonNow(state);
     const homes = homesToWin(state);
-    const says = marketerSays(report, { ...homes, more: homes.lit && !homes.few && moreWouldPay(state) });
-    dom.left.replaceChildren(factEl({ pic: 'house', value: homes.left > 0 ? `~${formatNumber(homes.left)}` : '0', cap: 'homes to win', label: 'homes on your streets still likely to sign up at your prices', tone: homes.few ? 'warn' : undefined }));
+    const more = homes.lit && !homes.few && (!orders.runs || why === 'full') && moreWouldPay(state);
+    const says = orders.runs ? belleSays(state.sales.marketingPerMonth, orders, why, more) : marketerSays(marketingReport(state), { ...homes, more });
     const saysKey = `${says.mood}|${says.text}`;
     if (saysKey !== dom.saysKey) {
       dom.saysKey = saysKey;
       dom.face.replaceChildren(faceEl('care', says.mood, 'face-lg'));
       setText(dom.says, says.text);
     }
+    this.drawBudget(why);
+    this.drawImpact(state);
 
-    const months = state.marketing.history.slice(-RESULTS_SHOWN);
-    for (const c of report.channels) {
-      const d = dom.channels.get(c.channel)!;
-      const spec = channelSpec(c.channel);
-      const shown = months.map((m) => m.channels.find((x) => x.channel === c.channel)?.outcome ?? null);
-      const key = shown.join(',');
-      if (key !== d.resultsKey) {
-        d.resultsKey = key;
-        d.past.hidden = !shown.some((o) => o !== null);
-        d.results.replaceChildren(...shown.map((o) => (o ? pic(OUTCOMES[o].pic) : el('i', { class: 'marketing-none' }))));
-        const said = shown.filter((o): o is MarketingOutcome => o !== null).map((o) => OUTCOMES[o].word.toLowerCase());
-        const label = said.length > 0 ? `Results, oldest first: ${said.join(', ')}` : 'No results yet';
-        d.results.setAttribute('aria-label', label);
-        d.results.title = label;
-      }
-      const verdict = VERDICTS[c.verdict];
-      const judged = c.spend > 0 || c.average !== null;
-      setText(d.verdict, judged ? verdict.word : '');
-      setText(d.lately, !judged || c.verdict === 'new' || c.average === null ? '' : c.average.costPerCustomer === null ? 'no sign-ups lately' : `${formatMoney(c.average.costPerCustomer)} each lately`);
-      d.verdict.className = `marketing-verdict tone-${verdict.tone}`;
-      d.tired.hidden = c.fatigue < 0.5;
-      d.root.classList.toggle('is-off', c.spend === 0);
-      setText(
-        d.about,
-        [
-          spec.hint,
-          oddsText(spec),
-          c.average === null ? '' : `Lately ${formatMoney(c.average.spend)} a month brought about ${plural(Math.round(c.average.signups), 'customer')}${c.average.costPerCustomer === null ? '' : ` (${formatMoney(c.average.costPerCustomer)} each)`}.`,
-          c.fatigue >= 0.5 ? 'People have seen too much of it — pause it for a bit to let it recover.' : '',
-        ]
-          .filter(Boolean)
-          .join(' '),
-      );
+    dom.deedsCard.hidden = log.length === 0;
+    dom.cols.classList.toggle('is-single', log.length === 0);
+    const lines = log.slice(-DEEDS_SHOWN).reverse().map((deed) => deedLine(state, deed));
+    dom.deeds.replaceChildren(...lines.map((d) => el('li', {}, [el('time', { text: d.when }), el('span', { text: d.text })])));
+
+    this.drawPushes(state);
+    const { gameOver } = state;
+    for (const control of [dom.dial, dom.runs, ...dom.modes.values()]) control.disabled = gameOver !== null;
+
+    const mix = currentMix(state);
+    const funded = MARKETING_CHANNELS.filter((c) => mix[c.id] > 0).sort((a, b) => mix[b.id] - mix[a.id]);
+    const name = (id: (typeof MARKETING_CHANNELS)[number]['id']) => channelSpec(id).name.toLowerCase();
+    setText(dom.mixNow, funded.length > 0 ? funded.map((c) => `${name(c.id)} ${formatMoney(mix[c.id])}`).join(', ') : `${MARKETING_CHANNELS.map((c) => name(c.id)).join(', ')}: move the sliders yourself`);
+    if (dom.areasFold.open) dom.areas.update(state);
+    if (dom.mixFold.open) {
+      dom.mix.update(state);
+      dom.referrals.update(state);
     }
-    this.quote();
-    dom.referrals.update(state);
-    dom.areas.update(state);
   }
 
-  /** The sliders' mix (or the game's) forecast: the totals and each channel's part. */
-  private quote(): void {
-    const dom = this.dom;
+  /** The dial: what may be spent, and what is. */
+  private drawBudget(why?: SpendReason): void {
+    const { dom } = this;
     if (!dom) return;
     const { state } = this.session;
-    const mix = this.draft ?? currentMix(state);
-    const quote: MarketingMixQuote = quoteMarketingMix(state, mix);
-    const total = mixTotal(mix);
-    const over = !quote.ok;
-    dom.spend.replaceChildren(factEl({ pic: 'coin', value: `${formatMoney(total)}/mo`, cap: 'you spend', label: 'on marketing', tone: over ? 'bad' : undefined }));
-    dom.gain.replaceChildren(factEl({ pic: 'join', value: `${gainText(quote.extraPerMonth)}/mo`, cap: 'more customers', label: 'more customers', tone: quote.extraPerMonth >= 0.5 ? 'good' : undefined }));
-    dom.each.replaceChildren(factEl({ pic: 'tag', value: quote.costPerCustomer === null || quote.extraPerMonth < 0.05 ? '–' : formatMoney(quote.costPerCustomer), cap: 'each', label: 'per new customer' }));
-    const extraShown = gainText(quote.extraPerMonth).slice(1);
-    const extraNoun = extraShown === '1' || extraShown === '1.0' ? 'customer' : 'customers';
-    setText(dom.words, over ? quote.reasons[0]! : total === 0 ? 'No marketing: new customers come from neighbors and time alone.' : quote.extraPerMonth < 0.05 ? `${formatMoney(total)} a month brings hardly anyone yet: it works on homes your lit streets pass.` : `${formatMoney(total)} a month should bring about ${extraShown} more ${extraNoun} a month. Results vary by town — watch how each channel does.`);
-    dom.room.replaceChildren(...(quote.splitterCost > 0 && !over ? [flagEl({ pic: 'splitter', text: `Plus ${formatMoney(quote.splitterCost)} in splitters`, tone: 'warn', detail: `Your cabinets have no room for that many: over the next ${CUSTOMER_QUOTE_MONTHS} months you also need about ${formatMoney(quote.splitterCost)} in splitters` })] : []));
-    // Only once the months have shown something to go by.
-    const learned = this.draft === null && total > 0 && marketingReport(state).channels.some((c) => c.verdict !== 'new');
-    const better = learned ? suggestMix(state) : null;
-    dom.pick.hidden = better === null || MARKETING_CHANNELS.every((c) => better[c.id] === mix[c.id]);
-    for (const c of quote.channels) {
-      const d = dom.channels.get(c.channel)!;
-      const stop = String(stopOf(c.spend));
-      if (d.slider.value !== stop && document.activeElement !== d.slider) d.slider.value = stop;
-      else if (this.draft === null) d.slider.value = stop;
-      d.slider.disabled = state.gameOver !== null;
-      d.slider.style.setProperty('--at', `${(Number(stop) / (SPEND_STOPS.length - 1)) * 100}%`);
-      d.slider.setAttribute('aria-valuetext', `${formatMoney(c.spend)} a month`);
-      setText(d.amount, formatMoney(c.spend));
-      d.gain.replaceChildren(
-        ...(c.spend === 0 ? [] : [factEl({ pic: 'join', value: gainText(c.extraPerMonth), cap: 'a month', label: 'more customers a month' }), factEl({ pic: 'tag', value: c.costPerCustomer === null ? '–' : formatMoney(c.costPerCustomer), cap: 'each', label: 'each' })]),
-      );
+    const { orders } = state.marketing;
+    const spending = state.sales.marketingPerMonth;
+    const budget = this.draft ?? orders.budget;
+    setText(dom.spendCap, orders.runs ? 'Spend up to' : 'Spend');
+    setText(dom.amount, formatMoney(budget));
+    if (this.draft === null) dom.dial.value = String(stopOf(budget, BUDGET_STOPS));
+    dom.dial.style.setProperty('--at', String(dialAt(budget)));
+    dom.dial.style.setProperty('--now', String(orders.runs ? Math.min(dialAt(spending), dialAt(budget)) : dialAt(budget)));
+    dom.dial.setAttribute('aria-valuetext', `${formatMoney(budget)} a month`);
+    dom.runs.setAttribute('aria-checked', String(orders.runs));
+    if (this.draft !== null) setText(dom.now, orders.runs ? 'Let go, and Belle plans the month again.' : 'Let go to set it.');
+    else if (why) setText(dom.now, spendingWords(spending, orders, why));
+  }
+
+  private drawImpact(state: GameState): void {
+    const { impact } = this.dom!;
+    const total = marketingImpact(state);
+    const stat = (value: string, words: string, tone = '') => el('div', { class: 'marketing-stat' }, [el('b', { class: `num ${tone}`.trim(), text: value }), ' ', capEl(words)]);
+    if (total.months === 0 || total.spend === 0) {
+      impact.replaceChildren(el('p', { class: 'marketing-empty', text: total.months === 0 ? 'The first results come at the end of the month.' : 'Nothing spent yet, so nothing to show.' }));
+      return;
     }
+    const verdict = costVerdict(state, total.costPerCustomer);
+    const tone = verdict === 'poor' ? 'tone-bad' : verdict === 'fair' ? '' : 'tone-good';
+    impact.replaceChildren(
+      capEl(total.months >= CUSTOMER_QUOTE_MONTHS ? `last ${CUSTOMER_QUOTE_MONTHS} months` : `last ${plural(total.months, 'month')}`),
+      el('div', { class: 'marketing-stats' }, [
+        stat(`+${formatNumber(Math.round(total.customers))}`, 'customers brought in', 'tone-good'),
+        stat(total.costPerCustomer === null ? '–' : formatMoney(total.costPerCustomer), 'what each one cost', tone),
+        stat(formatMoney(Math.round(customerWorth(state))), 'what each one brings in a year'),
+      ]),
+    );
   }
 
-  /** The same money, the way Belle would split it from what the months have shown. */
-  private useSuggestion(): void {
-    this.draft = suggestMix(this.session.state);
-    this.apply();
+  private drawPushes(state: GameState): void {
+    const dom = this.dom!;
+    const { orders } = state.marketing;
+    for (const [mode, button] of dom.modes) {
+      const on = mode === orders.pushes;
+      button.setAttribute('aria-checked', String(on));
+      button.tabIndex = on ? 0 : -1;
+    }
+    const running = customerAreas(state).filter((a) => a.campaign !== null && state.day < a.campaign.endDay);
+    const lines: string[] = [];
+    const [first] = running;
+    if (running.length === 1 && first?.campaign) lines.push(`One is running at ${cornerName(state.city, first.node)} until ${formatDate(first.campaign.endDay)}.`);
+    else if (running.length > 1) lines.push(`${running.length} are running now.`);
+    const idea = orders.pushes === 'off' ? null : bestPush(state);
+    if (orders.pushes === 'off') lines.push('Nobody starts one but you, from the list of areas.');
+    else if (orders.pushes === 'auto') lines.push(orders.budget === 0 ? 'Belle needs a budget to start one.' : orders.runs ? 'Belle starts one when it should pay for itself, out of the budget.' : 'Belle starts one when it should pay for itself. It costs extra, on top of the mix.');
+    else if (!idea) lines.push(running.length > 0 ? 'No other area is worth one right now.' : 'No area is worth one right now. Belle asks when one is.');
+    const ask = orders.pushes === 'ask' ? idea : null;
+    const text = ask ? pushWords(state, ask) : '';
+    const key = JSON.stringify([lines, ask?.quote.cabinet ?? null, text, state.finance.cash >= (ask?.quote.cost ?? 0)]);
+    if (key === dom.pushKey) return;
+    dom.pushKey = key;
+    // Whatever had the focus may go: the choice above keeps it.
+    const held = dom.push.contains(document.activeElement);
+    dom.push.replaceChildren(
+      ...lines.map((line) => el('p', { class: 'marketing-now', text: line })),
+      ...(ask ? [this.pushRow(state, ask, text)] : []),
+    );
+    if (held) dom.modes.get(orders.pushes)?.focus({ preventScroll: true });
   }
 
-  private apply(): void {
-    const mix = this.draft;
-    if (!mix) return;
+  /** The push Belle suggests: where, what it should bring, and go or not now. */
+  private pushRow(state: GameState, { node, quote }: PushIdea, text: string): HTMLElement {
+    const place = cornerName(state.city, node);
+    return el('div', { class: 'marketing-proposal', attrs: { 'data-testid': 'push-proposal' } }, [
+      pic('doorToDoor', 'pic pic-lg'),
+      el('div', { class: 'marketing-name' }, [el('h4', { text: place }), capEl(text)]),
+      el('button', { class: 'btn marketing-map', attrs: { type: 'button', title: 'Show me', 'aria-label': `Show me ${place} on the map` }, on: { click: () => this.show({ kind: 'focusCabinet', cabinet: quote.cabinet }) } }, [pic('pin'), capEl('Map')]),
+      el('button', { class: 'btn marketing-later', text: 'Not now', attrs: { type: 'button' }, on: { click: () => this.later(quote.cabinet) } }),
+      el('button', { class: 'btn primary marketing-go', text: 'Go', attrs: { type: 'button', 'aria-label': `Start an area push at ${place} for ${formatMoney(quote.cost)}` }, on: { click: () => this.go(quote.cabinet) } }),
+    ]);
+  }
+
+  private show(action: AdviceAction): void {
+    this.close();
+    this.deps.showMe(action);
+  }
+
+  private go(cabinet: CabinetId): void {
+    startPush(this.session, this.toasts, cabinet);
+    this.refresh();
+  }
+
+  private later(cabinet: CabinetId): void {
+    this.session.dispatch({ type: 'snoozeAdvice', key: pushKey(cabinet) });
+    this.refresh();
+  }
+
+  private setBudget(): void {
+    const perMonth = this.draft;
     this.draft = null;
-    const result = this.session.dispatch({ type: 'setMarketingMix', mix });
-    if (!result.ok) {
-      const overLimit = /exceed|at most/i.test(result.reason);
-      this.toasts.show(`Marketing not changed: ${result.reason}`, false, 'marketing', { who: 'care', mood: 'worried', pic: 'stop', text: overLimit ? 'Over the limit' : "Can't change" });
+    if (perMonth !== null) {
+      const result = this.session.dispatch({ type: 'setMarketing', perMonth });
+      if (!result.ok) this.toasts.show(`Marketing not changed: ${result.reason}`, false, 'marketing', { who: 'care', mood: 'worried', pic: 'stop', text: "Can't change" });
     }
     this.refresh();
+  }
+
+  private flipRuns(): void {
+    this.session.dispatch({ type: 'setMarketingOrders', runs: !this.session.state.marketing.orders.runs });
+    this.refresh();
+  }
+
+  private setPushes(pushes: PushMode): void {
+    this.session.dispatch({ type: 'setMarketingOrders', pushes });
+    this.refresh();
+  }
+
+  /** Arrow keys move the choice, as in any set of radio buttons. */
+  private modeKey(e: KeyboardEvent, mode: PushMode): void {
+    const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+    if (step === 0) return;
+    e.preventDefault();
+    const at = PUSH_CHOICES.findIndex((c) => c.mode === mode);
+    const next = PUSH_CHOICES[(at + step + PUSH_CHOICES.length) % PUSH_CHOICES.length]!.mode;
+    this.setPushes(next);
+    this.dom?.modes.get(next)?.focus();
   }
 }

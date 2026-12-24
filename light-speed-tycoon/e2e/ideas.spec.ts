@@ -13,6 +13,10 @@ const cash = (page: Page) => page.evaluate(() => window.__lst!.getState().financ
 
 async function openIdeas(page: Page): Promise<void> {
   await page.getByTestId('ideas-button').click();
+  // With something else to say first, the ideas are the other button.
+  const says = page.getByTestId('say-card');
+  await expect(page.locator('[data-testid="ideas-card"]:visible, [data-testid="say-card"]:visible')).toHaveCount(1);
+  if (await says.isVisible()) await says.getByRole('button', { name: 'Where to build next' }).click();
   await expect(card(page)).toBeVisible();
 }
 

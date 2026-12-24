@@ -74,7 +74,11 @@ export class GameSession {
     return this.state.gameOver !== null;
   }
 
+  /** Commands sent to this game so far: with the month, when advice may read differently. */
+  edits = 0;
+
   dispatch(cmd: Command): CommandResult {
+    this.edits++;
     const wasOver = this.isOver;
     const { town } = this.state;
     const result = applyCommand(this.state, cmd);

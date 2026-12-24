@@ -258,8 +258,8 @@ describe('why homes haven\'t switched', () => {
     const rows = switchRows(state, reasons);
     expect(rows.map((r) => r.key)).toEqual(['unaware', 'deciding', 'notWorth', 'tooExpensive', 'waiting']);
     expect(rows.map((r) => [r.label, r.lever])).toEqual([
-      ["Don't know you yet", 'Marketing or a neighborhood campaign'],
-      ["Know you, haven't switched yet", 'Time and word of mouth; referral credits, a campaign or lower prices speed it up'],
+      ["Don't know you yet", 'Marketing or an area push'],
+      ["Know you, haven't switched yet", 'Time and word of mouth; referral credits, an area push or lower prices speed it up'],
       ['Not worth switching at your price', 'Lower prices or an intro promo'],
       ['Too expensive for them', 'A cheaper plan'],
       ['Waiting for install', 'Add a splitter where a cabinet is full, or keep cash for installs'],

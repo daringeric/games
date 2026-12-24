@@ -49,7 +49,7 @@ import { AWARENESS_PPM, newCustomers, seedStreets } from './customers';
 import { formatMoney, groupThousands } from './finance';
 import { newBuyout } from './buyout';
 import { newInternet, seedCircuits, STRAIN_MAX } from './internet';
-import { MARKETING_PPM, newMarketing } from './marketing';
+import { MARKETING_PPM, newMarketing, newOrders } from './marketing';
 import { getService } from './network';
 import { postNotice } from './notices';
 import { newDebt } from './debt';
@@ -85,7 +85,9 @@ import type {
   PonTech,
   PriceLockReason,
   PriceLockResume,
+  PushMode,
   Sales,
+  SpendReason,
   StreetClass,
   BuyoutMood,
   SupportLevel,
@@ -229,6 +231,7 @@ export function deserialize(json: string): GameState {
  *   every street's organic awareness = its awareness (past marketing is
  *   nobody's to claim); every campaign record's outcome = 'solid' (what it
  *   was priced and played as).
+ * - Before Belle could run marketing: upgradeMarketing, in every town.
  * - Before the internet circuits: internet = internet.newInternet() right
  *   after `marketing`, with a circuit that carries what the town already
  *   uses once the save checks out (internet.seedCircuits, in deserialize).
@@ -274,6 +277,8 @@ function upgradeEarlyV4(save: Json): void {
   const seed = isWhole(save.seed, UINT32_MAX) ? save.seed : 0;
   if (isRecord(save.rng) && !('marketing' in save.rng)) insertAfter(save.rng, 'weather', 'marketing', deriveSeed(seed, 'marketing'));
   if (!('marketing' in save) && isRecord(sales)) insertAfter(save, 'customers', 'marketing', spreadBudget(seed, sales));
+  upgradeMarketing(save.marketing, sales);
+  if (Array.isArray(save.towns)) for (const town of save.towns) if (isRecord(town)) upgradeMarketing(town.marketing, town.sales);
   if (!('internet' in save)) insertAfter(save, 'marketing', 'internet', newInternet());
   if (!('buyout' in save)) insertAfter(save, 'internet', 'buyout', newBuyout());
   if (isRecord(save.buyout) && !('market' in save.buyout)) save.buyout.market = newBuyout().market;
@@ -289,6 +294,31 @@ function upgradeEarlyV4(save: Json): void {
       for (const campaign of customers.campaigns) if (isRecord(campaign) && !('outcome' in campaign)) insertAfter(campaign, 'units', 'outcome', 'solid');
     }
   }
+}
+
+/**
+ * A town's marketing from before Belle could run it: the door-to-door team
+ * leaves the mix (its money goes to the rest of it: marketing.currentMix), no
+ * area pushes on record, and orders that keep things as the player has them.
+ */
+function upgradeMarketing(marketing: unknown, sales: unknown): void {
+  if (!isRecord(marketing) || 'orders' in marketing) return;
+  const { month, history } = marketing;
+  const perMonth = [marketing.mix, marketing.taste, marketing.fatigue];
+  if (isRecord(month)) {
+    perMonth.push(month.dollarDays, month.signupsMilli, month.outcomes);
+    month.pushes = { spend: 0, signupsMilli: 0 };
+  }
+  for (const figures of perMonth) if (isRecord(figures)) delete figures.doorTeam;
+  if (Array.isArray(history)) {
+    for (const record of history) {
+      if (!isRecord(record)) continue;
+      if (Array.isArray(record.channels)) record.channels = record.channels.filter((c) => !isRecord(c) || c.channel !== 'doorTeam');
+      record.pushes = { spend: 0, signupsMilli: 0 };
+    }
+  }
+  marketing.orders = newOrders(isRecord(sales) && isWhole(sales.marketingPerMonth, SANE_BUDGET_MAX) ? sales.marketingPerMonth : 0);
+  marketing.log = [];
 }
 
 /** Whether a value is a whole number in 0..max. */
@@ -886,7 +916,9 @@ const OPS_FIELDS = members<Exclude<keyof OpsStats, 'overhead'>>({
   outageCredits: true,
 });
 const COVENANT_STAGES = members<CovenantStage>({ compliant: true, warning: true, penalty: true, frozen: true });
-const CHANNELS = members<ChannelId>({ hangers: true, doorTeam: true, mail: true, social: true, radio: true, events: true });
+const CHANNELS = members<ChannelId>({ hangers: true, mail: true, social: true, radio: true, events: true });
+const PUSH_MODES = members<PushMode>({ off: true, ask: true, auto: true });
+const SPEND_REASONS = members<SpendReason>({ pays: true, few: true, full: true, cash: true, dark: true, push: true });
 const OUTCOMES = members<MarketingOutcome>({ flop: true, weak: true, solid: true, hit: true });
 const BUYOUT_MOODS = members<BuyoutMood>({ hot: true, steady: true, cold: true });
 const SUPPORT_LEVEL_IDS = members<SupportLevel>({ basic: true, good: true, great: true });
@@ -1039,7 +1071,7 @@ function checkState(save: Json, version: Version): void {
   if (version >= 3) checkDebt(obj(save.debt, 'debt'), ctx);
   checkSales(obj(save.sales, 'sales'), ctx);
   if (version >= 4) checkCustomers(obj(save.customers, 'customers'), ctx);
-  if (version >= 4) checkMarketing(obj(save.marketing, 'marketing'));
+  if (version >= 4) checkMarketing(obj(save.marketing, 'marketing'), ctx);
   if (version >= 4) checkInternet(obj(save.internet, 'internet'), ctx);
   if (version >= 4) checkBuyout(obj(save.buyout, 'buyout'), ctx);
   if (version >= 4) checkTowns(save, ctx);
@@ -1067,7 +1099,7 @@ function checkTowns(save: Json, ctx: Context): void {
       checkNetwork(obj(town.network, 'network'), own);
       checkSales(obj(town.sales, 'sales'), own);
       checkCustomers(obj(town.customers, 'customers'), own);
-      checkMarketing(obj(town.marketing, 'marketing'));
+      checkMarketing(obj(town.marketing, 'marketing'), own);
     } catch (err) {
       if (err instanceof SaveError) throw new SaveError(err.message.replace(CORRUPT, `${CORRUPT}${path}.`));
       throw err;
@@ -1154,7 +1186,7 @@ function perChannel(value: unknown, path: string, min: number, max: number): voi
  * none) and the closed months. The mix need not add up to the budget
  * (marketing.currentMix reads it scaled to it).
  */
-function checkMarketing(marketing: Json): void {
+function checkMarketing(marketing: Json, ctx: Context): void {
   perChannel(marketing.mix, 'marketing.mix', 0, SANE_BUDGET_MAX);
   perChannel(marketing.taste, 'marketing.taste', 1, SANE_MILLI_FACTOR_MAX);
   perChannel(marketing.fatigue, 'marketing.fatigue', 0, MARKETING_PPM);
@@ -1162,6 +1194,7 @@ function checkMarketing(marketing: Json): void {
   const month = obj(marketing.month, 'marketing.month');
   perChannel(month.dollarDays, 'marketing.month.dollarDays', 0, SANE_BUDGET_MAX * MONTH_DAYS_MAX);
   perChannel(month.signupsMilli, 'marketing.month.signupsMilli', 0, Number.MAX_SAFE_INTEGER);
+  checkPushes(month.pushes, 'marketing.month.pushes');
   if (month.outcomes !== null) {
     const outcomes = obj(month.outcomes, 'marketing.month.outcomes');
     for (const key of Object.keys(outcomes)) oneOf(key, 'marketing.month.outcomes key', CHANNELS);
@@ -1174,6 +1207,7 @@ function checkMarketing(marketing: Json): void {
     const record = obj(value, path);
     int(record.year, `${path}.year`, 0);
     int(record.month, `${path}.month`, 1, 12);
+    checkPushes(record.pushes, `${path}.pushes`);
     const order = list(record.channels, `${path}.channels`).map((row, k) => {
       const at = `${path}.channels[${k}]`;
       const channel = obj(row, at);
@@ -1185,6 +1219,38 @@ function checkMarketing(marketing: Json): void {
     });
     ascending(order, `${path}.channels (by channel)`);
   });
+  const orders = obj(marketing.orders, 'marketing.orders');
+  bool(orders.runs, 'marketing.orders.runs');
+  int(orders.budget, 'marketing.orders.budget', 0, SANE_BUDGET_MAX);
+  oneOf(orders.pushes, 'marketing.orders.pushes', PUSH_MODES);
+  int(orders.ahead, 'marketing.orders.ahead', 0, SANE_DEBT_MAX);
+  const log = list(marketing.log, 'marketing.log');
+  if (log.length > SANE_CLOSES_MAX) corrupt('marketing.log', `should hold at most ${SANE_CLOSES_MAX} entries, got ${log.length}`);
+  log.forEach((value, i) => {
+    const path = `marketing.log[${i}]`;
+    const deed = obj(value, path);
+    int(deed.day, `${path}.day`, 0, ctx.day);
+    if (deed.kind === 'spend') {
+      int(deed.from, `${path}.from`, 0, SANE_BUDGET_MAX);
+      int(deed.to, `${path}.to`, 0, SANE_BUDGET_MAX);
+      oneOf(deed.why, `${path}.why`, SPEND_REASONS);
+    } else if (deed.kind === 'shift') {
+      oneOf(deed.from, `${path}.from`, CHANNELS);
+      oneOf(deed.to, `${path}.to`, CHANNELS);
+      int(deed.amount, `${path}.amount`, 0, SANE_BUDGET_MAX);
+    } else if (deed.kind === 'push') {
+      int(deed.node, `${path}.node`, 0, ctx.city.nodes - 1);
+      int(deed.cost, `${path}.cost`, 0, SANE_DEBT_MAX);
+      int(deed.signupsMilli, `${path}.signupsMilli`, 0);
+      oneOf(deed.outcome, `${path}.outcome`, OUTCOMES);
+    } else corrupt(`${path}.kind`, `is not something Belle does: ${describe(deed.kind)}`);
+  });
+}
+
+function checkPushes(value: unknown, path: string): void {
+  const pushes = obj(value, path);
+  int(pushes.spend, `${path}.spend`, 0, SANE_DEBT_MAX);
+  int(pushes.signupsMilli, `${path}.signupsMilli`, 0);
 }
 
 /** The internet circuits (v4): each a known size with its own id, oldest first. */

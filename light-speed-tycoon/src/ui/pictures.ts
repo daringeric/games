@@ -130,7 +130,7 @@ export const PICTURES = {
   hangers: svg(
     `<rect x="3" y="2.6" width="17" height="27" rx="1.8" fill="${C.wood}"/><circle cx="16" cy="15.6" r="2.4" fill="${C.gold}"/><path d="M12 13.400h15.4a1.6 1.6 0 011.6 1.600v12.400a1.6 1.6 0 01-1.6 1.600H16.600A1.6 1.6 0 0115 27.400V17" fill="${C.paper}" stroke="${C.teal}" stroke-width="2"/><path d="M19 19.600h6M19 23.600h4" stroke="${C.coral}" stroke-width="2.2"/>`,
   ),
-  doorTeam: svg(
+  doorToDoor: svg(
     `<circle cx="10" cy="9" r="4.4" fill="${C.wood}"/><path d="M2.6 27.500c0-7 2.8-11 7.4-11s7.4 4 7.4 11z" fill="${C.teal}"/><path d="M15.8 20.500l5-4.5" stroke="${C.wood}" stroke-width="3.2"/><rect x="20.5" y="5" width="9" height="22.5" rx="1.4" fill="${C.coral}"/><circle cx="23" cy="17" r="1.3" fill="${C.gold}"/><path d="M17.4 9.400l1.6.8M17.8 13h1.4" stroke="${C.amber}" stroke-width="1.8"/>`,
   ),
   mail: svg(

@@ -1,5 +1,5 @@
-// The marketing mix: six channels the player splits the monthly budget over,
-// and what each brings. The player's question is "which mix works in this
+// The marketing mix: five channels the monthly budget is split over, by the
+// player or by Belle (autoMarketing.ts), and what each brings. The player's question is "which mix works in this
 // town?", answered by trying, reading the month's results and moving money.
 //
 // How a channel's dollars turn into customers:
@@ -15,8 +15,7 @@
 //    (flop, weak, solid, hit) at the channel's published odds, divided by the
 //    odds' average so a typical month is worth the published value.
 // 3. Times the street's fit (channelFit): door hangers do best on newly lit
-//    streets, the door team where few have signed up, events where
-//    customers are happy.
+//    streets, events where customers are happy.
 // 4. A street's pull is the sum over channels, in effective dollars per home
 //    a month. It raises awareness (customers.marketingAwarenessPerDay of the
 //    pull, as the plain budget did) and speeds up switching among those who
@@ -47,12 +46,10 @@
 // numbers are integers.
 
 import {
+  BELLE_LOG_MAX,
   CAMPAIGN_ODDS,
   CAMPAIGN_RESULT_STRENGTH,
   CUSTOMER_QUOTE_MONTHS,
-  DOOR_FIT_MAX,
-  DOOR_FIT_MIN,
-  DOOR_FIT_PER_TAKE,
   EVENTS_FIT_BASE,
   EVENTS_FIT_HAPPY,
   HANGER_FIT_NEW,
@@ -93,14 +90,17 @@ import type {
   CommandResult,
   GameState,
   MarketingChannelMonth,
+  MarketingDeed,
   MarketingMix,
   MarketingMonth,
   MarketingMonthRecord,
+  MarketingOrders,
   MarketingOutcome,
   MarketingReport,
   MarketingResult,
   MarketingState,
   MarketingVerdict,
+  NodeId,
   ParcelId,
   SegmentId,
   ServiceSnapshot,
@@ -209,11 +209,18 @@ export function newMarketing(seed: number, perMonth: number = MARKETING_DEFAULT_
     brand: 0,
     month: { ...emptyMarketingMonth(), dollarDays: defaultMix(dollarDays) },
     history: [],
+    orders: newOrders(perMonth),
+    log: [],
   };
 }
 
+/** Orders that change nothing: the player runs the mix, and is asked about area pushes. */
+export function newOrders(perMonth: number): MarketingOrders {
+  return { runs: false, budget: perMonth, pushes: 'ask', ahead: 0 };
+}
+
 export function emptyMarketingMonth(): MarketingMonth {
-  return { dollarDays: perChannel(() => 0), signupsMilli: perChannel(() => 0), outcomes: null };
+  return { dollarDays: perChannel(() => 0), signupsMilli: perChannel(() => 0), outcomes: null, pushes: { spend: 0, signupsMilli: 0 } };
 }
 
 /** What is wrong with a mix (every channel a whole number of dollars >= 0, together at most MARKETING_MAX_PER_MONTH, nothing else in it), or null. */
@@ -288,6 +295,20 @@ export function rollCampaign(state: GameState): MarketingOutcome {
   return withRng(state, 'marketing', (rng) => rollOutcome(rng, CAMPAIGN_ODDS));
 }
 
+/** Remember an area push (customers.runCampaign): in the month's totals and the log, as the customers its quote gave it times how it turned out. */
+export function notePush(state: GameState, node: NodeId, cost: number, customers: number, outcome: MarketingOutcome): void {
+  const signupsMilli = Math.round(1000 * customers * campaignResultFactor(outcome));
+  const { pushes } = state.marketing.month;
+  pushes.spend += cost;
+  pushes.signupsMilli += signupsMilli;
+  noteDeed(state, { kind: 'push', day: state.day, node, cost, signupsMilli, outcome });
+}
+
+/** Add to the log, dropping the oldest past BELLE_LOG_MAX. */
+export function noteDeed(state: GameState, deed: MarketingDeed): void {
+  state.marketing.log = [...state.marketing.log, deed].slice(-BELLE_LOG_MAX);
+}
+
 /** Units in town today (parcels already built), lit or not: who a townWide channel reaches. */
 export function homesInTown(state: GameState): number {
   let units = 0;
@@ -334,11 +355,6 @@ export function hangerFit(age: number): number {
   return HANGER_FIT_NEW + (HANGER_FIT_OLD - HANGER_FIT_NEW) * t;
 }
 
-/** How well the door team suits a street with this share of its homes signed up. */
-export function doorFit(take: number): number {
-  return Math.max(DOOR_FIT_MIN, DOOR_FIT_MAX - DOOR_FIT_PER_TAKE * clamp(take, 0, 1));
-}
-
 /** How well town events suit a street whose customers are this happy (share; 0 with none). */
 export function eventsFit(happyShare: number): number {
   return EVENTS_FIT_BASE + EVENTS_FIT_HAPPY * clamp(happyShare, 0, 1);
@@ -348,15 +364,13 @@ export function eventsFit(happyShare: number): number {
 export interface StreetFit {
   /** Days since it was lit. */
   age: number;
-  /** Share of its homes signed up. */
-  take: number;
   /** Share of its customers who are happy (0 with none). */
   happyShare: number;
 }
 
 /** How well a channel suits a street: 1 as published. */
 export function channelFit(channel: ChannelId, street: StreetFit): number {
-  return channel === 'hangers' ? hangerFit(street.age) : channel === 'doorTeam' ? doorFit(street.take) : channel === 'events' ? eventsFit(street.happyShare) : 1;
+  return channel === 'hangers' ? hangerFit(street.age) : channel === 'events' ? eventsFit(street.happyShare) : 1;
 }
 
 /** Each channel's pull across the network, before a street's fit. */
@@ -380,7 +394,7 @@ export function actualPulls(state: GameState): ChannelPulls {
 
 /** The pull on a street: the channels' pulls times their fit there. */
 export function streetPull(pulls: ChannelPulls, street: StreetFit): number {
-  return pulls.mail + pulls.social + pulls.radio + pulls.hangers * hangerFit(street.age) + pulls.doorTeam * doorFit(street.take) + pulls.events * eventsFit(street.happyShare);
+  return pulls.mail + pulls.social + pulls.radio + pulls.hangers * hangerFit(street.age) + pulls.events * eventsFit(street.happyShare);
 }
 
 /** Marketing's speed-up of switching where the pull is `pull` and `awareness` (0..1) of the homes know you: 1 for none. */
@@ -500,7 +514,7 @@ export function closeMarketingMonth(state: GameState, posted: number, lastDay: n
     const worth = spend[id] >= readMinimum(state, SPECS[id]) ? Math.round((marketing.taste[id] / TASTE_ONE) * resultFactor(id, outcome) * 100) : null;
     channels.push({ channel: id, spend: spend[id], signupsMilli: month.signupsMilli[id], outcome, worth });
   }
-  marketing.history = [...marketing.history, { year: ended.year, month: ended.month, channels }].slice(-MARKETING_HISTORY_MONTHS);
+  marketing.history = [...marketing.history, { year: ended.year, month: ended.month, channels, pushes: month.pushes }].slice(-MARKETING_HISTORY_MONTHS);
   withRng(state, 'marketing', (rng) => {
     for (const id of CHANNEL_IDS) {
       const spread = Math.round(SPECS[id].tasteSpread * TASTE_ONE);
@@ -627,7 +641,7 @@ function networkFit(state: GameState): Record<ChannelId, number> {
     const signed = happy.get(entry.segment);
     const left = units - (signed?.units ?? 0);
     if (!(left > 0)) continue;
-    const street: StreetFit = { age: state.day - entry.litDay, take: (signed?.units ?? 0) / units, happyShare: signed && signed.units > 0 ? signed.happy / signed.units : 0 };
+    const street: StreetFit = { age: state.day - entry.litDay, happyShare: signed && signed.units > 0 ? signed.happy / signed.units : 0 };
     for (const id of CHANNEL_IDS) fit[id] += left * channelFit(id, street);
     open += left;
   }
@@ -710,6 +724,29 @@ export function marketingReport(state: GameState): MarketingReport {
       average: averageOf(recent.flatMap((m) => m.channels), recent.length),
     },
   };
+}
+
+/** What a stretch of marketing came to, area pushes included (marketingImpact). */
+export interface MarketingImpact {
+  /** Closed months counted. */
+  months: number;
+  spend: number;
+  /** Customers it brought who would not have joined, or not for a year: credited signups, and what the pushes should bring in all. */
+  customers: number;
+  costPerCustomer: number | null;
+}
+
+/** What marketing has come to over the last `months` closed months (CUSTOMER_QUOTE_MONTHS). Pure. */
+export function marketingImpact(state: GameState, months: number = CUSTOMER_QUOTE_MONTHS): MarketingImpact {
+  const recent = state.marketing.history.slice(-months);
+  let spend = 0;
+  let milli = 0;
+  for (const m of recent) {
+    spend += m.pushes.spend + m.channels.reduce((t, c) => t + c.spend, 0);
+    milli += m.pushes.signupsMilli + m.channels.reduce((t, c) => t + c.signupsMilli, 0);
+  }
+  const total = resultOf(spend, milli);
+  return { months: recent.length, spend, customers: total.signups, costPerCustomer: total.costPerCustomer };
 }
 
 function averageOf(rows: readonly MarketingChannelMonth[], months: number): (MarketingResult & { months: number }) | null {

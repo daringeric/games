@@ -1,0 +1,150 @@
+// What the six characters have to say (suggestions.ts), and how many of them
+// there is room for (alertTray.ts): short words beside each face, a sentence
+// or two behind it, a button that works, and nothing said twice.
+
+import { describe, expect, it } from 'vitest';
+import { snoozeAdvice } from '../sim/advisor';
+import { bestPush, pushKey } from '../sim/autoMarketing';
+import { INCUMBENT_PROMO_TAKE_RATE } from '../sim/balance';
+import { applyCommand, runDays } from '../sim/game';
+import { areaTakeRates } from '../sim/incumbent';
+import { addLivePlant, makeGridCity, makeTestState } from '../sim/testing/fixtures';
+import type { CabinetId, GameState } from '../sim/types';
+import { newsAt, wordsAt } from './alertTray';
+import { CUSTOMERS_JARGON } from './customersPanel';
+import type { CastId } from './cast';
+import { alertsOf } from './events';
+import { ALERT_SAYS, SAY_ORDER, SAY_WORDS_MAX, statusOf, suggestionsOf } from './suggestions';
+import type { Suggestion } from './suggestions';
+
+/** A 6x6 town lit from the CO on day 100, with `share` of its parcels signed up. */
+function litTown(share = 0): { state: GameState; cabinet: CabinetId } {
+  const state = makeTestState(makeGridCity({ cols: 6, rows: 6, coAt: [3, 3] }));
+  state.day = 100;
+  const cabinet = addLivePlant(state, { splitters: 8 }) as CabinetId;
+  state.finance.cash = 1_000_000;
+  state.sales.accounts = state.city.parcels
+    .filter((p) => (p.id * 37) % 100 < 100 * share)
+    .map((p) => ({ parcel: p.id, cabinet, tierUnits: { fiber500: 0, fiber1g: p.units, fiber2g: 0 }, since: 0, locks: [] }));
+  return { state, cabinet };
+}
+
+const says = (state: GameState, who: CastId): Suggestion | undefined => suggestionsOf(state).get(who);
+
+function wellSaid(s: Suggestion): void {
+  expect(s.text.length, s.text).toBeGreaterThan(0);
+  expect(s.text.length, s.text).toBeLessThanOrEqual(SAY_WORDS_MAX);
+  expect(s.detail.length, s.detail).toBeLessThanOrEqual(230);
+  expect(s.detail).not.toMatch(/undefined|NaN|null/);
+  expect(`${s.text} ${s.detail}`).not.toMatch(CUSTOMERS_JARGON);
+  // The sentence adds something to the words above it.
+  expect(s.detail.toLowerCase().startsWith(s.text.toLowerCase()), s.detail).toBe(false);
+  expect(s.buttons.length).toBeGreaterThan(0);
+  expect(s.buttons.length).toBeLessThanOrEqual(2);
+}
+
+describe('Belle', () => {
+  it('says when marketing money has few homes left to win, and how to spend less', () => {
+    const { state } = litTown(0.75);
+    applyCommand(state, { type: 'setMarketing', perMonth: 5_000 });
+    const said = says(state, 'care')!;
+    expect(said).toMatchObject({ key: 'say:fewHomes', job: 'marketing', text: 'Few homes left: spend less?' });
+    expect(said.detail).toContain('$5,000 a month');
+    const [less] = said.buttons;
+    expect(less?.does.kind).toBe('commands');
+    if (less?.does.kind !== 'commands') return;
+    for (const command of less.does.commands) expect(applyCommand(state, command).ok).toBe(true);
+    expect(state.sales.marketingPerMonth).toBeLessThan(5_000);
+  });
+
+  it('asks before an area push, only when she is to ask', () => {
+    const { state, cabinet } = litTown();
+    applyCommand(state, { type: 'setMarketing', perMonth: 2_000 });
+    expect(bestPush(state)).not.toBeNull();
+    applyCommand(state, { type: 'setMarketingOrders', pushes: 'ask' });
+    const said = says(state, 'care')!;
+    expect(said).toMatchObject({ key: pushKey(cabinet), text: 'An area worth a push' });
+    expect(said.buttons[0]?.does).toEqual({ kind: 'push', cabinet });
+    applyCommand(state, { type: 'setMarketingOrders', pushes: 'off' });
+    expect(says(state, 'care')?.key).not.toBe(pushKey(cabinet));
+  });
+
+  it('is quiet about it for a while after "Not now"', () => {
+    const { state } = litTown(0.75);
+    applyCommand(state, { type: 'setMarketing', perMonth: 5_000 });
+    expect(says(state, 'care')?.key).toBe('say:fewHomes');
+    expect(snoozeAdvice(state, 'say:fewHomes').ok).toBe(true);
+    expect(says(state, 'care')?.key).not.toBe('say:fewHomes');
+  });
+});
+
+describe('the others', () => {
+  it('Rex grumbles about an area just before cable would answer there', () => {
+    const { state } = litTown(0.75);
+    while (areaTakeRates(state)[0]!.takeRate >= INCUMBENT_PROMO_TAKE_RATE) state.sales.accounts.pop();
+    expect(says(state, 'rival')).toMatchObject({ key: 'say:cableNear', text: 'You take my customers!' });
+    expect(says(litTown(0.05).state, 'rival')).toBeUndefined();
+  });
+
+  it('Juno points at new homes on a street with no cable', () => {
+    const { state } = litTown();
+    const homesOn = (segment: number) => state.city.parcels.filter((p) => p.segment === segment);
+    const [segment] = [...new Set(state.city.parcels.map((p) => p.segment))].sort((a, b) => homesOn(b).length - homesOn(a).length);
+    state.network.spans = state.network.spans.filter((s) => s.segment !== segment);
+    expect(says(state, 'engineer')?.key ?? '').not.toContain('newHomes');
+    for (const p of homesOn(segment!)) {
+      p.appearsDay = state.day + 30;
+      p.units = 6;
+    }
+    expect(says(state, 'engineer')).toMatchObject({ key: `say:newHomes:${segment}`, text: 'New homes are going up', buttons: [{ does: { kind: 'go', action: { kind: 'focusSegment', segment } } }, { does: { kind: 'ideas' } }] });
+  });
+
+  it('say nothing once the game is over', () => {
+    const { state } = litTown(0.75);
+    state.gameOver = { day: state.day, reason: 'insolvent' } as unknown as GameState['gameOver'];
+    expect(suggestionsOf(state).size).toBe(0);
+  });
+});
+
+describe('every word of it', () => {
+  it('is short, plain and comes with a button, through a year of a town', () => {
+    const { state } = litTown(0.2);
+    applyCommand(state, { type: 'setMarketing', perMonth: 2_000 });
+    applyCommand(state, { type: 'setMarketingOrders', pushes: 'ask' });
+    const heard = new Set<string>();
+    for (let month = 0; month < 12; month++) {
+      for (const s of suggestionsOf(state).values()) {
+        wellSaid(s);
+        expect(s.key).not.toBeNull();
+        heard.add(s.who);
+      }
+      for (const who of SAY_ORDER) wellSaid(statusOf(state, who));
+      runDays(state, 30);
+    }
+    expect(heard.size).toBeGreaterThanOrEqual(2);
+  });
+
+  it('has something for everyone on the first day', () => {
+    const state = makeTestState(makeGridCity({ cols: 4, rows: 4, coAt: [2, 2] }));
+    for (const who of SAY_ORDER) {
+      const status = statusOf(state, who);
+      wellSaid(status);
+      expect(status).toMatchObject({ who, key: null });
+    }
+  });
+
+  it('is not said twice: advice an alert covers is named by a key the advisor uses', () => {
+    const { state, cabinet } = litTown(0.4);
+    state.sales.fullCabinets = [cabinet];
+    const keys = alertsOf(state).map((a) => a.key as string);
+    expect(keys).toContain('cabinetFull');
+    expect(`addSplitter:cabinet:${cabinet}`.startsWith(ALERT_SAYS.cabinetFull!)).toBe(true);
+  });
+});
+
+describe('room for the faces', () => {
+  it('has more words on a wider window, and fewer faces on a short phone', () => {
+    expect([wordsAt(900), wordsAt(1_100), wordsAt(1_440)]).toEqual([2, 3, 4]);
+    expect([newsAt(844, 0), newsAt(844, 2), newsAt(640, 1), newsAt(390, 0)]).toEqual([2, 1, 0, 0]);
+  });
+});
