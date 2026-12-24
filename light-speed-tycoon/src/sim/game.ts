@@ -18,6 +18,7 @@ import {
   addOltCard,
   addSplitter,
   advanceNetwork,
+  burySpans,
   convertSpan,
   getService,
   layCable,
@@ -138,6 +139,7 @@ function reject(reason: string): CommandResult {
  * Round 4: setPricing's optional grandfatherMonths must be a number when
  * present (sales.setPricing checks its range); setPromo { promo: null |
  * { percentOff: number, months: number } } goes to sales.setPromo;
+ * burySpans { spans: number[] } goes to network.burySpans with the events stream;
  * convertSpan { span: number } goes to network.convertSpan with the events
  * stream (its permit draw).
  *
@@ -228,6 +230,11 @@ export function applyCommand(state: GameState, cmd: Command): CommandResult {
       const { span } = fields;
       if (typeof span !== 'number') return reject('convertSpan needs a cable span id');
       return withRng(state, 'events', (rng) => convertSpan(state, span, rng));
+    }
+    case 'burySpans': {
+      const { spans } = fields;
+      if (!Array.isArray(spans) || !spans.every((s): s is number => typeof s === 'number')) return reject('burySpans needs a list of cable span ids');
+      return withRng(state, 'events', (rng) => burySpans(state, spans, rng));
     }
     case 'setMarketing':
       if (typeof fields.perMonth !== 'number') return reject('setMarketing needs a monthly budget');

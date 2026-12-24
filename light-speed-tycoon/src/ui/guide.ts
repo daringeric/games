@@ -219,7 +219,7 @@ export function guidePages(by: { touch: boolean; narrow: boolean }): GuidePage[]
         { look: { face: 'engineer', mood: 'friendly' }, name: 'Juno', text: 'Where to build next, and full cabinets.' },
         { look: { face: 'accountant', mood: 'friendly' }, name: 'Penny', text: 'Your cash, and each month’s results.' },
         { look: { face: 'banker', mood: 'friendly' }, name: 'Sterling', text: 'Loans, and what the bank thinks of you.' },
-        { look: { face: 'crew', mood: 'friendly' }, name: 'Gus', text: 'Crews, storms and repairs.' },
+        { look: { face: 'crew', mood: 'friendly' }, name: 'Gus', text: 'Jobs, repairs, and which cable to bury.' },
         { look: { face: 'care', mood: 'friendly' }, name: 'Belle', text: 'Who joins, who leaves, and why.' },
         { look: { face: 'rival', mood: 'friendly' }, name: 'Rex', text: 'Not on your side!' },
       ],

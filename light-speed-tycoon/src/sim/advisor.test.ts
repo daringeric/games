@@ -313,7 +313,7 @@ function expectWellFormed(advice: Advice): void {
   expect(advice.priority).toBeGreaterThanOrEqual(lo);
   expect(advice.priority).toBeLessThanOrEqual(hi);
   const label =
-    advice.action.kind === 'openPanel' ? { pricing: 'Open Pricing', bank: 'Open Bank', olt: 'Open the CO', customers: 'Open Customers', marketing: 'Open Marketing', buyout: 'See the offer', towns: 'See the towns' }[advice.action.panel] : 'Show me';
+    advice.action.kind === 'openPanel' ? { pricing: 'Open Pricing', bank: 'Open Bank', olt: 'Open the CO', customers: 'Open Customers', marketing: 'Open Marketing', buyout: 'See the offer', towns: 'See the towns', construction: 'Open Construction' }[advice.action.panel] : 'Show me';
   expect(advice.actionLabel).toBe(label);
   expect(advice.title.length).toBeGreaterThan(0);
   expect(advice.why.length).toBeGreaterThan(0);

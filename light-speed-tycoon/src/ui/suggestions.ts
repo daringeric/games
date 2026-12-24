@@ -23,13 +23,17 @@ import { areaTakeRates, retriggerTakeRate } from '../sim/incumbent';
 import { channelSpec, marketingReport } from '../sim/marketing';
 import { operatingCashFlow, trailingRepairs } from '../sim/metrics';
 import { getService } from '../sim/network';
+import { buryPlan, reliabilitySteps } from '../sim/reliability';
+import type { Reliability } from '../sim/reliability';
 import { subscriberUnits } from '../sim/sales';
 import { cornerName } from '../sim/streets';
 import type { AdviceAction, AdviceId, CabinetId, Command, GameState, SegmentId } from '../sim/types';
 import { BUDGET_STOPS, MORE_MONEY, moreWouldPay, pushWords, reasonNow } from './belleWords';
 import type { CastId, Mood } from './cast';
 import { formatMoney, formatNumber, formatPercent, MONTH_NAMES, plural } from './format';
+import { keepCash, payback } from './construction';
 import { healthWordOf } from './health';
+import { ideaBudget } from './ideas';
 import { openOrders, partStatus, pickPart } from './jobWatch';
 
 /** The most letters beside a face: with the face, about a quarter of a computer's row. */
@@ -74,6 +78,7 @@ export const SAY_ORDER: readonly CastId[] = ['engineer', 'care', 'crew', 'accoun
 const go = (label: string, panel: Extract<AdviceAction, { kind: 'openPanel' }>['panel']): SuggestionButton => ({ label, does: { kind: 'go', action: { kind: 'openPanel', panel } } });
 const show = (action: AdviceAction): SuggestionButton => ({ label: 'Show me', does: { kind: 'go', action } });
 const send = (label: string, done: string, ...commands: Command[]): SuggestionButton => ({ label, does: { kind: 'commands', commands, done } });
+const WORKS = go('See construction', 'construction');
 const BUILD: SuggestionButton = { label: 'Where to build next', does: { kind: 'ideas' } };
 
 /** Juno's buttons: what this is about, and always where to build next, which their face opens when there is nothing else. */
@@ -319,6 +324,30 @@ function ofRex(state: GameState): Suggestion | null {
   };
 }
 
+/** Gus speaks up about burying streets that pay for themselves within this many years, and save at least this much a year. */
+const BURY_YEARS = 5;
+const BURY_SAVES = 1_000;
+/** The part of the cash his plan uses: where the Construction window's slider starts. */
+const BURY_SHARE = 0.5;
+
+/** Gus: overhead streets that cost more to keep fixing than to bury, with half the cash. */
+function ofGus(state: GameState, risk: Reliability, advised: Suggestion | undefined): Suggestion | null {
+  if (!fresh(state, 'say:bury')) return advised ?? null;
+  const { cash } = state.finance;
+  const plan = buryPlan(state, risk, ideaBudget(cash, BURY_SHARE));
+  if (!plan || plan.years > BURY_YEARS || plan.saves < BURY_SAVES || cash - plan.cost < keepCash(state)) return advised ?? null;
+  const ours = new Set(plan.streets.map((s) => s.segment));
+  const broke = state.weather.repairs.filter((r) => ours.has(r.segment)).length;
+  return {
+    who: 'crew',
+    key: 'say:bury',
+    mood: 'explaining',
+    text: 'Bury our weakest cable?',
+    detail: `${broke > 0 ? `It broke ${broke === 1 ? 'once' : `${formatNumber(broke)} times`} in two years.` : 'It hangs on poles, right where storms hit.'} Burying ${plural(plan.streets.length, 'block')} costs ${formatMoney(plan.cost)} and pays for itself in ${payback(plan.years)}.`,
+    buttons: [go('See the plan', 'construction')],
+  };
+}
+
 /** Days ahead Juno looks for new homes, and how many on one street are worth a word. */
 const NEW_HOMES_DAYS = 120;
 const NEW_HOMES_MIN = 6;
@@ -360,6 +389,9 @@ export function* suggestionSteps(state: GameState): Generator<undefined, Map<Cas
   yield;
   const belle = ofBelle(state, said.get('care'));
   if (belle) said.set('care', belle);
+  yield;
+  const gus = ofGus(state, yield* reliabilitySteps(state), said.get('crew'));
+  if (gus) said.set('crew', gus);
   yield;
   for (const own of [ofJuno, ofPenny, ofSterling, ofRex]) {
     const suggestion = own(state);
@@ -410,10 +442,10 @@ export function statusOf(state: GameState, who: CastId): Suggestion {
       const repairs = trailingRepairs(state.finance.reports);
       const cost = repairs > 0 ? ` Repairs cost ${formatMoney(repairs)} over the last year.` : '';
       const [next] = parts.map((part) => { const { stage, daysLeft } = partStatus(state, part); return { part, stage, days: daysLeft }; }).sort((a, b) => a.days - b.days);
-      if (!next) return say('friendly', 'My crews are ready', `No jobs right now. Lay cable or place a cabinet, and we get going.${cost}`, BUILD);
+      if (!next) return say('friendly', 'My crews are ready', `No jobs right now. Lay cable or place a cabinet, and we get going.${cost}`, WORKS, BUILD);
       const segment = next.part.kind === 'cabinet' ? null : state.network.spans.find((s) => s.id === next.part.id)?.segment;
       const place = next.part.kind === 'cabinet' ? show({ kind: 'focusCabinet', cabinet: next.part.id }) : segment === null || segment === undefined ? null : show({ kind: 'focusSegment', segment });
-      return say('friendly', `${plural(orders.length, 'job')} under way`, `The next one ${next.stage === 'permit' ? 'gets its permit' : 'is done'} ${next.days <= 1 ? 'tomorrow' : `in ${plural(next.days, 'day')}`}.${cost}`, ...(place ? [place] : []));
+      return say('friendly', `${plural(orders.length, 'job')} under way`, `The next one ${next.stage === 'permit' ? 'gets its permit' : 'is done'} ${next.days <= 1 ? 'tomorrow' : `in ${plural(next.days, 'day')}`}.${cost}`, ...(place ? [place] : []), WORKS);
     }
     case 'accountant': {
       const cash = `Cash is ${formatMoney(state.finance.cash)}.`;

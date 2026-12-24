@@ -278,6 +278,8 @@ export interface HudActions {
   marketing(): void;
   /** The CO and every cabinet. */
   office(): void;
+  /** Jobs, repairs, and what to bury. */
+  construction(): void;
   /** Watch the next job being built (the "in progress" chip). */
   crews(): void;
 }
@@ -299,6 +301,7 @@ export class Hud {
   readonly customersButton: HTMLButtonElement;
   readonly marketingButton: HTMLButtonElement;
   readonly officeButton: HTMLButtonElement;
+  readonly crewsButton: HTMLButtonElement;
   readonly milestonesButton: HTMLButtonElement;
   readonly bankButton: HTMLButtonElement;
   readonly townsButton: HTMLButtonElement;
@@ -397,6 +400,8 @@ export class Hud {
     this.marketingButton.setAttribute('data-testid', 'hud-marketing');
     this.officeButton = action('CO', 'Central office: ports and every cabinet', 'co', actions.office);
     this.officeButton.setAttribute('data-testid', 'hud-office');
+    this.crewsButton = action('Crews', 'Construction: jobs, repairs and what to bury', 'truck', actions.construction);
+    this.crewsButton.setAttribute('data-testid', 'hud-crews');
     this.milestonesButton = action('Milestones', 'Milestones', 'trophy', actions.milestones);
     this.bankButton = action('Bank', 'Bank: credit line and loans', 'bank', actions.bank);
     this.townsButton = action('Towns', 'Towns: go to another one, or open the next', 'town', actions.towns);
@@ -470,7 +475,7 @@ export class Hud {
       this.when,
       el('span', { class: 'hud-money' }, [this.cash, el('small', { class: 'cap', text: 'cash', attrs: { 'aria-hidden': 'true' } })]),
       this.alert,
-      el('div', { class: 'hud-actions' }, [this.pricingButton, this.customersButton, this.marketingButton, this.officeButton, this.milestonesButton, this.bankButton, this.townsButton]),
+      el('div', { class: 'hud-actions' }, [this.pricingButton, this.customersButton, this.marketingButton, this.officeButton, this.crewsButton, this.milestonesButton, this.bankButton, this.townsButton]),
       this.menuButton,
       stats,
     ]);

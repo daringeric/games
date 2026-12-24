@@ -31,6 +31,20 @@ describe('openOrders', () => {
     span.conversion = { stage: 'permitting', stageDaysLeft: 5, constructDays: 2, cost: 0, orderedDay: state.day };
     expect(openOrders(state)).toEqual([{ kind: 'rebuild', parts: [{ kind: 'rebuild', id: span.id }] }]);
   });
+
+  it('lists the streets of one burying order as one job', () => {
+    const state = game();
+    applyCommand(state, { type: 'layCable', segments: [0, 1, 2, 3], method: 'aerial' });
+    runDays(state, 400);
+    const ids = state.network.spans.map((s) => s.id);
+    expect(applyCommand(state, { type: 'burySpans', spans: ids.slice(0, 3) }).ok).toBe(true);
+    runDays(state, 1);
+    expect(applyCommand(state, { type: 'burySpans', spans: ids.slice(3) }).ok).toBe(true);
+    expect(openOrders(state).map((o) => [o.kind, o.parts.map((p) => p.id)])).toEqual([
+      ['rebuild', ids.slice(0, 3)],
+      ['rebuild', ids.slice(3)],
+    ]);
+  });
 });
 
 describe('pickPart', () => {

@@ -6,6 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { snoozeAdvice } from '../sim/advisor';
 import { bestPush, pushKey } from '../sim/autoMarketing';
 import { INCUMBENT_PROMO_TAKE_RATE } from '../sim/balance';
+import { ideaBudget } from './ideas';
+import { buryPlan, reliabilityOf } from '../sim/reliability';
 import { applyCommand, runDays } from '../sim/game';
 import { areaTakeRates } from '../sim/incumbent';
 import { addLivePlant, makeGridCity, makeTestState } from '../sim/testing/fixtures';
@@ -75,6 +77,42 @@ describe('Belle', () => {
     expect(says(state, 'care')?.key).toBe('say:fewHomes');
     expect(snoozeAdvice(state, 'say:fewHomes').ok).toBe(true);
     expect(says(state, 'care')?.key).not.toBe('say:fewHomes');
+  });
+});
+
+describe('Gus', () => {
+  /** The same town with its cable on poles, two years in. */
+  function onPoles(): GameState {
+    const { state } = litTown(1);
+    state.day = 800;
+    for (const span of state.network.spans) span.method = 'aerial';
+    state.network.version++;
+    return state;
+  }
+
+  it('says when burying the weakest cable soon pays for itself, and shows the plan', () => {
+    const state = onPoles();
+    const plan = buryPlan(state, reliabilityOf(state), ideaBudget(state.finance.cash, 0.5))!;
+    expect(plan.years).toBeLessThanOrEqual(5);
+    const said = says(state, 'crew')!;
+    wellSaid(said);
+    expect(said).toMatchObject({ key: 'say:bury', text: 'Bury our weakest cable?', buttons: [{ label: 'See the plan', does: { kind: 'go', action: { kind: 'openPanel', panel: 'construction' } } }] });
+    expect(said.detail).toContain(`$${plan.cost.toLocaleString('en-US')}`);
+    // It only claims breaks that happened.
+    expect(said.detail).not.toContain('broke');
+    state.weather.repairs = plan.streets.slice(0, 2).map((s) => ({ day: 700, segment: s.segment, cause: 'storm' as const, cost: 1_500 }));
+    expect(says(state, 'crew')!.detail).toContain('It broke 2 times in two years.');
+  });
+
+  it('keeps quiet when the cash is needed, when all is buried, and after "Not now"', () => {
+    const state = onPoles();
+    state.finance.cash = 4_000;
+    expect(says(state, 'crew')?.key).not.toBe('say:bury');
+    state.finance.cash = 1_000_000;
+    expect(says(state, 'crew')?.key).toBe('say:bury');
+    snoozeAdvice(state, 'say:bury');
+    expect(says(state, 'crew')?.key).not.toBe('say:bury');
+    expect(says(litTown(1).state, 'crew')?.key).not.toBe('say:bury');
   });
 });
 

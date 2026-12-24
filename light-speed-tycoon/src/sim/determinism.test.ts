@@ -282,6 +282,7 @@ const STORM_SCRIPT: ReadonlyArray<Step> = [
   ...SALES_SCRIPT,
   STORM_START_DAY - SALES_DAYS,
   (s) => ({ type: 'convertSpan', span: s.network.spans.find((sp) => sp.method === 'aerial' && sp.stage === 'live')?.id ?? 0 }),
+  (s) => ({ type: 'burySpans', spans: s.network.spans.filter((sp) => sp.method === 'aerial' && sp.stage === 'live' && sp.conversion === null).slice(0, 3).map((sp) => sp.id) }),
   { type: 'layCable', segments: [12, 13, 14, 15], method: 'aerial' },
   300,
 ];

@@ -36,6 +36,8 @@ export interface AlertTrayDeps {
 
 /** Quiet time after a command before the suggestions are worked out again, ms: a drag sends several. */
 const SETTLE_MS = 350;
+/** Time a frame may spend working them out, ms: small steps go together, a big one alone. */
+const WORK_MS = 4;
 /** New suggestions with words on a phone, besides Juno. */
 const PHONE_NEWS = 2;
 /** What the column of faces leaves free on a phone (the bars above and below), and what one takes, px. */
@@ -178,7 +180,8 @@ export class AlertTray {
     }
     if (this.work.since === Infinity || now - this.work.since < SETTLE_MS) return;
     this.work.steps ??= suggestionSteps(state);
-    const step = this.work.steps.next();
+    let step = this.work.steps.next();
+    while (!step.done && performance.now() - now < WORK_MS) step = this.work.steps.next();
     if (!step.done) return;
     this.work.since = Infinity;
     this.work.steps = null;

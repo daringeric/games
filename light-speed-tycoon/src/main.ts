@@ -77,6 +77,7 @@ import { PricingPanel } from './ui/pricingPanel';
 import { RateCard } from './ui/rateCard';
 import { JobWatch } from './ui/jobWatch';
 import { LocatedCard, servedStreets } from './ui/locatedCard';
+import { ConstructionPanel } from './ui/constructionPanel';
 import { OfficePanel } from './ui/officePanel';
 import { GameSession, describeGame, latestNoticeId, replaceTitle } from './ui/session';
 import { StartScreen } from './ui/startScreen';
@@ -222,6 +223,7 @@ async function boot(): Promise<void> {
     customers: () => customers.open(),
     marketing: () => marketing.open(),
     office: () => office.open(),
+    construction: () => construction.open(),
     towns: () => towns.open(),
     crews: () => {
       located.close();
@@ -300,6 +302,13 @@ async function boot(): Promise<void> {
   // All the electronics in town on one screen, and one cabinet's card on the map.
   const towns = new TownsPanel(session, toasts, { office: () => office.open() });
   const office = new OfficePanel(session, toasts, { locate: (cabinet) => showMe({ kind: 'focusCabinet', cabinet }) });
+  const construction = new ConstructionPanel(session, toasts, {
+    watch: (part) => {
+      located.close();
+      watch.watch(part);
+    },
+    street: (segment) => showMe({ kind: 'focusSegment', segment }),
+  });
   const located = new LocatedCard(session, toasts, {
     show: (overlay) => {
       controls.plan = overlay;
@@ -521,6 +530,7 @@ async function boot(): Promise<void> {
     customers.close();
     marketing.close();
     office.close();
+    construction.close();
     towns.close();
     milestones.close();
     buyout.close();
@@ -581,6 +591,7 @@ async function boot(): Promise<void> {
       // The goal is in Milestones once the offer is gone.
       else if (action.panel === 'buyout') (session.state.buyout.offer ? buyout : milestones).open();
       else if (action.panel === 'towns') towns.open();
+      else if (action.panel === 'construction') construction.open();
       else office.open();
       return;
     }
@@ -732,6 +743,7 @@ async function boot(): Promise<void> {
     customers.close();
     marketing.close();
     office.close();
+    construction.close();
     towns.close();
     milestones.close();
     buyout.close();
@@ -836,6 +848,7 @@ async function boot(): Promise<void> {
     customers.update(session);
     marketing.update(session);
     office.update(session);
+    construction.update(session);
     towns.update(session);
     if (controls.tool !== 'inspect') located.close();
     located.update();

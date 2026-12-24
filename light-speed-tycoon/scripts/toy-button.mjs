@@ -8,6 +8,8 @@
 // The Towns button (src/assets/buttons/town.webp) is a few buildings, each with
 // where it stands as <id>@<x>,<z>,<turn>, joined by "+":
 //   node scripts/toy-button.mjs "mid-rise@6,-5+cottage@-6,1+cottage@5,8" - town.png -28
+// The crews' button (src/assets/buttons/truck.webp) is a repair truck:
+//   node scripts/toy-button.mjs repair-truck - truck.png -38
 // cropped to what is drawn and fitted into a 144 x 144 WebP. Needs Playwright's Chromium (or CHROMIUM=/path/to/chromium).
 import { createRequire } from 'node:module';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';

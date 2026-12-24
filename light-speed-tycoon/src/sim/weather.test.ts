@@ -225,7 +225,7 @@ function bruteCoverage(w: number, h: number, mx: number, my: number): number {
 
 describe('weather contract', () => {
   it('starts with no storms and an empty month', () => {
-    expect(newWeather()).toEqual({ storms: [], nextStormId: 1, month: emptyWeatherMonth(), cutOff: [] });
+    expect(newWeather()).toEqual({ storms: [], nextStormId: 1, repairs: [], month: emptyWeatherMonth(), cutOff: [] });
     expect(newWeather()).not.toBe(newWeather());
     expect(makeTestState().weather).toEqual(newWeather());
   });
@@ -357,6 +357,7 @@ describe('storms', () => {
       { id: 1, day: state.day, x: 6, y: 2, radius: STORM_RADIUS_MAX, severity: 1, spans: spans.map((s) => s.id), repairCost: expectedCost },
     ]);
     expect(state.weather.nextStormId).toBe(2);
+    expect(state.weather.repairs).toEqual(spans.map((s) => ({ day: state.day, segment: s.segment, cause: 'storm', cost: repairCost(state.city.segments[s.segment]!, 'aerial', state.city) })));
     for (const span of spans) {
       expect(span.outage).toEqual({
         cause: 'storm',
@@ -453,6 +454,18 @@ describe('storms', () => {
     expect(state.weather.nextStormId).toBe(42);
     weatherDay(state, new FakeRng());
     expect(state.weather.storms.map((s) => s.id)).toEqual([41]);
+  });
+
+  it('keeps STORM_LOG_DAYS of repairs too', () => {
+    const state = stormyTown('aerial');
+    state.weather.repairs = [
+      { day: state.day - STORM_LOG_DAYS, segment: 0, cause: 'digIn', cost: 900 },
+      { day: state.day - STORM_LOG_DAYS + 2, segment: 1, cause: 'storm', cost: 1_500 },
+    ];
+    weatherDay(state, new FakeRng());
+    expect(state.weather.repairs.map((r) => r.segment)).toEqual([1]);
+    weatherDay(state, new FakeRng());
+    expect(state.weather.repairs).toEqual([]);
   });
 });
 

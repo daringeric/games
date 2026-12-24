@@ -110,6 +110,7 @@ import {
 } from './streets';
 import { exposureBand, segmentExposure, stormRisk } from './weather';
 import type {
+  BuryQuote,
   Cabinet,
   CabinetCoverage,
   CabinetId,
@@ -1478,10 +1479,8 @@ export function quoteConvert(state: GameState, span: SpanId): ConvertQuote {
     quote.reasons.push(`Unknown cable span: ${String(span)}`);
     return quote;
   }
-  const street = segment.name;
-  if (target.stage !== 'live') quote.reasons.push(`The cable on ${street} is still being built: rebuild it underground once it is live`);
-  else if (target.method !== 'aerial') quote.reasons.push(`The cable on ${street} is already underground`);
-  else if (target.conversion !== null) quote.reasons.push(`The cable on ${street} is already being rebuilt underground`);
+  const blocker = buryBlocker(target, segment);
+  if (blocker !== null) quote.reasons.push(blocker);
 
   const charges = spanCharges(segment, 'underground');
   const lines: QuoteLine[] = [
@@ -1567,6 +1566,124 @@ export function convertSpan(state: GameState, span: SpanId, rng: Rng): CommandRe
   state.finance.capex.osp += quote.cost;
   postEntry(state, 'construction', -quote.cost, `Underground rebuild: ${segment.name} (${groupThousands(segment.lengthFt)} ft)`);
   return { ok: true, cost: quote.cost };
+}
+
+/**
+ * What burySpans(spans) would take now: the spans convertSpan would each
+ * accept, as one underground order. Construction and rock per segment as in
+ * quoteConvert; engineering and the city permit once for the lot (orderFees),
+ * as layCable charges them, so a neighborhood costs less together than street
+ * by street. Blockers: no spans, the first span quoteConvert would refuse
+ * (its own reason), not enough cash. Pure.
+ */
+export function quoteBury(state: GameState, spans: readonly SpanId[]): BuryQuote {
+  const ids = [...new Set(spans)].sort((a, b) => a - b);
+  const quote: BuryQuote = { ok: false, reasons: [], spans: ids, lengthFt: 0, cost: 0, fees: 0, permitDaysMin: 0, permitDaysMax: 0, constructDays: 0 };
+  if (ids.length === 0) {
+    quote.reasons.push('Pick at least one street to bury');
+    return quote;
+  }
+  const byId = new Map(state.network.spans.map((s) => [s.id, s]));
+  const memos = activeMemos(state, 'underground');
+  const [min, max] = permitRange('underground');
+  const permits: [number, number][] = [];
+  for (const id of ids) {
+    const span = byId.get(id);
+    const segment = span ? state.city.segments[span.segment] : undefined;
+    if (!span || !segment) {
+      quote.reasons.push(`Unknown cable span: ${String(id)}`);
+      continue;
+    }
+    const blocker = buryBlocker(span, segment);
+    if (blocker !== null) quote.reasons.push(blocker);
+    quote.lengthFt += segment.lengthFt;
+    quote.cost += spanCharges(segment, 'underground').total;
+    quote.constructDays = Math.max(quote.constructDays, constructDaysFor(segment, 'underground'));
+    const memo = memos.get(segment.id);
+    permits.push(memo === undefined ? [min, max] : [memo, memo]);
+  }
+  quote.fees = orderFees('underground');
+  quote.cost += quote.fees;
+  if (permits.length > 0) {
+    quote.permitDaysMin = Math.min(...permits.map((p) => p[0]));
+    quote.permitDaysMax = Math.max(...permits.map((p) => p[1]));
+  }
+  if (quote.reasons.length === 0 && !canAfford(state, quote.cost)) quote.reasons.push(notEnoughCash(state, quote.cost));
+  quote.ok = quote.reasons.length === 0;
+  return quote;
+}
+
+/** Why a span can't be rebuilt underground now (quoteConvert, quoteBury), or null. */
+function buryBlocker(span: CableSpan, segment: StreetSegment): string | null {
+  if (span.stage !== 'live') return `The cable on ${segment.name} is still being built: rebuild it underground once it is live`;
+  if (span.method !== 'aerial') return `The cable on ${segment.name} is already underground`;
+  if (span.conversion !== null) return `The cable on ${segment.name} is already being rebuilt underground`;
+  return null;
+}
+
+/**
+ * burySpans command: rejects with quoteBury's first reason (state untouched)
+ * unless every span can be rebuilt and cash covers the lot. On success every
+ * span gets a conversion as convertSpan gives one: one permit draw for the
+ * order (segments with a remembered draw keep theirs), the fees spread over
+ * the spans by length with the remainder on the last, one 'construction'
+ * entry. Cost = quote cost.
+ */
+export function burySpans(state: GameState, spans: readonly SpanId[], rng: Rng): CommandResult {
+  const quote = quoteBury(state, spans);
+  if (!quote.ok) return { ok: false, reason: quote.reasons[0] ?? 'These streets cannot be buried' };
+  const byId = new Map(state.network.spans.map((s) => [s.id, s]));
+  const targets = quote.spans.map((id) => byId.get(id) as CableSpan);
+  const memos = activeMemos(state, 'underground');
+  const freshSegments = targets.map((t) => t.segment).filter((id) => !memos.has(id));
+  const freshDays = freshSegments.length > 0 ? drawPermitDays('underground', rng) : 0;
+  let feesLeft = quote.fees;
+  targets.forEach((target, i) => {
+    const segment = state.city.segments[target.segment] as StreetSegment;
+    const share = i === targets.length - 1 ? feesLeft : Math.floor((quote.fees * segment.lengthFt) / Math.max(1, quote.lengthFt));
+    feesLeft -= share;
+    const cost = spanCharges(segment, 'underground').total + share;
+    target.conversion = {
+      stage: 'permitting',
+      stageDaysLeft: Math.max(1, memos.get(target.segment) ?? freshDays),
+      constructDays: constructDaysFor(segment, 'underground'),
+      cost,
+      orderedDay: state.day,
+    };
+    target.cost += cost;
+  });
+  recordMemos(state, 'underground', freshSegments, freshDays);
+  state.network.version++;
+  state.finance.capex.osp += quote.cost;
+  const streets = listWithMore(streetNames(state, targets.map((t) => t.segment)), 3);
+  postEntry(state, 'construction', -quote.cost, `Underground rebuild: ${streets} (${groupThousands(quote.lengthFt)} ft)`);
+  return { ok: true, cost: quote.cost };
+}
+
+/**
+ * Who loses service if the cable on `segment` breaks, everything else live
+ * working (today's outages left out: this is about the plant, not the day):
+ * subscribed units by the street they are on. Counts the street
+ * itself and everything fed through it that has no other way to the CO,
+ * after other cabinets in reach stood in where they have ports free
+ * (outageServiceOf). Pure; one coverage run.
+ */
+export function customersBehind(state: GameState, segment: SegmentId): Map<SegmentId, number> {
+  const service = getService(state);
+  const full = serviceCache.get(state.network)?.reach.reach ?? liveReach(state).reach;
+  const working = new Set<SegmentId>();
+  for (const s of state.network.spans) if (s.stage === 'live' && s.segment !== segment) working.add(s.segment);
+  const { cutOff } = cutOffBy(full, computeReach(state.city, working, state.network.cabinets.filter((c) => c.stage === 'live')));
+  const out = new Map<SegmentId, number>();
+  if (cutOff.size === 0) return out;
+  const lost = outageServiceOf(state, cutOff, service.segmentCabinets).cutOff;
+  if (lost.size === 0) return out;
+  for (const account of state.sales.accounts) {
+    if (!lost.has(account.parcel)) continue;
+    const street = state.city.parcels[account.parcel]?.segment;
+    if (street !== undefined) out.set(street, (out.get(street) ?? 0) + accountUnits(account));
+  }
+  return out;
 }
 
 /** What one span's outage cuts off today (outageImpact). */

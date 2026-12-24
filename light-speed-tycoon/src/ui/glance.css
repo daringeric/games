@@ -1110,9 +1110,16 @@
   .toast-news .face ~ .pic { display: none; }
 }
 
+/* Eight doors across an ordinary phone. */
+@media (max-width: 440px) {
+  .hud-actions { gap: 2px; }
+  .hud-actions .hud-name { font-size: 10.5px; letter-spacing: -0.01em; }
+  .btn.icon-btn.hud-action { padding-right: 0; padding-left: 0; }
+}
+
 /* The smallest phones: the date whole, the names smaller. */
 @media (max-width: 360px) {
-  .hud-name { font-size: 9px; letter-spacing: -0.02em; }
+  .hud-name, .hud-actions .hud-name { font-size: 9px; letter-spacing: -0.02em; }
   .hud-actions { gap: 1px; }
   .btn.icon-btn.hud-action { padding-right: 0; padding-left: 0; }
   .hud .speed { min-width: 34px; padding: 0 5px; }
@@ -1140,6 +1147,28 @@
   .hint-card .hint-title { font-size: 15px; }
   .hint-actions { width: auto; }
   .hint-actions .btn { flex: none; }
+}
+
+/* Eight doors leave the date no room beside the cash, so the cash leads the figures below. */
+@media (min-width: 681px) and (max-width: 890px) and (max-height: 500px) {
+  .hud, .hud.alerting {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      'speeds when actions menu'
+      'cash stats stats stats'
+      'alert alert alert alert';
+  }
+  .hud .hud-money { justify-self: center; }
+}
+
+@media (min-width: 681px) and (max-width: 780px) and (max-height: 500px) {
+  .btn.icon-btn.hud-action { width: 40px; min-width: 40px; padding-right: 0; padding-left: 0; }
+  .hud .hud-date { font-size: 14px; }
+  /* One line under the name: the date. With several towns the town takes the company's place, as on a phone upright. */
+  .hud:not(.several-towns) .hud-town, .hud.several-towns .hud-company { display: none; }
+  .hud.several-towns .hud-when-line { flex-direction: column-reverse; flex-wrap: nowrap; align-items: center; height: auto; }
+  .hud.several-towns .hud-town { max-width: 100%; overflow: hidden; color: var(--text); font-size: 12.5px; font-weight: 800; line-height: 1.1; text-overflow: ellipsis; white-space: nowrap; }
+  .hud.several-towns .hud-town::before { content: none; }
 }
 
 /* A wide but short window: the tools start under the bar, and the view controls stand beside them. */

@@ -1258,7 +1258,13 @@ export function closeCustomersMonth(state: GameState, lastDay: number): Customer
       },
     );
   }
-  const stats: CustomerStats = { ...customerSnapshot(state), referralSignups: referrals, referralCredits: credits, campaignSpend: month.campaignSpend };
+  const snapshot = customerSnapshot(state);
+  const out = daysOutByArea(state);
+  for (const area of snapshot.areas) {
+    const days = out.get(area.cabinet) ?? 0;
+    if (days > 0) area.out = days;
+  }
+  const stats: CustomerStats = { ...snapshot, referralSignups: referrals, referralCredits: credits, campaignSpend: month.campaignSpend };
   state.customers.month = emptyCustomersMonth();
   const cabinets = new Set(state.network.cabinets.map((c) => c.id));
   state.customers.campaigns = state.customers.campaigns.filter((c) => c.cooldownUntil > state.day && cabinets.has(c.cabinet));
@@ -1291,6 +1297,20 @@ export function customerSnapshot(state: GameState): Pick<CustomerStats, 'happy' 
     areas.push({ cabinet, passings: coverage.passings, units: units.get(cabinet) ?? 0 });
   }
   return { happy: report.happy, okay: report.okay, unhappy: report.unhappy, areas };
+}
+
+/** Customer-days without service in the open month (Weather.cutOff), by the cabinet serving the street. */
+function daysOutByArea(state: GameState): Map<CabinetId, number> {
+  const out = new Map<CabinetId, number>();
+  const entries = state.weather.cutOff.filter((e) => e.days > 0);
+  if (entries.length === 0) return out;
+  const { servingCabinet } = getService(state);
+  for (const entry of entries) {
+    const segment = state.city.parcels[entry.parcel]?.segment;
+    const cabinet = segment === undefined ? undefined : servingCabinet.get(segment);
+    if (cabinet !== undefined) out.set(cabinet, (out.get(cabinet) ?? 0) + entry.days * entry.units);
+  }
+  return out;
 }
 
 /** Subscribed units per cabinet area: each account's units under its street's serving cabinet (its own cabinet when the street has none). */
