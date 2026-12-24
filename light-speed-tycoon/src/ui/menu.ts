@@ -45,6 +45,8 @@ export interface MenuActions {
   rateCard(): void;
   /** The step-by-step guide. */
   guide(): void;
+  /** Every town, and the next one to open. */
+  towns(): void;
 }
 
 export class Menu {
@@ -90,6 +92,7 @@ export class Menu {
         item(drawn('load'), 'Load', 'Go back to your last save', actions.load),
         item(pic('release'), 'Export', 'Download the game as a file', actions.exportFile),
         item(drawn('importFile'), 'Import', 'Open a downloaded game file', () => this.fileInput.click()),
+        item(pic('pin'), 'Towns', 'Go to another town, or open the next one', actions.towns),
         item(pic('calendar'), 'Latest briefing', 'Last month at a glance, with advice', actions.briefing),
         item(pic('tag'), 'Rate card', 'What cable, gear and installs cost', actions.rateCard),
       ]),

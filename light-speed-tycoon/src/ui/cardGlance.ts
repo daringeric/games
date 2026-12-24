@@ -141,7 +141,7 @@ export function coGlance(used: number, total: number, passings: number, act: Act
   };
 }
 
-export function cabinetGlance(state: GameState, cabinet: Cabinet, name: string, used: number, promoPrice: number | null): Glance {
+export function cabinetGlance(state: GameState, cabinet: Cabinet, name: string, used: number, promoPrice: number | null, act?: Act): Glance {
   const service = getService(state);
   const flags: Flag[] = [];
   const live = cabinet.stage === 'live';
@@ -150,7 +150,7 @@ export function cabinetGlance(state: GameState, cabinet: Cabinet, name: string, 
   const full = state.sales.fullCabinets.includes(cabinet.id);
   if (live && !joined) flags.push({ pic: 'noLink', text: 'No cable to CO', tone: 'bad', detail: 'Lay cable from here back to the CO to light it' });
   if (dark) flags.push({ pic: 'down', text: 'Cable is down', tone: 'bad', detail: 'Dark until the crew repairs the cable to the CO' });
-  if (full) flags.push({ pic: 'cabinetFull', text: 'Full: add ports', tone: 'bad', detail: 'Full: turning signups away. Add a splitter with the cabinet tool' });
+  if (full) flags.push({ pic: 'cabinetFull', text: 'Full: add ports', tone: 'bad', detail: 'Full: turning signups away. Upgrade it for more ports' });
   if (promoPrice !== null) flags.push({ pic: 'megaphone', text: `Cable: ${formatMoney(promoPrice)}/mo`, tone: 'warn', detail: 'The cable company is running a promo here' });
   const coverage = service.cabinetCoverage.get(cabinet.id);
   const capacity = cabinet.splitters * SPLIT_RATIO;
@@ -162,6 +162,7 @@ export function cabinetGlance(state: GameState, cabinet: Cabinet, name: string, 
     facts: coverage && live ? [{ pic: 'house', value: formatNumber(coverage.passings), cap: 'homes passed', label: 'homes passed' }] : [],
     meters: live ? [{ kind: 'ports', used, capacity }] : [],
     flags,
+    act,
   };
 }
 

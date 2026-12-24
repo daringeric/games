@@ -562,8 +562,11 @@ test.describe('on a phone', () => {
     });
     await page.getByRole('button', { name: 'Milestones' }).tap();
     const dialog = page.getByRole('dialog', { name: 'Milestones' });
+    // The goal on top has its own few words; the shelf keeps to its limit without them.
+    const goal = await visibleWords(dialog.locator('.goal-card'));
+    expect(goal.length, goal.join(' ')).toBeLessThanOrEqual(45);
     const words = await visibleWords(dialog);
-    expect(words.length, words.join(' ')).toBeLessThanOrEqual(62);
+    expect(words.length - goal.length, words.join(' ')).toBeLessThanOrEqual(62);
     await expect(dialog.locator('.trophy')).toHaveCount(6);
     await expect(dialog.locator('.trophy.is-earned')).toHaveCount(1);
     expect(await dialog.locator('.sheet-body').evaluate((body) => body.scrollWidth - body.clientWidth)).toBeLessThanOrEqual(0);

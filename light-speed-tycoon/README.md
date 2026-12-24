@@ -31,8 +31,11 @@ src/
     sales.ts      subscribers: signups, installs, ports, billing accruals, churn, pricing
     customers.ts  switching by deal value, awareness, why homes haven't switched, happiness, and the growth
                   levers (neighborhood campaigns, support level, referral credits) with their forecasts
-    marketing.ts  the marketing mix: six channels, the town's hidden taste, monthly results, wear, credit, the report
+    marketing.ts  the marketing mix: five channels, the town's hidden taste, monthly results, wear, credit, the report
+    autoMarketing.ts  Belle running the marketing: how much of the budget is worth spending, on what, and area pushes
     finance.ts    ledger, monthly close, insolvency
+    region.ts     several towns in one game: the one in view, and running code in any other
+    towns.ts      the neighbors, what opening one takes, and how each town is doing
     overhead.ts   overhead that scales with the company: base, per customer (with the support level), per unit of plant
     debt.ts       credit line, term loans, underwriting, pricing, covenants, default,
                   the frozen-line sweep and loan acceleration
@@ -62,7 +65,8 @@ src/
     pins.ts       the map symbols (overhead, underground, cabinet, waiting on a permit, down)
     overlay.ts    tool previews
     theme.ts      colors and sizes
-  ui/           HTML/CSS HUD, tools, input, zoom stops (viewControls), watching a crew (jobWatch), storage
+  ui/           HTML/CSS HUD, tools, input, zoom stops (viewControls), watching a crew (jobWatch), storage;
+                suggestions.ts is what the six characters say, alertTray.ts their faces under the top bar
   assets/       the logo banner (start screen, menu), imported so it gets a hashed /assets URL
   main.ts       bootstrap
 assets3d/       the Toy Town models (code, no files to load); see its README

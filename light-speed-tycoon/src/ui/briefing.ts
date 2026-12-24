@@ -373,8 +373,9 @@ export const MONEY_LINE_LABEL: Readonly<Record<MoneyLineKey, string>> = {
   overhead: 'Overhead and support',
   payroll: 'Payroll',
   poleRent: 'Pole rent',
+  internet: 'Internet circuits',
   marketing: 'Marketing',
-  campaigns: 'Neighborhood campaigns',
+  campaigns: 'Area pushes',
   referrals: 'Referral credits',
   repair: 'Storm and dig-in repairs',
   otherOut: 'Other',
@@ -397,8 +398,9 @@ export const MONEY_LINE_SHORT: Readonly<Record<MoneyLineKey, string>> = {
   overhead: 'overhead and support',
   payroll: 'staff',
   poleRent: 'pole rent',
+  internet: 'internet circuits',
   marketing: 'marketing',
-  campaigns: 'campaigns',
+  campaigns: 'area pushes',
   referrals: 'referral credits',
   repair: 'repairs',
   otherOut: 'other',
@@ -425,6 +427,7 @@ const MONEY_LINE_ORDER: readonly MoneyLineKey[] = [
   'overhead',
   'payroll',
   'poleRent',
+  'internet',
   'marketing',
   'campaigns',
   'referrals',
@@ -773,6 +776,7 @@ const STEP: Readonly<Record<AdviceId, { who: CastId; pic: PictureId; say: string
   cashRunway: { who: 'accountant', pic: 'clock', say: 'Make your cash last' },
   addSplitter: { who: 'engineer', pic: 'splitter', say: 'Add a splitter' },
   addOltCard: { who: 'engineer', pic: 'dots', say: 'Add an OLT card' },
+  orderCircuit: { who: 'engineer', pic: 'globe', say: 'Order an internet circuit' },
   outages: { who: 'crew', pic: 'down', say: 'Cable is down' },
   stormUnderground: { who: 'engineer', pic: 'ground', say: 'Put this cable underground' },
   incumbentPromo: { who: 'rival', pic: 'megaphone', say: 'My cable is cheaper on your streets!' },
@@ -784,6 +788,7 @@ const STEP: Readonly<Record<AdviceId, { who: CastId; pic: PictureId; say: string
   redCpp: { who: 'banker', pic: 'house', say: 'Build where homes cost less' },
   firstBuild: { who: 'engineer', pic: 'cabinet', say: 'Light your first streets' },
   expand: { who: 'engineer', pic: 'cabinet', say: 'Build your next cabinet' },
+  openTown: { who: 'engineer', pic: 'house', say: 'Open a second town' },
 };
 
 /** An advice title in at most SAY_WORDS words (the rival boasts instead): whole, else its first street only ("Elm St & 3rd Ave" is on the map anyway), else the kind's own words. */
@@ -1159,11 +1164,12 @@ export function condenseNotice(message: string): string {
 }
 
 /** The period's notices, identical ones folded together, oldest first: every one of them. */
-export function noticeRows(notices: readonly Notice[]): NoticeRow[] {
+export function noticeRows(notices: readonly Notice[], townOf: (notice: Notice) => string | null = () => null): NoticeRow[] {
   const rows: NoticeRow[] = [];
   const byText = new Map<string, NoticeRow>();
   for (const notice of notices) {
-    const text = condenseNotice(notice.message);
+    const town = townOf(notice);
+    const text = `${town === null ? '' : `${town}: `}${condenseNotice(notice.message)}`;
     const key = `${notice.kind}|${text}`;
     const seen = byText.get(key);
     if (seen) {
@@ -1301,7 +1307,7 @@ function forwardRows(b: Briefing): ForwardRow[] {
 export function booksView(b: Briefing): BooksView {
   const quarter = b.span > 1;
   const tileKeys = new Set<string>(GLANCE_KEYS);
-  const notices = noticeRows(b.notices);
+  const notices = noticeRows(b.notices, (n) => (n.town === undefined ? null : (b.townNames?.[n.town] ?? null)));
   return {
     tiles: glanceTiles(b),
     changes: b.previous ? b.changes.filter((c) => !tileKeys.has(c.key)).map(changeRow) : [],

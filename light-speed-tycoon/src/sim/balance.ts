@@ -27,7 +27,8 @@
 // at the end of this file are the architect's first guesses; the round-4cd
 // tuner owns them (tuning/targets4cd.test.ts).
 
-import type { ChannelId, CppBand, DemandSegmentId, DifficultyId, MarketingMix, MarketingOutcome, ParcelKind, SupportLevel, TermYears, TierId, Zone } from './types';
+import type {
+  BuyoutMood, ChannelId, CircuitOfferId, CppBand, DemandSegmentId, DifficultyId, MarketingMix, MarketingOutcome, ParcelKind, SupportLevel, TermYears, TierId, Zone } from './types';
 
 
 export const START_YEAR = 2027;
@@ -987,23 +988,22 @@ export interface MarketingChannelSpec {
 }
 
 /**
- * The six channels. Tuned with tuning/marketing.test.ts: the default mix at
+ * The five channels. Tuned with tuning/marketing.test.ts: the default mix at
  * about $2 a home pulls about 2 effective dollars, what $2 did when marketing
  * was one number; all of a budget on one channel pulls clearly less than a
  * spread, unless the town likes that channel.
  */
 export const MARKETING_CHANNELS: readonly MarketingChannelSpec[] = [
-  { id: 'hangers', name: 'Door hangers', hint: 'Cheap and steady. Best on newly lit streets.', odds: { flop: 5, weak: 20, solid: 65, hit: 10 }, townWide: false, value: 1.6, halfAt: 1.6, tasteSpread: 0.35, wearAt: 1.6, wearFloor: 0.6, wearDays: 120 },
-  { id: 'doorTeam', name: 'Door-to-door team', hint: 'Pricey but strong. Best where few homes have signed up.', odds: { flop: 10, weak: 20, solid: 50, hit: 20 }, townWide: false, value: 1.3, halfAt: 7, tasteSpread: 0.45, wearAt: 5, wearFloor: 0.7, wearDays: 150 },
-  { id: 'mail', name: 'Postcards', hint: 'Average at everything. Very steady.', odds: { flop: 2, weak: 13, solid: 80, hit: 5 }, townWide: false, value: 1.2, halfAt: 4, tasteSpread: 0.25, wearAt: 4, wearFloor: 0.85, wearDays: 200 },
+  { id: 'hangers', name: 'Door hangers', hint: 'Cheap and steady. Best on newly lit streets.', odds: { flop: 5, weak: 20, solid: 65, hit: 10 }, townWide: false, value: 1.6, halfAt: 3, tasteSpread: 0.35, wearAt: 2.1, wearFloor: 0.6, wearDays: 120 },
+  { id: 'mail', name: 'Postcards', hint: 'Average at everything. Very steady.', odds: { flop: 2, weak: 13, solid: 80, hit: 5 }, townWide: false, value: 1.2, halfAt: 7.5, tasteSpread: 0.25, wearAt: 5.3, wearFloor: 0.85, wearDays: 200 },
   { id: 'social', name: 'Social ads', hint: 'Up and down. Wears out fast.', odds: { flop: 20, weak: 25, solid: 30, hit: 25 }, townWide: false, value: 1.8, halfAt: 2.4, tasteSpread: 0.7, wearAt: 1.3, wearFloor: 0.3, wearDays: 45 },
   { id: 'radio', name: 'Local radio', hint: 'Reaches the whole town. Good once you pass a lot of it.', odds: { flop: 10, weak: 25, solid: 50, hit: 15 }, townWide: true, value: 2.2, halfAt: 4, tasteSpread: 0.6, wearAt: 3, wearFloor: 0.6, wearDays: 120 },
   { id: 'events', name: 'Town events', hint: 'Often flop, sometimes a big hit. Best with happy customers.', odds: { flop: 35, weak: 15, solid: 20, hit: 30 }, townWide: false, value: 1.2, halfAt: 3, tasteSpread: 0.55, wearAt: 2.2, wearFloor: 0.5, wearDays: 90 },
 ];
 /** What a month's result does to a channel, x 1000 (its odds' average is divided out, so a typical month is worth the published value). */
 export const MARKETING_RESULT_STRENGTH: Readonly<Record<MarketingOutcome, number>> = { flop: 250, weak: 650, solid: 1000, hit: 1800 };
-/** Percent of the budget per channel in the default mix (a new game's, an older save's): the four that work in a small network. */
-export const MARKETING_DEFAULT_MIX: Readonly<MarketingMix> = { hangers: 30, doorTeam: 20, mail: 30, social: 20, radio: 0, events: 0 };
+/** Percent of the budget per channel in the default mix (a new game's, an older save's): the three that work in a small network. */
+export const MARKETING_DEFAULT_MIX: Readonly<MarketingMix> = { hangers: 40, mail: 40, social: 20, radio: 0, events: 0 };
 /** The hidden town taste drifts by at most this at each close (x 1000), inside its spread: what a player learned stays true for years. */
 export const MARKETING_TASTE_DRIFT = 15;
 
@@ -1013,10 +1013,6 @@ export const HANGER_FIT_NEW = 1.5;
 export const HANGER_FIT_OLD = 0.7;
 export const HANGER_NEW_DAYS = 60;
 export const HANGER_OLD_DAYS = 365;
-/** Street fit of the door team: DOOR_FIT_MAX where nobody has signed up, less DOOR_FIT_PER_TAKE x the street's take rate, at least DOOR_FIT_MIN. */
-export const DOOR_FIT_MAX = 1.5;
-export const DOOR_FIT_PER_TAKE = 2.2;
-export const DOOR_FIT_MIN = 0.5;
 /** Street fit of town events: EVENTS_FIT_BASE + EVENTS_FIT_HAPPY x the happy share of the street's customers (they bring their neighbors). */
 export const EVENTS_FIT_BASE = 0.6;
 export const EVENTS_FIT_HAPPY = 0.8;
@@ -1037,6 +1033,28 @@ export const MARKETING_BRAND_HALF = 2.5;
 export const MARKETING_BRAND_DAYS = 240;
 /** Wear counts dollars over at least this many homes: a small first area does not wear a channel out. */
 export const MARKETING_WEAR_MIN_HOMES = 250;
+
+/**
+ * Belle, who runs marketing when she is told to (autoMarketing.ts). Dollars a
+ * month she tries; a customer is worth BELLE_CUSTOMER_MONTHS of what one
+ * brings in, and she stops where the next dollars bring less than they cost.
+ */
+export const BELLE_SPEND_STOPS: readonly number[] = [0, 100, 200, 300, 400, 500, 750, 1_000, 1_500, 2_000, 3_000, 4_000, 6_000, 8_000, 10_000, 15_000, 20_000, 30_000, 50_000, 75_000, 100_000];
+export const BELLE_CUSTOMER_MONTHS = 12;
+/** She changes what she spends only when it leaves the company better off by this share of the dollars added or cut. */
+export const BELLE_STEP_GAIN = 0.15;
+/** She spends at most this share of the cash on hand a month. */
+export const BELLE_CASH_SHARE = 0.1;
+/** She moves money between channels only when at least this share of it would move. */
+export const BELLE_SHIFT_SHARE = 0.2;
+/** Fewest customers an area push must promise before she suggests it. */
+export const BELLE_PUSH_MIN_CUSTOMERS = 3;
+/** Months of budget one push she starts herself may cost at most; it is paid off before the next. */
+export const BELLE_PUSH_MONTHS = 3;
+/** She starts one only with this many times its price in cash. */
+export const BELLE_PUSH_CASH = 3;
+/** Things she did, kept for the Marketing window. */
+export const BELLE_LOG_MAX = 12;
 
 /** Closed months of marketing results kept. */
 export const MARKETING_HISTORY_MONTHS = 24;
@@ -1266,3 +1284,109 @@ export const GROWTH_TRIM_FACTOR = 1.5;
  * COVENANT_RISK_MARGIN is this value.
  */
 export const BANK_WATCH_HEADROOM = 0.1;
+
+// The internet circuit (internet.ts) ----------------------------------------------------
+// Everything customers do leaves town over the circuits between the CO and
+// the area's exchange. Peak use (every customer's evening use added up)
+// against what the circuits carry; over it, evenings are slow and customers
+// mind. The CO comes with one small circuit, so the first year plays as
+// before; it fills around 300 customers.
+
+/** What the circuit that comes with the CO carries (no rent, cannot be given up). */
+export const INTERNET_INCLUDED_MBPS = 1_000;
+
+/** One size of circuit for rent (internet.INTERNET_OFFERS order: small to big). */
+export interface CircuitOffer {
+  id: CircuitOfferId;
+  provider: string;
+  mbps: number;
+  /** Whole dollars a month, from the day it is live. */
+  rent: number;
+  /** Whole dollars when ordered; never refunded. */
+  setup: number;
+  /** Days from the order to live. */
+  days: number;
+}
+
+/**
+ * A small circuit is the cheap next step; the big one costs a good three
+ * times as much and carries ten times as much, so it wins once a town needs
+ * several small ones.
+ */
+export const INTERNET_OFFERS: readonly CircuitOffer[] = [
+  { id: 'gig1', provider: 'Pinecone Telephone', mbps: 1_000, rent: 700, setup: 1_000, days: 30 },
+  { id: 'gig10', provider: 'Longhaul Networks', mbps: 10_000, rent: 2_400, setup: 5_000, days: 60 },
+  { id: 'gig100', provider: 'Longhaul Networks', mbps: 100_000, rent: 8_500, setup: 25_000, days: 90 },
+];
+/** Rented circuits at once, those on order included. */
+export const INTERNET_CIRCUITS_MAX = 5;
+
+/** What one customer on each plan uses at the busiest hour of the evening in the first year (averaged over everyone on it: few use their plan's top speed at once) ... */
+export const INTERNET_USE_MBPS: Readonly<Record<TierId, number>> = { fiber500: 2.5, fiber1g: 3, fiber2g: 4 };
+/** ... growing by this share of it every year (more streaming, more devices). */
+export const INTERNET_USE_GROWTH_PER_YEAR = 0.15;
+
+/** Use at or above this share of what the circuits carry is "nearly full". */
+export const INTERNET_NEARLY_FULL = 0.8;
+/** Use this share over what the circuits carry is as slow as it gets; less over is proportionally less slow. */
+export const INTERNET_WORST_OVER = 0.5;
+/** Days for customers to go from content to fed up with the slowest evenings, and back (parts of it in proportion). */
+export const INTERNET_STRAIN_DAYS = 60;
+/** Happiness score lost to the slowest evenings: everyone is unhappy, no word of mouth, regular churn three times what it is at a score of 0. */
+export const HAPPINESS_SLOW_INTERNET = 2;
+/** internet.internetForecast: customers joining are projected at the pace of this many closed months. */
+export const INTERNET_PACE_MONTHS = 3;
+
+// Selling the company (buyout.ts) ------------------------------------------------------
+// The way to win. Building everything lights 80% of a town in about nine
+// years; only building what pays stops around 65-77%. The last homes stand
+// alone on long streets and take five years more, so they raise the price
+// instead of holding up the offer.
+
+/** Share of the homes that exist today on lit streets for the town to count as lit. */
+export const BUYOUT_LIT_SHARE = 0.8;
+/** Month closes the business must pay for itself over (loan payments included, builds not). */
+export const BUYOUT_FLOW_MONTHS = 3;
+/**
+ * What buyers pay, in tenths of a year's earnings (operating cash flow of the
+ * last twelve closes): where each mood of the market pulls it. A hot market
+ * pays nearly twice a cold one, so holding out is a bet.
+ */
+export const BUYOUT_MARKET_TENTHS: Readonly<Record<BuyoutMood, number>> = { hot: 130, steady: 100, cold: 70 };
+/** The most it moves toward its mood in one close, and the wobble on top (tenths). */
+export const BUYOUT_MARKET_STEP = 6;
+export const BUYOUT_MARKET_WOBBLE = 2;
+/** The lowest and highest it can stand at. */
+export const BUYOUT_MARKET_RANGE = [60, 140] as const;
+/** Closes a mood lasts: the fewest and the most. */
+export const BUYOUT_MOOD_CLOSES = [6, 18] as const;
+/** What a hot or a cold market turns into: the share of times it swings all the way over instead of settling. */
+export const BUYOUT_CRASH_CHANCE = 0.5;
+export const BUYOUT_REBOUND_CHANCE = 0.25;
+/** This many more years of earnings for each of: every home lit, */
+export const BUYOUT_BONUS_YEARS = 1;
+/** this share of the homes passed buying, */
+export const BUYOUT_TAKE_GOAL = 0.45;
+/** this share of the customers happy, over the year. */
+/** Towns the company runs. */
+export const BUYOUT_REGION_GOAL = 2;
+export const BUYOUT_HAPPY_GOAL = 0.9;
+/** Days an offer stands (three month closes). */
+export const BUYOUT_OPEN_DAYS = 92;
+/** Days until the next offer after one was turned down or ran out. */
+export const BUYOUT_AGAIN_DAYS = 180;
+
+// ---------------------------------------------------------------------------
+// More towns (towns.ts)
+// ---------------------------------------------------------------------------
+
+/** The towns on the same exchange as the first one, and the size of their maps in cells: a small, a middling and a big one. */
+export const NEIGHBOR_TOWNS = [
+  { id: 1, width: 80, height: 56 },
+  { id: 2, width: 96, height: 64 },
+  { id: 3, width: 112, height: 72 },
+] as const;
+/** A central office in another town: the building, its electronics and the line to the exchange. */
+export const TOWN_OPEN_COST = 100_000;
+/** What each town after the first adds to the office's costs a month. */
+export const TOWN_SITE_PER_MONTH = 1_500;

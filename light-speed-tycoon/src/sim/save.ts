@@ -37,16 +37,23 @@ import {
   OLT_MAX_CARDS,
   OLT_PORTS_PER_CARD,
   START_YEAR,
+  BUYOUT_MARKET_RANGE,
+  BUYOUT_MOOD_CLOSES,
+  INTERNET_CIRCUITS_MAX,
+  NEIGHBOR_TOWNS,
 } from './balance';
 import { isAdviceKey, newAdvisorState } from './advisor';
 import { dateOf, formatMonth } from './calendar';
 import { COMPANY_NAME_MAX, defaultCompanyName, normalizeCompanyName } from './company';
 import { AWARENESS_PPM, newCustomers, seedStreets } from './customers';
 import { formatMoney, groupThousands } from './finance';
-import { MARKETING_PPM, newMarketing } from './marketing';
+import { newBuyout } from './buyout';
+import { newInternet, seedCircuits, STRAIN_MAX } from './internet';
+import { MARKETING_PPM, newMarketing, newOrders } from './marketing';
 import { getService } from './network';
 import { postNotice } from './notices';
 import { newDebt } from './debt';
+import { HOME_TOWN } from './region';
 import { deriveSeed } from './rng';
 import { otherEnd, segmentsAtNode } from './streets';
 import { INSTALLS_PAUSED_PREFIX, INSTALLS_RESUMED_PREFIX, newSales, retireDestination, unitsByTier } from './sales';
@@ -78,11 +85,15 @@ import type {
   PonTech,
   PriceLockReason,
   PriceLockResume,
+  PushMode,
   Sales,
+  SpendReason,
   StreetClass,
+  BuyoutMood,
   SupportLevel,
   TierId,
   Zone,
+  CircuitOfferId,
 } from './types';
 import { CUT_OFF_DAYS_MAX, newWeather } from './weather';
 
@@ -181,11 +192,13 @@ export function deserialize(json: string): GameState {
     );
   }
   const withoutCustomers = !('customers' in raw);
+  const withoutInternet = !('internet' in raw);
   upgradeEarlyV4(raw);
   checkState(raw, 4);
   const state = raw as unknown as GameState;
   // Round 4c/4d fix: a v4 save from before round 4c/4d gets its lit streets seeded from its plant (customers.seedStreets).
   if (withoutCustomers) seedStreets(state);
+  if (withoutInternet) seedCircuits(state);
   return state;
 }
 
@@ -218,6 +231,15 @@ export function deserialize(json: string): GameState {
  *   every street's organic awareness = its awareness (past marketing is
  *   nobody's to claim); every campaign record's outcome = 'solid' (what it
  *   was priced and played as).
+ * - Before Belle could run marketing: upgradeMarketing, in every town.
+ * - Before the internet circuits: internet = internet.newInternet() right
+ *   after `marketing`, with a circuit that carries what the town already
+ *   uses once the save checks out (internet.seedCircuits, in deserialize).
+ * - Before the company could be sold: buyout = buyout.newBuyout() right
+ *   after `internet`. Before what buyers pay moved: buyout.market = the
+ *   ordinary one, rng.market = deriveSeed(seed, 'market').
+ * - Before a company could run several towns: town = 0, towns = [] right
+ *   after `weather`.
  */
 function upgradeEarlyV4(save: Json): void {
   const weather = save.weather;
@@ -255,6 +277,14 @@ function upgradeEarlyV4(save: Json): void {
   const seed = isWhole(save.seed, UINT32_MAX) ? save.seed : 0;
   if (isRecord(save.rng) && !('marketing' in save.rng)) insertAfter(save.rng, 'weather', 'marketing', deriveSeed(seed, 'marketing'));
   if (!('marketing' in save) && isRecord(sales)) insertAfter(save, 'customers', 'marketing', spreadBudget(seed, sales));
+  upgradeMarketing(save.marketing, sales);
+  if (Array.isArray(save.towns)) for (const town of save.towns) if (isRecord(town)) upgradeMarketing(town.marketing, town.sales);
+  if (!('internet' in save)) insertAfter(save, 'marketing', 'internet', newInternet());
+  if (!('buyout' in save)) insertAfter(save, 'internet', 'buyout', newBuyout());
+  if (isRecord(save.buyout) && !('market' in save.buyout)) save.buyout.market = newBuyout().market;
+  if (isRecord(save.rng) && !('market' in save.rng)) insertAfter(save.rng, 'marketing', 'market', deriveSeed(seed, 'market'));
+  if (!('town' in save)) insertAfter(save, 'weather', 'town', HOME_TOWN);
+  if (!('towns' in save)) insertAfter(save, 'town', 'towns', []);
   const customers = save.customers;
   if (isRecord(customers)) {
     if (Array.isArray(customers.streets)) {
@@ -264,6 +294,31 @@ function upgradeEarlyV4(save: Json): void {
       for (const campaign of customers.campaigns) if (isRecord(campaign) && !('outcome' in campaign)) insertAfter(campaign, 'units', 'outcome', 'solid');
     }
   }
+}
+
+/**
+ * A town's marketing from before Belle could run it: the door-to-door team
+ * leaves the mix (its money goes to the rest of it: marketing.currentMix), no
+ * area pushes on record, and orders that keep things as the player has them.
+ */
+function upgradeMarketing(marketing: unknown, sales: unknown): void {
+  if (!isRecord(marketing) || 'orders' in marketing) return;
+  const { month, history } = marketing;
+  const perMonth = [marketing.mix, marketing.taste, marketing.fatigue];
+  if (isRecord(month)) {
+    perMonth.push(month.dollarDays, month.signupsMilli, month.outcomes);
+    month.pushes = { spend: 0, signupsMilli: 0 };
+  }
+  for (const figures of perMonth) if (isRecord(figures)) delete figures.doorTeam;
+  if (Array.isArray(history)) {
+    for (const record of history) {
+      if (!isRecord(record)) continue;
+      if (Array.isArray(record.channels)) record.channels = record.channels.filter((c) => !isRecord(c) || c.channel !== 'doorTeam');
+      record.pushes = { spend: 0, signupsMilli: 0 };
+    }
+  }
+  marketing.orders = newOrders(isRecord(sales) && isWhole(sales.marketingPerMonth, SANE_BUDGET_MAX) ? sales.marketingPerMonth : 0);
+  marketing.log = [];
 }
 
 /** Whether a value is a whole number in 0..max. */
@@ -308,6 +363,7 @@ function toCurrent(v3: V3State): GameState {
   noteFrozenRules(state);
   // Round 4c/4d fix: the lit streets' awareness and lit days from the plant, not as if lit today.
   seedStreets(state);
+  seedCircuits(state);
   return state;
 }
 
@@ -370,7 +426,7 @@ export type V3Account = Omit<Account, 'locks'>;
 /** A month's sales accruals as schemaVersion 2 and 3 saved them (no outage credits). */
 export type V3MonthAccrual = Omit<MonthAccrual, 'outageCreditDollarDays'>;
 /** A schemaVersion 3 game: the round-3 shape (no company, weather, locks, promos, frozen counters or advisor). */
-export type V3State = Omit<GameState, 'schemaVersion' | 'company' | 'rng' | 'network' | 'debt' | 'sales' | 'customers' | 'marketing' | 'weather' | 'advisor'> & {
+export type V3State = Omit<GameState, 'schemaVersion' | 'company' | 'rng' | 'network' | 'debt' | 'sales' | 'customers' | 'marketing' | 'internet' | 'buyout' | 'weather' | 'town' | 'towns' | 'advisor'> & {
   schemaVersion: 3;
   rng: { events: number; sales: number };
   network: Omit<Network, 'spans'> & { spans: V3Span[] };
@@ -452,7 +508,7 @@ export function migrateV3toV4(v3: V3State): GameState {
     seed: v3.seed,
     company: { name: defaultCompanyName(v3.city.name), difficulty: DEFAULT_DIFFICULTY },
     day: v3.day,
-    rng: { events: v3.rng.events, sales: v3.rng.sales, weather: deriveSeed(v3.seed, 'weather'), marketing: deriveSeed(v3.seed, 'marketing') },
+    rng: { events: v3.rng.events, sales: v3.rng.sales, weather: deriveSeed(v3.seed, 'weather'), marketing: deriveSeed(v3.seed, 'marketing'), market: deriveSeed(v3.seed, 'market') },
     nextId: v3.nextId,
     city: v3.city,
     network: {
@@ -498,7 +554,11 @@ export function migrateV3toV4(v3: V3State): GameState {
     },
     customers: newCustomers(),
     marketing: newMarketing(v3.seed, sales.marketingPerMonth, sales.month.marketingDollarDays),
+    internet: newInternet(),
+    buyout: newBuyout(),
     weather: newWeather(),
+    town: HOME_TOWN,
+    towns: [],
     advisor: newAdvisorState(),
     milestones: v3.milestones,
     notices: v3.notices,
@@ -755,6 +815,12 @@ const NOTICE_KINDS = members<NoticeKind>({
   incumbentPromoEnded: true,
   storm: true,
   digIn: true,
+  internetFull: true,
+  buyoutOffer: true,
+  buyoutLapsed: true,
+  buyersUp: true,
+  buyersDown: true,
+  circuitLive: true,
   serviceRestored: true,
   gameOver: true,
   milestone: true,
@@ -770,6 +836,12 @@ const V4_NOTICE_KINDS: readonly NoticeKind[] = [
   'incumbentPromoEnded',
   'storm',
   'digIn',
+  'internetFull',
+  'buyoutOffer',
+  'buyoutLapsed',
+  'buyersUp',
+  'buyersDown',
+  'circuitLive',
   'serviceRestored',
 ];
 /** Notice kinds a schemaVersion 3 save can contain. */
@@ -798,6 +870,7 @@ const LEDGER_CATEGORIES = members<LedgerCategory>({
   install: true,
   refund: true,
   poleRent: true,
+  internet: true,
   revenue: true,
   overhead: true,
   payroll: true,
@@ -808,8 +881,8 @@ const LEDGER_CATEGORIES = members<LedgerCategory>({
   loanProceeds: true,
   other: true,
 });
-/** Categories a schemaVersion 3 save can contain (no repairs). */
-const V3_LEDGER_CATEGORIES: readonly LedgerCategory[] = LEDGER_CATEGORIES.filter((c) => c !== 'repair');
+/** Categories a schemaVersion 3 save can contain (no repairs, no internet circuits). */
+const V3_LEDGER_CATEGORIES: readonly LedgerCategory[] = LEDGER_CATEGORIES.filter((c) => c !== 'repair' && c !== 'internet');
 /** Categories a schemaVersion 2 save can contain (no financing flows but the never-posted 'interest'). */
 const V2_LEDGER_CATEGORIES: readonly LedgerCategory[] = V3_LEDGER_CATEGORIES.filter((c) => c !== 'principal' && c !== 'loanProceeds');
 /** Categories a schemaVersion 1 save can contain. */
@@ -820,6 +893,7 @@ const LEDGER_CATEGORIES_BY_VERSION: Record<Version, readonly LedgerCategory[]> =
   3: V3_LEDGER_CATEGORIES,
   4: LEDGER_CATEGORIES,
 };
+const CIRCUIT_OFFERS = members<CircuitOfferId>({ gig1: true, gig10: true, gig100: true });
 const OUTAGE_CAUSES = members<OutageCause>({ storm: true, digIn: true });
 const CONVERSION_STAGES: readonly BuildStage[] = ['permitting', 'constructing'];
 const LOCK_REASONS = members<PriceLockReason>({ grandfather: true, notice: true, promo: true, retention: true });
@@ -842,10 +916,15 @@ const OPS_FIELDS = members<Exclude<keyof OpsStats, 'overhead'>>({
   outageCredits: true,
 });
 const COVENANT_STAGES = members<CovenantStage>({ compliant: true, warning: true, penalty: true, frozen: true });
-const CHANNELS = members<ChannelId>({ hangers: true, doorTeam: true, mail: true, social: true, radio: true, events: true });
+const CHANNELS = members<ChannelId>({ hangers: true, mail: true, social: true, radio: true, events: true });
+const PUSH_MODES = members<PushMode>({ off: true, ask: true, auto: true });
+const SPEND_REASONS = members<SpendReason>({ pays: true, few: true, full: true, cash: true, dark: true, push: true });
 const OUTCOMES = members<MarketingOutcome>({ flop: true, weak: true, solid: true, hit: true });
+const BUYOUT_MOODS = members<BuyoutMood>({ hot: true, steady: true, cold: true });
 const SUPPORT_LEVEL_IDS = members<SupportLevel>({ basic: true, good: true, great: true });
-const GAME_OVER_REASONS = members<GameOverReason>({ insolvent: true, default: true });
+const GAME_OVER_REASONS = members<GameOverReason>({ insolvent: true, default: true, sold: true });
+/** How a game could end before the company could be sold. */
+const V3_GAME_OVER_REASONS: readonly GameOverReason[] = ['insolvent', 'default'];
 const STATS_FIELDS = members<keyof MonthlyStats>({
   subscribers: true,
   accounts: true,
@@ -875,8 +954,10 @@ function describe(value: unknown): string {
   return String(value);
 }
 
+const CORRUPT = 'Corrupt save: ';
+
 function corrupt(path: string, problem: string): never {
-  throw new SaveError(`Corrupt save: ${path} ${problem}`);
+  throw new SaveError(`${CORRUPT}${path} ${problem}`);
 }
 
 function expected(path: string, what: string, value: unknown): never {
@@ -977,6 +1058,7 @@ function checkState(save: Json, version: Version): void {
   if (version >= 2) int(rng.sales, 'rng.sales', 0, UINT32_MAX);
   if (version >= 4) int(rng.weather, 'rng.weather', 0, UINT32_MAX);
   if (version >= 4) int(rng.marketing, 'rng.marketing', 0, UINT32_MAX);
+  if (version >= 4) int(rng.market, 'rng.market', 0, UINT32_MAX);
   const nextId = int(save.nextId, 'nextId', 1);
   const city = checkCity(obj(save.city, 'city'));
   const ctx: Context = { version, day, nextId, city, nextStormId: 1 };
@@ -989,8 +1071,43 @@ function checkState(save: Json, version: Version): void {
   if (version >= 3) checkDebt(obj(save.debt, 'debt'), ctx);
   checkSales(obj(save.sales, 'sales'), ctx);
   if (version >= 4) checkCustomers(obj(save.customers, 'customers'), ctx);
-  if (version >= 4) checkMarketing(obj(save.marketing, 'marketing'));
+  if (version >= 4) checkMarketing(obj(save.marketing, 'marketing'), ctx);
+  if (version >= 4) checkInternet(obj(save.internet, 'internet'), ctx);
+  if (version >= 4) checkBuyout(obj(save.buyout, 'buyout'), ctx);
+  if (version >= 4) checkTowns(save, ctx);
   checkProgress(save, ctx);
+}
+
+/**
+ * The company's towns: the one in view (town) and the others (towns), one of
+ * them where the company started and the rest its neighbors, ascending and
+ * none twice. Each of the others passes the checks the one in view does.
+ */
+function checkTowns(save: Json, ctx: Context): void {
+  const last = NEIGHBOR_TOWNS.length;
+  const inView = int(save.town, 'town', HOME_TOWN, last);
+  const ids = list(save.towns, 'towns').map((value, i) => {
+    const path = `towns[${i}]`;
+    const town = obj(value, path);
+    const id = int(town.id, `${path}.id`, HOME_TOWN, last);
+    if (id === inView) corrupt(`${path}.id`, `is the town in view (${inView})`);
+    const rng = obj(town.rng, `${path}.rng`);
+    for (const stream of ['events', 'sales', 'weather', 'marketing'] as const) int(rng[stream], `${path}.rng.${stream}`, 0, UINT32_MAX);
+    try {
+      const own: Context = { ...ctx, city: checkCity(obj(town.city, 'city')) };
+      own.nextStormId = checkWeather(obj(town.weather, 'weather'), own);
+      checkNetwork(obj(town.network, 'network'), own);
+      checkSales(obj(town.sales, 'sales'), own);
+      checkCustomers(obj(town.customers, 'customers'), own);
+      checkMarketing(obj(town.marketing, 'marketing'), own);
+    } catch (err) {
+      if (err instanceof SaveError) throw new SaveError(err.message.replace(CORRUPT, `${CORRUPT}${path}.`));
+      throw err;
+    }
+    return id;
+  });
+  ascending(ids, 'towns (by id)');
+  if (inView !== HOME_TOWN && ids[0] !== HOME_TOWN) corrupt('towns', 'lacks the town the company started in');
 }
 
 /** Null, or an integer in [min, max]. */
@@ -1069,7 +1186,7 @@ function perChannel(value: unknown, path: string, min: number, max: number): voi
  * none) and the closed months. The mix need not add up to the budget
  * (marketing.currentMix reads it scaled to it).
  */
-function checkMarketing(marketing: Json): void {
+function checkMarketing(marketing: Json, ctx: Context): void {
   perChannel(marketing.mix, 'marketing.mix', 0, SANE_BUDGET_MAX);
   perChannel(marketing.taste, 'marketing.taste', 1, SANE_MILLI_FACTOR_MAX);
   perChannel(marketing.fatigue, 'marketing.fatigue', 0, MARKETING_PPM);
@@ -1077,6 +1194,7 @@ function checkMarketing(marketing: Json): void {
   const month = obj(marketing.month, 'marketing.month');
   perChannel(month.dollarDays, 'marketing.month.dollarDays', 0, SANE_BUDGET_MAX * MONTH_DAYS_MAX);
   perChannel(month.signupsMilli, 'marketing.month.signupsMilli', 0, Number.MAX_SAFE_INTEGER);
+  checkPushes(month.pushes, 'marketing.month.pushes');
   if (month.outcomes !== null) {
     const outcomes = obj(month.outcomes, 'marketing.month.outcomes');
     for (const key of Object.keys(outcomes)) oneOf(key, 'marketing.month.outcomes key', CHANNELS);
@@ -1089,6 +1207,7 @@ function checkMarketing(marketing: Json): void {
     const record = obj(value, path);
     int(record.year, `${path}.year`, 0);
     int(record.month, `${path}.month`, 1, 12);
+    checkPushes(record.pushes, `${path}.pushes`);
     const order = list(record.channels, `${path}.channels`).map((row, k) => {
       const at = `${path}.channels[${k}]`;
       const channel = obj(row, at);
@@ -1100,6 +1219,73 @@ function checkMarketing(marketing: Json): void {
     });
     ascending(order, `${path}.channels (by channel)`);
   });
+  const orders = obj(marketing.orders, 'marketing.orders');
+  bool(orders.runs, 'marketing.orders.runs');
+  int(orders.budget, 'marketing.orders.budget', 0, SANE_BUDGET_MAX);
+  oneOf(orders.pushes, 'marketing.orders.pushes', PUSH_MODES);
+  int(orders.ahead, 'marketing.orders.ahead', 0, SANE_DEBT_MAX);
+  const log = list(marketing.log, 'marketing.log');
+  if (log.length > SANE_CLOSES_MAX) corrupt('marketing.log', `should hold at most ${SANE_CLOSES_MAX} entries, got ${log.length}`);
+  log.forEach((value, i) => {
+    const path = `marketing.log[${i}]`;
+    const deed = obj(value, path);
+    int(deed.day, `${path}.day`, 0, ctx.day);
+    if (deed.kind === 'spend') {
+      int(deed.from, `${path}.from`, 0, SANE_BUDGET_MAX);
+      int(deed.to, `${path}.to`, 0, SANE_BUDGET_MAX);
+      oneOf(deed.why, `${path}.why`, SPEND_REASONS);
+    } else if (deed.kind === 'shift') {
+      oneOf(deed.from, `${path}.from`, CHANNELS);
+      oneOf(deed.to, `${path}.to`, CHANNELS);
+      int(deed.amount, `${path}.amount`, 0, SANE_BUDGET_MAX);
+    } else if (deed.kind === 'push') {
+      int(deed.node, `${path}.node`, 0, ctx.city.nodes - 1);
+      int(deed.cost, `${path}.cost`, 0, SANE_DEBT_MAX);
+      int(deed.signupsMilli, `${path}.signupsMilli`, 0);
+      oneOf(deed.outcome, `${path}.outcome`, OUTCOMES);
+    } else corrupt(`${path}.kind`, `is not something Belle does: ${describe(deed.kind)}`);
+  });
+}
+
+function checkPushes(value: unknown, path: string): void {
+  const pushes = obj(value, path);
+  int(pushes.spend, `${path}.spend`, 0, SANE_DEBT_MAX);
+  int(pushes.signupsMilli, `${path}.signupsMilli`, 0);
+}
+
+/** The internet circuits (v4): each a known size with its own id, oldest first. */
+function checkInternet(internet: Json, ctx: Context): void {
+  const circuits = list(internet.circuits, 'internet.circuits');
+  if (circuits.length > INTERNET_CIRCUITS_MAX) corrupt('internet.circuits', `should hold at most ${INTERNET_CIRCUITS_MAX} circuits, got ${circuits.length}`);
+  const ids = circuits.map((value, i) => {
+    const path = `internet.circuits[${i}]`;
+    const circuit = obj(value, path);
+    oneOf(circuit.offer, `${path}.offer`, CIRCUIT_OFFERS);
+    int(circuit.liveDay, `${path}.liveDay`, 0);
+    return int(circuit.id, `${path}.id`, 1, ctx.nextId - 1);
+  });
+  ascending(ids, 'internet.circuits (by id)');
+  int(internet.strain, 'internet.strain', 0, STRAIN_MAX);
+  nullableInt(internet.slowSince, 'internet.slowSince', 0, ctx.day);
+  int(obj(internet.month, 'internet.month').rentDollarDays, 'internet.month.rentDollarDays', 0, SANE_BUDGET_MAX * MONTH_DAYS_MAX);
+}
+
+/** The offer to buy the company (v4). */
+function checkBuyout(buyout: Json, ctx: Context): void {
+  if (buyout.offer !== null) {
+    const offer = obj(buyout.offer, 'buyout.offer');
+    const day = int(offer.day, 'buyout.offer.day', 0, ctx.day);
+    int(offer.untilDay, 'buyout.offer.untilDay', day);
+    int(offer.price, 'buyout.offer.price', 1);
+    int(offer.earnings, 'buyout.offer.earnings', 0);
+    num(offer.years, 'buyout.offer.years', 1, SANE_CLOSES_MAX);
+  }
+  int(buyout.declined, 'buyout.declined', 0);
+  int(buyout.nextDay, 'buyout.nextDay', 0);
+  const market = obj(buyout.market, 'buyout.market');
+  oneOf(market.mood, 'buyout.market.mood', BUYOUT_MOODS);
+  int(market.tenths, 'buyout.market.tenths', BUYOUT_MARKET_RANGE[0], BUYOUT_MARKET_RANGE[1]);
+  int(market.closesLeft, 'buyout.market.closesLeft', 1, BUYOUT_MOOD_CLOSES[1]);
 }
 
 /** The company (v4, round 4b): a name already in normalizeCompanyName's form, a known difficulty. */
@@ -1356,6 +1542,7 @@ function checkFinance(finance: Json, ctx: Context): void {
     oneOf(entry.category, `${path}.category`, categories);
     int(entry.amount, `${path}.amount`);
     str(entry.memo, `${path}.memo`);
+    if (entry.town !== undefined) int(entry.town, `${path}.town`, HOME_TOWN, NEIGHBOR_TOWNS.length);
   });
 
   list(finance.reports, 'finance.reports').forEach((value, i) => {
@@ -1383,6 +1570,15 @@ function checkFinance(finance: Json, ctx: Context): void {
       if (ops.overhead !== null) checkOverheadLines(obj(ops.overhead, `${path}.ops.overhead`), `${path}.ops.overhead`);
     }
     if (ctx.version >= 4 && report.customers !== undefined) checkCustomerStats(obj(report.customers, `${path}.customers`), `${path}.customers`, ctx);
+    if (ctx.version >= 4 && report.towns !== undefined) {
+      const ids = list(report.towns, `${path}.towns`).map((value, t) => {
+        const own = obj(value, `${path}.towns[${t}]`);
+        for (const field of ['passings', 'subscribers', 'joined', 'left'] as const) int(own[field], `${path}.towns[${t}].${field}`, 0);
+        int(own.flow, `${path}.towns[${t}].flow`);
+        return int(own.town, `${path}.towns[${t}].town`, HOME_TOWN, NEIGHBOR_TOWNS.length);
+      });
+      ascending(ids, `${path}.towns (by town)`);
+    }
   });
 
   if (ctx.version === 1) return;
@@ -1610,6 +1806,7 @@ function checkProgress(save: Json, ctx: Context): void {
     str(notice.message, `${path}.message`);
     if (notice.cabinet !== null) int(notice.cabinet, `${path}.cabinet`, 1, ctx.nextId - 1);
     if (notice.milestone !== null) oneOf(notice.milestone, `${path}.milestone`, MILESTONE_IDS);
+    if (notice.town !== undefined) int(notice.town, `${path}.town`, HOME_TOWN, NEIGHBOR_TOWNS.length);
     return id;
   });
   ascending(ids, 'notices (by id)');
@@ -1617,7 +1814,14 @@ function checkProgress(save: Json, ctx: Context): void {
   if (save.gameOver !== null) {
     const over = obj(save.gameOver, 'gameOver');
     int(over.day, 'gameOver.day', 0, ctx.day);
-    oneOf(over.reason, 'gameOver.reason', ctx.version >= 3 ? GAME_OVER_REASONS : (['insolvent'] as const));
+    const reason = oneOf(over.reason, 'gameOver.reason', ctx.version >= 4 ? GAME_OVER_REASONS : ctx.version >= 3 ? V3_GAME_OVER_REASONS : (['insolvent'] as const));
     str(over.message, 'gameOver.message');
+    if (reason === 'sold') {
+      const sale = obj(over.sale, 'gameOver.sale');
+      const price = int(sale.price, 'gameOver.sale.price', 1);
+      const debt = int(sale.debt, 'gameOver.sale.debt', 0);
+      const cash = int(sale.cash, 'gameOver.sale.cash', Number.MIN_SAFE_INTEGER);
+      if (sale.takeHome !== price + cash - debt) corrupt('gameOver.sale.takeHome', 'is not the price and the cash less the debt');
+    } else if ('sale' in over) corrupt('gameOver.sale', 'is only on a company that was sold');
   }
 }

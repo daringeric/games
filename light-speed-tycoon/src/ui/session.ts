@@ -60,6 +60,7 @@ export class GameSession {
   private lastNoticeId: number;
   private readonly monthListeners: ((report: MonthlyReport) => void)[] = [];
   private readonly replaceListeners: (() => void)[] = [];
+  private readonly townListeners: (() => void)[] = [];
   private readonly noticeListeners: ((notice: Notice) => void)[] = [];
   private readonly gameOverListeners: ((over: GameOver) => void)[] = [];
 
@@ -68,15 +69,27 @@ export class GameSession {
     this.lastNoticeId = latestNoticeId(state);
   }
 
-  /** True once the game has ended (insolvency): the clock stays stopped and the sim rejects every command. */
+  /** True once the game has ended (insolvency, default or a sale): the clock stays stopped and the sim rejects every command. */
   get isOver(): boolean {
     return this.state.gameOver !== null;
   }
 
+  /** Commands sent to this game so far: with the month, when advice may read differently. */
+  edits = 0;
+
   dispatch(cmd: Command): CommandResult {
+    this.edits++;
+    const wasOver = this.isOver;
+    const { town } = this.state;
     const result = applyCommand(this.state, cmd);
     this.revision++;
+    if (this.state.town !== town) for (const fn of this.townListeners) fn();
     this.flushNotices();
+    // Selling the company is the one command that ends the game.
+    if (!wasOver && this.state.gameOver) {
+      this.halt();
+      for (const fn of this.gameOverListeners) fn(this.state.gameOver);
+    }
     return result;
   }
 
@@ -181,12 +194,17 @@ export class GameSession {
     this.replaceListeners.push(fn);
   }
 
+  /** Another town of the same company came into view (the clock runs on). */
+  onTownChanged(fn: () => void): void {
+    this.townListeners.push(fn);
+  }
+
   /** Every notice the sim posts from now on, once each, oldest first (after each tick and each command). */
   onNotice(fn: (notice: Notice) => void): void {
     this.noticeListeners.push(fn);
   }
 
-  /** The game in play just ended during a tick (the clock is already stopped). Not called for a game loaded already over. */
+  /** The game in play just ended, during a tick or by selling the company (the clock is already stopped). Not called for a game loaded already over. */
   onGameOver(fn: (over: GameOver) => void): void {
     this.gameOverListeners.push(fn);
   }

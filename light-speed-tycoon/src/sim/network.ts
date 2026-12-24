@@ -1417,7 +1417,8 @@ export function plannedService(state: GameState): PlannedService {
   return planned;
 }
 
-const serviceCache = new WeakMap<GameState, { network: Network; reach: LiveReach; snapshot: ServiceSnapshot }>();
+// By network, not by game: with several towns each keeps its own.
+const serviceCache = new WeakMap<Network, { reach: LiveReach; snapshot: ServiceSnapshot }>();
 
 /**
  * computeService memoized on (state, network.version, day). Safe to call every
@@ -1425,15 +1426,12 @@ const serviceCache = new WeakMap<GameState, { network: Network; reach: LiveReach
  * recounts which parcels exist.
  */
 export function getService(state: GameState): ServiceSnapshot {
-  const cached = serviceCache.get(state);
-  const sameNetwork =
-    cached !== undefined &&
-    cached.network === state.network &&
-    cached.snapshot.networkVersion === state.network.version;
+  const cached = serviceCache.get(state.network);
+  const sameNetwork = cached !== undefined && cached.snapshot.networkVersion === state.network.version;
   if (cached && sameNetwork && cached.snapshot.day === state.day) return cached.snapshot;
   const reach = cached && sameNetwork ? cached.reach : liveReach(state);
   const snapshot = snapshotFrom(state, reach);
-  serviceCache.set(state, { network: state.network, reach, snapshot });
+  serviceCache.set(state.network, { reach, snapshot });
   return snapshot;
 }
 
@@ -1597,7 +1595,7 @@ export function outageImpact(state: GameState, span: SpanId): OutageImpact {
   for (const s of state.network.spans) if (s.stage === 'live' && (s.outage === null || s.id === span)) working.add(s.segment);
   const cabinets = state.network.cabinets.filter((c) => c.stage === 'live');
   // The outage-agnostic reach getService just used (memoized with the snapshot).
-  const full = serviceCache.get(state)?.reach.reach ?? liveReach(state).reach;
+  const full = serviceCache.get(state.network)?.reach.reach ?? liveReach(state).reach;
   const repaired = cutOffBy(full, computeReach(state.city, working, cabinets)).cutOff;
   const segments: SegmentId[] = [];
   for (const [segment, lost] of service.cutOffCabinets) {

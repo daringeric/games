@@ -141,6 +141,7 @@ export class NetworkLayer {
   /** When each active cabinet was first seen active (performance.now ms), for this game. */
   private activeSince = new Map<number, number>();
   private game: GameState | null = null;
+  private town = -1;
   private service: ServiceSnapshot | null = null;
   /** Which cable carries light today, and the cabinets an outage has darkened. */
   private feed: Feed | null = null;
@@ -180,9 +181,10 @@ export class NetworkLayer {
 
   sync(state: GameState, service: ServiceSnapshot, now = performance.now()): void {
     const { city, network } = state;
-    if (state !== this.game) {
-      // Cabinet and span ids restart in another game.
+    if (state !== this.game || state.town !== this.town) {
+      // Cabinet and span ids restart in another game, and another town has its own.
       this.game = state;
+      this.town = state.town;
       this.activeSince.clear();
       this.liveKey = null;
     }
@@ -652,7 +654,7 @@ export class StormLayer {
   /** Bring the shading up to date; true when anything was redrawn. */
   sync(state: GameState): boolean {
     const storms = stormsToShow(state);
-    const key = storms.map((s) => `${s.id}:${state.day - s.day}`).join(',');
+    const key = `${state.town}|${storms.map((s) => `${s.id}:${state.day - s.day}`).join(',')}`;
     if (state === this.game && key === this.key) return false;
     this.game = state;
     this.key = key;

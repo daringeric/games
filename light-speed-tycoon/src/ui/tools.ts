@@ -35,6 +35,7 @@ import { nearestNode, nearestSegment, parcelsServedBy, polesOnSegment, segmentsA
 import type {
   Account,
   Cabinet,
+  CabinetId,
   CableMethod,
   CableQuote,
   CableSpan,
@@ -142,8 +143,10 @@ export interface ToolOutcome {
   message: string;
   /** The message as a picture and a word or two (the message itself is read out and a tap away). */
   news?: News;
-  /** A map panel the click asks for (the CO opens the OLT panel, a live span the span panel). */
-  open?: 'olt' | 'span';
+  /** What the click asks for: the CO opens the central-office window, a cabinet its card, a live span the span panel. */
+  open?: 'olt' | 'cabinet' | 'span';
+  /** The cabinet clicked (open 'cabinet'). */
+  cabinet?: CabinetId;
   /** The span the span panel shows (open 'span'). */
   span?: SpanId;
 }
@@ -156,7 +159,7 @@ export const NODE_PICK = 0.42;
 const STREET_PICK = 0.3;
 const REMOVE_PICK = 0.5;
 
-const OLT_PANEL_HINT = 'to open the OLT panel';
+const OLT_PANEL_HINT = 'to open the central office';
 
 export class ToolController {
   tool: ToolId = 'inspect';
@@ -415,6 +418,8 @@ export class ToolController {
       }
       case 'inspect': {
         if (isNearCo(state, x, y)) return { ok: true, message: '', open: 'olt' };
+        const cabinet = cabinetNear(state, x, y);
+        if (cabinet) return { ok: true, message: '', open: 'cabinet', cabinet: cabinet.id };
         const span = inspectableSpan(state, x, y);
         return span ? { ok: true, message: '', open: 'span', span: span.id } : null;
       }
@@ -1007,7 +1012,8 @@ function inspectView(state: GameState, x: number, y: number, touch: boolean): To
         rows,
         warnings,
         blockers: [],
-        glance: cabinetGlance(state, cabinet, cornerLabel(state, node), used, promo ? promo.price : null),
+        hint: `${touch ? 'Tap' : 'Click'} to upgrade it.`,
+        glance: cabinetGlance(state, cabinet, cornerLabel(state, node), used, promo ? promo.price : null, { pic: touch ? 'tap' : 'click', text: 'Upgrade' }),
       },
     };
   }
@@ -1096,6 +1102,13 @@ function inspectView(state: GameState, x: number, y: number, touch: boolean): To
 }
 
 /** The live span the inspect tool would open at (x, y): not on the CO or a cabinet's corner, which their own cards take. */
+/** The cabinet a click is on, if any. */
+function cabinetNear(state: GameState, x: number, y: number): Cabinet | undefined {
+  const node = nearestNode(state.city, x, y);
+  const n = state.city.nodes[node];
+  return n && Math.hypot(n.x - x, n.y - y) <= NODE_PICK ? cabinetAt(state, node) : undefined;
+}
+
 function inspectableSpan(state: GameState, x: number, y: number): CableSpan | undefined {
   const { city } = state;
   const node = nearestNode(city, x, y);

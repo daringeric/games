@@ -15,6 +15,7 @@ import {
   INCUMBENT_DOWN_MBPS,
   INCUMBENT_PRICE,
   INSOLVENCY_GRACE_MONTHS,
+  INTERNET_INCLUDED_MBPS,
   OLT_CARD_COST,
   OLT_PORTS_PER_CARD,
   OLT_START_PON_PORTS,
@@ -24,6 +25,7 @@ import {
   SPLIT_RATIO,
   UNDERGROUND_COST_PER_FT,
 } from '../sim/balance';
+import { formatGbps } from '../sim/internet';
 import './guide.css';
 import cablePicture from '../assets/guide/cable.webp?url';
 import cabinetPicture from '../assets/guide/cabinet.webp?url';
@@ -90,7 +92,7 @@ export function guidePages(by: { touch: boolean; narrow: boolean }): GuidePage[]
       name: 'How it works',
       title: 'Bring fast internet to a town',
       first: null,
-      text: 'You run a new fiber company. Light travels from your central office (the CO) to people’s homes, and homes that buy from you pay every month. Things have to happen in this order:',
+      text: 'You run a new fiber company. Light travels from your central office (the CO) to people’s homes, and homes that buy from you pay every month. Light the whole town, then sell the company: that’s how you win. It takes these, in this order:',
       chain: true,
       items: [
         { look: { pic: 'co' }, name: 'CO', text: 'Already built' },
@@ -174,7 +176,7 @@ export function guidePages(by: { touch: boolean; narrow: boolean }): GuidePage[]
       text: 'Building costs a lot at once; customer bills come in slowly. Each month end you see where the money went, and your next step.',
       items: [
         { look: { pic: 'people' }, name: 'Money in', text: 'What your customers pay every month.' },
-        { look: { pic: 'wrench' }, name: 'Money out', text: 'Building, crews, pole rent, repairs and loan payments.' },
+        { look: { pic: 'wrench' }, name: 'Money out', text: 'Building, crews, pole rent, internet circuits, repairs and loan payments.' },
         { look: { toy: 'bank' }, name: 'Bank', text: 'Borrow to build faster, and pay it back every month.' },
         { look: { pic: 'warn' }, name: 'Stay above $0', text: `${INSOLVENCY_GRACE_MONTHS} month ends in a row below it and the company closes.` },
       ],
@@ -188,9 +190,10 @@ export function guidePages(by: { touch: boolean; narrow: boolean }): GuidePage[]
       text: `Most homes already pay the cable company ${formatMoney(INCUMBENT_PRICE)} a month for ${INCUMBENT_DOWN_MBPS} Mbps. Give them a reason to switch. These buttons are in the top bar:`,
       items: [
         { look: { toy: 'tag' }, name: 'Pricing', text: 'Set plans and prices. Lower prices win more homes, earning less each.' },
-        { look: { toy: 'customers' }, name: 'Customers', text: 'See who is happy, who left, and why others have not switched.' },
-        { look: { toy: 'megaphone' }, name: 'Marketing', text: 'Win customers faster. Try a few channels and see what works here.' },
-        { look: { toy: 'trophy' }, name: 'Milestones', text: 'Goals to aim for.' },
+        { look: { toy: 'customers' }, name: 'Customers', text: 'Who is happy, your support, and why others stay away.' },
+        { look: { toy: 'megaphone' }, name: 'Marketing', text: 'Set a budget. Belle spends it.' },
+        { look: { toy: 'trophy' }, name: 'Milestones', text: 'How close you are to selling.' },
+        { look: { toy: 'town' }, name: 'Towns', text: 'Make money, then open a second one.' },
       ],
     },
     {
@@ -202,7 +205,8 @@ export function guidePages(by: { touch: boolean; narrow: boolean }): GuidePage[]
       picture: { src: growPicture, alt: 'The next streets to build, drawn on the map', spots: [{ x: 50.5, y: 77, text: 'Juno’s next street', below: true }] },
       items: [
         { look: { face: 'engineer', mood: 'delighted' }, name: 'Ask Juno', text: 'Your engineer finds the best streets for the money you want to spend, and can order them for you.' },
-        { look: { pic: 'co' }, name: 'CO ports', text: `Every splitter uses one of your ${OLT_START_PON_PORTS} PON ports. ${click} the CO to add ${OLT_PORTS_PER_CARD} more for ${formatMoney(OLT_CARD_COST)}.` },
+        { look: { pic: 'co' }, name: 'CO ports', text: `Every splitter uses one of your ${OLT_START_PON_PORTS} PON ports. Open CO in the top bar to add ${OLT_PORTS_PER_CARD} more for ${formatMoney(OLT_CARD_COST)}.` },
+        { look: { pic: 'globe' }, name: 'Internet', text: `Your CO starts with ${formatGbps(INTERNET_INCLUDED_MBPS)}. Rent more there before it fills up, or evenings get slow.` },
       ],
     },
     {
@@ -210,7 +214,7 @@ export function guidePages(by: { touch: boolean; narrow: boolean }): GuidePage[]
       name: 'Your team',
       title: 'Meet your team',
       first: null,
-      text: `When one of them needs you, their face shows up ${by.narrow ? 'on the left' : 'under the top bar'}. ${click} it to go straight to the problem.`,
+      text: `They stand ${by.narrow ? 'on the left' : 'under the top bar'}. ${click} a face to hear what it has to say. A red dot means something new.`,
       items: [
         { look: { face: 'engineer', mood: 'friendly' }, name: 'Juno', text: 'Where to build next, and full cabinets.' },
         { look: { face: 'accountant', mood: 'friendly' }, name: 'Penny', text: 'Your cash, and each month’s results.' },
@@ -278,6 +282,8 @@ export class Guide {
   }
 
   close(): void {
+    // The sheet reports its closing a moment after it is gone: a reload in between must not bring the guide back.
+    if (this.isOpen) markSeen();
     this.sheet?.close();
   }
 

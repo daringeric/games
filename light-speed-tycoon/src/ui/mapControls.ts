@@ -1,14 +1,13 @@
 // Everything the player does on the map: the tool palette, pointer and
 // keyboard input routed to tools (clicks, taps and drag-to-draw), the tool
 // overlay and the floating quote card, the $/ft cost overlay and its legend,
-// the storm-exposure overlay and its legend (round 4b), the OLT panel and the
-// span panel. The two street overlays are mutually exclusive: both recolor
+// the storm-exposure overlay and its legend (round 4b), and the span panel. The two street overlays are mutually exclusive: both recolor
 // every street, so switching one on (button or key: O for cost, E for
 // exposure) switches the other off, legend included. main.ts builds one MapControls, appends
 // its toolbar and card, and calls update() every frame; it never reaches into
-// the tools itself. Panels of our own (the OLT panel, the span panel, the
-// legend) are mounted here, next to the map canvas. One map panel shows at a
-// time; Esc or a right-click closes it, and a map press closes the span panel
+// the tools itself. Panels of our own (the span panel, the legend) are mounted
+// here, next to the map canvas; a click on the CO or a cabinet is passed on
+// (deps.office). Esc or a right-click closes it, and a map press closes the span panel
 // (a press on another span shows that one instead).
 //
 // Owner: ui-map workstream. main.ts is owned by the ui-economy workstream and
@@ -21,12 +20,11 @@ import type { OverlaySpec } from '../render/overlay';
 import type { Pin } from '../render/pins';
 import type { Scene } from '../render/scene';
 import type { Theme } from '../render/theme';
-import type { Command, ExposureBand, GameState } from '../sim/types';
+import type { CabinetId, Command, ExposureBand, GameState } from '../sim/types';
 import { el } from './dom';
 import { FloatingCard } from './floatingCard';
 import { formatPerFt } from './format';
 import { Input } from './input';
-import { OltPanel } from './oltPanel';
 import { SpanPanel } from './spanPanel';
 import type { Toasts } from './overlays';
 import type { GameSession } from './session';
@@ -43,6 +41,10 @@ export interface MapControlsDeps {
   toasts: Toasts;
   /** Watch the work a symbol stands for being built (the inspect tool, on a click). */
   watch?(work: NonNullable<Pin['work']>): boolean;
+  /** The CO was clicked, or one cabinet: its window, or the cabinet's card on the map. */
+  office?(cabinet?: CabinetId): void;
+  /** The map was clicked somewhere else. */
+  elsewhere?(): void;
   /** Stop watching (or put the engineer's card away); false when there was nothing to put away. */
   stopWatching?(): boolean;
 }
@@ -71,8 +73,6 @@ export class MapControls {
   readonly toolbar: Toolbar;
   /** Floating quote/inspect card; main.ts places its root in the page. */
   readonly card = new FloatingCard();
-  /** The OLT panel (opened by clicking the CO); mounted next to the map by MapControls. */
-  readonly olt: OltPanel;
   /** The span panel (opened by clicking a live span with the inspect tool); mounted next to the map by MapControls. */
   readonly span: SpanPanel;
   /** Legend of the $/ft cost overlay; mounted next to the map by MapControls. */
@@ -103,18 +103,10 @@ export class MapControls {
       () => this.toggleCostOverlay(),
       () => this.toggleExposureOverlay(),
     );
-    this.olt = new OltPanel({
-      getState: () => deps.session.state,
-      dispatch: (cmd) => deps.session.dispatch(cmd),
-      toast: (message, ok, news) => deps.toasts.show(message, ok, undefined, news),
-      // One map panel at a time, however it was opened (the map, or the briefing's "Open OLT").
-      onOpen: () => this.span.close(),
-    });
     this.span = new SpanPanel({
       getState: () => deps.session.state,
       dispatch: (cmd) => deps.session.dispatch(cmd),
       toast: (message, ok, news) => deps.toasts.show(message, ok, undefined, news),
-      onOpen: () => this.olt.close(),
     });
     this.legendMode = el('span', { class: 'cost-legend-mode' });
     this.legendNone = legendItem(deps.theme.costOverlay.none, 'no poles');
@@ -125,9 +117,9 @@ export class MapControls {
 
   /** Put our own panels next to the map canvas (once it is in the page). */
   private mount(): void {
-    if (this.olt.root.isConnected && this.span.root.isConnected) return;
+    if (this.span.root.isConnected) return;
     const host = this.deps.canvas.parentElement ?? document.getElementById('app');
-    if (host) host.append(this.legend, this.exposureLegend, this.olt.root, this.span.root);
+    if (host) host.append(this.legend, this.exposureLegend, this.span.root);
   }
 
   /** Start routing pointer and keyboard input to the map (once, after the menu exists). */
@@ -179,7 +171,9 @@ export class MapControls {
         // A map press puts the span panel away (a press on a span opens that one again below).
         this.span.close();
         const before = touch && pointer.onMap ? tools.inspected(session.state) : null;
-        this.report(touch ? tools.tap(session.state, dispatch, grid.x, grid.y) : tools.click(session.state, dispatch, grid.x, grid.y));
+        const outcome = touch ? tools.tap(session.state, dispatch, grid.x, grid.y) : tools.click(session.state, dispatch, grid.x, grid.y);
+        if (outcome?.open !== 'cabinet') this.deps.elsewhere?.();
+        this.report(outcome);
         // A finger has no way to point elsewhere: a second tap on the same thing puts its card away.
         this.putAway = before !== null && before === tools.inspected(session.state);
       },
@@ -205,10 +199,6 @@ export class MapControls {
           menu.close();
           return true;
         }
-        if (this.olt.isOpen) {
-          this.olt.close();
-          return true;
-        }
         if (this.span.isOpen) {
           this.span.close();
           return true;
@@ -231,9 +221,9 @@ export class MapControls {
   /** Toast what a click, tap or drag did, and open whatever panel it asked for. */
   private report(outcome: ToolOutcome | null): void {
     if (!outcome) return;
-    if (outcome.open === 'olt') {
-      this.olt.open(this.deps.session.state);
-      // The panel says it all: put the hover card away until the pointer moves again.
+    if (outcome.open === 'olt' || outcome.open === 'cabinet') {
+      this.deps.office?.(outcome.cabinet);
+      // The window (or the cabinet's card) says it all: put the hover card away until the pointer moves again.
       this.pointer.onMap = false;
       this.cardHold = 'next';
     } else if (outcome.open === 'span' && outcome.span !== undefined) {
@@ -334,7 +324,6 @@ export class MapControls {
   /** A new or loaded game replaced the old one: drop any run in progress and close map panels. */
   reset(): void {
     this.tools.cancel();
-    this.olt.close();
     this.span.close();
     this.cardHold = null;
   }
@@ -346,7 +335,6 @@ export class MapControls {
     this.deps.scene.setOverlay(this.plan && this.tools.tool === 'inspect' ? this.plan : view.overlay);
     const { pointer } = this;
     this.card.render(pointer.onMap ? view.card : null, pointer.x, pointer.y, window.innerWidth, window.innerHeight, this.cardSafeArea());
-    this.olt.update(state);
     this.span.update(state);
     this.placeLegend();
   }

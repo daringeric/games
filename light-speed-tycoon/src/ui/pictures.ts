@@ -79,6 +79,9 @@ export const PICTURES = {
   co: svg(
     `<rect x="4" y="9" width="24" height="18.5" rx="2.4" fill="${C.teal}"/><rect x="2.8" y="6" width="26.4" height="5" rx="1.8" fill="#0A5C52"/><g fill="#7CF0DF"><rect x="7.5" y="14.6" width="6.4" height="2.4" rx="1.2"/><rect x="7.5" y="18.8" width="6.4" height="2.4" rx="1.2"/></g><path d="M18.5 27.5v-9a1 1 0 011-1h4a1 1 0 011 1v9z" fill="${C.paper}"/>`,
   ),
+  globe: svg(
+    `<circle cx="16" cy="16" r="12.4" fill="${C.sky}"/><path d="M16 3.6c-4.6 3.4-6.8 7.6-6.8 12.400s2.200 9 6.800 12.400c4.600-3.400 6.800-7.600 6.800-12.400S20.600 7 16 3.600zM4.400 12h23.200M4.400 20h23.200" fill="none" stroke="${C.paper}" stroke-width="2"/><circle cx="16" cy="16" r="12.4" fill="none" stroke="${C.teal}" stroke-width="2.4"/>`,
+  ),
   noLink: svg(
     `<path d="M4 21c4-8 7-8 9-6M28 11c-4 8-7 8-9 6" fill="none" stroke="${C.greyDark}" stroke-width="3.6"/><path d="M12.6 8l2 3.4M19.4 24l-2-3.4M20 8.6l-2.2 2.8M12 23.4l2.2-2.8" stroke="${C.red}" stroke-width="2.4"/>`,
   ),
@@ -127,7 +130,7 @@ export const PICTURES = {
   hangers: svg(
     `<rect x="3" y="2.6" width="17" height="27" rx="1.8" fill="${C.wood}"/><circle cx="16" cy="15.6" r="2.4" fill="${C.gold}"/><path d="M12 13.400h15.4a1.6 1.6 0 011.6 1.600v12.400a1.6 1.6 0 01-1.6 1.600H16.600A1.6 1.6 0 0115 27.400V17" fill="${C.paper}" stroke="${C.teal}" stroke-width="2"/><path d="M19 19.600h6M19 23.600h4" stroke="${C.coral}" stroke-width="2.2"/>`,
   ),
-  doorTeam: svg(
+  doorToDoor: svg(
     `<circle cx="10" cy="9" r="4.4" fill="${C.wood}"/><path d="M2.6 27.500c0-7 2.8-11 7.4-11s7.4 4 7.4 11z" fill="${C.teal}"/><path d="M15.8 20.500l5-4.5" stroke="${C.wood}" stroke-width="3.2"/><rect x="20.5" y="5" width="9" height="22.5" rx="1.4" fill="${C.coral}"/><circle cx="23" cy="17" r="1.3" fill="${C.gold}"/><path d="M17.4 9.400l1.6.8M17.8 13h1.4" stroke="${C.amber}" stroke-width="1.8"/>`,
   ),
   mail: svg(

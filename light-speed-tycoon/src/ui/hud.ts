@@ -23,6 +23,7 @@ import { acceleratedSchedule, bankHealth, cureFor, estimateSweep, totalDebt } fr
 import { runwayMonths } from '../sim/finance';
 import { costPerPassing, cppBand } from '../sim/metrics';
 import { getService, ponPortsUsed } from '../sim/network';
+import { sumTowns } from '../sim/region';
 import { monthlyRecurringRevenue, subscriberUnits } from '../sim/sales';
 import type { CppBand, GameOverReason, GameState } from '../sim/types';
 import { cureAdvice } from './bankPanel';
@@ -32,6 +33,7 @@ import { CALLED_WORD, HEALTH_TONE, HEALTH_WORD, healthSentence } from './health'
 import { pic } from './glance';
 import { toy } from './toys';
 import type { ToyId } from './toys';
+import { internetStatus } from './internetSection';
 import { ICONS } from './icons';
 import { SPEEDS } from './session';
 import type { GameSession, Speed } from './session';
@@ -50,7 +52,8 @@ export function hudIdentity(state: GameState): HudIdentity {
   const { name, difficulty } = state.company;
   const level = isDifficultyId(difficulty) ? difficultyLevel(difficulty) : null;
   const started = level ? ` Difficulty: ${level.name} (started with ${formatMoney(level.startCash)}).` : '';
-  return { company: name, town: state.city.name, tip: `${name}, wiring up ${state.city.name}.${started}` };
+  const others = state.towns.length > 0 ? ` Homes, customers and income up here are for ${state.city.name}; cash is for all ${state.towns.length + 1} towns.` : '';
+  return { company: name, town: state.city.name, tip: `${name}, wiring up ${state.city.name}.${others}${started}` };
 }
 
 /** OLT PON ports at or above this share in use turn the HUD chip amber. */
@@ -94,7 +97,8 @@ export interface CppStatus {
  * while nothing is passed.
  */
 export function cppStatus(state: GameState): CppStatus | null {
-  const passings = getService(state).passings;
+  // What was spent in every town, over the homes passed in every town.
+  const passings = sumTowns(state, (s) => getService(s).passings);
   const cpp = costPerPassing(state.finance.capex.osp, passings);
   if (cpp === null) return null;
   return {
@@ -198,12 +202,13 @@ export function covenantStatus(state: GameState): CovenantStatus | null {
 const GAME_OVER_TEXT: Readonly<Record<GameOverReason, string>> = {
   insolvent: 'Game over: out of cash',
   default: 'Game over: loan default',
+  sold: 'You won: company sold',
 };
 
 export interface OverdraftStatus {
   /** "Overdrawn: 2 closes left" */
   text: string;
-  tone: 'warn' | 'danger';
+  tone: 'good' | 'warn' | 'danger';
   tip: string;
 }
 
@@ -217,7 +222,7 @@ export interface OverdraftStatus {
  */
 export function overdraftStatus(state: GameState): OverdraftStatus | null {
   const { cash, negativeMonths } = state.finance;
-  if (state.gameOver) return { text: GAME_OVER_TEXT[state.gameOver.reason] ?? GAME_OVER_TEXT.insolvent, tone: 'danger', tip: state.gameOver.message };
+  if (state.gameOver) return { text: GAME_OVER_TEXT[state.gameOver.reason] ?? GAME_OVER_TEXT.insolvent, tone: state.gameOver.reason === 'sold' ? 'good' : 'danger', tip: state.gameOver.message };
   if (cash >= 0 && negativeMonths <= 0) return null;
   const owed = totalDebt(state) > 0;
   if (owed && (state.debt.covenant.stage === 'frozen' || state.debt.acceleration !== null)) {
@@ -261,6 +266,8 @@ export const MRR_TIP =
   'The Bank lends against lending ARR: your recent months’ annualized revenue, smoothed.';
 
 export interface HudActions {
+  /** Every town, and the next one to open. */
+  towns(): void;
   pricing(): void;
   milestones(): void;
   /** Open the Bank panel (the bank button, the debt and covenant chips). */
@@ -269,6 +276,8 @@ export interface HudActions {
   customers(): void;
   /** Open the Marketing panel (the megaphone). */
   marketing(): void;
+  /** The CO and every cabinet. */
+  office(): void;
   /** Watch the next job being built (the "in progress" chip). */
   crews(): void;
 }
@@ -289,8 +298,10 @@ export class Hud {
   /** Round 4c/4d: opens the Customers dashboard (data-testid hud-customers). */
   readonly customersButton: HTMLButtonElement;
   readonly marketingButton: HTMLButtonElement;
+  readonly officeButton: HTMLButtonElement;
   readonly milestonesButton: HTMLButtonElement;
   readonly bankButton: HTMLButtonElement;
+  readonly townsButton: HTMLButtonElement;
   private readonly speedButtons = new Map<Speed, HTMLButtonElement>();
   private readonly when: HTMLElement;
   /** Round 4c/4d (spec E): a button; a tap shows the whole name (a phone cuts a long one short). */
@@ -316,6 +327,9 @@ export class Hud {
   private readonly mrr: HTMLElement;
   private readonly pon: HTMLElement;
   private readonly ponChip: HTMLElement;
+  /** How full the circuits to the exchange are, shown once they are nearly so. */
+  private readonly net = el('span', { class: 'num' });
+  private readonly netChip: HTMLButtonElement;
   private readonly building: HTMLElement;
   private readonly buildingChip: HTMLButtonElement;
   private readonly cpp: HTMLElement;
@@ -328,6 +342,7 @@ export class Hud {
   private readonly covenantChip: HTMLButtonElement;
   /** Session revision and state the subscriber figures were last computed for. */
   private seen: { revision: number; state: GameState | null } = { revision: -1, state: null };
+  private names = '';
 
   constructor(session: GameSession, actions: HudActions) {
     const speeds = el('div', { class: 'speed-group', attrs: { role: 'group', 'aria-label': 'Game speed' } });
@@ -380,8 +395,12 @@ export class Hud {
     this.customersButton.setAttribute('data-testid', 'hud-customers');
     this.marketingButton = action('Marketing', 'Marketing: what works in this town', 'megaphone', actions.marketing);
     this.marketingButton.setAttribute('data-testid', 'hud-marketing');
+    this.officeButton = action('CO', 'Central office: ports and every cabinet', 'co', actions.office);
+    this.officeButton.setAttribute('data-testid', 'hud-office');
     this.milestonesButton = action('Milestones', 'Milestones', 'trophy', actions.milestones);
     this.bankButton = action('Bank', 'Bank: credit line and loans', 'bank', actions.bank);
+    this.townsButton = action('Towns', 'Towns: go to another one, or open the next', 'town', actions.towns);
+    this.townsButton.setAttribute('data-testid', 'hud-towns');
     this.menuButton = el('button', {
       class: 'btn icon-btn menu-button',
       attrs: { type: 'button', 'aria-label': 'Menu', 'aria-haspopup': 'true', 'aria-expanded': 'false' },
@@ -399,7 +418,8 @@ export class Hud {
       el('span', { class: 'cpp-dot', attrs: { 'aria-hidden': 'true' } }),
       named(this.cpp, 'cost per home'),
     ]);
-    this.ponChip = el('span', { class: 'chip chip-pon' }, [pic('co'), named(this.pon, 'CO ports used')]);
+    this.netChip = el('button', { class: 'chip chip-button chip-net', attrs: { type: 'button', 'data-testid': 'hud-net', 'aria-haspopup': 'dialog', hidden: '' }, on: { click: actions.office } }, [pic('globe'), named(this.net, 'internet used')]);
+    this.ponChip = el('button', { class: 'chip chip-button chip-pon', attrs: { type: 'button', 'aria-haspopup': 'dialog' }, on: { click: actions.office } }, [pic('co'), named(this.pon, 'CO ports used')]);
     // Counts every order not yet live: permitting as well as crews on site (the tooltip splits them).
     this.buildingChip = el('button', { class: 'chip chip-button chip-building', attrs: { type: 'button' }, on: { click: actions.crews } }, [
       pic('digger'),
@@ -439,6 +459,7 @@ export class Hud {
       ]),
       el('span', { class: 'chip chip-mrr', attrs: { title: MRR_TIP, 'data-testid': 'hud-mrr-chip' } }, [pic('coin'), named(this.mrr, 'income')]),
       this.ponChip,
+      this.netChip,
       this.buildingChip,
       this.debtChip,
       this.covenantChip,
@@ -449,7 +470,7 @@ export class Hud {
       this.when,
       el('span', { class: 'hud-money' }, [this.cash, el('small', { class: 'cap', text: 'cash', attrs: { 'aria-hidden': 'true' } })]),
       this.alert,
-      el('div', { class: 'hud-actions' }, [this.pricingButton, this.customersButton, this.marketingButton, this.milestonesButton, this.bankButton]),
+      el('div', { class: 'hud-actions' }, [this.pricingButton, this.customersButton, this.marketingButton, this.officeButton, this.milestonesButton, this.bankButton, this.townsButton]),
       this.menuButton,
       stats,
     ]);
@@ -464,8 +485,10 @@ export class Hud {
       // The clock is frozen once the game is over.
       if (button.disabled !== over) button.disabled = over;
     }
-    if (this.seen.state !== state) {
-      // Names only change with the game in play.
+    if (this.seen.state !== state || this.names !== `${state.town}/${state.towns.length}`) {
+      // Names only change with the game in play and the town in view.
+      this.names = `${state.town}/${state.towns.length}`;
+      this.root.classList.toggle('several-towns', state.towns.length > 0);
       const who = hudIdentity(state);
       setText(this.company, who.company);
       setText(this.companyFullName, who.company);
@@ -485,6 +508,7 @@ export class Hud {
       setParts(this.alertText, overdraft.text);
       this.alert.classList.toggle('chip-danger', overdraft.tone === 'danger');
       this.alert.classList.toggle('chip-warn', overdraft.tone === 'warn');
+      this.alert.classList.toggle('chip-good', overdraft.tone === 'good');
       if (this.alert.title !== overdraft.tip) this.alert.title = overdraft.tip;
     }
 
@@ -499,6 +523,13 @@ export class Hud {
       this.ponChip.classList.toggle('chip-warn', pon.level === 'warn');
       this.ponChip.classList.toggle('chip-danger', pon.level === 'full');
       if (this.ponChip.title !== pon.tip) this.ponChip.title = pon.tip;
+      const net = internetStatus(state);
+      this.netChip.hidden = net.level === 'ok';
+      setText(this.net, net.percent);
+      this.netChip.classList.toggle('chip-warn', net.level === 'nearly');
+      this.netChip.classList.toggle('chip-danger', net.level === 'slow');
+      const netTip = `Internet used at the busiest hour: ${net.figure}. ${net.word}. ${net.detail}`;
+      if (this.netChip.title !== netTip) this.netChip.title = netTip;
       const tip = runwayHint(state);
       if (this.cash.title !== tip) this.cash.title = tip;
       const cpp = cppStatus(state);

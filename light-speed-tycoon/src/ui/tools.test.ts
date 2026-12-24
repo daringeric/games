@@ -532,7 +532,7 @@ describe('inspect tool', () => {
     const co = tools.view(state).card;
     expect(co?.title).toBe('Central office');
     expect(row(co, 'PON ports in use')).toBe(`0 of ${state.network.olt.ponPorts}`);
-    expect(co?.hint).toMatch(/Click to open the OLT panel/);
+    expect(co?.hint).toMatch(/Click to open the central office/);
 
     tools.hoverAt(2, 0.1);
     const street = tools.view(state);
@@ -548,7 +548,7 @@ describe('inspect tool', () => {
     expect(home.overlay).toEqual({ parcel: 2, serving: 0 });
   });
 
-  it('opens the OLT panel from a click on the CO, and nothing elsewhere', () => {
+  it('opens the central office from a click on the CO, and nothing elsewhere', () => {
     const state = game();
     const tools = new ToolController();
     expect(tools.click(state, dispatcher(state), 0.1, 0.1)).toEqual({ ok: true, message: '', open: 'olt' });
@@ -824,14 +824,16 @@ describe('storms, outages and rebuilds (round 4)', () => {
     const span = spanOnSegment(state, 0)!;
     expect(tools.click(state, dispatcher(state), 2, 0.1)).toEqual({ ok: true, message: '', open: 'span', span: span.id });
     expect(tools.tap(state, dispatcher(state), 2, 0.1)).toEqual({ ok: true, message: '', open: 'span', span: span.id });
-    // The CO corner still opens the OLT panel.
+    // The CO corner still opens the central office.
     expect(tools.click(state, dispatcher(state), 0.1, 0.1)).toEqual({ ok: true, message: '', open: 'olt' });
     Object.assign(span, { stage: 'constructing', stageDaysLeft: 2, liveDay: null });
     state.network.version++;
     expect(tools.click(state, dispatcher(state), 2, 0.1)).toBeNull();
-    // A cabinet's corner belongs to the cabinet card.
+    // A cabinet's corner opens the cabinet, ready to upgrade.
     applyCommand(state, { type: 'placeCabinet', node: 1 });
-    expect(tools.click(state, dispatcher(state), 4, 0.1)).toBeNull();
+    const cabinet = state.network.cabinets.at(-1)!.id;
+    expect(tools.click(state, dispatcher(state), 4, 0.1)).toEqual({ ok: true, message: '', open: 'cabinet', cabinet });
+    expect(tools.tap(state, dispatcher(state), 4, 0.1)).toEqual({ ok: true, message: '', open: 'cabinet', cabinet });
   });
 
   it('adds the storm-risk line to aerial and underground quotes: band, repairs a year, days out, and pole rent', () => {

@@ -1,34 +1,50 @@
-/* The Marketing panel (marketingPanel.ts): a mixer. One row per kind of
-   marketing: its picture, a slider, how the last months went, what it brings. */
+/* The Marketing window (marketingPanel.ts): what to spend and who runs it,
+   whether it works, area pushes, and the mix folded away below. */
 
-.marketing .sheet-body { display: flex; flex-direction: column; gap: 14px; }
-.marketing-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-.marketing-host { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px 14px; padding-top: 14px; }
-.marketing-face .face { width: 52px; height: 52px; }
+.marketing .sheet-body { display: flex; flex-direction: column; gap: 12px; }
 
-.marketing-bubble {
-  position: relative;
-  display: grid;
-  justify-self: start;
-  min-width: 0;
-  padding: 9px 14px;
-  border-radius: 16px;
-  background: var(--chip);
-  font-weight: 800;
-}
+.marketing-card { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 8px; padding: 14px 16px; border-radius: 18px; background: var(--page); }
+.marketing-card[hidden] { display: none; }
+.marketing-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.marketing-cols { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 12px; }
+.marketing-cols.is-single { grid-template-columns: minmax(0, 1fr); }
 
-.marketing-says { margin: 0; }
+.marketing-spend-up-to { display: grid; gap: 1px; }
+.marketing-budget-amount { font: 600 28px / 1.05 var(--font-display); }
+.marketing-now { margin: 0; color: var(--text-2); font: 700 14.5px / 1.4 var(--font-ui); }
 
-.marketing-bubble::before {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: -6px;
-  width: 12px;
-  height: 12px;
-  background: inherit;
-  transform: translateY(-50%) rotate(45deg);
-}
+.marketing-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 8px; }
+.marketing-stat { display: grid; align-content: start; gap: 2px; }
+.marketing-stat b { font: 600 23px / 1.1 var(--font-display); }
+.marketing-stat b.tone-good { color: var(--success); }
+.marketing-stat b.tone-bad { color: var(--danger); }
+
+.marketing-deeds { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
+.marketing-deeds li { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 8px; align-items: baseline; font: 700 14.5px / 1.3 var(--font-ui); }
+.marketing-deeds time { color: var(--text-2); font-size: 13px; }
+
+.marketing-modes { display: flex; padding: 4px; border-radius: var(--pill); background: var(--card); }
+.btn.marketing-mode { min-height: var(--touch); padding: 0 15px; border-radius: var(--pill); background: none; font: 600 15px / 1 var(--font-display); white-space: nowrap; }
+.btn.marketing-mode:hover { background: var(--hover); }
+.btn.marketing-mode[aria-checked='true'] { background: var(--success); color: #fff; }
+
+.marketing-push-now { display: grid; gap: 8px; }
+
+.marketing-proposal { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto auto auto; gap: 10px; align-items: center; padding: 8px 10px 8px 12px; border-radius: 16px; background: var(--card); }
+.marketing-proposal > .pic { width: 40px; height: 40px; }
+.marketing-proposal .cap { font-size: 14px; line-height: 1.3; }
+.btn.marketing-later { min-height: 48px; padding: 0 12px; background: none; color: var(--text-2); font: 600 15px / 1 var(--font-display); white-space: nowrap; }
+.btn.marketing-later:hover { background: var(--hover); }
+.btn.marketing-go { min-width: 64px; min-height: 48px; }
+
+.btn.marketing-show { justify-self: start; min-height: var(--touch); padding: 0 16px; border-radius: 22px; background: var(--card); font: 600 15px / 1 var(--font-display); white-space: nowrap; }
+.btn.marketing-show:hover { background: var(--hover); }
+.marketing-fold { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.marketing-fold[hidden] { display: none; }
+
+.marketing-mix { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.marketing-mix-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; min-height: var(--touch); }
+.marketing-note { margin: 0; color: var(--text-2); font: 700 14.5px / 1.35 var(--font-ui); }
 
 /* Money, then customers, then what each cost. */
 .marketing-flow {
@@ -38,19 +54,18 @@
   gap: 4px;
   padding: 12px 14px;
   border-radius: 18px;
-  background: var(--page);
+  background: var(--card);
   font-size: 18px;
 }
 
 .marketing-flow .pic { width: 26px; height: 26px; }
 .marketing-flow .marketing-arrow { width: 20px; height: 20px; opacity: 0.6; }
 
-.marketing-extra { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 0 14px; }
 .marketing-room { margin: 0; }
 .marketing-room:empty { display: none; }
 .marketing-judged { display: inline-grid; justify-items: end; gap: 2px; white-space: nowrap; }
 .marketing-judged .cap:empty { display: none; }
-.btn.marketing-pick { min-height: var(--touch); padding: 0 14px 0 10px; border-radius: 22px; background: var(--chip); white-space: nowrap; }
+.btn.marketing-pick { min-height: var(--touch); padding: 0 14px 0 10px; border-radius: 22px; background: var(--card); white-space: nowrap; }
 .btn.marketing-pick:hover { background: var(--hover); }
 .btn.marketing-pick[hidden] { display: none; }
 .btn.marketing-pick .pic { width: 22px; height: 22px; }
@@ -74,7 +89,7 @@
   align-items: center;
   padding: 10px 14px 10px 12px;
   border-radius: 18px;
-  background: var(--page);
+  background: var(--card);
 }
 
 .marketing-channel > .pic { grid-row: span 3; width: 48px; height: 48px; }
@@ -83,7 +98,7 @@
 
 .marketing-channel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; }
 
-.sheet.marketing h3 {
+.sheet.marketing :is(h3, h4) {
   margin: 0;
   color: var(--text);
   font: 600 17px / 1.2 var(--font-display);
@@ -91,7 +106,7 @@
   text-transform: none;
 }
 
-.sheet.marketing .marketing-campaigns .marketing-name h3 { font-size: 21px; }
+.sheet.marketing h3 { font-size: 19px; }
 
 .marketing-verdict { padding: 4px 10px; border-radius: var(--pill); font: 800 12.5px / 1.2 var(--font-ui); white-space: nowrap; }
 .marketing-verdict:empty { display: none; }
@@ -104,7 +119,13 @@
 .marketing-amount { flex: 0 0 62px; font-size: 18px; text-align: right; }
 .is-off .marketing-amount { color: var(--text-2); }
 
+/* Filled up to what is spent now, striped on to what may be spent (--now, --at: 0..1 along the thumb's way). */
 .marketing-slider {
+  --now-x: calc(15px + var(--now, 0) * (100% - 30px));
+  --at-x: calc(15px + var(--at, 0) * (100% - 30px));
+  --rest: color-mix(in srgb, var(--card-border) 80%, var(--card));
+  --track: linear-gradient(90deg, #f2c230 var(--now-x), transparent 0), linear-gradient(90deg, transparent var(--at-x), var(--rest) 0), repeating-linear-gradient(135deg, #f2c230 0 6px, #fbe6a4 6px 12px);
+
   flex: 1;
   min-width: 0;
   height: 44px;
@@ -117,11 +138,10 @@
 .marketing-slider::-webkit-slider-runnable-track {
   height: 12px;
   border-radius: 6px;
-  background: linear-gradient(90deg, #f2c230 var(--at, 0%), color-mix(in srgb, var(--card-border) 80%, var(--card)) 0);
+  background: var(--track);
 }
 
-.marketing-slider::-moz-range-track { height: 12px; border-radius: 6px; background: color-mix(in srgb, var(--card-border) 80%, var(--card)); }
-.marketing-slider::-moz-range-progress { height: 12px; border-radius: 6px; background: #f2c230; }
+.marketing-slider::-moz-range-track { height: 12px; border-radius: 6px; background: var(--track); }
 
 .marketing-slider::-webkit-slider-thumb {
   width: 30px;
@@ -165,51 +185,135 @@
 
 .marketing-campaigns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 
-.marketing-area { display: flex; align-items: center; gap: 12px; padding: 8px 10px 8px 12px; border: 2px solid var(--card-border); border-radius: 18px; }
-.marketing-area .ring-fact { flex: none; }
-.marketing-area .ring { width: 46px; height: 46px; font-size: 13px; }
-.marketing-area-main { flex: 1; min-width: 0; }
+.marketing-area {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto auto;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 8px 8px 10px;
+  border: 2px solid var(--card-border);
+  border-radius: 18px;
+  background: var(--card);
+}
+
+.marketing-area-share { justify-self: center; }
+.marketing-area-share .ring { width: 46px; height: 46px; font-size: 13px; }
+.marketing-area-main { min-width: 0; }
 .sheet.marketing .marketing-area h4 { margin: 0; font: 600 16px / 1.25 var(--font-display); }
 
 .marketing-area-view { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 3px; color: var(--text-2); font-size: 14px; font-weight: 800; }
 .marketing-area-view .pic { width: 21px; height: 21px; }
 
-.marketing-run { flex: 1; height: 10px; max-width: 220px; overflow: hidden; border-radius: 5px; background: color-mix(in srgb, var(--card-border) 80%, var(--card)); }
+.marketing-run { flex: 1; min-width: 60px; height: 10px; max-width: 160px; overflow: hidden; border-radius: 5px; background: color-mix(in srgb, var(--card-border) 80%, var(--card)); }
 .marketing-run i { display: block; height: 100%; border-radius: 5px; background: var(--success); }
+.marketing-empty { margin: 0; color: var(--text-2); font-weight: 700; }
+.marketing-empty[hidden] { display: none; }
 
-.btn.marketing-run-button {
-  flex: none;
-  gap: 7px;
-  min-height: var(--touch);
-  padding: 0 14px 0 10px;
-  background: var(--active);
-  color: var(--active-text);
-  box-shadow: 0 3px 0 var(--active-shadow);
-  font: 600 16px / 1 var(--font-display);
+/* The campaign's price, red where it pays for itself; then the area on the map. */
+.btn.marketing-push { justify-content: flex-start; gap: 7px; min-width: 146px; min-height: 48px; padding: 4px 12px 4px 8px; border-radius: 14px; background: var(--chip); color: var(--text); }
+.btn.marketing-push:hover { background: var(--hover); }
+.btn.marketing-push .pic { width: 28px; height: 28px; padding: 3px; border-radius: 50%; background: var(--card); }
+.btn.marketing-push .cap { color: inherit; white-space: nowrap; }
+.btn.marketing-push.is-worth { background: var(--active); color: var(--active-text); box-shadow: 0 3px 0 var(--active-shadow); }
+.btn.marketing-push:not([data-state='ready']) { color: var(--text-2); }
+.btn.marketing-push[data-state='running'] { background: var(--success-bg); color: var(--success); }
+.btn.marketing-map { flex-direction: column; gap: 1px; min-width: 52px; min-height: 48px; padding: 4px 6px; border-radius: 14px; background: var(--chip); }
+.btn.marketing-map:hover { background: var(--hover); }
+.btn.marketing-map .pic { width: 26px; height: 26px; }
+
+/* Referral credits: one switch, and what it is worth. */
+.marketing-referrals {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto auto;
+  gap: 6px 12px;
+  align-items: center;
+  padding: 10px 14px 10px 12px;
+  border-radius: 18px;
+  background: var(--card);
 }
 
-.btn.marketing-run-button[hidden] { display: none; }
-.btn.marketing-run-button:disabled { background: var(--chip); color: var(--text-2); box-shadow: none; }
-.btn.marketing-run-button .pic { width: 24px; height: 24px; padding: 2px; border-radius: 50%; background: #fff; }
+.marketing-referrals > .pic { width: 48px; height: 48px; }
+.marketing-referrals > .marketing-area-view { grid-row: 1; grid-column: 3; gap: 6px 18px; margin: 0 12px 0 0; }
+.marketing-referrals > .marketing-toggle { grid-row: 1; grid-column: 4; }
+.marketing-referrals > .marketing-words { grid-column: 1 / -1; }
+.marketing-words:empty { display: none; }
 
-.marketing-flash { animation: customers-flash 1.6s ease-out 1; }
+.marketing-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--touch);
+  padding: 0 14px 0 8px;
+  border: 2px solid var(--card-border);
+  border-radius: var(--pill);
+  background: var(--card);
+  color: var(--text);
+  font: 800 15px / 1 var(--font-ui);
+  cursor: pointer;
+}
+
+.marketing-toggle:hover:not(:disabled) { background: var(--hover); }
+.marketing-toggle:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.marketing-toggle-track { position: relative; width: 44px; height: 26px; border-radius: var(--pill); background: color-mix(in srgb, var(--text-2) 40%, var(--card)); transition: background-color 120ms ease; }
+.marketing-toggle-track i { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--card); box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 30%, transparent); transition: transform 120ms ease; }
+.marketing-toggle[aria-checked='true'] .marketing-toggle-track { background: var(--success); }
+.marketing-toggle[aria-checked='true'] .marketing-toggle-track i { transform: translateX(18px); }
+
+/* Opened at this part of the panel: a brief ring. */
+.marketing-flash { animation: marketing-flash 1.6s ease-out 1; }
+
+@keyframes marketing-flash {
+  0%,
+  40% { box-shadow: 0 0 0 3px var(--accent); }
+
+  100% { box-shadow: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marketing-flash { animation: none; }
+  .marketing-toggle-track,
+  .marketing-toggle-track i { transition: none; }
+}
+
+/* A computer: the channels two abreast, and an area on one line. */
+.marketing-dial { width: 100%; }
+
+@media (min-width: 900px) {
+  .sheet.marketing { width: min(880px, calc(100vw - 48px)); }
+  .marketing-channels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 760px) {
+  .marketing-cols { grid-template-columns: minmax(0, 1fr); }
+  .marketing-proposal { grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1fr) auto; }
+  .marketing-proposal > .marketing-name { grid-column: 2 / -1; }
+  .marketing-proposal > .marketing-map { grid-column: 1; }
+  .marketing-referrals { grid-template-columns: 48px minmax(0, 1fr) auto; }
+  .marketing-referrals > .marketing-area-view { grid-row: 2; grid-column: 1 / -1; margin: 0; }
+  .marketing-referrals > .marketing-toggle { grid-column: 3; }
+}
 
 @media (max-width: 520px) {
+  .marketing-card { padding: 12px; }
+  .marketing-modes { width: 100%; }
+  .btn.marketing-mode { flex: 1; padding: 0 6px; }
+  .marketing-area { grid-template-columns: 52px minmax(0, 1fr) auto; }
+  .marketing-area-main { grid-column: 2 / -1; }
+  .btn.marketing-push { grid-column: 1 / 3; justify-content: center; }
   .marketing-flow { padding: 10px; font-size: 15px; }
-  .marketing-host { grid-template-columns: auto minmax(0, 1fr); }
+  .marketing-flow .marketing-arrow,
+  .marketing-flow .fact .pic { display: none; }
   .btn.marketing-pick { grid-column: 2; justify-self: start; }
-  .marketing-flow .pic { width: 22px; height: 22px; }
-  .marketing-flow .pic.marketing-arrow { width: 14px; height: 14px; }
   .marketing-key { gap: 4px 10px; font-size: 12.5px; }
   .marketing-channel { padding: 8px 12px 8px 10px; }
   .marketing-amount { flex-basis: 56px; font-size: 16px; }
 }
 
 @media (max-width: 360px) {
-  .marketing-flow .marketing-arrow,
-  .marketing-flow .fact .pic { display: none; }
+  .btn.marketing-mode { padding: 0 2px; font-size: 13px; }
   .marketing-channel { grid-template-columns: 36px minmax(0, 1fr); }
   .marketing-channel > .pic { width: 36px; height: 36px; }
-  .marketing-area { flex-wrap: wrap; }
-  .btn.marketing-run-button { width: 100%; }
+  .marketing-referrals { grid-template-columns: minmax(0, 1fr) auto; }
+  .marketing-referrals > .pic { display: none; }
+  .marketing-referrals > .marketing-toggle { grid-column: 2; }
 }

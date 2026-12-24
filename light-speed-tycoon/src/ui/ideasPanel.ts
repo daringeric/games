@@ -192,7 +192,7 @@ export class IdeasPanel {
     const { state } = this.session;
     const month = Math.floor(state.day / 30);
     // Which of the ideas on the table the cash covers, and roughly how much there is.
-    return `${state.seed}|${state.network.version}|${month}|${this.ideas.map((i) => Number(i.cost <= state.finance.cash)).join('')}|${Math.round(state.finance.cash / 25_000)}`;
+    return `${state.seed}|${state.town}|${state.network.version}|${month}|${this.ideas.map((i) => Number(i.cost <= state.finance.cash)).join('')}|${Math.round(state.finance.cash / 25_000)}`;
   }
 
   /** `quick`: while the slider moves, only the first idea (the others follow when it is let go). */

@@ -36,8 +36,11 @@ import {
   OVERHEAD_PER_CUSTOMER_PER_MONTH,
   OVERHEAD_PER_MILE_PER_MONTH,
   SUPPORT_LEVELS,
+  TOWN_SITE_PER_MONTH,
 } from './balance';
 import { groupThousands, postEntryOn } from './finance';
+import { monthlyCircuitRent } from './internet';
+import { sumTowns } from './region';
 import { subscriberUnits } from './sales';
 import type { GameState, OverheadLines, OverheadRates, SupportLevel } from './types';
 
@@ -75,27 +78,32 @@ export function livePlant(state: GameState): { cabinets: number; miles: number }
   return { cabinets, miles: feet / FEET_PER_MILE };
 }
 
+/** The office and systems a month: OVERHEAD_BASE_PER_MONTH, and TOWN_SITE_PER_MONTH for each town after the first. */
+export function officeCost(state: GameState): number {
+  return OVERHEAD_BASE_PER_MONTH + TOWN_SITE_PER_MONTH * state.towns.length;
+}
+
 /**
  * What running costs a month at today's size and rates (OverheadRates):
  * the rate card, the dashboard's support lever and the quotes read it.
  * base OVERHEAD_BASE_PER_MONTH; perCustomer OVERHEAD_PER_CUSTOMER_PER_MONTH
  * + SUPPORT_LEVELS[level].costPerSub, support that level's cost (so support
  * <= perCustomer); perCabinet OVERHEAD_PER_CABINET_PER_MONTH, perMile
- * OVERHEAD_PER_MILE_PER_MONTH; the live plant today (livePlant).
+ * OVERHEAD_PER_MILE_PER_MONTH; the live plant today (livePlant), in every
+ * town. Support is the town in view's.
  */
 export function overheadRates(state: GameState): OverheadRates {
-  const plant = livePlant(state);
   const supportLevel = supportLevelOf(state);
   const support = supportCostOf(supportLevel);
   return {
-    base: OVERHEAD_BASE_PER_MONTH,
+    base: officeCost(state),
     perCustomer: OVERHEAD_PER_CUSTOMER_PER_MONTH + support,
     support,
     supportLevel,
     perCabinet: OVERHEAD_PER_CABINET_PER_MONTH,
     perMile: OVERHEAD_PER_MILE_PER_MONTH,
-    cabinets: plant.cabinets,
-    miles: plant.miles,
+    cabinets: sumTowns(state, (s) => livePlant(s).cabinets),
+    miles: sumTowns(state, (s) => livePlant(s).miles),
   };
 }
 
@@ -120,27 +128,30 @@ function plantLine(cabinets: number, miles: number): number {
  * cabinets x OVERHEAD_PER_CABINET_PER_MONTH + live route-miles x
  * OVERHEAD_PER_MILE_PER_MONTH). At a close (before that day's network
  * progress) "now" is the ended month's last day, so closeOverhead posts
- * exactly these.
+ * exactly these. The whole company's: the plant of every town, each rounded
+ * as its close will.
  */
 export function fixedOverheadLines(state: GameState): { base: number; perPlant: number } {
-  const plant = livePlant(state);
-  return { base: OVERHEAD_BASE_PER_MONTH, perPlant: plantLine(plant.cabinets, plant.miles) };
+  const perPlant = sumTowns(state, (s) => {
+    const plant = livePlant(s);
+    return plantLine(plant.cabinets, plant.miles);
+  });
+  return { base: officeCost(state), perPlant };
 }
 
 /**
  * A full month's overhead at today's size: the fixed lines
  * (fixedOverheadLines) plus per customer for today's subscribed units
  * (round(perCustomerCost x units), support round(the level's cost x units),
- * each rounded once).
+ * each rounded once), over every town.
  */
 export function estimateMonthlyOverhead(state: GameState): OverheadLines {
   const fixed = fixedOverheadLines(state);
-  const units = subscriberUnits(state);
-  const support = supportCostOf(supportLevelOf(state));
+  const support = (s: GameState) => supportCostOf(supportLevelOf(s));
   return {
     base: fixed.base,
-    perCustomer: Math.round((OVERHEAD_PER_CUSTOMER_PER_MONTH + support) * units),
-    support: Math.round(support * units),
+    perCustomer: sumTowns(state, (s) => Math.round(perCustomerCost(s) * subscriberUnits(s))),
+    support: sumTowns(state, (s) => Math.round(support(s) * subscriberUnits(s))),
     perPlant: fixed.perPlant,
   };
 }
@@ -155,14 +166,26 @@ export function overheadTotal(lines: Pick<OverheadLines, 'base' | 'perCustomer' 
  * (debt.fundingHint's cushion, cure advice, the advisor's reserves, the
  * bots): a full month's overhead at today's size, every line
  * (overheadTotal(estimateMonthlyOverhead): base, per customer with the
- * support level, per plant), plus the marketing budget. Pole rent is left
+ * support level, per plant), plus the internet circuits' rent and the marketing budget. Pole rent is left
  * out, as in round 4b: the advisor's expand reserve adds
  * finance.monthlyPoleRent itself, and counting it here too would charge it
  * twice. It follows the network's size: a company that has built nothing
  * keeps a small cushion, and one with thousands of customers a large one.
  */
 export function fixedCostsPerMonth(state: GameState): number {
-  return overheadTotal(estimateMonthlyOverhead(state)) + state.sales.marketingPerMonth;
+  return overheadTotal(estimateMonthlyOverhead(state)) + monthlyCircuitRent(state) + sumTowns(state, (s) => s.sales.marketingPerMonth);
+}
+
+/**
+ * What the towns not in view leave a month today, before plant, poles and
+ * the office: bills less customer costs and marketing (0 with one town). The
+ * advisor's sums for the town in view add it, so a new town is not asked to
+ * carry the company alone.
+ */
+export function elsewhereMargin(state: GameState, billsOf: (state: GameState) => number): number {
+  if (state.towns.length === 0) return 0;
+  const margin = (s: GameState) => billsOf(s) - perCustomerCost(s) * subscriberUnits(s) - s.sales.marketingPerMonth;
+  return sumTowns(state, margin) - margin(state);
 }
 
 /** "6 cabinets, 7.4 miles of cable" (parts that are 0 left out; "no plant" when both are). */
@@ -190,11 +213,13 @@ function plantPhrase(cabinets: number, miles: number): string {
  *            miles of cable".
  * Returns { base, perPlant } as posted (0 for a line not posted). The
  * per-customer line is posted by postCustomerOverhead (sales.closeSalesMonth
- * step 3), from the month's subscriber-days.
+ * step 3), from the month's subscriber-days. Plant is the town in view's;
+ * the base is the company's, so with several towns only one of them posts it
+ * (`office`).
  */
-export function closeOverhead(state: GameState, lastDay: number, label: string): { base: number; perPlant: number } {
-  const base = Math.round(OVERHEAD_BASE_PER_MONTH);
-  if (base !== 0) postEntryOn(state, lastDay, 'overhead', -base, `Overhead for ${label}: office and systems`);
+export function closeOverhead(state: GameState, lastDay: number, label: string, office = true): { base: number; perPlant: number } {
+  const base = office ? Math.round(officeCost(state)) : 0;
+  if (base !== 0) postEntryOn(state, lastDay, 'overhead', -base, `Overhead for ${label}: office and systems`, true);
   const plant = livePlant(state);
   const perPlant = plantLine(plant.cabinets, plant.miles);
   if (perPlant !== 0) postEntryOn(state, lastDay, 'overhead', -perPlant, `Plant upkeep for ${label}: ${plantPhrase(plant.cabinets, plant.miles)}`);

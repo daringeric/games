@@ -18,7 +18,7 @@ interface ToolInfo {
 }
 
 export const TOOLS: readonly ToolInfo[] = [
-  { id: 'inspect', key: 'I', name: 'Inspect', label: 'Inspect', tip: 'Inspect: hover anything for details, drag to pan. Click the CO for the OLT' },
+  { id: 'inspect', key: 'I', name: 'Inspect', label: 'Inspect', tip: 'Inspect: hover anything for details, drag to pan. Click the CO or a cabinet to upgrade it' },
   { id: 'aerial', key: 'A', name: 'Aerial', more: ' cable', label: 'Aerial cable', tip: 'Aerial cable: cheap and quick to build, needs poles. Click corner to corner, or drag along streets' },
   { id: 'underground', key: 'U', name: 'Underground', more: ' cable', label: 'Underground cable', tip: 'Underground cable: costs more, no poles needed. Click corner to corner, or drag along streets' },
   { id: 'cabinet', key: 'C', name: 'Cabinet', label: 'Cabinet', tip: 'Cabinet: splits light out to the streets around it. Click one to add a splitter' },

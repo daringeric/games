@@ -54,9 +54,9 @@ import { deserialize, serialize } from './save';
 import { addLivePlant, makeGridCity, makeTestState } from './testing/fixtures';
 import type { ChannelId, GameState, MarketingMix, MarketingMonthRecord, MarketingOutcome } from './types';
 
-const NONE: MarketingMix = { hangers: 0, doorTeam: 0, mail: 0, social: 0, radio: 0, events: 0 };
+const NONE: MarketingMix = { hangers: 0, mail: 0, social: 0, radio: 0, events: 0 };
 const only = (channel: ChannelId, dollars: number): MarketingMix => ({ ...NONE, [channel]: dollars });
-const even = (dollars: number): MarketingMix => ({ hangers: dollars, doorTeam: dollars, mail: dollars, social: dollars, radio: dollars, events: dollars });
+const even = (dollars: number): MarketingMix => ({ hangers: dollars, mail: dollars, social: dollars, radio: dollars, events: dollars });
 
 /** A lit grid town of `cols` x `rows` blocks with money to spend, on `seed`. */
 function litTown(seed = 1, cols = 6, rows = 6): GameState {
@@ -79,12 +79,13 @@ function monthOf(rows: Partial<Record<ChannelId, { spend: number; signups: numbe
       const row = rows[channel];
       return row ? [{ channel, spend: row.spend, signupsMilli: Math.round(row.signups * 1000), outcome: row.outcome ?? 'solid', worth: row.worth === undefined ? 100 : row.worth }] : [];
     }),
+    pushes: { spend: 0, signupsMilli: 0 },
   };
 }
 
 describe('the channel catalogue', () => {
-  it('publishes six channels, each with odds that sum to 100', () => {
-    expect(CHANNEL_IDS).toEqual(['hangers', 'doorTeam', 'mail', 'social', 'radio', 'events']);
+  it('publishes five channels, each with odds that sum to 100', () => {
+    expect(CHANNEL_IDS).toEqual(['hangers', 'mail', 'social', 'radio', 'events']);
     for (const spec of MARKETING_CHANNELS) {
       expect(MARKETING_OUTCOMES.reduce((t, o) => t + spec.odds[o], 0), spec.id).toBe(100);
       expect(channelSpec(spec.id)).toBe(spec);
@@ -121,7 +122,7 @@ describe('setting the mix', () => {
 
   it('setMarketingMix sets each channel and the total', () => {
     const state = newGame(1);
-    const mix: MarketingMix = { hangers: 10, doorTeam: 0, mail: 250, social: 3, radio: 1_000, events: 77 };
+    const mix: MarketingMix = { hangers: 10, mail: 250, social: 3, radio: 1_000, events: 77 };
     send(state, mix);
     expect(currentMix(state)).toEqual(mix);
     expect(state.sales.marketingPerMonth).toBe(1_340);
@@ -148,7 +149,7 @@ describe('setting the mix', () => {
 
   it('setMarketing scales the mix to a new total, to the dollar', () => {
     const state = newGame(1);
-    send(state, { hangers: 1, doorTeam: 1, mail: 1, social: 0, radio: 0, events: 0 });
+    send(state, { hangers: 1, mail: 1, social: 0, radio: 0, events: 0 });
     for (const perMonth of [2, 100, 101, 12_345, 7, MARKETING_MAX_PER_MONTH]) {
       expect(applyCommand(state, { type: 'setMarketing', perMonth }).ok).toBe(true);
       expect(mixTotal(state.marketing.mix), `$${perMonth}`).toBe(perMonth);
@@ -163,15 +164,15 @@ describe('setting the mix', () => {
     expect(currentMix(state)).toEqual(NONE);
     applyCommand(state, { type: 'setMarketing', perMonth: 1_000 });
     expect(currentMix(state)).toEqual(defaultMix(1_000));
-    expect(currentMix(state)).toEqual({ hangers: 300, doorTeam: 200, mail: 300, social: 200, radio: 0, events: 0 });
+    expect(currentMix(state)).toEqual({ hangers: 400, mail: 400, social: 200, radio: 0, events: 0 });
   });
 
   it('scaling keeps proportions within a dollar at every total', () => {
-    const mix: MarketingMix = { hangers: 7, doorTeam: 11, mail: 13, social: 17, radio: 19, events: 23 };
+    const mix: MarketingMix = { hangers: 7, mail: 13, social: 17, radio: 19, events: 23 };
     for (let total = 0; total <= 300; total++) {
       const scaled = scaleMix(mix, total);
       expect(mixTotal(scaled)).toBe(total);
-      for (const id of CHANNEL_IDS) expect(Math.abs(scaled[id] - (mix[id] * total) / 90)).toBeLessThan(1);
+      for (const id of CHANNEL_IDS) expect(Math.abs(scaled[id] - (mix[id] * total) / 79)).toBeLessThan(1);
     }
   });
 });
@@ -356,7 +357,7 @@ describe('the credit and the history', () => {
     const state = litTown(4, 2, 2);
     send(state, NONE);
     runDays(state, 32);
-    expect(state.marketing.history).toEqual([{ year: state.finance.reports[0]!.year, month: 1, channels: [] }]);
+    expect(state.marketing.history).toEqual([{ year: state.finance.reports[0]!.year, month: 1, channels: [], pushes: { spend: 0, signupsMilli: 0 } }]);
     send(state, only('mail', 100));
     runDays(state, (MARKETING_HISTORY_MONTHS + 3) * 31);
     expect(state.marketing.history).toHaveLength(MARKETING_HISTORY_MONTHS);
@@ -398,20 +399,19 @@ describe('the report', () => {
     const at = (times: number) => Math.floor(worth / times);
     const month = monthOf({
       hangers: { spend: at(MARKETING_VERDICT_RETURN.great), signups: 1 },
-      doorTeam: { spend: at(MARKETING_VERDICT_RETURN.good), signups: 1, outcome: 'hit' },
-      mail: { spend: at(MARKETING_VERDICT_RETURN.fair), signups: 1 },
-      social: { spend: worth + 10, signups: 1 },
+      mail: { spend: at(MARKETING_VERDICT_RETURN.good), signups: 1, outcome: 'hit' },
+      social: { spend: at(MARKETING_VERDICT_RETURN.fair), signups: 1 },
       radio: { spend: 300, signups: 0 },
     });
     state.marketing.history = [month, month];
     const report = marketingReport(state);
-    expect(report.channels.map((c) => c.verdict)).toEqual(['great', 'good', 'fair', 'poor', 'poor', 'new']);
+    expect(report.channels.map((c) => c.verdict)).toEqual(['great', 'good', 'fair', 'poor', 'new']);
     expect(report.channels[1]!.last).toEqual({ spend: at(2), signups: 1, costPerCustomer: at(2), outcome: 'hit' });
-    expect(report.channels[4]!.average).toEqual({ spend: 300, signups: 0, costPerCustomer: null, months: 2 });
-    expect(report.channels[5]).toMatchObject({ last: null, average: null });
+    expect(report.channels[3]!.average).toEqual({ spend: 300, signups: 0, costPerCustomer: null, months: 2 });
+    expect(report.channels[4]).toMatchObject({ last: null, average: null });
     const spent = month.channels.reduce((t, c) => t + c.spend, 0);
-    expect(report.total.last).toEqual({ year: 2028, month: 1, spend: spent, signups: 4, costPerCustomer: Math.round(spent / 4) });
-    expect(report.total.average).toMatchObject({ spend: spent, signups: 4, months: 2 });
+    expect(report.total.last).toEqual({ year: 2028, month: 1, spend: spent, signups: 3, costPerCustomer: Math.round(spent / 3) });
+    expect(report.total.average).toMatchObject({ spend: spent, signups: 3, months: 2 });
   });
 
   it('needs MARKETING_VERDICT_MIN_MONTHS months, and looks back over the last MARKETING_AVERAGE_MONTHS', () => {
@@ -419,9 +419,9 @@ describe('the report', () => {
     const good = monthOf({ mail: { spend: 50, signups: 5 } });
     const bad = monthOf({ mail: { spend: 9_000, signups: 1 } });
     state.marketing.history = Array.from({ length: MARKETING_VERDICT_MIN_MONTHS - 1 }, () => good);
-    expect(marketingReport(state).channels[2]!.verdict).toBe('new');
+    expect(marketingReport(state).channels[1]!.verdict).toBe('new');
     state.marketing.history = [...Array.from({ length: 10 }, () => bad), ...Array.from({ length: MARKETING_AVERAGE_MONTHS }, () => good)];
-    expect(marketingReport(state).channels[2]!.average).toMatchObject({ spend: 50, signups: 5, costPerCustomer: 10, months: MARKETING_AVERAGE_MONTHS });
+    expect(marketingReport(state).channels[1]!.average).toMatchObject({ spend: 50, signups: 5, costPerCustomer: 10, months: MARKETING_AVERAGE_MONTHS });
   });
 
   it('judges a campaign by the same yardstick: it pays when it is not a poor price', () => {
@@ -448,17 +448,17 @@ describe('quotes', () => {
   it('quoteMarketingMix gives the total and each channel\'s part, and quoteMarketing the same for a budget', () => {
     const state = litTown(1, 8, 8);
     runDays(state, 120);
-    const mix: MarketingMix = { hangers: 100, doorTeam: 200, mail: 150, social: 80, radio: 0, events: 120 };
+    const mix: MarketingMix = { hangers: 100, mail: 150, social: 80, radio: 0, events: 120 };
     const quote = quoteMarketingMix(state, mix);
-    expect(quote).toMatchObject({ ok: true, reasons: [], perMonth: 650, months: CUSTOMER_QUOTE_MONTHS, mix });
+    expect(quote).toMatchObject({ ok: true, reasons: [], perMonth: 450, months: CUSTOMER_QUOTE_MONTHS, mix });
     expect(quote.extraPerMonth).toBeGreaterThan(0);
     expect(quote.signupsPerMonth).toBeGreaterThan(quote.extraPerMonth);
     expect(quote.channels.map((c) => c.channel)).toEqual(CHANNEL_IDS);
     expect(quote.channels.map((c) => c.spend)).toEqual(CHANNEL_IDS.map((id) => mix[id]));
     expect(quote.channels.reduce((t, c) => t + c.extraPerMonth, 0)).toBeCloseTo(quote.extraPerMonth, 8);
-    expect(quote.channels[4]).toEqual({ channel: 'radio', spend: 0, extraPerMonth: 0, costPerCustomer: null });
+    expect(quote.channels[3]).toEqual({ channel: 'radio', spend: 0, extraPerMonth: 0, costPerCustomer: null });
     send(state, mix);
-    expect(quoteMarketing(state, 650)).toMatchObject({ signupsPerMonth: quote.signupsPerMonth, extraPerMonth: quote.extraPerMonth, costPerCustomer: quote.costPerCustomer });
+    expect(quoteMarketing(state, 450)).toMatchObject({ signupsPerMonth: quote.signupsPerMonth, extraPerMonth: quote.extraPerMonth, costPerCustomer: quote.costPerCustomer });
     expect(quoteMarketingMix(state, { ...mix, mail: -5 })).toMatchObject({ ok: false, extraPerMonth: 0, channels: [] });
   });
 
@@ -478,7 +478,7 @@ describe('quotes', () => {
     runDays(state, 400);
     const other = deserialize(serialize(state));
     for (const id of CHANNEL_IDS) other.marketing.taste[id] = 2 * TASTE_ONE - state.marketing.taste[id];
-    other.marketing.month.outcomes = { hangers: 'hit', doorTeam: 'flop', mail: 'hit', social: 'flop', radio: 'hit', events: 'flop' };
+    other.marketing.month.outcomes = { hangers: 'hit', mail: 'hit', social: 'flop', radio: 'hit', events: 'flop' };
     for (const id of CHANNEL_IDS) other.marketing.month.signupsMilli[id] += 5_000;
     other.rng.marketing = 99;
     const read = (s: GameState) => ({

@@ -23,6 +23,8 @@ import { closesUntilAcceleration, creditAvailable, newDebt, termCapacity, totalD
 import { applyCommand, newGame, runDays, tick } from './game';
 import { getService } from './network';
 import { deserialize, fnv1a, hashState, SaveError, serialize } from './save';
+import { newBuyout } from './buyout';
+import { newInternet } from './internet';
 import { CHANNEL_IDS, defaultMix, mixTotal, newMarketing } from './marketing';
 import { deriveSeed } from './rng';
 import { newSales, subscriberUnits } from './sales';
@@ -540,7 +542,7 @@ describe('deserialize errors', () => {
     ['a missing notice milestone ref', (s) => delete s.notices[0].milestone, /notices\[0\]\.milestone should be one of/],
     ['zero nextNoticeId', (s) => (s.nextNoticeId = 0), /nextNoticeId should be an integer >= 1, got 0/],
     ['missing gameOver', (s) => delete s.gameOver, /gameOver should be an object, got nothing/],
-    ['gameOver for an unknown reason', (s) => (s.gameOver = { day: 1, reason: 'bored', message: 'x' }), /gameOver\.reason should be one of "insolvent", "default", got "bored"/],
+    ['gameOver for an unknown reason', (s) => (s.gameOver = { day: 1, reason: 'bored', message: 'x' }), /gameOver\.reason should be one of "insolvent", "default", "sold", got "bored"/],
     ['gameOver in the future', (s) => (s.gameOver = { day: s.day + 1, reason: 'insolvent', message: 'x' }), /gameOver\.day should be an integer in 0\.\.\d+/],
     ['gameOver without a message', (s) => (s.gameOver = { day: 1, reason: 'insolvent' }), /gameOver\.message should be a string, got nothing/],
     // Debt (schemaVersion 3)
@@ -993,6 +995,30 @@ function v2Fixture(name: 'v2-grid' | 'v2-town'): string {
 }
 
 /**
+ * Take the internet circuits back out of a game just brought forward: a town
+ * that already uses most of what its CO came with was given one more, live
+ * that day, and told so in one notice (internet.seedCircuits).
+ */
+function withoutCircuits(copy: Save): void {
+  const [given] = copy.internet.circuits;
+  if (given !== undefined) {
+    expect(copy.internet.circuits).toEqual([{ id: copy.nextId - 1, offer: 'gig1', liveDay: copy.day }]);
+    copy.nextId--;
+    expect(copy.notices.pop()).toMatchObject({ kind: 'rulesUpdated', message: expect.stringContaining('circuits you rent') });
+    copy.nextNoticeId--;
+  }
+  expect({ ...copy.internet, circuits: [] }).toEqual(newInternet());
+  delete copy.internet;
+  // Nor was there anybody to sell the company to.
+  expect(copy.buyout).toEqual(newBuyout());
+  delete copy.buyout;
+  // Nor any other town.
+  expect([copy.town, copy.towns]).toEqual([0, []]);
+  delete copy.town;
+  delete copy.towns;
+}
+
+/**
  * A migrated game with everything round 4 added taken out again (the weather
  * stream and state, span outages and conversions, price locks, the promo
  * settings, the frozen counters) and the marketing mix, to compare with the
@@ -1002,9 +1028,11 @@ function withoutRound4(state: GameState): Save {
   const copy: Save = structuredClone(state);
   delete copy.rng.weather;
   delete copy.rng.marketing;
+  delete copy.rng.market;
   // The marketing mix: the save's own budget over the default mix, nothing learned yet.
   expect(copy.marketing).toEqual(newMarketing(state.seed, copy.sales.marketingPerMonth, copy.sales.month.marketingDollarDays));
   delete copy.marketing;
+  withoutCircuits(copy);
   delete copy.weather;
   for (const span of copy.network.spans) {
     expect(span.outage).toBeNull();
@@ -1060,8 +1088,8 @@ describe('schemaVersion 2 saves', () => {
     const { schemaVersion: _to, debt: _debt, ...rest } = withoutRound4(state);
     expect(rest).toEqual(kept);
     expect(state.finance.reports.every((r) => r.debt === undefined)).toBe(true);
-    // Nothing to explain: the rules that changed in round 3 do not take anything away.
-    expect(state.notices).toEqual(v2.notices);
+    // Nothing to explain but the circuits: the rules that changed in round 3 do not take anything away.
+    expect(rest.notices).toEqual(v2.notices);
 
     // Same key order as a fresh game, so a migrated game hashes like a fresh one.
     expect(Object.keys(state)).toEqual(Object.keys(newGame(state.seed, { city: state.city })));
@@ -1173,7 +1201,7 @@ describe('schemaVersion 3 saves', () => {
 
     const state = deserialize(text);
     expect(state.schemaVersion).toBe(4);
-    expect(state.rng).toEqual({ events: v3.rng.events, sales: v3.rng.sales, weather: deriveSeed(v3.seed, 'weather'), marketing: deriveSeed(v3.seed, 'marketing') });
+    expect(state.rng).toEqual({ events: v3.rng.events, sales: v3.rng.sales, weather: deriveSeed(v3.seed, 'weather'), marketing: deriveSeed(v3.seed, 'marketing'), market: deriveSeed(v3.seed, 'market') });
     expect(state.weather).toEqual(newWeather());
     expect(state.debt.acceleration).toBeNull();
     expect(state.finance.reports.every((r) => r.ops === undefined && r.debt?.sweep === undefined)).toBe(true);
@@ -1190,7 +1218,7 @@ describe('schemaVersion 3 saves', () => {
     expect(rest.notices.slice(0, v3.notices.length)).toEqual(kept.notices);
     expect({ ...rest, notices: kept.notices, nextNoticeId: kept.nextNoticeId }).toEqual(kept);
     expect(rest.nextNoticeId).toBe(v3.nextNoticeId + added);
-    expect(state.notices.slice(v3.notices.length).map((n) => n.kind)).toEqual(Array.from({ length: added }, () => 'rulesUpdated'));
+    expect(rest.notices.slice(v3.notices.length).map((n: Save) => n.kind)).toEqual(Array.from({ length: added }, () => 'rulesUpdated'));
 
     // Same key order as a fresh game everywhere round 4 added keys, so a migrated game hashes like a fresh one.
     const fresh = newGame(state.seed, { city: state.city });
@@ -1359,6 +1387,8 @@ describe('round 4b: schemaVersion 4 extended in place', () => {
     const full: Save = JSON.parse(JSON.stringify(save));
     delete save.company;
     delete save.advisor;
+    delete save.town;
+    delete save.towns;
     delete save.sales.month.outageCreditDollarDays;
     delete save.sales.incumbentPromos[0].triggerTakePct;
     delete save.sales.incumbentPromos[0].answered;
@@ -1522,7 +1552,7 @@ describe('v4 saves from before the marketing mix', () => {
     expect(old.customers.campaigns.length).toBeGreaterThan(0);
 
     const state = deserialize(text);
-    expect(state.rng).toEqual({ ...old.rng, marketing: deriveSeed(old.seed, 'marketing') });
+    expect(state.rng).toEqual({ ...old.rng, marketing: deriveSeed(old.seed, 'marketing'), market: deriveSeed(old.seed, 'market') });
     expect(state.marketing).toEqual(newMarketing(old.seed, old.sales.marketingPerMonth, old.sales.month.marketingDollarDays));
     expect(state.marketing.mix).toEqual(defaultMix(old.sales.marketingPerMonth));
     expect(mixTotal(state.marketing.mix)).toBe(old.sales.marketingPerMonth);
@@ -1533,7 +1563,9 @@ describe('v4 saves from before the marketing mix', () => {
 
     const copy: Save = structuredClone(state);
     delete copy.rng.marketing;
+    delete copy.rng.market;
     delete copy.marketing;
+    withoutCircuits(copy);
     for (const street of copy.customers.streets) {
       expect(street.organic).toBe(street.awareness);
       delete street.organic;
@@ -1586,7 +1618,7 @@ describe('v4 saves from before the marketing mix', () => {
 /** The frozen town a few months on with every channel funded: history, wear, an open month with its results rolled. */
 function mixedGame(): Save {
   const state = deserialize(v4Fixture('v4-grid'));
-  applyCommand(state, { type: 'setMarketingMix', mix: { hangers: 100, doorTeam: 200, mail: 100, social: 300, radio: 50, events: 250 } });
+  applyCommand(state, { type: 'setMarketingMix', mix: { hangers: 200, mail: 200, social: 300, radio: 50, events: 250 } });
   runDays(state, 100);
   return JSON.parse(serialize(state));
 }

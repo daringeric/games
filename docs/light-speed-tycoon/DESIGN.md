@@ -27,7 +27,7 @@ A fun-first city-builder/tycoon where you are a fiber builder and provider. The 
 | Tech tree | GPON → XGS-PON → 25/50G-PON; core waves 10G → 100G → 400G |
 | Buildings (M1) | Single-family homes, MDUs (fiber to demarc + building router), SMB |
 | Right-of-way | Aerial: pole attachment app, make-ready delay, pole rent. Underground: permit delay, higher $/ft, rock zones |
-| Goal | Sandbox with optional milestones; lose on insolvency (three month closes in a row below $0) or loan default (a payment missed while the credit line is frozen, after repeated covenant breaches or an earlier missed payment) |
+| Goal | Light the town and sell the company (see Selling the company), with milestones along the way; lose on insolvency (three month closes in a row below $0) or loan default (a payment missed while the credit line is frozen, after repeated covenant breaches or an earlier missed payment) |
 | Pacing | Real-time, 1 tick = 1 day, pause/1x/2x/4x, monthly close with P&L |
 | Platform | Browser, TypeScript + three.js (PixiJS until the map became 3D) |
 | Look | **Toy Town**: chunky, sunny 3D toy town seen from a bird's-eye angle, with candy-tube fiber and heat-map overlays (chosen over the Lightwave and Field Print directions; a flat top-down map until the 3D map, below) |
@@ -448,12 +448,11 @@ The round-4c/4d review found 22 bugs. Each fix has a test that failed before it 
 
 Owner feedback: "When you put money into marketing, it actually hardly does anything at all." It was true: marketing only spread awareness, and in a town that knew the company a year at $0 a month and a year at $12,000 both brought 97 signups. Marketing is now a mix the player tunes (`marketing.ts`).
 
-- **Six channels**, whole dollars a month each (`setMarketingMix`; `setMarketing` still sets the total and scales the mix):
+- **Five channels**, whole dollars a month each (`setMarketingMix`; `setMarketing` still sets the total and scales the mix):
 
 | Channel | Character | Flop / weak / solid / hit |
 |---|---|---|
 | Door hangers | cheap and steady, best on newly lit streets | 5 / 20 / 65 / 10 |
-| Door-to-door team | strong but pricey, best where few homes signed up | 10 / 20 / 50 / 20 |
 | Postcards | average, very steady | 2 / 13 / 80 / 5 |
 | Social ads | up and down, wears out fast | 20 / 25 / 30 / 25 |
 | Local radio | paid for the whole town, good once you pass much of it | 10 / 25 / 50 / 15 |
@@ -465,8 +464,25 @@ Owner feedback: "When you put money into marketing, it actually hardly does anyt
 - **What marketing does.** It spreads awareness as before; it speeds up switching among homes that know you; and months of it lift the final take rate a little (about 2 points at a normal budget, 5 at most), as long as customers are happy. Mostly it gets you to the same 40–55% sooner.
 - **One yardstick.** A channel's verdict (great, good, fair, poor) and a campaign's "pays" both compare the price of a customer with what a customer brings in 12 months (`customerWorth`): fair pays it back once, good twice, great four times. The advisor's levers use the same 12 months (18 before).
 - **Credit** is for customers who would not have joined soon without marketing, so the report does not flatter it.
-- **Neighborhood campaigns** stay, and get a rolled result too (half to one and a half times the strength, 1 on average).
+- **Area pushes** are the one way to go door to door: a team knocks on every door in one cabinet's area for a few months, with a rolled result too (half to one and a half times the strength, 1 on average). The first version also had a door-to-door channel next to them, and players could not tell the two apart; older saves move its money to the other channels.
 - **Saves.** Older saves spread their budget over the default mix and start with an empty history.
+
+**Belle runs it** (`autoMarketing.ts`). Owner feedback: going back in every month to review the mix, without knowing what it did, was annoying. The player now dials in one budget and can leave the rest to Belle, which is how a new game starts.
+
+- **How much.** On the first of each month Belle goes up or down from today's spending for as long as the next dollars bring in more than they cost, and never past the budget or a tenth of the cash (`BELLE_CASH_SHARE`). The rest stays in the bank, and the window says why.
+- **On what.** The split the closed months have shown to work, once a fair part of the money would move. Belle knows only what the player can know: results and quotes, never the town's hidden taste.
+- **Area pushes** are Off, Ask me first (the default) or Automatic. Asked for, the best area for its price is proposed in the Marketing window and by Belle under the top bar, and "Not now" puts that area off. Automatic ones come out of the budget: later months pay for one before anything else is spent.
+- **Taking over** is the same switch, or moving any slider. What is spent that day becomes the budget.
+- **What it is worth.** Two years at a budget of $3,000 a month, without building, on the mean of 16 replays each:
+
+| Customers at the start | Nobody touches the mix | Belle runs it |
+|---|---|---|
+| 250 | spent $71k, 348 customers, +$21k cash | spent $31k, 327 customers, +$72k cash |
+| 731 | spent $72k, 807 customers, +$111k cash | spent $55k, 801 customers, +$121k cash |
+| 776 | spent $72k, 862 customers, +$146k cash | spent $60k, 868 customers, +$143k cash |
+
+  In the larger towns Belle reaches the same number of customers with a sixth to a quarter less marketing money. In the small one, where a budget that size is too much, over half of it stays in the bank for a few customers fewer.
+- **The channels were refitted** when the door-to-door channel went, so a dollar of the default mix does what it did before (within about 2%).
 
 **What it does now**, on the save the complaint came from (28 months in, 769 homes passed, 250 customers; a year at each budget, splitters added as cabinets fill):
 
@@ -488,12 +504,49 @@ Five replays each. At $3,000 a month a mix that suits the town costs $535–600 
 
 **The opening.** Twelve small new towns (two streets at the CO, everything left as it starts) have 109 customers between them after a year, 70 before. A big first build left at the starting $500 a month opens slower than before, because the same money is spread over more homes: following the advisor's builds, 130–140 customers after a year on three towns against 172–186; at $2,000 a month 209–251 against 172–200. The advisor suggests a raise from about day 64, and Belle says so in the Marketing window.
 
-**What it did not reach** (two of the older balance targets, kept as they are and failing):
+**What it did not reach** (two of the older balance targets, kept as they are and failing; the internet circuits below changed both):
 
 - **A 5% higher price** should keep at least 85% of the default prices' value at month 60 on every tuning town. Four do (89–100%); seed 424242 keeps 82.6% (88.9% before).
 - **Great support under many outages** should beat Good over three years on 4 of 5 tuning towns; it does on 1. Over twelve replays it is even with Good on three towns and behind on two (by $16,000 and $40,000). It was close to even before, too (see round 4c/4d above). The cause is not established.
 
 About 25 nearby settings of the new constants were tried; each missed at least one target on the five tuning towns.
+
+## The internet circuits (settled)
+
+Owner decisions: bandwidth is the next thing to manage; the player buys a circuit from a provider to the exchange in the area; it sits on the CO's screen beside the ports and cabinets, and it is what will later let one company serve several towns.
+
+- **What is used.** Each customer uses 2.5, 3 or 4 Mbps at the busiest hour (500, 1 Gig, 2 Gig), growing 15% of that a year. All of it leaves town over the circuits. `src/sim/internet.ts` holds the rules, `balance.ts` the numbers.
+- **What carries it.** The CO comes with 1 Gbps. Pinecone Telephone rents 1 Gbps more ($700 a month, $1,000 setup, 30 days) and Longhaul Networks 10 Gbps ($2,400 a month, $5,000 setup, 60 days), up to five rented circuits. Rent runs from the day a circuit is live, by the day. One can be given up at any time; the setup is not returned.
+- **When it is full.** Past 100% evenings are slow. That builds up over 60 days, at the pace of how far over it is (50% over is the worst), costs every customer happiness, and wears off as slowly once there is room. A company that never rents one stops growing at about 310–350 customers, all of them unhappy by month 30.
+- **How the player sees it.** A section in the CO window: how much of the circuits the busiest hour uses, as a figure, a bar and a word; each circuit held or on its way; and the two to order, the one Juno would pick in red. A figure appears in the top bar from 80%, Belle's face when evenings are slow, and Juno's advice orders one in time (it counts who is joining and the weeks a circuit takes) or gives up one the town can do without.
+- **Old saves** that already use 80% of the included circuit come back with one that fits, live at once and with no setup fee, and a notice that says so.
+- **100 Gbps** (Longhaul Networks, $8,500 a month, $25,000 setup, 90 days) is for a company with several towns: they all share the same circuits.
+
+**What it did to the balance.** On three towns played for five years, a player who buys in time orders at about months 15–18, 32–38 and 52–58, never has a slow evening, and ends with 482–557 customers, about a tenth fewer than before. A 5% higher price now keeps at least 85% of the value on every town, so that older target is met. Great support under many outages beats Good on 2 of the five tuning towns (1 before; the target is 4). One target newly fails and is kept as it is: a cheaper lineup should be worth more than the default on at least one of the five towns, and now is on none, because more customers need more circuits. It is not out of the running: over 14 towns it still wins on 2, and lower rents ($500 and $1,800) do not change the five.
+
+## Selling the company (settled)
+
+Owner decisions: the game can be won. With the whole town lit, revenue coming in and the business cash flow positive, somebody offers to buy the company, and taking the offer ends the game. A company can serve several towns at once (next section), and the same goal covers all of them.
+
+- **What a buyer wants to see**, judged at each month close (`src/sim/buyout.ts`, numbers in `balance.ts`): 80% of the homes that exist today on lit streets; revenue in the month; and operating cash flow above the scheduled loan payments, averaged over three closes. What is spent on building is not held against it.
+- **Why 80% and not every home** (owner decision). Scripted players who build every street they can pay for light 80% of a town in years 8 to 10, 95% in years 11 to 13 and the last home in years 14 to 16: the last homes stand alone on long streets. So lighting them raises the price instead of holding up the offer. A careful player who only builds what pays stops at 66–77% with cash to spare, and has to decide to build the rest.
+- **What it pays.** So many years of earnings (operating cash flow of the last twelve closes), and one more year for each of: every home lit, 45% of the homes passed buying, 90% of customers happy over the year, a second town. The owner walks away with that plus the cash, less the loans. In an ordinary market the scripted towns' first offers are $3.0–4.0 million, and the ones four years later $3.9–5.6 million.
+- **The market moves** (owner decision: offers should not always go up). An ordinary market pays 10 years of earnings, a hot one 13, a cold one 7. A mood lasts 6 to 18 months; after a rush half the time it settles and half the time it crashes, and a slump mostly ends in an ordinary market. What buyers pay moves toward the mood by at most 0.6 a month, with a small wobble, on a random stream of its own, so nothing else in the game changes with it. The first year is ordinary. With earnings growing 6% between offers, the next offer is lower than the last about 44 times in 100, and lower by 15% or more about 27 times. Once the town is lit enough to sell, Sterling brings the news when the mood turns; Milestones and the offer show where today stands between low and high, and which way it is going. An open offer keeps its price.
+- **The offer** stands for 92 days. Turned down or left to run out, the buyer may be back after 180 days, for what the company is worth then.
+- **How the player sees it.** The goal is on top of Milestones from the first day: the three steps with how far along each is, and what the company is worth today. An offer opens by itself at the close that brings it (in place of that month's briefing) and holds the clock; closed without an answer, Sterling's face keeps it under the top bar. Selling asks once more, then shows the whole team, the sum and the company in figures. A sold company is never saved over the last save, so the player can go back and hold out for more.
+- **Old saves** load with no offer; one that already meets the three steps gets its offer at the next close.
+
+## Several towns (settled)
+
+Owner decisions: the player may open a new town once the company is cash flow positive; towns run together (one company, one bank account, the same exchange, every town keeps running and the player switches between them).
+
+- **What it takes** (`src/sim/towns.ts`). Cash flow positive the way a buyer counts it (three closes, after loan payments), and $100,000 for the central office. It adds $1,500 a month to the office costs. The town comes with the CO a new game has, no fiber and no customers. These figures, and the ones below, are ours to tune.
+- **The neighbors.** Three towns around the first, always the same for a game's seed: a small, a medium and a big one (about 1,400–1,800, 1,900–2,500 and 2,600–3,200 homes). They grow while they wait, like any town.
+- **One company.** Cash, loans, the circuits to the exchange, milestones and the buyout belong to the company. Streets, cabinets, CO ports, customers, prices, promos, marketing, support, storms and the cable company's deals belong to a town. The month closes once: every town's bills and costs, then the office, the circuits and the bank. The report keeps each town's homes, customers and cash flow (`MonthlyReport.towns`).
+- **The town in view** (`src/sim/region.ts`). `GameState` holds one town's city, network, sales, customers, marketing and weather, with its random streams; the others wait in `GameState.towns` with the same fields. Code written for one town works on any of them: put it in view, run it, put the first one back. Towns always take their turn in id order, so which one is in view never changes what happens, and a game with one town plays exactly as before; tests hold both.
+- **Selling.** A buyer wants every town 80% lit, so opening a town puts an offer off until that one is lit too. It pays for all the earnings, and running a second town is worth one more year of them. Milestones shows the town furthest behind.
+- **How the player sees it.** Towns in the top bar opens a window with a card a town: its streets from above with the lit ones colored, homes lit, customers, what it left last month, what is wrong there, and a button to go. A neighbor's card has its size and the price. Homes, customers and income in the top bar are the town in view's; on a phone its name takes the place of the company's. When something breaks or fills up in another town, Juno's face says which one, and news from there starts with its name. Windows about one town say which. Juno suggests the next town once the ones there are 60% lit and there is twice its price to spend.
+- **Saves.** A company with four big towns would not fit in the browser's storage three times over (about 5 million characters), so saves kept there are packed (`src/ui/pack.ts`: lists of records as columns, nothing lost, about 0.36 of the size). Exported files are plain JSON, and older saves load as the first town alone.
 
 ## The 3D map (settled)
 
@@ -515,10 +568,14 @@ Owner decisions: far less text, but a few words beside every picture; an opening
 - **Juno's ideas** rank real builds from the advisor by cost per home passed, with the streets to follow, aerial or underground, homes reached, and the shopping list (cable, cabinet, splitters, make-ready). The route is drawn on the map, and one button orders it.
 - **Dial Juno in.** "Spend up to" is a slider from 10% to 100% of the cash (half at first, kept between visits), and the plan on the card and the map grows and shrinks with it. The core comes first: a line card if the CO is out of ports, the cabinet, and its cable to the CO. Then street after street, the cheapest homes first, each within $1,000 a home. With money left the next best area joins the plan, up to six. When nothing good fits, Juno shows the smallest good build and how far over budget it is; when a plan leaves too little to hook up homes and pay the bills until its customers pay for it (`buildTrough`), he says how much to keep.
 - **Areas.** An area is every home in a cabinet's reach that no other cabinet serves. Each one is listed with how much of it is built, being built and added by the plan, and what it costs to finish. A tap plans that one alone, to 100% if the money is there, whatever its last streets cost.
-- **The Marketing window** (the megaphone, `src/ui/marketingPanel.ts`). At the top what is spent a month, the customers it should bring and what each costs, how many homes are still to win, and any splitters needed to fit them. One row per channel: a slider that applies when let go, its odds as a bar, its last six months as marks (flop, weak, solid, hit), the forecast, and once two months have shown something a verdict (great buy, good buy, so-so, waste) with what a customer really cost lately. Belle names the worst or the best of them, or says that few homes are left and new streets are the way to grow. "Move to what works" splits the same money by what the months have shown. Under the mix, a campaign for each area. The advisor's marketing tips open it.
+- **The Marketing window** (the megaphone, `src/ui/marketingPanel.ts`). One dial, "Spend up to", with what Belle spends of it marked on the track, and the switch "Belle runs it". Next to each other, "Is it working?" (customers brought in, what each one cost, what each one brings in a year) and what Belle did lately, in a line each. Then the area pushes: Off, Ask me first or Automatic, with the one Belle proposes. The rest is folded away: every area with its own push, and "The mix", with the sliders by kind of marketing and referral credits. There each kind has its odds as a bar, its last six months as marks, the forecast, and a verdict once two months have shown something; "Move to what works" splits the same money by what the months have shown.
+- **Character suggestions** (`src/ui/suggestions.ts`, `alertTray.ts`, `sayCard.ts`). Owner decision: everyone has something to say about their part of the business, not in the way, but there to look at. All six faces stand under the top bar, always in the same order. One with something new has a red dot and, where there is room, up to 30 letters beside the face ("Few homes left: spend less?"). A tap opens a small card hanging from the face: a sentence or two, a button that does it, and "Not now", which puts it off for a while like any advice. The game runs on. With nothing new, the face still answers how that part is going. At most one thing each: the advisor's advice, sorted by whose job it is, and a few of their own (Belle: few homes left, a push worth starting, a bigger budget that would pay; Penny: months of losses that would eat the cash; Sterling: one step from an offer, buyers paying more, room to borrow; Rex: an area cable is about to fight for; Juno: new homes going up where there is no cable). Nothing an alert says already is said twice. On a phone the column holds the alerts, Juno, the first one or two with news and "Your team", whose card has everybody.
+- **The central office** (the CO button, `src/ui/officePanel.ts`) is all the electronics in town on one screen, in the middle of it. The ports the CO has and uses as dots, and a line card for 16 more. Then the internet circuits (above). Then every cabinet: how full it is, who is waiting, its splitter slots, an Upgrade button (one splitter, room for 32 more customers) and a Locate button. The one that needs the player most is on top, and the list then keeps its order, so upgrading several in a row is several clicks in the same place. Each cabinet has a letter, and a plan of the town shows where each letter stands, in the color of how it is. The "CO ports used" figure, the CO on the map and Juno's tips open the same window; it replaced a panel at the right-hand edge of the screen that listed cabinets but could not act on them.
+- **Locate** closes the window, glides the map to the streets that cabinet serves, tints them and rings it. A card under the top bar says which one it is and how full, with Upgrade and the way back to all of them. A click on a cabinet on the map, and "Show me" for one anywhere in the game, open the same card.
 - **How to play.** A full pop-up opens the first time somebody plays: the chain from the CO to a paying customer, then seven steps in the order they have to happen (cable, cabinet, clock, homes, money, customers, the next block), each with a picture of the real map, what to do, and what has to be there first, and the team at the end. The menu opens it again. Its figures come from `balance.ts`, and `scripts/guide-pictures.mjs` retakes its pictures.
 - **The next step.** Until the company has 25 customers, a card under the faces names the one thing to do next, says how, and opens the guide at that step; the button it needs pulses. It moves on as the player does it, and stays away once closed.
-- **Campaigns start where you see the area.** Each area's row in Customers has a button with the campaign's price and the customers it should bring. One press starts it, the row says when it ends, and the panel stays open for the next area.
+- **Customers keeps them, Marketing wins them.** Customers is about the ones you have and why the others have not come: growth, how happy they are, the support level, the reasons homes have not switched. Everything that wins new ones is in Marketing: the budget, area pushes and the areas, the channels and referral credits (`src/ui/areaCampaigns.ts`, `src/ui/referralCredits.ts`). Each is in one place only; a reason in Customers links to the lever that answers it.
+- **Area pushes start where you see the area.** Each area's row in Marketing ("Show all areas") has the share of its homes that buy, how that moved lately, and a button with the push's price beside the customers it should bring and what each would cost; the button is red where it pays for itself. One press starts it, the row says when it ends, and the panel stays open for the next area. Map shows where the area is.
 - **Lit means connected.** A street glows only while its fiber traces back to the CO, and the map draws that whole path, shared feeder included.
 
 ## Open questions (for later milestones)

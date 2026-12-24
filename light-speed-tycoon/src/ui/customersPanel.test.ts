@@ -1,19 +1,17 @@
 // The Customers dashboard's pure view model (customersPanel.ts, round 4c/4d
 // spec I.5): the header figures, the growth series and chart shapes from the
 // monthly reports, happiness in plain words, the reasons homes haven't
-// switched paired with their levers, area rows, support and referral
-// forecasts, and no jargon on any of it (the few words beside a picture
-// included). Money is checked against balance.ts constants and the sim's
-// quotes, never literal dollar amounts. Marketing: marketingPanel.test.ts.
+// switched paired with their levers, support forecasts, and no jargon on any
+// of it (the few words beside a picture included). Money is checked against balance.ts constants and the sim's
+// quotes, never literal dollar amounts. Winning new customers:
+// marketingPanel.test.ts, areaCampaigns.test.ts, referralCredits.test.ts.
 
+import { townHistory } from '../sim/towns';
 import { describe, expect, it } from 'vitest';
-import { CUSTOMER_QUOTE_MONTHS, REFERRAL_CREDIT, SUPPORT_LEVELS, SUPPORT_QUOTE_MONTHS } from '../sim/balance';
+import { CUSTOMER_QUOTE_MONTHS, SUPPORT_LEVELS, SUPPORT_QUOTE_MONTHS } from '../sim/balance';
 import { formatMonth } from '../sim/calendar';
 import {
-  AREA_TREND_MONTHS,
-  customerAreas,
   happinessReport,
-  quoteReferrals,
   quoteSupport,
   SUPPORT_LEVEL_IDS,
   whyNotSwitched,
@@ -23,20 +21,14 @@ import { cornerName } from '../sim/streets';
 import { addLivePlant, closedMonth, makeGridCity, makeTestState } from '../sim/testing/fixtures';
 import type {
   CabinetId,
-  CampaignQuote,
-  CustomerArea,
   GameState,
   HappinessReport,
   MonthlyReport,
   MonthlyStats,
-  ReferralQuote,
   SupportQuote,
   SwitchReasons,
 } from '../sim/types';
 import {
-  aboutCount,
-  areaRow,
-  campaignOffer,
   CHART_COLUMN,
   CHART_HEIGHT,
   CUSTOMERS_JARGON,
@@ -49,9 +41,8 @@ import {
   HAPPINESS_WORDS,
   happinessView,
   horizonWords,
-  LEVER_WHAT,
   niceCeiling,
-  referralLines,
+  SUPPORT_WHAT,
   supportOption,
   SWITCH_SHORT,
   SWITCH_WORDS,
@@ -102,6 +93,9 @@ function reasonsOf(overall: Partial<SwitchReasons['overall']>, areas: SwitchReas
   return { overall: o, areas };
 }
 
+/** The growth series of a company with these closed months in its one town. */
+const seriesOf = (reports: readonly MonthlyReport[], months?: number) => growthSeries(townHistory({ town: 0, finance: { reports } } as unknown as GameState), months);
+
 describe('the header', () => {
   it('counts customers today, the last closed month joined and left, and the share of homes you can sell to', () => {
     const { state } = litTown();
@@ -143,24 +137,24 @@ describe('growth', () => {
     const all = reports(figures);
     // A report without stats (an old save's) is skipped.
     all.splice(3, 0, closedMonth(2027, 4, 0));
-    const series = growthSeries(all);
+    const series = seriesOf(all);
     expect(series).toHaveLength(GROWTH_MONTHS);
     expect(series[0]!.customers).toBe((30 - GROWTH_MONTHS) * 10);
     expect(series.at(-1)).toEqual({ year: 2029, month: 6, label: formatMonth(2029, 6), customers: 290, joined: 12, left: 2 });
-    expect(growthSeries(all, 3).map((p) => p.customers)).toEqual([270, 280, 290]);
-    expect(growthSeries([])).toEqual([]);
+    expect(seriesOf(all, 3).map((p) => p.customers)).toEqual([270, 280, 290]);
+    expect(seriesOf([])).toEqual([]);
   });
 
   it('counts lost service as left', () => {
     const r = reports([[5, 6, 1]]);
     r[0]!.stats!.lostService = 3;
-    expect(growthSeries(r)[0]!.left).toBe(4);
+    expect(seriesOf(r)[0]!.left).toBe(4);
   });
 
   it('sums the period up in words (the chart\'s accessible text)', () => {
     expect(growthSummary([])).toBe('The chart starts once your first month closes.');
-    expect(growthSummary(growthSeries(reports([[7, 7, 0]])))).toBe(`${formatMonth(2027, 1)}: 7 customers at the end of ${formatMonth(2027, 1)}. 7 joined and 0 left.`);
-    const series = growthSeries(
+    expect(growthSummary(seriesOf(reports([[7, 7, 0]])))).toBe(`${formatMonth(2027, 1)}: 7 customers at the end of ${formatMonth(2027, 1)}. 7 joined and 0 left.`);
+    const series = seriesOf(
       reports([
         [10, 10, 0],
         [25, 17, 2],
@@ -182,7 +176,7 @@ describe('growth', () => {
   });
 
   it('draws customers as a line on its own scale, and joined vs left as bars from one baseline on one scale', () => {
-    const series = growthSeries(
+    const series = seriesOf(
       reports([
         [10, 10, 0],
         [25, 20, 5],
@@ -211,7 +205,7 @@ describe('growth', () => {
       expect(bar.x + bar.width).toBeLessThanOrEqual((i + 1) * CHART_COLUMN);
     }
     // Nothing joined or left: no bars to scale, the baseline in the middle.
-    const flat = growthGeometry(growthSeries(reports([[0, 0, 0]])));
+    const flat = growthGeometry(seriesOf(reports([[0, 0, 0]])));
     expect(flat.baseline).toBe(CHART_HEIGHT / 2);
     expect(flat.bars[0]!.joinedHeight).toBe(0);
     expect(growthGeometry([]).line).toBe('');
@@ -264,8 +258,8 @@ describe('why homes haven\'t switched', () => {
     const rows = switchRows(state, reasons);
     expect(rows.map((r) => r.key)).toEqual(['unaware', 'deciding', 'notWorth', 'tooExpensive', 'waiting']);
     expect(rows.map((r) => [r.label, r.lever])).toEqual([
-      ["Don't know you yet", 'Marketing or a neighborhood campaign'],
-      ["Know you, haven't switched yet", 'Time and word of mouth; referral credits, a campaign or lower prices speed it up'],
+      ["Don't know you yet", 'Marketing or an area push'],
+      ["Know you, haven't switched yet", 'Time and word of mouth; referral credits, an area push or lower prices speed it up'],
       ['Not worth switching at your price', 'Lower prices or an intro promo'],
       ['Too expensive for them', 'A cheaper plan'],
       ['Waiting for install', 'Add a splitter where a cabinet is full, or keep cash for installs'],
@@ -275,7 +269,7 @@ describe('why homes haven\'t switched', () => {
     expect(rows.map((r) => r.share)).toEqual([0.4, 0.2, 0.2, 0.1, 0.1]);
     // Every lever is one tap away: marketing has a panel of its own.
     expect(rows[0]!.links).toEqual([{ kind: 'marketing', label: 'Marketing' }]);
-    expect(rows[1]!.links).toEqual([{ kind: 'section', section: 'referrals', label: 'Referrals' }]);
+    expect(rows[1]!.links).toEqual([{ kind: 'marketing', section: 'referrals', label: 'Referrals' }]);
     expect(rows[2]!.links).toEqual([{ kind: 'pricing', label: 'Pricing' }]);
     expect(rows[3]!.links).toEqual([{ kind: 'pricing', label: 'Pricing' }]);
     expect(rows[4]!.links).toEqual([{ kind: 'showMe', cabinet, label: 'Show me', place: corner }]);
@@ -306,33 +300,7 @@ describe('why homes haven\'t switched', () => {
   });
 });
 
-describe('areas', () => {
-  const area = (over: Partial<CustomerArea> = {}): CustomerArea => ({
-    cabinet: 1,
-    node: 0,
-    passings: 200,
-    subscribed: 80,
-    takeRate: 0.4,
-    monthsLit: 14,
-    subscribedBefore: 70,
-    campaign: null,
-    ...over,
-  });
-
-  it('describes each area: corner, homes, share signed, months lit and the trend', () => {
-    const { state } = litTown();
-    const corner = cornerName(state.city, 0);
-    const row = areaRow(state, area());
-    expect(row).toMatchObject({ cabinet: 1, place: corner, trend: 10, trendText: `+10 in ${AREA_TREND_MONTHS} months`, trendTone: 'up' });
-    expect(row.facts).toBe(`200 homes · ${formatPercent(0.4)} are customers · lit 14 months`);
-    expect(areaRow(state, area({ subscribedBefore: null }))).toMatchObject({ trend: null, trendText: 'New', trendTone: 'new' });
-    expect(areaRow(state, area({ subscribedBefore: 80 }))).toMatchObject({ trend: 0, trendText: `No change in ${AREA_TREND_MONTHS} months`, trendTone: 'flat' });
-    expect(areaRow(state, area({ subscribedBefore: 83 }))).toMatchObject({ trend: -3, trendText: `-3 in ${AREA_TREND_MONTHS} months`, trendTone: 'down' });
-    expect(areaRow(state, area({ monthsLit: 0 })).facts).toContain('lit this month');
-  });
-});
-
-describe('support level and referral credits', () => {
+describe('support level', () => {
   const sq = (over: Partial<SupportQuote> = {}): SupportQuote => ({
     level: 'great',
     months: SUPPORT_QUOTE_MONTHS,
@@ -384,48 +352,6 @@ describe('support level and referral credits', () => {
     }
   });
 
-  const rq = (over: Partial<ReferralQuote> = {}): ReferralQuote => ({
-    on: true,
-    ok: true,
-    reasons: [],
-    referralsPerMonth: 3.2,
-    costPerMonth: 3.2 * 2 * REFERRAL_CREDIT,
-    extraPerMonth: 1.1,
-    splitterCost: 0,
-    costPerCustomer: 145,
-    netValue: 480,
-    pays: true,
-    ...over,
-  });
-
-  it('words referral credits: what they would bring and whether turning them on (or keeping them) pays', () => {
-    const lines = referralLines(false, rq());
-    expect(lines).toEqual({
-      on: false,
-      state: 'Off',
-      forecast: `About 3 referrals a month, about ${roughMoney(3.2 * 2 * REFERRAL_CREDIT)} a month in credits: about 1 more customer a month (about ${formatMoney(145)} each).`,
-      verdict: `Turning them on: worth about ${roughMoney(480)} over ${horizonWords()}.`,
-    });
-    expect(referralLines(true, rq({ netValue: -300, pays: false })).verdict).toBe(`Keeping them on: costs about ${roughMoney(300)} more than it brings in over ${horizonWords()}.`);
-    expect(referralLines(true, rq({ netValue: 10 })).verdict).toBe(`Keeping them on: about break-even over ${horizonWords()}.`);
-    expect(referralLines(false, rq({ referralsPerMonth: 0, costPerMonth: 0, extraPerMonth: 0, costPerCustomer: null })).forecast).toBe(
-      'Hardly any referrals expected now, so credits would cost little and bring few customers.',
-    );
-    expect(referralLines(true, rq()).state).toBe('On');
-    // Fewer extra customers than the count's floor: never "no more customers a month (about $987 each)".
-    for (const extraPerMonth of [0.011, 0.03, 0.05]) {
-      const few = referralLines(false, rq({ referralsPerMonth: 0.6, costPerMonth: 30, extraPerMonth, costPerCustomer: Math.round(30 / extraPerMonth) }));
-      expect(few.forecast).toBe(`About 1 referral a month, about ${roughMoney(30)} a month in credits: almost all would have joined anyway.`);
-      expect(few.forecast).not.toMatch(/no more customers|each\)/);
-    }
-    // A few dollars of credits never round to "about $0".
-    expect(referralLines(false, rq({ referralsPerMonth: 0.07, costPerMonth: 3.7, extraPerMonth: 0.01, costPerCustomer: 370 })).forecast).toBe(
-      'Less than one referral a month, a few dollars a month in credits: almost all would have joined anyway.',
-    );
-    const { state } = litTown();
-    const real = referralLines(state.customers.referrals, quoteReferrals(state, true));
-    expect(real.state).toBe(state.customers.referrals ? 'On' : 'Off');
-  });
 });
 
 describe('plain words', () => {
@@ -438,18 +364,14 @@ describe('plain words', () => {
     const reasons = whyNotSwitched(state);
     const texts: string[] = [];
     const h = customersHeader(state, reasons);
-    texts.push(h.title, h.change, h.shareLine, growthSummary(growthSeries(state.finance.reports)), switchIntro(reasons));
+    texts.push(h.title, h.change, h.shareLine, growthSummary(seriesOf(state.finance.reports)), switchIntro(reasons));
     for (const row of switchRows(state, reasonsOf({ unaware: 1, deciding: 1, notWorth: 1, tooExpensive: 1, waiting: 1, notLit: 1, passings: 5 }, [{ cabinet, unaware: 1, deciding: 1, notWorth: 1, tooExpensive: 1, waiting: 1, unsigned: 5, passings: 5, subscribed: 0, notLit: 0 }]))) {
       texts.push(row.label, row.countText, row.lever, ...row.links.map((l) => l.label));
     }
     const view = happinessView(state, happinessReport(state));
     texts.push(view.summary, ...view.reasons.map((r) => r.text));
     for (const words of Object.values(HAPPINESS_WORDS)) texts.push(words.happy, words.unhappy);
-    for (const a of customerAreas(state)) {
-      const row = areaRow(state, a);
-      texts.push(row.facts, row.trendText);
-    }
-    texts.push(...Object.values(LEVER_WHAT));
+    texts.push(SUPPORT_WHAT);
     // What stands beside the pictures, too.
     for (const short of Object.values(SWITCH_SHORT)) texts.push(short.text);
     for (const short of Object.values(HAPPINESS_SHORT)) texts.push(short.happy, short.unhappy);
@@ -457,28 +379,7 @@ describe('plain words', () => {
       const o = supportOption(state.customers.supportLevel, subscriberUnits(state), quoteSupport(state, level));
       texts.push(o.name, o.price, o.effect, o.verdict);
     }
-    const r = referralLines(false, quoteReferrals(state, true));
-    texts.push(r.forecast, r.verdict, aboutCount(3));
     for (const text of texts) expect(text, text).not.toMatch(CUSTOMERS_JARGON);
     expect(texts.join(' ')).not.toMatch(/\p{Extended_Pictographic}/u);
-  });
-});
-
-describe('the campaign button of an area', () => {
-  const quote = (over: Partial<CampaignQuote> = {}): CampaignQuote => ({ ok: true, reasons: [], cabinet: 1 as CabinetId, cost: 1_240, unsignedUnits: 62, unawareUnits: 40, extraSignups: 8.6, splitterCost: 0, costPerCustomer: 144, valueGained: 3_000, pays: true, availableDay: null, ...over });
-  const campaign = { cabinet: 1 as CabinetId, startDay: 100, endDay: 200, cooldownUntil: 300 } as unknown as NonNullable<CustomerArea['campaign']>;
-
-  it('names the price and what it brings before a press', () => {
-    const offer = campaignOffer({ campaign: null }, quote(), 90, 'Mill Rd & 28th St');
-    expect(offer).toMatchObject({ state: 'ready', value: '$1,240', cap: 'start campaign', brings: '+9' });
-    expect(offer.text).toBe(`Start a campaign at Mill Rd & 28th St for $1,240: about 9 more customers in ${CUSTOMER_QUOTE_MONTHS} months`);
-    expect(campaignOffer({ campaign: null }, quote({ extraSignups: 0.2 }), 90, 'A')).toMatchObject({ state: 'ready', brings: '<1' });
-  });
-
-  it('says when a running one ends, when the next may start, and keeps the price when it cannot be paid', () => {
-    expect(campaignOffer({ campaign }, quote({ ok: false, availableDay: 300 }), 150, 'A')).toMatchObject({ state: 'running', cap: 'campaign ends', brings: null });
-    expect(campaignOffer({ campaign }, quote({ ok: false, availableDay: 300 }), 250, 'A')).toMatchObject({ state: 'resting', cap: 'next campaign', brings: null });
-    expect(campaignOffer({ campaign: null }, quote({ ok: false, reasons: ['Not enough cash'] }), 90, 'A')).toMatchObject({ state: 'blocked', value: '$1,240' });
-    for (const day of [150, 250]) expect(campaignOffer({ campaign }, quote({ ok: false, availableDay: 300 }), day, 'A').value).toMatch(/^[A-Z][a-z]{2} \d{1,2}$/);
   });
 });

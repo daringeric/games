@@ -1,0 +1,192 @@
+/* Selling the company: the goal card in Milestones, the offer and the sum on
+   the winning ending (buyoutSheet.ts, gameOverDialog.ts). */
+
+.goal-card {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 14px 16px 16px;
+  border-radius: 22px;
+  background: #fdf0cd;
+}
+
+.goal-head,
+.buyout-scene {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.goal-card .goal-head h3,
+.buyout .buyout-raise h3 {
+  margin: 0;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text);
+  font: 600 19px / 1.15 var(--font-display);
+}
+
+.goal-head p,
+.buyout-raise > p,
+.buyout-who,
+.buyout-why {
+  margin: 3px 0 0;
+  color: var(--text-2);
+  font: 700 14px / 1.35 var(--font-ui);
+}
+
+.goal-worth b { color: var(--text); }
+
+.goal-rows {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.goal-row {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 9px 12px;
+  border-radius: 16px;
+  background: var(--card);
+}
+
+.goal-pic, .goal-pic svg { width: 34px; height: 34px; }
+.goal-words { display: grid; gap: 1px; }
+.goal-words b { font: 600 16px / 1.15 var(--font-display); }
+.goal-words small { color: var(--text-2); font: 700 12.5px / 1.25 var(--font-ui); }
+.goal-figure { font-size: 15px; text-align: right; }
+.goal-row.is-done .goal-figure { color: var(--success); }
+
+.goal-bar {
+  grid-column: 1 / -1;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #e2e8d6;
+}
+
+.goal-bar i { display: block; height: 100%; border-radius: 4px; background: var(--cpp-amber); }
+.goal-row.is-done .goal-bar { display: none; }
+
+.btn.goal-offer { justify-self: stretch; min-height: 46px; justify-content: center; }
+
+/* What buyers pay: low, normal, high, and where today is. */
+.market {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 7px 10px;
+  padding: 10px 12px 11px;
+  border-radius: 16px;
+  background: var(--card);
+}
+
+.market-name { font: 600 16px / 1.15 var(--font-display); }
+.market-words { font: 800 14px / 1.2 var(--font-ui); text-align: right; }
+.market.is-good .market-words { color: var(--success); }
+.market.is-bad .market-words { color: var(--danger); }
+
+.market-scale {
+  position: relative;
+  grid-column: 1 / -1;
+  height: 10px;
+  border-radius: 5px;
+  background: linear-gradient(90deg, #e9a08f 0 30%, #e2e8d6 30% 70%, #8fcfa5 70% 100%);
+}
+
+.market-scale i {
+  position: absolute;
+  top: -4px;
+  width: 6px;
+  height: 18px;
+  margin-left: -3px;
+  border: 2px solid var(--card);
+  border-radius: 5px;
+  background: var(--text);
+  box-sizing: content-box;
+}
+
+.market-figure { grid-column: 1 / -1; color: var(--text-2); font: 700 12.5px / 1.2 var(--font-ui); }
+.buyout-raise .market { background: var(--chip); }
+
+/* The offer ------------------------------------------------------------------------- */
+
+.sheet.buyout { width: min(540px, calc(100vw - 24px)); }
+.buyout .sheet-body { display: grid; gap: 14px; }
+.buyout-who, .buyout-why { margin: 0; }
+
+.buyout-price {
+  display: block;
+  color: var(--success);
+  font: 700 38px / 1.1 var(--font-display);
+}
+
+.sale-sum {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 18px;
+  background: var(--chip);
+}
+
+.sale-sum > div { display: flex; justify-content: space-between; gap: 12px; }
+.sale-sum dt { color: var(--text-2); font: 700 15px / 1.3 var(--font-ui); }
+.sale-sum dd { margin: 0; font-size: 16px; font-weight: 800; }
+
+.sale-sum .is-total {
+  margin-top: 2px;
+  padding-top: 8px;
+  border-top: 2px solid var(--card-border);
+}
+
+.sale-sum .is-total dt { color: var(--text); font-size: 16px; }
+.sale-sum .is-total dd { color: var(--success); font-size: 20px; }
+
+.buyout-raise { display: grid; gap: 8px; }
+.buyout-raise .goal-row { padding: 7px 12px; background: var(--chip); }
+
+.buyout-until {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--text-2);
+  font: 700 14px / 1.35 var(--font-ui);
+}
+
+/* The winning ending ----------------------------------------------------------------- */
+
+.game-over.is-sold .sheet-title { color: var(--success); }
+
+.sold-team {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  padding-top: 14px;
+}
+
+.sold-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.game-over.is-sold .sale-sum { margin-top: 14px; }
+
+@media (max-width: 360px) {
+  .goal-row { padding: 9px 10px; }
+  .goal-figure { grid-column: 2; grid-row: 2; text-align: left; }
+}
+
+@media (max-width: 480px) {
+  .buyout-price { font-size: 32px; }
+  .sold-team { gap: 6px; }
+  .sold-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

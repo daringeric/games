@@ -146,7 +146,7 @@ test('the pricing panel previews and applies prices, shows a rejection, and link
   await expect(dialog).toBeHidden();
   const marketing = page.getByRole('dialog', { name: 'Marketing' });
   await expect(marketing).toBeVisible();
-  await expect(marketing.locator('.marketing-flow')).toContainText(`${money(startMarketing)}/mo`);
+  await expect(marketing.locator('.marketing-budget-amount')).toHaveText(money(await page.evaluate(() => window.__lst!.getState().marketing.orders.budget)));
   expect(errors).toEqual([]);
 });
 

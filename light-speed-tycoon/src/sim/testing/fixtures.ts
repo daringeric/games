@@ -176,7 +176,7 @@ export interface TestStateOptions {
  */
 export function makeTestState(city: City = makeGridCity(), opts: TestStateOptions = {}): GameState {
   const state = newGame(opts.seed ?? 1, { city });
-  state.rng = { events: opts.rngEvents ?? 12345, sales: opts.rngSales ?? 54321, weather: opts.rngWeather ?? 24680, marketing: opts.rngMarketing ?? 13579 };
+  state.rng = { events: opts.rngEvents ?? 12345, sales: opts.rngSales ?? 54321, weather: opts.rngWeather ?? 24680, marketing: opts.rngMarketing ?? 13579, market: 97531 };
   return state;
 }
 

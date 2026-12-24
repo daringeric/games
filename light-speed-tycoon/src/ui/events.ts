@@ -6,10 +6,15 @@
 // goes to it (alertTray.ts). Pure models, no DOM.
 
 import { INSOLVENCY_GRACE_MONTHS } from '../sim/balance';
+import { BUYER_NAME } from '../sim/buyout';
+import { formatDate } from '../sim/calendar';
 import { bankHealth } from '../sim/debt';
 import { getFeed } from '../sim/feed';
 import { MILESTONES } from '../sim/milestones';
 import { getService, ponPortsUsed } from '../sim/network';
+import { noticeFrom } from '../sim/notices';
+import { inTown } from '../sim/region';
+import { troubleElsewhere } from '../sim/towns';
 import type { AdviceAction, GameState, Notice } from '../sim/types';
 import type { CastId, Mood } from './cast';
 import { formatMoney, plural } from './format';
@@ -28,14 +33,28 @@ export interface News {
 
 const isOut = (state: GameState) => state.network.spans.filter((s) => s.outage !== null);
 
-/** A sim notice as news. */
+/** A sim notice as news, looked up in the town it is about. */
 export function newsOf(notice: Notice, state: GameState): News {
+  return noticeFrom(state, notice) === null ? newsHere(notice, state) : inTown(state, notice.town ?? state.town, () => newsHere(notice, state));
+}
+
+/** The whole sentence behind the news: from another town it says which. */
+export function noticeWords(notice: Notice, state: GameState): string {
+  const from = noticeFrom(state, notice);
+  return from === null ? notice.message : `${from}: ${notice.message}`;
+}
+
+function newsHere(notice: Notice, state: GameState): News {
   const say = (who: CastId, mood: Mood, pic: PictureId, text: string): News => ({ who, mood, pic, text });
   switch (notice.kind) {
     case 'cabinetFull':
       return say('engineer', 'worried', 'cabinetFull', 'Cabinet full');
     case 'oltFull':
       return say('engineer', 'worried', 'dots', 'CO is full');
+    case 'internetFull':
+      return say('care', 'alarmed', 'globe', 'Internet is slow: circuits full');
+    case 'circuitLive':
+      return say('engineer', 'delighted', 'globe', 'New circuit is live');
     case 'serviceLost':
       return say('care', 'alarmed', 'leave', 'Customers cut off');
     case 'insolvencyWarning': {
@@ -89,19 +108,27 @@ export function newsOf(notice: Notice, state: GameState): News {
       return say('crew', 'delighted', 'wrench', 'Repairs finished');
     case 'milestone':
       return say('engineer', 'delighted', 'trophy', MILESTONES.find((m) => m.id === notice.milestone)?.title ?? 'Milestone');
+    case 'buyoutOffer':
+      return say('banker', 'delighted', 'cash', 'Offer for your company');
+    case 'buyoutLapsed':
+      return say('banker', 'thinking', 'cash', 'The offer ran out');
+    case 'buyersUp':
+      return say('banker', 'delighted', 'cash', 'Buyers are paying more');
+    case 'buyersDown':
+      return say('banker', 'worried', 'cash', 'Buyers are paying less');
     case 'gameOver':
-      return say('accountant', 'alarmed', 'stop', 'Game over');
+      return state.gameOver?.reason === 'sold' ? say('banker', 'delighted', 'cash', 'Company sold') : say('accountant', 'alarmed', 'stop', 'Game over');
   }
 }
 
-export type AlertKey = 'cash' | 'outage' | 'dark' | 'cabinetFull' | 'coFull' | 'installs' | 'bank' | 'cableDeal';
+export type AlertKey = 'offer' | 'elsewhere' | 'cash' | 'outage' | 'dark' | 'cabinetFull' | 'coFull' | 'internet' | 'installs' | 'bank' | 'cableDeal';
 
 export interface Alert {
   key: AlertKey;
   who: CastId;
   mood: Mood;
   pic: PictureId;
-  tone: 'warn' | 'danger';
+  tone: 'good' | 'warn' | 'danger';
   /** How many of them; 1 shows no number. */
   count: number;
   text: string;
@@ -116,8 +143,29 @@ export function alertsOf(state: GameState): Alert[] {
   if (state.gameOver) return [];
   const out: Alert[] = [];
   const add = (alert: Alert) => out.push(alert);
+  const { offer } = state.buyout;
+  if (offer) {
+    add({ key: 'offer', who: 'banker', mood: 'delighted', pic: 'cash', tone: 'good', count: 1, text: `Offer: ${formatMoney(offer.price)}`, detail: `${BUYER_NAME} wants to buy your company. The offer stands until ${formatDate(offer.untilDay)}.`, go: [{ kind: 'openPanel', panel: 'buyout' }] });
+  }
   if (state.finance.cash < 0) {
     add({ key: 'cash', who: 'accountant', mood: 'alarmed', pic: 'cash', tone: 'danger', count: 1, text: 'Cash is below $0', detail: 'Close too many months below $0 and the company folds.', go: [{ kind: 'openPanel', panel: 'bank' }] });
+  }
+  const elsewhere = troubleElsewhere(state);
+  if (elsewhere.length > 0) {
+    const what = (t: (typeof elsewhere)[number]) =>
+      [t.broken > 0 ? `${plural(t.broken, 'street')} down` : '', t.fullCabinets > 0 ? `${plural(t.fullCabinets, 'full cabinet')}` : ''].filter(Boolean).join(' and ');
+    const [first] = elsewhere;
+    add({
+      key: 'elsewhere',
+      who: 'engineer',
+      mood: 'worried',
+      pic: 'pin',
+      tone: 'warn',
+      count: elsewhere.reduce((n, t) => n + t.broken + t.fullCabinets, 0),
+      text: elsewhere.length === 1 && first ? `${first.name} needs you` : 'Other towns need you',
+      detail: `${elsewhere.map((t) => `${t.name}: ${what(t)}`).join('. ')}.`,
+      go: [{ kind: 'openPanel', panel: 'towns' }],
+    });
   }
   const down = isOut(state);
   if (down.length > 0) {
@@ -160,12 +208,17 @@ export function alertsOf(state: GameState): Alert[] {
       tone: 'warn',
       count: full.length,
       text: full.length === 1 ? 'Cabinet full' : 'Cabinets full',
-      detail: 'Signups are being turned away: add a splitter with the cabinet tool.',
+      detail: 'Signups are being turned away: upgrade it for more ports.',
       go: full.map((cabinet) => ({ kind: 'focusCabinet', cabinet })),
     });
   }
   if (ponPortsUsed(state) >= state.network.olt.ponPorts) {
     add({ key: 'coFull', who: 'engineer', mood: 'worried', pic: 'dots', tone: 'warn', count: 1, text: 'CO is full', detail: 'Add a line card before the next cabinet or splitter.', go: [{ kind: 'openPanel', panel: 'olt' }] });
+  }
+  if (state.internet.slowSince !== null) {
+    const arriving = Math.min(...state.internet.circuits.filter((c) => c.liveDay > state.day).map((c) => c.liveDay - state.day));
+    const help = Number.isFinite(arriving) ? `More arrives in ${plural(arriving, 'day')}.` : 'Order another circuit at the CO.';
+    add({ key: 'internet', who: 'care', mood: 'worried', pic: 'globe', tone: 'danger', count: 1, text: 'Internet is slow', detail: `Your circuits are full at the busiest hour, and customers mind. ${help}`, go: [{ kind: 'openPanel', panel: 'olt' }] });
   }
   if (state.sales.installsPaused && state.finance.cash >= 0) {
     add({ key: 'installs', who: 'accountant', mood: 'worried', pic: 'join', tone: 'warn', count: 1, text: 'No cash for installs', detail: 'New customers are waiting until cash covers their installs.', go: [{ kind: 'openPanel', panel: 'bank' }] });
@@ -201,6 +254,14 @@ export function alertsOf(state: GameState): Alert[] {
 export const NOTICE_ALERT: Partial<Record<Notice['kind'], AlertKey>> = {
   cabinetFull: 'cabinetFull',
   oltFull: 'coFull',
+  internetFull: 'internet',
+  buyoutOffer: 'offer',
   installsPaused: 'installs',
   incumbentPromo: 'cableDeal',
 };
+
+/** The alert that already shows this notice: for a full cabinet in another town, the one about that town. */
+export function standingAlert(notice: Notice, state: GameState): AlertKey | undefined {
+  if (noticeFrom(state, notice) === null) return NOTICE_ALERT[notice.kind];
+  return notice.kind === 'cabinetFull' ? 'elsewhere' : undefined;
+}

@@ -40,6 +40,7 @@ import { Scene } from './render/scene';
 import { toyTown } from './render/theme';
 import type { Theme } from './render/theme';
 import { AlertTray } from './ui/alertTray';
+import { startPush } from './ui/areaCampaigns';
 import { preloadCast } from './ui/cast';
 import { BankPanel } from './ui/bankPanel';
 import {
@@ -56,15 +57,18 @@ import { confirmDialog } from './ui/confirm';
 import { CustomersPanel } from './ui/customersPanel';
 import { graphicsParam, installDebugHook, searchWithoutSeed, showsFirstLaunchStart } from './ui/debugHook';
 import { el } from './ui/dom';
-import { NOTICE_ALERT, newsOf } from './ui/events';
+import { newsOf, noticeWords, standingAlert } from './ui/events';
 import { formatMoney } from './ui/format';
+import { BuyoutSheet } from './ui/buyoutSheet';
 import { GameOverDialog } from './ui/gameOverDialog';
 import { Hud } from './ui/hud';
 import { Guide, guideSeen, showsFirstGuide } from './ui/guide';
 import { IdeasPanel } from './ui/ideasPanel';
 import { MapControls } from './ui/mapControls';
 import { MarketingPanel } from './ui/marketingPanel';
+import type { MarketingFocus } from './ui/marketingPanel';
 import { Menu } from './ui/menu';
+import { TownsPanel } from './ui/townsPanel';
 import { MilestonesPanel } from './ui/milestonesPanel';
 import { Toasts, noticeTone } from './ui/overlays';
 import { NextStepCard } from './ui/nextStep';
@@ -72,6 +76,8 @@ import { ReportPanel, monthClosedMessage, monthClosedTone } from './ui/panel';
 import { PricingPanel } from './ui/pricingPanel';
 import { RateCard } from './ui/rateCard';
 import { JobWatch } from './ui/jobWatch';
+import { LocatedCard, servedStreets } from './ui/locatedCard';
+import { OfficePanel } from './ui/officePanel';
 import { GameSession, describeGame, latestNoticeId, replaceTitle } from './ui/session';
 import { StartScreen } from './ui/startScreen';
 import type { StartChoice } from './ui/startScreen';
@@ -136,11 +142,11 @@ function openGame(): Opening {
       const saved = readSave(key);
       if (saved?.seed === seed) return { state: saved, autosaveKey: key, resumed: true, start: null };
     }
-    return { state: newGame(seed), autosaveKey: SEED_AUTOSAVE_KEY, resumed: false, start: showStart ? { fixedSeed: true } : null };
+    return { state: newGame(seed, { belle: true }), autosaveKey: SEED_AUTOSAVE_KEY, resumed: false, start: showStart ? { fixedSeed: true } : null };
   }
   const saved = readSave(AUTOSAVE_KEY);
   if (saved) return { state: saved, autosaveKey: AUTOSAVE_KEY, resumed: true, start: null };
-  return { state: newGame(randomSeed()), autosaveKey: AUTOSAVE_KEY, resumed: false, start: showStart ? { fixedSeed: false } : null };
+  return { state: newGame(randomSeed(), { belle: true }), autosaveKey: AUTOSAVE_KEY, resumed: false, start: showStart ? { fixedSeed: false } : null };
 }
 
 /** The name of the town a seed generates (the same town at every difficulty). */
@@ -148,9 +154,9 @@ function townOf(seed: number): string {
   return newGame(seed).city.name;
 }
 
-/** The game the start screen's choice makes. */
+/** The game the start screen's choice makes. Belle runs marketing from the first day (Marketing switches her off). */
 function gameFor(choice: StartChoice): GameState {
-  return newGame(choice.seed, { difficulty: choice.difficulty, companyName: choice.companyName });
+  return newGame(choice.seed, { difficulty: choice.difficulty, companyName: choice.companyName, belle: true });
 }
 
 /** The toast that greets a game started from the start screen. */
@@ -202,9 +208,10 @@ async function boot(): Promise<void> {
   const hint = new NextStepCard({ guide: (page) => guide.open(page) });
   // Pricing links to Marketing (openMarketing is set below; the link runs later).
   const pricing = new PricingPanel(session, toasts, { marketing: () => openMarketing() });
-  const marketing = new MarketingPanel(session, toasts);
+  const marketing = new MarketingPanel(session, toasts, { showMe: (action) => showMe(action) });
   const bank = new BankPanel(session, toasts);
-  const milestones = new MilestonesPanel(() => session.state);
+  const buyout = new BuyoutSheet(session, toasts);
+  const milestones = new MilestonesPanel(() => session.state, () => buyout.open());
   const rateCard = new RateCard();
   const gameOver = new GameOverDialog();
   const startScreen = new StartScreen();
@@ -214,7 +221,12 @@ async function boot(): Promise<void> {
     bank: () => bank.open(),
     customers: () => customers.open(),
     marketing: () => marketing.open(),
-    crews: () => watch.watchNext(),
+    office: () => office.open(),
+    towns: () => towns.open(),
+    crews: () => {
+      located.close();
+      watch.watchNext();
+    },
   });
   // The report panel's links: the Customers dashboard, the Bank, and the full books for its month (customers and openBooks are set up below; the links run later).
   const panel = new ReportPanel({
@@ -229,8 +241,14 @@ async function boot(): Promise<void> {
     scene,
     session,
     toasts,
-    watch: (work) => watch.watch(work),
-    stopWatching: () => ideas.close() || watch.stop(),
+    watch: (work) => {
+      located.close();
+      return watch.watch(work);
+    },
+    // The CO opens its window; a cabinet its card, right where it stands.
+    office: (cabinet) => (cabinet === undefined ? office.open() : showCabinet(cabinet)),
+    elsewhere: () => located.close(),
+    stopWatching: () => tray.card.close() || ideas.close() || located.close() || watch.stop(),
   });
   // Getting around the map, and following a crew (mapFocus and fitInsets are set up below; both run later).
   const viewControls = new ViewControls({
@@ -241,7 +259,32 @@ async function boot(): Promise<void> {
   const watch = new JobWatch({ camera, session, workAt: (work) => scene.workAt(work), focus: () => mapFocus() });
   // The faces at the edge of the map: what needs the player, and the engineer's ideas (both run later).
   preloadCast();
-  const tray = new AlertTray({ go: (action) => showMe(action), ideas: () => ideas.toggle() });
+  const tray = new AlertTray({
+    go: (action) => showMe(action),
+    ideas: () => ideas.toggle(),
+    act: (suggestion, { does }) => {
+      if (does.kind === 'ideas') ideas.open();
+      else if (does.kind === 'books') openBooks();
+      else if (does.kind === 'go') showMe(does.action);
+      else if (does.kind === 'push') startPush(session, toasts, does.cabinet);
+      else {
+        for (const command of does.commands) {
+          const result = session.dispatch(command);
+          if (result.ok) continue;
+          toasts.show(`Not done: ${result.reason}`, false, 'say', { who: suggestion.who, mood: 'worried', pic: 'stop', text: 'That did not work' });
+          return;
+        }
+        toasts.show(does.done, true, 'say', { who: suggestion.who, mood: 'delighted', pic: 'check', text: does.done });
+      }
+    },
+    later: ({ key }) => {
+      if (key !== null) session.dispatch({ type: 'snoozeAdvice', key });
+    },
+    opened: () => {
+      ideas.close();
+      located.close();
+    },
+  });
   const ideas = new IdeasPanel(session, toasts, {
     show: (overlay) => {
       controls.plan = overlay;
@@ -250,11 +293,28 @@ async function boot(): Promise<void> {
     onOpen: () => {
       controls.pickTool('inspect');
       controls.reset();
+      located.close();
       watch.stop();
     },
   });
+  // All the electronics in town on one screen, and one cabinet's card on the map.
+  const towns = new TownsPanel(session, toasts, { office: () => office.open() });
+  const office = new OfficePanel(session, toasts, { locate: (cabinet) => showMe({ kind: 'focusCabinet', cabinet }) });
+  const located = new LocatedCard(session, toasts, {
+    show: (overlay) => {
+      controls.plan = overlay;
+    },
+    all: (cabinet) => office.open(cabinet),
+  });
+  /** One cabinet's card, with the streets it serves tinted. */
+  const showCabinet = (cabinet: CabinetId) => {
+    ideas.close();
+    watch.stop();
+    controls.pickTool('inspect');
+    located.open(cabinet);
+  };
   const toolbar = controls.toolbar;
-  root.append(hud.root, toolbar.root, panel.root, tray.root, ideas.root, hint.root, watch.root, viewControls.root, toasts.root, controls.card.root);
+  root.append(hud.root, toolbar.root, panel.root, tray.root, tray.card.root, ideas.root, hint.root, watch.root, located.root, viewControls.root, toasts.root, controls.card.root);
 
   /** A map point (grid units) in CSS client pixels. */
   const worldToClient = (x: number, y: number) => {
@@ -272,13 +332,13 @@ async function boot(): Promise<void> {
     const set = (name: string, px: number) => document.documentElement.style.setProperty(name, `${Math.round(px)}px`);
     set('--hud-bottom', hudBottom);
     set('--tray-bottom', narrow ? hudBottom : Math.max(hudBottom, bottomOf(tray.root)));
-    set('--hint-bottom', Math.max(hudBottom, bottomOf(hint.root), bottomOf(watch.root)));
+    set('--hint-bottom', Math.max(hudBottom, bottomOf(hint.root), bottomOf(watch.root), bottomOf(located.root)));
   };
   hud.update(session);
   publishHudBottom();
   if (typeof ResizeObserver !== 'undefined') {
     const cards = new ResizeObserver(publishHudBottom);
-    for (const card of [hud.root, tray.root, hint.root, watch.root]) cards.observe(card);
+    for (const card of [hud.root, tray.root, hint.root, watch.root, located.root]) cards.observe(card);
   }
   /** What to do next, and the button it needs marked. Not over the start screen's preview of a town. */
   const updateNextStep = () => {
@@ -397,9 +457,14 @@ async function boot(): Promise<void> {
       });
     },
     save: () => {
-      // A bankrupt town would overwrite the save the game-over dialog offers to go back to.
+      // A finished town would overwrite the save the game-over dialog offers to go back to.
       if (session.isOver) {
-        const defaulted = session.state.gameOver?.reason === 'default';
+        const reason = session.state.gameOver?.reason;
+        if (reason === 'sold') {
+          toasts.show('You sold this company, so it was not saved over your last save. Export it to keep it.', 'warn', undefined, { who: 'banker', mood: 'thinking', pic: 'stop', text: 'Sold: not saved' });
+          return;
+        }
+        const defaulted = reason === 'default';
         toasts.show(
           defaulted
             ? 'This company defaulted on its loans, so it was not saved over your last save. Export it to keep it.'
@@ -435,6 +500,7 @@ async function boot(): Promise<void> {
     },
     briefing: () => reopenBriefing(),
     rateCard: () => rateCard.open(),
+    towns: () => towns.open(),
     guide: () => guide.open(),
   });
   hud.root.append(menu.root);
@@ -448,17 +514,21 @@ async function boot(): Promise<void> {
     }
     controls.reset();
     ideas.close();
+    located.close();
     watch.stop();
     pricing.close();
     bank.close();
     customers.close();
     marketing.close();
+    office.close();
+    towns.close();
     milestones.close();
+    buyout.close();
     rateCard.close();
     guide.close();
     briefing.dismiss();
     if (menu.isOpen) menu.close();
-    gameOver.show(over, session.state.company.name, {
+    gameOver.show(over, session.state, {
       loadLastSave: hasSave(SAVE_KEY)
         ? () => {
             const saved = readSave(SAVE_KEY);
@@ -468,7 +538,7 @@ async function boot(): Promise<void> {
         : undefined,
       startNewTown,
       exportGame: () => exportSave(session.state),
-    }, session.state.finance.cash);
+    });
   };
 
   const fitCamera = () => {
@@ -508,13 +578,25 @@ async function boot(): Promise<void> {
       else if (action.panel === 'bank') bank.open();
       else if (action.panel === 'customers') customers.open();
       else if (action.panel === 'marketing') marketing.open();
-      else controls.olt.open(session.state);
+      // The goal is in Milestones once the offer is gone.
+      else if (action.panel === 'buyout') (session.state.buyout.offer ? buyout : milestones).open();
+      else if (action.panel === 'towns') towns.open();
+      else office.open();
       return;
     }
     const point = actionPoint(session.state, action);
     if (!point) {
       toasts.show('That place is no longer on the map.', 'warn', undefined, { pic: 'pin', text: 'No longer there' });
       return;
+    }
+    if (action.kind === 'focusCabinet') {
+      showCabinet(action.cabinet);
+      const streets = servedStreets(session.state, action.cabinet);
+      highlight.show(point.x, point.y);
+      if (streets.length > 0) {
+        frameStreets(streets);
+        return;
+      }
     }
     const still = reducedMotion();
     const focus = mapFocus();
@@ -536,6 +618,8 @@ async function boot(): Promise<void> {
     const y = Math.min(...ys) - pad;
     const target = { x, y, w: Math.max(...xs) + pad - x, h: Math.max(...ys) + pad - y };
     const insets = fitInsets();
+    const about = box(located.root);
+    if (about) insets.top = Math.max(insets.top, about.bottom + 8);
     const card = box(ideas.root);
     // Beside the card on a wide screen, above it on a phone.
     if (card && card.right - card.left > window.innerWidth * 0.6) insets.bottom = Math.max(insets.bottom, window.innerHeight - card.top + 8);
@@ -543,8 +627,8 @@ async function boot(): Promise<void> {
     camera.glideToFit(insets, target, performance.now(), reducedMotion() ? 0 : SHOW_ME_GLIDE_MS, true);
   };
   // Round 4c/4d: the Customers dashboard. Its "Show me" glides the map like an advice's (the game stays as it is).
-  /** The Marketing panel, at an area's campaign when one is given. */
-  const openMarketing = (cabinet?: CabinetId) => marketing.open(cabinet);
+  /** The Marketing panel, at a part of it when one is given. */
+  const openMarketing = (focus?: MarketingFocus) => marketing.open(focus);
   const customers = new CustomersPanel(session, toasts, { showMe: (action) => showMe(action), marketing: openMarketing });
   const briefing = new BriefingSheet({
     preference: briefingPref,
@@ -605,6 +689,11 @@ async function boot(): Promise<void> {
   session.onMonthClosed((report) => {
     // Autosaves the close that ends a game too: reloading shows the game-over dialog again.
     autosave();
+    // An offer to buy the company comes first: the month's briefing is still in the menu.
+    if (session.state.buyout.offer?.day === session.state.day) {
+      buyout.open();
+      return;
+    }
     // A close that ends the game shows the game-over dialog instead (briefingAtClose is null).
     const due = briefingAtClose(session.state, report, briefingPref.current);
     if (due) {
@@ -617,31 +706,45 @@ async function boot(): Promise<void> {
   session.onNotice((notice) => {
     // The game-over dialog says it in full; a toast behind it would only repeat it.
     if (notice.kind === 'gameOver') return;
+    if (notice.kind === 'buyoutOffer' && buyout.isOpen) return;
     // The open briefing lists the close's notices; later ones toast as usual.
     if (briefing.isOpen && !briefing.booksOnly && notice.id <= briefingNotices) return;
     // A face at the edge of the map already says it: its count goes up instead.
-    const standing = NOTICE_ALERT[notice.kind];
+    const standing = standingAlert(notice, session.state);
     if (standing && tray.has(standing)) return;
-    toasts.show(notice.message, noticeTone(notice), undefined, newsOf(notice, session.state));
+    toasts.show(noticeWords(notice, session.state), noticeTone(notice), undefined, newsOf(notice, session.state));
   });
-  session.onGameOver(showGameOver);
-  session.onReplaced(() => {
-    // The replace already paused the game: close the briefing without resuming.
-    briefing.dismiss();
+  session.onGameOver(() => {
+    // A sale comes between month closes: keep it too.
+    autosave();
+    showGameOver();
+  });
+  /** Show the city of the game in play, with everything about the last one put away. */
+  const showCity = () => {
     guide.close();
     highlight.clear();
     controls.reset();
     ideas.close();
+    located.close();
     watch.stop();
     pricing.close();
     bank.close();
     customers.close();
     marketing.close();
+    office.close();
+    towns.close();
     milestones.close();
+    buyout.close();
     scene.sync(session.state);
     fitCamera();
+  };
+  session.onReplaced(() => {
+    // The replace already paused the game: close the briefing without resuming.
+    briefing.dismiss();
+    showCity();
     showGameOver();
   });
+  session.onTownChanged(showCity);
 
   controls.attachInput(menu);
 
@@ -732,6 +835,10 @@ async function boot(): Promise<void> {
     bank.update(session);
     customers.update(session);
     marketing.update(session);
+    office.update(session);
+    towns.update(session);
+    if (controls.tool !== 'inspect') located.close();
+    located.update();
     tray.update(session);
     updateNextStep();
     ideas.update();

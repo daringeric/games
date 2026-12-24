@@ -1,17 +1,23 @@
-// Game over: the company ran out of cash, or defaulted on its loans. The save
+// The end of the game: the company ran out of cash or defaulted on its loans,
+// or the player sold it, which wins. The save
 // is finished (the sim rejects every command and the day is frozen); offer a
 // way on: load the last manual save, start a new town, or export this one.
 // A face and the figures say how it ended; the whole story is behind the "?".
 //
 // Owner: ui-economy workstream.
 
-import type { GameOver, GameOverReason } from '../sim/types';
+import { BUYER_NAME, townHomes } from '../sim/buyout';
+import { MILESTONES } from '../sim/milestones';
+import { sumTowns } from '../sim/region';
+import { subscriberUnits } from '../sim/sales';
+import type { GameOver, GameOverReason, GameState } from '../sim/types';
 import { dateOf } from '../sim/calendar';
+import { saleSum, saleSumEl } from './buyoutSheet';
 import { faceEl } from './cast';
 import { explain, openSheet } from './confirm';
 import type { Sheet } from './confirm';
 import { el } from './dom';
-import { formatMoney, plural } from './format';
+import { formatMoney, formatNumber, formatPercent, plural } from './format';
 import { factEl } from './glance';
 import type { Fact } from './glance';
 
@@ -24,6 +30,7 @@ export interface GameOverActions {
 
 /** The dialog's subtitle: how the company ended (round 4b: by its name, GameState.company.name). */
 export function gameOverSubtitle(reason: GameOverReason, companyName: string): string {
+  if (reason === 'sold') return `${BUYER_NAME} is taking over ${companyName}.`;
   return reason === 'default' ? `${companyName} has defaulted on its loans.` : `${companyName} has gone bankrupt.`;
 }
 
@@ -37,6 +44,27 @@ export function gameOverFacts(over: GameOver, cash?: number): Fact[] {
   return facts;
 }
 
+/** The company you built, on the day you sold it. */
+export function soldFacts(state: GameState): Fact[] {
+  const day = state.gameOver?.day ?? state.day;
+  const lit = sumTowns(state, (s) => townHomes(s).lit);
+  const share = lit / Math.max(1, sumTowns(state, (s) => townHomes(s).total));
+  const customers = sumTowns(state, subscriberUnits);
+  const last = state.finance.reports.at(-1);
+  const rated = last?.customers ? last.customers.happy + last.customers.okay + last.customers.unhappy : 0;
+  const years = Math.floor((dateOf(day).year - dateOf(0).year) + (dateOf(day).month - dateOf(0).month) / 12);
+  return [
+    { pic: 'calendar', value: years > 0 ? plural(years, 'year') : 'Under a year', cap: 'in business', label: 'in business' },
+    { pic: 'house', value: formatNumber(lit), cap: 'homes lit', label: `homes lit, ${formatPercent(share)} of ${state.towns.length > 0 ? 'your towns' : 'the town'}` },
+    { pic: 'people', value: formatNumber(customers), cap: 'customers', label: 'customers' },
+    { pic: 'coin', value: formatMoney(last?.totals.revenue ?? 0), cap: 'a month', label: 'of revenue in the last month' },
+    ...(last?.customers && rated > 0 ? [{ pic: 'happy', value: formatPercent(last.customers.happy / rated), cap: 'happy customers', label: 'of customers are happy' } as const] : []),
+    { pic: 'trophy', value: `${state.milestones.length}/${MILESTONES.length}`, cap: 'milestones', label: 'milestones earned' },
+  ];
+}
+
+const TEAM = ['crew', 'accountant', 'engineer', 'banker', 'care'] as const;
+
 export class GameOverDialog {
   private sheet: Sheet | null = null;
 
@@ -49,12 +77,13 @@ export class GameOverDialog {
   }
 
   /** Show (or refresh) the dialog for this ending. */
-  show(over: GameOver, companyName: string, actions: GameOverActions, cash?: number): void {
+  show(over: GameOver, state: GameState, actions: GameOverActions): void {
     this.close();
+    const { sale } = over;
     const sheet = openSheet({
-      title: 'Game over',
-      subtitle: gameOverSubtitle(over.reason, companyName),
-      className: 'game-over',
+      title: sale ? 'You sold the company!' : 'Game over',
+      subtitle: gameOverSubtitle(over.reason, state.company.name),
+      className: sale ? 'game-over is-sold' : 'game-over',
       // Esc and the close button leave the frozen town on screen; the menu still offers load, new and export.
       backdropCloses: false,
       onClose: () => {
@@ -62,19 +91,13 @@ export class GameOverDialog {
       },
     });
     this.sheet = sheet;
-    const about = explain('the end', [
-      el('p', { text: over.message }),
-      el('p', { text: 'This town is finished: the clock has stopped and nothing more can be built.' }),
-    ]);
-    sheet.body.append(
-      el('div', { class: 'game-over-scene' }, [
-        // The banker calls the loans; the accountant runs out of cash.
-        faceEl(over.reason === 'default' ? 'banker' : 'accountant', 'alarmed', 'face-big'),
-        el('div', { class: 'facts' }, gameOverFacts(over, cash).map(factEl)),
-        about.button,
-      ]),
-      about.block,
-    );
+    if (sale) {
+      sheet.body.append(
+        el('div', { class: 'sold-team' }, TEAM.map((who) => faceEl(who, 'delighted', 'face-big'))),
+        saleSumEl(saleSum(sale)),
+        el('div', { class: 'sold-facts' }, soldFacts(state).map(factEl)),
+      );
+    } else this.explainEnd(sheet, over, state.finance.cash);
     const button = (label: string, cls: string, run: () => void) =>
       el('button', { class: `btn ${cls}`, text: label, attrs: { type: 'button' }, on: { click: run } });
     const exportButton = button('Export', 'sheet-secondary', () => actions.exportGame());
@@ -88,5 +111,22 @@ export class GameOverDialog {
     sheet.actions.append(...buttons);
     // Start on the harmless close button: a Space meant for the clock must not start a new town.
     sheet.dialog.querySelector<HTMLButtonElement>('.sheet-close')?.focus();
+  }
+
+  /** Bankrupt or defaulted: who says so, the figures, and the story behind the "?". */
+  private explainEnd(sheet: Sheet, over: GameOver, cash: number): void {
+    const about = explain('the end', [
+      el('p', { text: over.message }),
+      el('p', { text: 'This town is finished: the clock has stopped and nothing more can be built.' }),
+    ]);
+    sheet.body.append(
+      el('div', { class: 'game-over-scene' }, [
+        // The banker calls the loans; the accountant runs out of cash.
+        faceEl(over.reason === 'default' ? 'banker' : 'accountant', 'alarmed', 'face-big'),
+        el('div', { class: 'facts' }, gameOverFacts(over, cash).map(factEl)),
+        about.button,
+      ]),
+      about.block,
+    );
   }
 }

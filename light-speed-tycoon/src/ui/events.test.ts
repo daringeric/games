@@ -12,7 +12,7 @@ const KINDS: Record<NoticeKind, true> = {
   cabinetFull: true, serviceLost: true, oltFull: true, insolvencyWarning: true, installsPaused: true, installsResumed: true, rulesUpdated: true,
   paymentDue: true, paymentMissed: true, covenantWarning: true, covenantPenalty: true, creditFrozen: true, covenantCured: true, loanPaidOff: true,
   debtSwept: true, accelerationWarning: true, loansCalled: true, tierRetired: true, priceStep: true, incumbentPromo: true, incumbentPromoEnded: true,
-  storm: true, digIn: true, serviceRestored: true, gameOver: true, milestone: true,
+  storm: true, digIn: true, internetFull: true, circuitLive: true, buyoutOffer: true, buyoutLapsed: true, buyersUp: true, buyersDown: true, serviceRestored: true, gameOver: true, milestone: true,
 };
 
 const words = (text: string) => text.split(/\s+/).filter(Boolean).length;

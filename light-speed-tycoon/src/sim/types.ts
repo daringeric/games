@@ -393,6 +393,7 @@ export type LedgerCategory =
   | 'install' // drops, ONTs, installs, MDU building routers (connect capex)
   | 'refund' // money back for cancelled orders (positive), or a 0 memo for no-refund removals
   | 'poleRent'
+  | 'internet' // circuits to the exchange: setup fees and rent (operating cost, negative)
   | 'revenue' // subscriber billing at month close (positive)
   | 'overhead' // fixed monthly overhead plus per-subscriber support cost
   | 'payroll'
@@ -409,6 +410,8 @@ export interface LedgerEntry {
   /** Signed whole dollars: negative = money out, positive = money in. */
   amount: number;
   memo: string;
+  /** The town it was for, once the company runs several (absent: the company's own, or the only town). */
+  town?: number;
 }
 
 /**
@@ -443,6 +446,18 @@ export interface MonthlyStats {
   ponPorts: number;
   /** Cabinets turning signups away at month end (Sales.fullCabinets.length). */
   fullCabinets: number;
+}
+
+/** One town's share of a month, in a company that runs several. */
+export interface TownMonth {
+  town: number;
+  passings: number;
+  subscribers: number;
+  /** Signups, and cancellations with those whose service went away. */
+  joined: number;
+  left: number;
+  /** Its operating cash flow: bills less its own running costs (not the office, circuits, loans or building). */
+  flow: number;
 }
 
 export interface MonthlyReport {
@@ -482,6 +497,8 @@ export interface MonthlyReport {
    * round-4cd close writes (customers.closeCustomersMonth).
    */
   customers?: CustomerStats;
+  /** With several towns: each one's share, ascending town. Every other figure is the whole company's. */
+  towns?: TownMonth[];
 }
 
 /**
@@ -1074,8 +1091,14 @@ export type NoticeKind =
   | 'incumbentPromoEnded' // round 4: an incumbent promo ended (Notice.cabinet set)
   | 'storm' // round 4: a storm hit and damaged spans (outages, repair cost)
   | 'digIn' // round 4: an excavator cut an underground span
+  | 'internetFull' // the busiest hour uses more than the circuits carry: slow evenings
+  | 'circuitLive' // a circuit on order went live
+  | 'buyoutOffer' // a buyer offers to buy the company
+  | 'buyoutLapsed' // an offer nobody answered ran out
+  | 'buyersUp' // buyers have started paying more for companies like yours
+  | 'buyersDown' // ... or less
   | 'serviceRestored' // round 4: repairs finished and interrupted streets have service again
-  | 'gameOver' // insolvency or default ended the game
+  | 'gameOver' // insolvency, default or a sale ended the game
   | 'milestone';
 
 /**
@@ -1095,22 +1118,62 @@ export interface Notice {
   cabinet: CabinetId | null;
   /** The milestone achieved (milestone), else null. */
   milestone: MilestoneId | null;
+  /** The town it happened in, once the company runs several (absent: the whole company, or the only town). */
+  town?: number;
 }
 
 /**
  * Why the game ended: 'insolvent' - INSOLVENCY_GRACE_MONTHS month closes in a
  * row ended with cash < 0 (finance.checkInsolvency); 'default' - a close could
  * not pay its debt service while the credit line was already frozen
- * (debt.reviewDebt).
+ * (debt.reviewDebt); 'sold' - the player sold the company, which wins the
+ * game (buyout.acceptBuyout).
  */
-export type GameOverReason = 'insolvent' | 'default';
+export type GameOverReason = 'insolvent' | 'default' | 'sold';
 
 export interface GameOver {
-  /** Day the game ended (a month-close day). */
+  /** Day the game ended (a month-close day, but for a sale). */
   day: number;
   reason: GameOverReason;
   /** Player-facing explanation. */
   message: string;
+  /** Only on a sale: the price, what paid off the loans, the cash kept, and price + cash - debt. */
+  sale?: { price: number; debt: number; cash: number; takeHome: number };
+}
+
+/** An offer to buy the company. */
+export interface BuyoutOffer {
+  /** The day it was made. */
+  day: number;
+  /** The last day it can be taken. */
+  untilDay: number;
+  /** Whole dollars. */
+  price: number;
+  /** The year's earnings it is worked out on, and how many years of them it pays (to a tenth). */
+  earnings: number;
+  years: number;
+}
+
+/** How keen buyers are: 'hot' pays the most, 'cold' the least. */
+export type BuyoutMood = 'hot' | 'steady' | 'cold';
+
+/** The market for companies like yours. It moves on its own; nothing the player does changes it. */
+export interface BuyoutMarket {
+  mood: BuyoutMood;
+  /** What buyers pay today, in tenths of a year's earnings: 104 = 10.4 years. */
+  tenths: number;
+  /** Month closes until the mood changes. */
+  closesLeft: number;
+}
+
+/** Selling the company (buyout.ts). */
+export interface BuyoutState {
+  offer: BuyoutOffer | null;
+  /** Offers turned down so far. */
+  declined: number;
+  /** No new offer before this day. */
+  nextDay: number;
+  market: BuyoutMarket;
 }
 
 // ---------------------------------------------------------------------------
@@ -1126,6 +1189,8 @@ export interface RngStreams {
   weather: number;
   /** Marketing mix: uint32 state for the channels' monthly results, the town taste's drift and campaign results (marketing.ts, customers.runCampaign), deriveSeed(seed, 'marketing'). */
   marketing: number;
+  /** uint32 state for what buyers pay (buyout.stepMarket), deriveSeed(seed, 'market'). */
+  market: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -1133,7 +1198,7 @@ export interface RngStreams {
 // ---------------------------------------------------------------------------
 
 /** The kinds of marketing money can go to (balance.MARKETING_CHANNELS, in this order everywhere). */
-export type ChannelId = 'hangers' | 'doorTeam' | 'mail' | 'social' | 'radio' | 'events';
+export type ChannelId = 'hangers' | 'mail' | 'social' | 'radio' | 'events';
 
 /** How a month of a channel (or a neighborhood campaign) turned out, worst first. */
 export type MarketingOutcome = 'flop' | 'weak' | 'solid' | 'hit';
@@ -1164,7 +1229,46 @@ export interface MarketingMonthRecord {
   month: number;
   /** Channels that got money, in channel order (none: no marketing that month). */
   channels: MarketingChannelMonth[];
+  /** The area pushes bought in it. */
+  pushes: PushTotals;
 }
+
+/** Area pushes (customers.runCampaign) bought in a month. */
+export interface PushTotals {
+  /** What they cost, whole dollars. */
+  spend: number;
+  /** Customers they should bring in all, x 1000: what they were quoted, times how they turned out. */
+  signupsMilli: number;
+}
+
+/** Who starts area pushes: nobody, the player when Belle suggests one, or Belle. */
+export type PushMode = 'off' | 'ask' | 'auto';
+
+/** What the player has told Belle, who looks after marketing (autoMarketing.ts). */
+export interface MarketingOrders {
+  /** She decides how much of the budget to spend each month, and on what. Off: the mix stays as the player set it. */
+  runs: boolean;
+  /** The most to spend a month, whole dollars. While `runs` is off, what is spent. */
+  budget: number;
+  pushes: PushMode;
+  /** What pushes she started herself cost beyond the budget of their month: later months' budgets pay it off first. */
+  ahead: number;
+}
+
+/** Why Belle set the month's spending where it is. */
+export type SpendReason =
+  | 'pays' // more would cost more than the customers it brings
+  | 'few' // the same, with few homes left to win
+  | 'full' // all of the budget pays for itself
+  | 'cash' // cash is short
+  | 'dark' // nothing is lit, so there is nobody to tell
+  | 'push'; // the budget is paying for an area push
+
+/** Something Belle did (MarketingState.log). */
+export type MarketingDeed =
+  | { kind: 'spend'; day: number; from: number; to: number; why: SpendReason }
+  | { kind: 'shift'; day: number; from: ChannelId; to: ChannelId; amount: number }
+  | { kind: 'push'; day: number; node: NodeId; cost: number; signupsMilli: number; outcome: MarketingOutcome };
 
 /** The open month's marketing figures. */
 export interface MarketingMonth {
@@ -1174,6 +1278,8 @@ export interface MarketingMonth {
   signupsMilli: Record<ChannelId, number>;
   /** Hidden until the close: this month's result per channel, rolled on its first daily step (null before). */
   outcomes: Record<ChannelId, MarketingOutcome> | null;
+  /** Area pushes bought so far this month. */
+  pushes: PushTotals;
 }
 
 /** Marketing's saved state (GameState.marketing; marketing.newMarketing for a new game). */
@@ -1193,6 +1299,9 @@ export interface MarketingState {
   month: MarketingMonth;
   /** The newest MARKETING_HISTORY_MONTHS closed months, oldest first. */
   history: MarketingMonthRecord[];
+  orders: MarketingOrders;
+  /** What Belle did lately, oldest first, at most BELLE_LOG_MAX. */
+  log: MarketingDeed[];
 }
 
 /**
@@ -1355,6 +1464,42 @@ export interface CustomersState {
   month: CustomersMonth;
 }
 
+/** The sizes of circuit for rent (balance.INTERNET_OFFERS). */
+export type CircuitOfferId = 'gig1' | 'gig10' | 'gig100';
+
+/** One rented circuit between the CO and the exchange, live or on order. */
+export interface Circuit {
+  /** From GameState.nextId. */
+  id: number;
+  offer: CircuitOfferId;
+  /** The day it carries traffic and rent starts. */
+  liveDay: number;
+}
+
+/** The town's way out to the internet (internet.ts). */
+export interface InternetState {
+  /** Rented circuits, oldest order first (the one that comes with the CO is not listed). */
+  circuits: Circuit[];
+  /** How fed up customers are with slow evenings, 0..internet.STRAIN_MAX. */
+  strain: number;
+  /** The day use went over what the circuits carry, while it is. */
+  slowSince: number | null;
+  /** The open month: rent x days so far (posted at the close over the month's days). */
+  month: { rentDollarDays: number };
+}
+
+/** A town the company runs that is not in view (region.ts): what GameState holds for the one that is. */
+export interface ParkedTown {
+  id: number;
+  rng: Omit<RngStreams, 'market'>;
+  city: City;
+  network: Network;
+  sales: Sales;
+  customers: CustomersState;
+  marketing: MarketingState;
+  weather: Weather;
+}
+
 export interface GameState {
   schemaVersion: 4;
   seed: number;
@@ -1374,8 +1519,16 @@ export interface GameState {
   customers: CustomersState;
   /** The marketing mix, its results and the town's hidden taste (marketing.newMarketing(seed) for a new game). */
   marketing: MarketingState;
+  /** The circuits to the exchange and how slow evenings have been (internet.newInternet() for a new game). */
+  internet: InternetState;
+  /** The offer to buy the company, if there is one (buyout.newBuyout() for a new game). */
+  buyout: BuyoutState;
   /** Round 4: storms and the month's outage totals (weather.newWeather() for a new game). */
   weather: Weather;
+  /** The town in view: city, network, sales, customers, marketing and weather are its own (0: where the company started). */
+  town: number;
+  /** The company's other towns, ascending id. They keep running (region.ts). */
+  towns: ParkedTown[];
   /** Round 4b: snoozed and recently shown suggestions (advisor.newAdvisorState() for a new game). */
   advisor: AdvisorState;
   /** Achieved milestones, in the order achieved; each id at most once. */
@@ -1413,6 +1566,18 @@ export type Command =
   | { type: 'removeCabinet'; cabinet: CabinetId }
   /** Buy one OLT line card at the CO (+OLT_PORTS_PER_CARD PON ports). */
   | { type: 'addOltCard' }
+  /** Order a circuit from the CO to the exchange: its setup fee now, rent from the day it is live. */
+  | { type: 'orderCircuit'; offer: CircuitOfferId }
+  /** Give up a rented circuit, live or on order: gone at once, no money back. */
+  | { type: 'cancelCircuit'; circuit: number }
+  /** Sell the company for the open offer: the game ends, won. */
+  | { type: 'acceptBuyout' }
+  /** Turn the open offer down and play on. Free. */
+  | { type: 'declineBuyout' }
+  /** Open a central office in a neighboring town (towns.quoteTown), and go there. */
+  | { type: 'openTown'; town: number }
+  /** Put another of the company's towns in view. Free. */
+  | { type: 'viewTown'; town: number }
   /**
    * Replace every tier's price and offered flag (each TierId exactly once) and
    * the SMB multiplier. Free. Round 4: a price rise reaches today's
@@ -1426,10 +1591,12 @@ export type Command =
   | { type: 'setPromo'; promo: IntroPromo | null }
   /** Round 4: rebuild a live aerial span underground (permit, then construction; the aerial cable serves until it is live). Cost = quoteConvert(...).cost. */
   | { type: 'convertSpan'; span: SpanId }
-  /** Set the monthly marketing budget (whole dollars), keeping the mix's proportions (the default mix from $0). Free; spend accrues daily. */
+  /** Set the monthly marketing budget (whole dollars). Belle plans within it while she runs marketing; else the mix keeps its proportions (the default mix from $0). Free; spend accrues daily. */
   | { type: 'setMarketing'; perMonth: number }
-  /** Set each channel's whole dollars a month (every channel given); the budget becomes their sum. Free. See marketing.setMarketingMix. */
+  /** Set each channel's whole dollars a month (every channel given); the budget becomes their sum, and Belle stops running it. Free. See marketing.setMarketingMix. */
   | { type: 'setMarketingMix'; mix: MarketingMix }
+  /** Tell Belle whether to run marketing, and who starts area pushes. Free. See autoMarketing.setOrders. */
+  | { type: 'setMarketingOrders'; runs?: boolean; pushes?: PushMode }
   /** Draw whole dollars (>= 1, <= available) from the credit line. Cost = -amount (cash in). */
   | { type: 'drawCredit'; amount: number }
   /** Repay whole dollars (>= 1, <= balance, <= cash) of the credit line. Cost = amount. */
@@ -2162,6 +2329,7 @@ export type AdviceId =
   | 'frozenSweep' // frozen: the sweep and the countdown to acceleration, and what lifts the freeze
   | 'cashRunway' // runway short or installs paused: credit line / slow builds
   | 'addSplitter' // a cabinet is full (or nearly): add a splitter there
+  | 'orderCircuit' // the circuits to the exchange are full, or will be before another could be live
   | 'addOltCard' // OLT PON ports nearly or all used: buy a line card
   | 'outages' // spans are out after a storm: what it is costing
   | 'stormUnderground' // aerial spans hit repeatedly: convert or build underground there
@@ -2172,13 +2340,14 @@ export type AdviceId =
   | 'support' // round 4c/4d: outages or unhappiness drive cancellations: Great support pays (or Basic costs customers)
   | 'growCustomers' // round 4c/4d: lit areas under-signed: the cheapest way to more customers (marketing, a campaign, referral credits or a new street)
   | 'redCpp' // red-CPP builds are raising the rate on new debt
+  | 'openTown' // the town in view is mostly lit and the company can pay for another
   | 'firstBuild' // round 4c/4d: nothing lit yet: a concrete first build sized to the cash
   | 'expand'; // idle cash or safe borrowing room with green-CPP corners nearby: build there
 
 export type AdviceSeverity = 'urgent' | 'important' | 'tip';
 
 /** A panel the UI can open for an advice ('customers': the Customers dashboard; 'marketing': the channel mix). */
-export type AdvicePanel = 'pricing' | 'bank' | 'olt' | 'customers' | 'marketing';
+export type AdvicePanel = 'pricing' | 'bank' | 'olt' | 'customers' | 'marketing' | 'buyout' | 'towns';
 
 /** What "Show me" does: move the camera to a place (and highlight it), or open a panel. */
 export type AdviceAction =
@@ -2232,7 +2401,7 @@ export interface Advice {
   /** Round 4c/4d: what following it costs now, whole dollars (null: no cost, or not a purchase). */
   cost: number | null;
   action: AdviceAction;
-  /** Button label: "Show me" for a place, "Open Pricing" / "Open Bank" / "Open OLT" / "Open Customers" for a panel. */
+  /** Button label: "Show me" for a place, "Open Pricing" / "Open Bank" / "Open the CO" / "Open Customers" for a panel. */
   actionLabel: string;
 }
 
@@ -2280,6 +2449,8 @@ export interface Briefing {
   changes: BriefingChange[];
   /** The period's notices still in the log (ids after the previous report's ops.lastNoticeId), oldest first. */
   notices: Notice[];
+  /** Names of the towns those are about, by id; absent while there is one town. */
+  townNames?: Readonly<Record<number, string>>;
   /** The period's ledger totals by category (revenue first, then costs), summed over its months. */
   breakdown: { category: LedgerCategory; amount: number }[];
   forward: {
@@ -2355,6 +2526,7 @@ export type MoneyLineKey =
   | 'overhead'
   | 'payroll'
   | 'poleRent'
+  | 'internet'
   | 'marketing'
   | 'campaigns'
   | 'referrals'
@@ -2503,8 +2675,9 @@ export type HappinessBucket = 'happy' | 'okay' | 'unhappy';
  *   goodDeal      - pays less than the market's price for the tier;
  *   priceStep     - its price stepped up recently;
  *   installWait   - waited to be connected.
+ *   slowInternet  - the circuits to the exchange are full: slow evenings (internet.slowInternetScore).
  */
-export type HappinessReason = 'support' | 'outages' | 'priceVsCable' | 'priceVsMarket' | 'goodDeal' | 'priceStep' | 'installWait';
+export type HappinessReason = 'support' | 'outages' | 'slowInternet' | 'priceVsCable' | 'priceVsMarket' | 'goodDeal' | 'priceStep' | 'installWait';
 
 export interface HappinessFactor {
   reason: HappinessReason;
@@ -2547,7 +2720,7 @@ export interface HappinessReport {
   areas: { cabinet: CabinetId; happy: number; okay: number; unhappy: number }[];
 }
 
-/** Round 4c/4d: one row of the dashboard's Areas list (customers.customerAreas). */
+/** Round 4c/4d: one row of Marketing's Areas list (customers.customerAreas). */
 export interface CustomerArea {
   cabinet: CabinetId;
   /** The cabinet's corner. */

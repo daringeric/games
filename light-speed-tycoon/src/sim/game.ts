@@ -1,7 +1,9 @@
 // Game lifecycle: new game, command dispatch and the daily tick.
 
+import { handToBelle, setBudget, setOrders, stepBelle, takeOverMix } from './autoMarketing';
 import { DEFAULT_DIFFICULTY, OLT_START_CARDS, OLT_START_PON_PORTS } from './balance';
 import { newAdvisorState, noteAdviceShown, snoozeAdvice } from './advisor';
+import { acceptBuyout, declineBuyout, newBuyout, stepMarket } from './buyout';
 import { isFirstOfMonth } from './calendar';
 import { generateCity } from './citygen';
 import type { CityGenOptions } from './citygen';
@@ -10,7 +12,8 @@ import { newCustomers, runCampaign, setReferrals, setSupport, stepCustomers } fr
 import { drawCredit, endDebtDay, newDebt, prepayLoan, repayCredit, takeTermLoan } from './debt';
 import { closeMonth } from './finance';
 import { answerIncumbent, setIntroPromo } from './incumbent';
-import { newMarketing, setMarketingMix, stepMarketing } from './marketing';
+import { cancelCircuit, newInternet, orderCircuit, stepInternet } from './internet';
+import { newMarketing, stepMarketing } from './marketing';
 import {
   addOltCard,
   addSplitter,
@@ -22,9 +25,11 @@ import {
   removeCabinet,
   removeSpan,
 } from './network';
+import { HOME_TOWN, mapTowns } from './region';
 import { deriveSeed, withRng } from './rng';
-import { accrueDay, newSales, setMarketing, setPricing, stepSales } from './sales';
-import type { CableMethod, City, Command, CommandResult, DifficultyId, GameState, IntroPromo, MarketingMix, SupportLevel, TermYears, TierSetting } from './types';
+import { accrueDay, newSales, setPricing, stepSales } from './sales';
+import type { CableMethod, CircuitOfferId, City, Command, CommandResult, DifficultyId, GameState, IntroPromo, MarketingMix, SupportLevel, TermYears, TierSetting } from './types';
+import { openTown, viewTown } from './towns';
 import { newWeather, stepWeather } from './weather';
 
 export interface NewGameOptions {
@@ -38,6 +43,12 @@ export interface NewGameOptions {
    * applies); omitted: company.defaultCompanyName(the town's name).
    */
   companyName?: string;
+  /**
+   * Belle runs marketing from day 0, within the default budget (what the
+   * start screen's games do). Omitted: the budget is spent on the default mix
+   * until a command says otherwise (tests and balance bots drive it).
+   */
+  belle?: boolean;
 }
 
 /**
@@ -74,12 +85,15 @@ export function newGame(seed: number, opts: NewGameOptions = {}): GameState {
     if (chosen === null) throw new RangeError(`newGame: company name must be 1-32 characters, got ${JSON.stringify(opts.companyName)}`);
     name = chosen;
   }
+  const sales = newSales();
+  const marketing = newMarketing(base);
+  if (opts.belle) handToBelle(sales, marketing);
   return {
     schemaVersion: 4,
     seed: base,
     company: { name, difficulty },
     day: 0,
-    rng: { events: deriveSeed(base, 'events'), sales: deriveSeed(base, 'sales'), weather: deriveSeed(base, 'weather'), marketing: deriveSeed(base, 'marketing') },
+    rng: { events: deriveSeed(base, 'events'), sales: deriveSeed(base, 'sales'), weather: deriveSeed(base, 'weather'), marketing: deriveSeed(base, 'marketing'), market: deriveSeed(base, 'market') },
     nextId: 1,
     city,
     network: {
@@ -91,10 +105,14 @@ export function newGame(seed: number, opts: NewGameOptions = {}): GameState {
     },
     finance: { cash: difficultyLevel(difficulty).startCash, monthToDate: [], reports: [], capex: { osp: 0, connect: 0, co: 0 }, negativeMonths: 0 },
     debt: newDebt(),
-    sales: newSales(),
+    sales,
     customers: newCustomers(),
-    marketing: newMarketing(base),
+    marketing,
+    internet: newInternet(),
+    buyout: newBuyout(),
     weather: newWeather(),
+    town: HOME_TOWN,
+    towns: [],
     advisor: newAdvisorState(),
     milestones: [],
     notices: [],
@@ -134,8 +152,9 @@ function reject(reason: string): CommandResult {
  * customers.runCampaign, setSupport { level: string } to
  * customers.setSupport, setReferrals { on: boolean } to
  * customers.setReferrals (each checks values: an existing live cabinet, a
- * known level, cash). setMarketingMix { mix } goes to
- * marketing.setMarketingMix, which checks all of it.
+ * known level, cash). setMarketing { perMonth }, setMarketingMix { mix } and
+ * setMarketingOrders { runs?, pushes? } go to autoMarketing, which checks all
+ * of it.
  */
 export function applyCommand(state: GameState, cmd: Command): CommandResult {
   // Commands also come from replays, scripts and the console, so check field
@@ -170,6 +189,23 @@ export function applyCommand(state: GameState, cmd: Command): CommandResult {
       return removeCabinet(state, fields.cabinet);
     case 'addOltCard':
       return addOltCard(state);
+    case 'orderCircuit':
+      if (typeof fields.offer !== 'string') return reject('orderCircuit needs a circuit offer');
+      // An unknown offer is rejected by orderCircuit naming the ones there are.
+      return orderCircuit(state, fields.offer as CircuitOfferId);
+    case 'cancelCircuit':
+      if (typeof fields.circuit !== 'number') return reject('cancelCircuit needs a circuit id');
+      return cancelCircuit(state, fields.circuit);
+    case 'acceptBuyout':
+      return acceptBuyout(state);
+    case 'declineBuyout':
+      return declineBuyout(state);
+    case 'openTown':
+      if (typeof fields.town !== 'number') return reject('openTown needs a town');
+      return openTown(state, fields.town);
+    case 'viewTown':
+      if (typeof fields.town !== 'number') return reject('viewTown needs a town');
+      return viewTown(state, fields.town);
     case 'setPricing': {
       const { tiers, smbMultiplier, grandfatherMonths } = fields;
       if (!Array.isArray(tiers) || !tiers.every(isTierSettingShape)) {
@@ -195,9 +231,11 @@ export function applyCommand(state: GameState, cmd: Command): CommandResult {
     }
     case 'setMarketing':
       if (typeof fields.perMonth !== 'number') return reject('setMarketing needs a monthly budget');
-      return setMarketing(state, fields.perMonth);
+      return setBudget(state, fields.perMonth);
     case 'setMarketingMix':
-      return setMarketingMix(state, fields.mix as MarketingMix);
+      return takeOverMix(state, fields.mix as MarketingMix);
+    case 'setMarketingOrders':
+      return setOrders(state, fields.runs, fields.pushes);
     case 'drawCredit':
       if (typeof fields.amount !== 'number') return reject('drawCredit needs an amount in dollars');
       return drawCredit(state, fields.amount);
@@ -276,6 +314,8 @@ function describeType(type: unknown): string {
  *     storms, dig-ins and the month's outage accruals. It sees today's
  *     network progress (a span that went live today can be hit), and the
  *     sales step sees its outages the same day (no signups on a cut-off street)
+ *   internet.stepInternet: circuits arriving, the day's rent, slow evenings
+ *   autoMarketing.stepBelle: her plan for the month, and area pushes
  *   marketing.stepMarketing for the new day (marketing stream on the month's
  *     first): the month's result per channel, wear and brand
  *   customers.stepCustomers for the new day (round 4c/4d, no rng): the lit
@@ -289,18 +329,25 @@ function describeType(type: unknown): string {
 export function tick(state: GameState): void {
   if (state.gameOver) return;
   endDebtDay(state);
-  if (state.day === 0) accrueDay(state);
+  if (state.day === 0) mapTowns(state, () => accrueDay(state));
   const closing = isFirstOfMonth(state.day + 1);
   // Parcels appear by day, so take passings before the day moves on.
-  const passings = closing ? getService(state).passings : 0;
+  const passings = new Map(closing ? mapTowns(state, (town) => [town, getService(state).passings] as const) : []);
   state.day += 1;
-  if (closing) withRng(state, 'sales', (rng) => closeMonth(state, passings, rng));
+  if (closing) withRng(state, 'market', (rng) => stepMarket(state, rng));
+  if (closing) withRng(state, 'sales', (rng) => closeMonth(state, passings.get(state.town) ?? 0, rng, passings));
   if (state.gameOver) return;
-  advanceNetwork(state);
-  withRng(state, 'weather', (rng) => stepWeather(state, rng));
-  stepMarketing(state);
-  stepCustomers(state);
-  withRng(state, 'sales', (rng) => stepSales(state, rng));
+  mapTowns(state, () => {
+    advanceNetwork(state);
+    withRng(state, 'weather', (rng) => stepWeather(state, rng));
+  });
+  stepInternet(state);
+  mapTowns(state, () => {
+    stepBelle(state);
+    stepMarketing(state);
+    stepCustomers(state);
+    withRng(state, 'sales', (rng) => stepSales(state, rng));
+  });
 }
 
 /** Run `days` ticks (fewer days pass if the game ends on the way: tick() is then a no-op). */

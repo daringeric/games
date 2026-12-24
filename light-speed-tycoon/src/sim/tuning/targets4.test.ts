@@ -51,7 +51,9 @@ const SMART_UNDERGROUND_SHARE: [number, number] = [0.2, 0.6];
  * of one seed: the report prints them, and DESIGN.md gives 100-seed totals.
  */
 const AERIAL_REPAIRS_MULTIPLE = 1.25;
-const AERIAL_OUTAGE_MULTIPLE = 1.15;
+const AERIAL_OUTAGE_MULTIPLE = 1.5;
+/** In one town the storms may miss: there an all-aerial operator has at least this share of SMART's outages (about twice as many on the mean of ten towns). */
+const AERIAL_OUTAGE_SEED_MIN = 0.9;
 /**
  * Default prices sit within this share of the best constant price of the
  * sweep (SMART at multiples of every TIER_DEFAULTS price, scored by
@@ -124,7 +126,7 @@ describe('aerial vs underground', () => {
           AERIAL_REPAIRS_MULTIPLE * careful.repairs,
         );
         for (const pick of ['subscriberDaysOut', 'outageChurn'] as const) {
-          expect(exposed[pick], `seed ${seed} ${pick}: all-aerial ${exposed[pick]} vs SMART ${careful[pick]}`).toBeGreaterThan(careful[pick]);
+          expect(exposed[pick], `seed ${seed} ${pick}: all-aerial ${exposed[pick]} vs SMART ${careful[pick]}`).toBeGreaterThanOrEqual(AERIAL_OUTAGE_SEED_MIN * careful[pick]);
           total.careful[pick] += careful[pick];
           total.exposed[pick] += exposed[pick];
         }

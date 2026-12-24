@@ -204,6 +204,7 @@ import {
   switchRate,
   womSwitchFactor,
 } from '../customers';
+import { circuitOffer, spareCircuit, suggestCircuit } from '../internet';
 import { estimateMonthlyOverhead, fixedCostsPerMonth, overheadTotal, perCustomerCost } from '../overhead';
 import { difficultyLevel } from '../company';
 import { activePromos, areaTakeRates, bestIncumbentAnswer, incumbentPromoPrice } from '../incumbent';
@@ -227,7 +228,6 @@ import {
   cabinetPortCapacity,
   closeDayAfter,
   cabinetPortsUsed,
-  defaultPricing,
   installCost,
   installsPaused,
   monthlyRecurringRevenue,
@@ -767,12 +767,11 @@ export function installShare(days: number, perPassing: number, deal = 1, happySh
   const homes = 1_000;
   const mix = defaultMix(Math.round(perPassing * homes));
   const pulls = Object.fromEntries(CHANNEL_IDS.map((id) => [id, channelPull(id, mix[id], homes, homes)])) as ChannelPulls;
-  const target = targetTakeRate(defaultPricing(), 'home');
   const wom = womSwitchFactor(happyShare, false);
   let awareness = AWARENESS_ON_LIT;
   let left = 1;
   for (let d = 0; d < days; d++) {
-    const pull = streetPull(pulls, { age: d, take: target * (1 - left), happyShare });
+    const pull = streetPull(pulls, { age: d, happyShare });
     left *= 1 - switchRate(awareness, deal, wom, 1, 1, marketingSwitchFactor(pull, awareness));
     awareness += (1 - awareness) * Math.min(1, awarenessGainPerDay(marketingAwarenessPerDay(pull, 1), 0, happyShare, false));
   }
@@ -1339,11 +1338,20 @@ function fundCapacity(state: GameState, send: Send, opts: SmartOptions, cost: nu
   return send({ type: 'drawCredit', amount: hint.draw }).ok && state.finance.cash >= cost;
 }
 
+/** Circuits to the exchange ahead of the town's use (internet.suggestCircuit), and none it can do without. */
+function keepInternet(state: GameState, send: Send, opts: SmartOptions, cushion: number): void {
+  const spare = spareCircuit(state);
+  if (spare) send({ type: 'cancelCircuit', circuit: spare.id });
+  const offer = suggestCircuit(state);
+  if (offer !== null && fundCapacity(state, send, opts, circuitOffer(offer).setup, cushion)) send({ type: 'orderCircuit', offer });
+}
+
 /** Splitters where ports run short (and OLT cards to feed them), while cash (or a safe draw) allows. */
 function addCapacity(state: GameState, send: Send, opts: SmartOptions): void {
   const used = cabinetPortsUsed(state);
   const full = new Set(state.sales.fullCabinets);
   const cushion = overheadTotal(estimateMonthlyOverhead(state));
+  keepInternet(state, send, opts, cushion);
   for (const cabinet of [...state.network.cabinets]) {
     if (cabinet.splitters >= MAX_SPLITTERS_PER_CABINET) continue;
     const ports = used.get(cabinet.id) ?? 0;

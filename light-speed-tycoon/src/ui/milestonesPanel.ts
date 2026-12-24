@@ -1,4 +1,5 @@
-// Milestones: a shelf of trophies, gold when earned, grey inside a progress
+// Milestones: the goal of the game (selling the company, buyoutSheet.ts) with
+// how close it is, over a shelf of trophies, gold when earned, grey inside a progress
 // ring when not, with a title of a few words. A tap (or the tooltip) says what
 // each takes, the date it was earned or how far there is to go; screen readers
 // have that all along.
@@ -17,8 +18,10 @@ import {
   MILESTONES,
 } from '../sim/milestones';
 import { getService } from '../sim/network';
+import { sumTowns } from '../sim/region';
 import { subscriberUnits } from '../sim/sales';
 import type { GameState, MilestoneId } from '../sim/types';
+import { goalCard } from './buyoutSheet';
 import { openSheet } from './confirm';
 import type { Sheet } from './confirm';
 import { el } from './dom';
@@ -111,8 +114,8 @@ function progressRing(id: MilestoneId, state: GameState, passings: number, subsc
 
 /** Every milestone in MILESTONES order, with its achievement date or today's progress. */
 export function milestoneRows(state: GameState): MilestoneRow[] {
-  const passings = getService(state).passings;
-  const subscribers = subscriberUnits(state);
+  const passings = sumTowns(state, (s) => getService(s).passings);
+  const subscribers = sumTowns(state, subscriberUnits);
   return MILESTONES.map((def) => {
     const record = state.milestones.find((m) => m.id === def.id);
     return {
@@ -130,7 +133,10 @@ export function milestoneRows(state: GameState): MilestoneRow[] {
 export class MilestonesPanel {
   private sheet: Sheet | null = null;
 
-  constructor(private readonly getState: () => GameState) {}
+  constructor(
+    private readonly getState: () => GameState,
+    private readonly seeOffer: () => void,
+  ) {}
 
   get isOpen(): boolean {
     return this.sheet?.isOpen ?? false;
@@ -173,6 +179,10 @@ export class MilestonesPanel {
       });
     }
     sheet.body.append(
+      goalCard(this.getState(), () => {
+        sheet.close();
+        this.seeOffer();
+      }),
       el('ol', { class: 'trophies' }, rows.map((row, i) => el('li', { attrs: { 'data-milestone': row.id } }, [tiles[i]!]))),
       detail,
     );
