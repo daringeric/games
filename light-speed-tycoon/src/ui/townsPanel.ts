@@ -8,7 +8,7 @@
 import './towns.css';
 import { BUYOUT_FLOW_MONTHS, NEIGHBOR_TOWNS, TOWN_OPEN_COST, TOWN_SITE_PER_MONTH } from '../sim/balance';
 import { getService } from '../sim/network';
-import { raiseTerms } from '../sim/raising';
+import { payTerms } from '../sim/paying';
 import { inTown, townIds, townName } from '../sim/region';
 import { homesIn, neighborCity, openTownIds, quoteTown, townSummaries } from '../sim/towns';
 import type { City, GameState, SegmentId } from '../sim/types';
@@ -16,7 +16,7 @@ import { buyoutSteps, goalRowEl } from './buyoutSheet';
 import type { GoalRow } from './buyoutSheet';
 import { CAST, faceEl } from './cast';
 import type { Mood } from './cast';
-import { confirmDialog, openSheet } from './confirm';
+import { openSheet } from './confirm';
 import type { Sheet } from './confirm';
 import { el, setText } from './dom';
 import { formatMoney, formatNumber, formatPercent, formatSignedMoney, plural } from './format';
@@ -69,6 +69,8 @@ export function townCards(state: GameState): TownCard[] {
       ok: true,
     };
   });
+  // The most any way to pay would bring on top of the cash.
+  const money = Math.max(...payTerms(state).map((w) => w.max));
   const next = openTownIds(state).map((id): TownCard => {
     const city = neighborCity(state, id);
     return {
@@ -83,20 +85,24 @@ export function townCards(state: GameState): TownCard[] {
       flow: null,
       losing: false,
       trouble: null,
-      ok: quoteTown(state, id).ok,
+      ok: quoteTown(state, id, money).ok,
     };
   });
   return [...running, ...next];
 }
 
-/** What opening a town takes: the cash flow, and the money. Pure. */
+const WAY_WORDS = { cash: 'your cash', loan: 'a bank loan', investor: 'an investor' } as const;
+
+/** What opening a town takes: the cash flow, and a way to pay (paying.ts). Pure. */
 export function openingRows(state: GameState): GoalRow[] {
   const flow = buyoutSteps(state).find((r) => r.id === 'cashFlow');
   const { cash } = state.finance;
-  const ok = cash >= TOWN_OPEN_COST;
+  const ways = payTerms(state).filter((w) => w.ok).map((w) => WAY_WORDS[w.way]);
+  const ok = ways.length > 0;
+  const words = ways.length > 1 ? `${ways.slice(0, -1).join(', ')} or ${ways.at(-1)!}` : ways[0] ?? '';
   return [
     ...(flow ? [{ ...flow, note: `Over your last ${BUYOUT_FLOW_MONTHS} months, after loan payments` }] : []),
-    { id: 'cost', pic: 'cash', ok, name: `Have ${formatMoney(TOWN_OPEN_COST)} to open it`, figure: formatMoney(cash), note: 'For a central office there', share: Math.min(1, Math.max(0, cash / TOWN_OPEN_COST)) },
+    { id: 'cost', pic: 'cash', ok, name: `Pay ${formatMoney(TOWN_OPEN_COST)} to open it`, figure: formatMoney(cash), note: ok ? `With ${words}` : 'For a central office there', share: ok ? 1 : Math.min(1, Math.max(0, cash / TOWN_OPEN_COST)) },
   ];
 }
 
@@ -134,8 +140,6 @@ interface Dom {
   net: HTMLElement;
   rows: HTMLElement;
   rowsKey: string;
-  raise: HTMLElement;
-  raiseText: HTMLElement;
   cards: HTMLElement;
   /** Which towns are run, as the cards were built. */
   shape: string;
@@ -145,8 +149,8 @@ interface Dom {
 export interface TownsLinks {
   /** The central office: the circuits every town shares. */
   office(): void;
-  /** An investor's terms (RaiseSheet). */
-  raise(): void;
+  /** Open a neighbor: the ways to pay for it (GrowSheet). */
+  grow(town: number): void;
 }
 
 export class TownsPanel {
@@ -187,15 +191,9 @@ export class TownsPanel {
     const net = el('b', { class: 'num' });
     const rows = el('ol', { class: 'goal-rows towns-needs', attrs: { 'aria-label': 'To open another town', 'data-testid': 'towns-needs' } });
     const cards = el('ul', { class: 'towns-cards' });
-    const raiseText = el('p');
-    const raise = el('div', { class: 'raise-hint', attrs: { 'data-testid': 'towns-raise', hidden: '' } }, [
-      raiseText,
-      el('button', { class: 'btn', text: 'See the terms', attrs: { type: 'button' }, on: { click: () => { this.close(); this.links.raise(); } } }),
-    ]);
     sheet.body.append(
       el('div', { class: 'host' }, [face, el('div', { class: 'host-bubble' }, [says, capEl(`${CAST.engineer.name}, ${CAST.engineer.job.toLowerCase()}`)])]),
       rows,
-      raise,
       cards,
       el('div', { class: 'towns-net' }, [
         pic('globe'),
@@ -204,7 +202,7 @@ export class TownsPanel {
       ]),
       el('p', { class: 'towns-words', text: `Every town keeps running, whichever one you are looking at. They share one bank account. Prices, marketing and support are set town by town, and each extra central office adds ${formatMoney(TOWN_SITE_PER_MONTH)} a month to your office costs.` }),
     );
-    this.dom = { face, mood: '', says, net, rows, rowsKey: '', raise, raiseText, cards, shape: '', of: new Map() };
+    this.dom = { face, mood: '', says, net, rows, rowsKey: '', cards, shape: '', of: new Map() };
     this.refresh();
   }
 
@@ -235,9 +233,6 @@ export class TownsPanel {
       dom.rows.replaceChildren(...needs.map(goalRowEl));
       dom.rows.hidden = needs.length === 0;
     }
-    const terms = raiseTerms(state);
-    dom.raise.hidden = !terms.ok;
-    if (terms.ok) setText(dom.raiseText, `An investor would put in up to ${formatMoney(terms.max)} to open and build the next town.`);
     const shape = `${state.seed}|${state.town}|${townIds(state).join()}`;
     if (shape !== dom.shape) {
       dom.shape = shape;
@@ -264,7 +259,7 @@ export class TownsPanel {
     const flow = el('b', { class: 'num' });
     const troubleText = el('span');
     const trouble = el('p', { class: 'towns-trouble', attrs: { hidden: '' } }, [pic('warn'), troubleText]);
-    const go = el('button', { class: `btn towns-go${card.open ? '' : ' sheet-primary'}`, attrs: { type: 'button', 'data-testid': `town-go-${card.id}` }, on: { click: () => (card.open ? this.visit(card.id) : void this.buy(card.id)) } });
+    const go = el('button', { class: `btn towns-go${card.open ? '' : ' sheet-primary'}`, attrs: { type: 'button', 'data-testid': `town-go-${card.id}` }, on: { click: () => (card.open ? this.visit(card.id) : this.grow(card.id)) } });
     const root = el('li', { class: `towns-card${card.open ? '' : ' is-next'}${card.here ? ' is-here' : ''}`, attrs: { 'data-town': String(card.id) } }, [
       el('div', { class: 'towns-map', attrs: { 'aria-hidden': 'true' } }, [map as unknown as HTMLElement]),
       el('div', { class: 'towns-about' }, [
@@ -315,35 +310,11 @@ export class TownsPanel {
     this.close();
   }
 
-  private async buy(id: number): Promise<void> {
-    const { state } = this.session;
-    const { name } = neighborCity(state, id);
-    this.session.interrupt();
-    const yes = await confirmDialog({
-      title: `Open a central office in ${name}?`,
-      detail: `It costs ${formatMoney(TOWN_OPEN_COST)}, then ${formatMoney(TOWN_SITE_PER_MONTH)} a month. Nothing is built there yet: you lay cable from the new central office, as you did in ${townName(state, 0)}. ${state.city.name} keeps running. Come back any time from Towns.`,
-      facts: [
-        { pic: 'cash', value: formatMoney(TOWN_OPEN_COST), cap: 'to open', label: 'to open' },
-        { pic: 'bank', value: formatMoney(state.finance.cash - TOWN_OPEN_COST), cap: 'cash left', label: 'cash left' },
-      ],
-      who: 'engineer',
-      mood: 'delighted',
-      confirmLabel: 'Open it',
-      cancelLabel: 'Not yet',
-    });
-    this.session.resume();
-    // Another game may have come into play meanwhile.
-    if (!yes || state !== this.session.state) return;
-    const result = this.session.dispatch({ type: 'openTown', town: id });
-    if (result.ok) {
-      this.toasts.show(`Welcome to ${name}. Your central office is ready: lay cable from it to the first streets.`, 'ok', undefined, { who: 'engineer', mood: 'delighted', pic: 'co', text: `${name} is open` });
-      this.close();
-    } else {
-      this.toasts.show(result.reason, false);
-      this.refresh();
-    }
+  private grow(id: number): void {
+    this.close();
+    this.links.grow(id);
   }
 }
 
 /** How the neighbors compare, by id. */
-const NEIGHBOR_SIZE: Readonly<Record<number, string>> = Object.fromEntries(NEIGHBOR_TOWNS.map((t, i) => [t.id, ['Small', 'Medium', 'Big'][i] ?? '']));
+export const NEIGHBOR_SIZE: Readonly<Record<number, string>> = Object.fromEntries(NEIGHBOR_TOWNS.map((t, i) => [t.id, ['Small', 'Medium', 'Big'][i] ?? '']));

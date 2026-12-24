@@ -136,7 +136,7 @@ export class MilestonesPanel {
   constructor(
     private readonly getState: () => GameState,
     private readonly seeOffer: () => void,
-    /** An investor's terms (RaiseSheet). */
+    /** An investor's terms (GrowSheet). */
     private readonly raise: () => void,
   ) {}
 

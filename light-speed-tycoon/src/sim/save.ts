@@ -40,7 +40,7 @@ import {
   BUYOUT_MARKET_RANGE,
   BUYOUT_MOOD_CLOSES,
   INTERNET_CIRCUITS_MAX,
-  INVESTOR_RETURN,
+  INVESTOR_RETURN_BPS,
   NEIGHBOR_TOWNS,
 } from './balance';
 import { isAdviceKey, newAdvisorState } from './advisor';
@@ -250,6 +250,8 @@ export function deserialize(json: string): GameState {
  *   the difficulty) right after `buyout`, and a notice says so
  *   (noteInvestor, in deserialize). A company already sold had none:
  *   investor = { rounds: [] }, gameOver.sale.investor = 0.
+ * - Before the investor wanted more on bigger amounts: every round's
+ *   returnBps = INVESTOR_RETURN_BPS, what it was promised.
  * - Before a company could run several towns: town = 0, towns = [] right
  *   after `weather`.
  */
@@ -303,6 +305,8 @@ function upgradeEarlyV4(save: Json): void {
     if (sale) insertAfter(sale, 'cash', 'investor', 0);
     const level = isRecord(save.company) ? save.company.difficulty : null;
     insertAfter(save, 'buyout', 'investor', sale || !isDifficultyId(level) ? { rounds: [] } : newInvestor(level));
+  } else if (isRecord(save.investor) && Array.isArray(save.investor.rounds)) {
+    for (const round of save.investor.rounds) if (isRecord(round) && !('returnBps' in round)) round.returnBps = INVESTOR_RETURN_BPS;
   }
   if (isRecord(save.rng) && !('market' in save.rng)) insertAfter(save.rng, 'marketing', 'market', deriveSeed(seed, 'market'));
   if (!('town' in save)) insertAfter(save, 'weather', 'town', HOME_TOWN);
@@ -629,7 +633,7 @@ function noteInvestor(state: GameState): void {
     state,
     'rulesUpdated',
     `New in this version: the ${formatMoney(first.amount)} you started with came from an investor, who owns ${first.ownsBps / 100}% of ${state.company.name}. ` +
-      `When you sell, they get their part, and never less than their money back plus ${Math.round(INVESTOR_RETURN * 100)}% a year. Milestones shows where that stands.`,
+      `When you sell, they get their part, and never less than their money back plus ${INVESTOR_RETURN_BPS / 100}% a year. Milestones shows where that stands.`,
   );
 }
 
@@ -1337,6 +1341,7 @@ function checkInvestor(investor: Json, ctx: Context): void {
     int(round.amount, `${path}.amount`, 1);
     int(round.valuation, `${path}.valuation`, i === 0 ? 0 : 1);
     owns = int(round.ownsBps, `${path}.ownsBps`, owns, WHOLE_BPS);
+    int(round.returnBps, `${path}.returnBps`, INVESTOR_RETURN_BPS, WHOLE_BPS);
   });
 }
 

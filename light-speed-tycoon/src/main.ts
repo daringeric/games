@@ -61,7 +61,7 @@ import { el } from './ui/dom';
 import { newsOf, noticeWords, standingAlert } from './ui/events';
 import { formatMoney } from './ui/format';
 import { BuyoutSheet } from './ui/buyoutSheet';
-import { RaiseSheet } from './ui/investorSheet';
+import { GrowSheet } from './ui/growSheet';
 import { GameOverDialog } from './ui/gameOverDialog';
 import { Hud } from './ui/hud';
 import { Guide, guideSeen, showsFirstGuide } from './ui/guide';
@@ -213,9 +213,9 @@ async function boot(): Promise<void> {
   const pricing = new PricingPanel(session, toasts, { marketing: () => openMarketing() });
   const marketing = new MarketingPanel(session, toasts, { showMe: (action) => showMe(action) });
   const bank = new BankPanel(session, toasts);
-  const raise = new RaiseSheet(session, toasts, { towns: () => towns.open() });
-  const buyout = new BuyoutSheet(session, toasts, () => raise.open());
-  const milestones = new MilestonesPanel(() => session.state, () => buyout.open(), () => raise.open());
+  const grow = new GrowSheet(session, toasts);
+  const buyout = new BuyoutSheet(session, toasts, () => grow.open({ way: 'investor' }));
+  const milestones = new MilestonesPanel(() => session.state, () => buyout.open(), () => grow.open({ way: 'investor' }));
   const rateCard = new RateCard();
   const gameOver = new GameOverDialog();
   const startScreen = new StartScreen();
@@ -303,7 +303,7 @@ async function boot(): Promise<void> {
     },
   });
   // All the electronics in town on one screen, and one cabinet's card on the map.
-  const towns = new TownsPanel(session, toasts, { office: () => office.open(), raise: () => raise.open() });
+  const towns = new TownsPanel(session, toasts, { office: () => office.open(), grow: (town) => grow.open({ town }) });
   const office = new OfficePanel(session, toasts, { locate: (cabinet) => showMe({ kind: 'focusCabinet', cabinet }) });
   const construction = new ConstructionPanel(session, toasts, {
     watch: (part) => {
@@ -537,7 +537,7 @@ async function boot(): Promise<void> {
     towns.close();
     milestones.close();
     buyout.close();
-    raise.close();
+    grow.close();
     rateCard.close();
     guide.close();
     briefing.dismiss();
@@ -595,7 +595,7 @@ async function boot(): Promise<void> {
       // The goal is in Milestones once the offer is gone.
       else if (action.panel === 'buyout') (session.state.buyout.offer ? buyout : milestones).open();
       // So is what an investor would want to see first.
-      else if (action.panel === 'raise') (raiseTerms(session.state).ok ? raise : milestones).open();
+      else if (action.panel === 'raise') raiseTerms(session.state).ok ? grow.open({ way: 'investor' }) : milestones.open();
       else if (action.panel === 'towns') towns.open();
       else if (action.panel === 'construction') construction.open();
       else office.open();
@@ -753,7 +753,7 @@ async function boot(): Promise<void> {
     towns.close();
     milestones.close();
     buyout.close();
-    raise.close();
+    grow.close();
     scene.sync(session.state);
     fitCamera();
   };

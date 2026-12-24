@@ -95,7 +95,7 @@ export class GameOverDialog {
     this.sheet = sheet;
     if (sale) {
       sheet.body.append(
-        el('div', { class: 'sold-team' }, TEAM.map((who) => faceEl(who, 'delighted', 'face-big'))),
+        el('div', { class: 'sold-team' }, [...TEAM, ...(sale.investor > 0 ? (['investor'] as const) : [])].map((who) => faceEl(who, 'delighted', 'face-big'))),
         saleSumEl(saleSum(state, sale)),
         el('div', { class: 'sold-facts' }, soldFacts(state).map(factEl)),
       );

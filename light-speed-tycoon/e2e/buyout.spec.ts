@@ -34,7 +34,7 @@ test('the goal is at the top of Milestones, with its three steps', async ({ page
   await expect(goal.getByRole('button', { name: 'See the offer' })).toHaveCount(0);
   // And who owns it: the money it started with is an investor's.
   await expect(goal.getByTestId('owners')).toContainText('Investor 50%');
-  await expect(goal.getByTestId('owners')).toContainText('They put in $750,000 and want 8% a year when you sell.');
+  await expect(goal.getByTestId('owners')).toContainText('Preston put in $750,000 and wants 8% a year when you sell.');
   // Raising more waits until the company is worth something.
   await expect(goal.getByTestId('owners')).not.toContainText('Raise money');
 });
@@ -99,23 +99,39 @@ test('an investor can put in more instead: a bigger part of the company, and mon
   });
   expect(lit).toBeGreaterThan(0);
   await offer(page);
+  // Preston says so too, and the card hangs from Preston's own face, also once it has been read.
+  const preston = page.locator('.tray [data-say=investor]');
+  await expect(preston).toContainText('I’d pay for another town');
+  await preston.click();
+  const said = page.getByRole('dialog', { name: /^Preston, / });
+  await expect(said).toContainText('I would put in up to');
+  const [face, card] = [(await preston.boundingBox())!, (await said.boundingBox())!];
+  expect(face.x).toBeGreaterThanOrEqual(card.x - 30);
+  expect(face.x).toBeLessThan(card.x + card.width);
+  await expect(preston).toContainText('I’d pay for another town');
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: /^Offer: \$900,000/ }).click();
   await page.getByTestId('offer-raise').click();
-  const terms = page.getByRole('dialog', { name: 'Raise money to grow' });
+  const terms = page.getByRole('dialog', { name: 'Open another town' });
+  await expect(terms.getByRole('radio', { name: /^Preston, your investor/ })).toBeChecked();
   await expect(terms).toContainText('This turns down Summit Fiber’s offer of $900,000.');
-  await expect(terms.getByTestId('raise-after')).toContainText(/You \d+%Investor \d+%/);
-  const slider = terms.getByTestId('raise-slider');
+  await expect(terms.getByTestId('grow-after')).toContainText(/You \d+%Investor \d+%/);
+  const slider = terms.getByTestId('grow-slider');
   await slider.focus();
   await page.keyboard.press('Home');
-  await expect(terms.getByTestId('raise-amount')).toHaveText('$200,000');
+  await expect(terms.getByTestId('grow-amount')).toHaveText('$200,000');
+  await expect(terms.getByTestId('grow-rates').locator('[aria-current]')).toContainText('8% a year');
   await terms.getByRole('button', { name: 'Take more' }).click();
-  await terms.getByRole('button', { name: 'Take $250,000' }).click();
-  // Straight on to what it is for.
-  await expect(page.getByRole('dialog', { name: 'Towns' })).toBeVisible();
+  // The other ways cost no part of the company.
+  await terms.getByRole('radio', { name: /^Your own cash/ }).check();
+  await expect(terms.getByTestId('grow-after')).toHaveCount(0);
+  await terms.getByRole('radio', { name: /^Preston, your investor/ }).check();
+  await terms.getByRole('button', { name: 'Take $250,000 and open' }).click();
+  await expect(terms).toHaveCount(0);
   const after = await page.evaluate(() => {
-    const { investor, buyout, finance } = window.__lst!.getState();
-    return { rounds: investor.rounds.length, amount: investor.rounds.at(-1)!.amount, owns: investor.rounds.at(-1)!.ownsBps, offer: buyout.offer, cash: finance.cash };
+    const { investor, buyout, finance, town } = window.__lst!.getState();
+    return { rounds: investor.rounds.length, amount: investor.rounds.at(-1)!.amount, owns: investor.rounds.at(-1)!.ownsBps, offer: buyout.offer, cash: finance.cash, town };
   });
-  expect(after).toMatchObject({ rounds: 2, amount: 250_000, offer: null, cash: 1_000_000 });
+  expect(after).toMatchObject({ rounds: 2, amount: 250_000, offer: null, cash: 900_000, town: 1 });
   expect(after.owns).toBeGreaterThan(5_000);
 });

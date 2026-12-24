@@ -1,11 +1,11 @@
-// The six people who speak for the game (docs/light-speed-tycoon/characters.md).
+// The seven people who speak for the game (docs/light-speed-tycoon/characters.md).
 // Each has one job, so the face says what a message is about.
 // The art comes from the sheets in docs/light-speed-tycoon/characters, cut out by
 // scripts/characters.py.
 
 import { el } from './dom';
 
-export type CastId = 'engineer' | 'accountant' | 'banker' | 'crew' | 'care' | 'rival';
+export type CastId = 'engineer' | 'accountant' | 'banker' | 'crew' | 'care' | 'investor' | 'rival';
 /** The six poses of the art. */
 export type Mood = 'friendly' | 'explaining' | 'delighted' | 'thinking' | 'worried' | 'alarmed';
 
@@ -23,6 +23,7 @@ export const CAST: Record<CastId, CastMember> = {
   banker: { id: 'banker', name: 'Sterling', job: 'Banker', color: '#6547DB' },
   crew: { id: 'crew', name: 'Gus', job: 'Crew chief', color: '#D9A514' },
   care: { id: 'care', name: 'Belle', job: 'Customer care', color: '#E8553A' },
+  investor: { id: 'investor', name: 'Preston', job: 'Investor', color: '#24549C' },
   rival: { id: 'rival', name: 'Rex', job: 'The cable company', color: '#3B4148' },
 };
 

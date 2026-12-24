@@ -12,7 +12,7 @@ import { formatDate } from '../sim/calendar';
 import { splitSale } from '../sim/investor';
 import { raiseTerms } from '../sim/raising';
 import type { GameState } from '../sim/types';
-import { faceEl } from './cast';
+import { CAST, faceEl } from './cast';
 import { confirmDialog, openSheet } from './confirm';
 import type { Sheet } from './confirm';
 import { el } from './dom';
@@ -187,7 +187,7 @@ export class BuyoutSheet {
   constructor(
     private readonly session: GameSession,
     private readonly toasts: Toasts,
-    /** An investor's terms (RaiseSheet). */
+    /** An investor's terms (GrowSheet). */
     private readonly raise: () => void,
   ) {}
 
@@ -233,7 +233,8 @@ export class BuyoutSheet {
         ? [el('section', { class: 'buyout-raise' }, [
             el('h3', { text: 'Or keep it and grow' }),
             el('div', { class: 'raise-hint' }, [
-              el('p', { text: `An investor would put in up to ${formatMoney(terms.max)} for a part of the company, so you can open another town.` }),
+              faceEl('investor', 'explaining'),
+              el('p', { text: `${CAST.investor.name} would put in up to ${formatMoney(terms.max)} for a ${terms.ownsBps > 0 ? 'bigger ' : ''}part of the company, so you can open another town.` }),
               el('button', {
                 class: 'btn sheet-secondary',
                 text: 'See the terms',

@@ -23,7 +23,7 @@ import type { DifficultyId } from '../sim/types';
 import { el, icon } from './dom';
 import { formatMoney } from './format';
 import { pic } from './glance';
-import { WANTS } from './investorSheet';
+import { WANTS } from './investorWords';
 import { logoImage } from './logo';
 
 /** Per-browser memory of the last difficulty picked (a convenience: never game state). */

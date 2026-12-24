@@ -102,8 +102,8 @@ for (const { name, width, height } of [
     const box = (await face.boundingBox())!;
     expect(box.y).toBeGreaterThanOrEqual(hud.y + hud.height);
     expect(box.y).toBeLessThan(hud.y + hud.height + 40);
-    // All six of them, the row as a whole in the middle.
-    await expect(page.locator('.tray [data-say]:visible')).toHaveCount(6);
+    // All seven of them, the row as a whole in the middle.
+    await expect(page.locator('.tray [data-say]:visible')).toHaveCount(7);
     const row = (await page.locator('.tray').boundingBox())!;
     expect(Math.abs(row.x + row.width / 2 - width / 2)).toBeLessThan(60);
     // The next step comes under them, not over them.

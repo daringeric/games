@@ -39,9 +39,15 @@ describe('the Towns window', () => {
     expect(openingRows(state).map((r) => [r.id, r.ok, r.figure])).toEqual([['cashFlow', false, '$0/mo'], ['cost', false, '$40,000']]);
     expect(townsSay(state).text).toBe('Make money here first. Then we grow.');
     earning(state, 9_000);
+    // The bank would pay for it, until it stops lending.
+    expect(openingRows(state)[1]).toMatchObject({ ok: true, figure: '$40,000', note: 'With a bank loan', share: 1 });
+    expect(townCards(state).slice(1).every((c) => c.ok)).toBe(true);
+    state.debt.covenant.stage = 'frozen';
     expect(openingRows(state).map((r) => r.ok)).toEqual([true, false]);
     expect(townsSay(state).text).toBe('Save up, then we open the next town.');
+    state.debt.covenant.stage = 'compliant';
     state.finance.cash = TOWN_OPEN_COST;
+    expect(openingRows(state)[1]!.note).toBe('With your cash or a bank loan');
     expect(openingRows(state).map((r) => [r.ok, r.share])).toEqual([[true, 1], [true, 1]]);
     expect(townsSay(state).text).toBe('We can open a second town!');
     expect(townCards(state).slice(1).every((c) => c.ok)).toBe(true);

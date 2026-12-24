@@ -1165,6 +1165,8 @@ export interface InvestmentRound {
   valuation: number;
   /** What the investor owns of the company from then on, earlier rounds included, in hundredths of a percent. */
   ownsBps: number;
+  /** The yearly return promised on this amount, hundredths of a percent. */
+  returnBps: number;
 }
 
 /** Who else owns the company (investor.ts). Nobody without rounds. */

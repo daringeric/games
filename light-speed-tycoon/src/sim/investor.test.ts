@@ -2,18 +2,18 @@
 // out, and the yearly return; and raising more money to grow (raising.ts).
 
 import { describe, expect, it } from 'vitest';
-import { DIFFICULTY_LEVELS, INVESTOR_RETURN, RAISE_LIT_SHARE, RAISE_MIN, RAISE_OWNER_KEEPS_BPS, RAISE_STEP, RAISE_VALUE_SHARE, TOWN_OPEN_COST } from './balance';
+import { DIFFICULTY_LEVELS, INVESTOR_RETURN_BPS, RAISE_LIT_SHARE, RAISE_MIN, RAISE_OWNER_KEEPS_BPS, RAISE_RATES, RAISE_STEP, RAISE_VALUE_SHARE, TOWN_OPEN_COST } from './balance';
 import { companyValue, townHomes } from './buyout';
 import { applyCommand, newGame, runDays, tick } from './game';
 import { investedMoney, investorShare, newInvestor, promisedMoney, splitSale, WHOLE_BPS, yearlyReturn } from './investor';
 import { operatingCashFlow } from './metrics';
 import { getService } from './network';
-import { ownsAfter, quoteRaise, raiseTerms } from './raising';
+import { ownsAfter, quoteRaise, raiseTerms, returnFor } from './raising';
 import { deserialize, serialize } from './save';
 import type { GameState, InvestmentRound, MonthlyReport } from './types';
 
 const YEAR = 365;
-const with$ = (day: number, ...rounds: Partial<InvestmentRound>[]) => ({ day, investor: { rounds: rounds.map((r) => ({ day: 0, amount: 100_000, valuation: 0, ownsBps: 5_000, ...r })) } });
+const with$ = (day: number, ...rounds: Partial<InvestmentRound>[]) => ({ day, investor: { rounds: rounds.map((r) => ({ day: 0, amount: 100_000, valuation: 0, ownsBps: 5_000, returnBps: 800, ...r })) } });
 
 const month = (revenue: number, costs: number) => ({ totals: { revenue, overhead: -costs }, net: revenue - costs, debt: null }) as unknown as MonthlyReport;
 
@@ -35,7 +35,7 @@ describe('who owns a new company', () => {
       expect(state.finance.cash).toBe(level.startCash);
     }
     expect(newInvestor('shoestring')).toEqual({ rounds: [] });
-    expect(newInvestor('seed').rounds).toEqual([{ day: 0, amount: 750_000, valuation: 0, ownsBps: 5_000 }]);
+    expect(newInvestor('seed').rounds).toEqual([{ day: 0, amount: 750_000, valuation: 0, ownsBps: 5_000, returnBps: 800 }]);
   });
 
   it('gives up more of it the easier the start', () => {
@@ -77,7 +77,7 @@ describe('a sale', () => {
 
 describe('the promise', () => {
   it('grows every year on the year before, and by the day within one', () => {
-    expect(INVESTOR_RETURN).toBe(0.08);
+    expect(INVESTOR_RETURN_BPS).toBe(800);
     expect(promisedMoney(with$(0, {}))).toBe(100_000);
     expect(promisedMoney(with$(2 * YEAR, {}))).toBe(116_640);
     expect(promisedMoney(with$(YEAR + 73, {}))).toBe(Math.round(108_000 * 1.016));
@@ -86,12 +86,16 @@ describe('the promise', () => {
   it('counts each round from the day its money came in', () => {
     expect(promisedMoney(with$(2 * YEAR, {}, { day: YEAR, amount: 200_000, valuation: 1 }))).toBe(116_640 + 216_000);
   });
+
+  it('grows each round at its own yearly return', () => {
+    expect(promisedMoney(with$(YEAR, {}, { amount: 1_200_000, valuation: 1, returnBps: 1_200 }))).toBe(108_000 + 1_344_000);
+  });
 });
 
 describe('the yearly return', () => {
   it('is the rate that turns the money put in into the money paid out', () => {
     const state = with$(3 * YEAR, {}, { day: YEAR, amount: 200_000, valuation: 1 });
-    expect(yearlyReturn(state, promisedMoney(state))).toBeCloseTo(INVESTOR_RETURN, 4);
+    expect(yearlyReturn(state, promisedMoney(state))).toBeCloseTo(INVESTOR_RETURN_BPS / WHOLE_BPS, 4);
     expect(yearlyReturn(state, 300_000)).toBeCloseTo(0, 6);
     expect(yearlyReturn(state, 150_000)!).toBeLessThan(-0.2);
     expect(yearlyReturn(state, 0)).toBe(-1);
@@ -128,12 +132,20 @@ describe('raising money to grow', () => {
     expect(after.net).toBe(net + terms.max);
     // To the hundredth of a percent the parts are kept in.
     expect(Math.abs(after.takeHome - takeHome)).toBeLessThanOrEqual(after.net / WHOLE_BPS);
-    expect(state.investor.rounds.at(-1)).toEqual({ day: 400, amount: terms.max, valuation: net, ownsBps: quoteRaise(terms, terms.max).afterBps });
+    expect(state.investor.rounds.at(-1)).toEqual({ day: 400, amount: terms.max, valuation: net, ownsBps: quoteRaise(terms, terms.max).afterBps, returnBps: returnFor(terms.max) });
   });
 
   it('gives the new money its share of the whole, and shrinks the old parts alike', () => {
     expect(ownsAfter(0, 300_000, 100_000)).toBe(2_500);
     expect(ownsAfter(5_000, 300_000, 100_000)).toBe(6_250);
+  });
+
+  it('costs a higher yearly return for a bigger amount, and never under what the first money was promised', () => {
+    expect([RAISE_MIN, 500_000, 550_000, 1_000_000, 1_050_000, 9_000_000].map(returnFor)).toEqual([800, 800, 1_000, 1_000, 1_200, 1_200]);
+    for (const { bps } of RAISE_RATES) expect(bps).toBeGreaterThanOrEqual(INVESTOR_RETURN_BPS);
+    const state = near();
+    applyCommand(state, { type: 'raiseMoney', amount: RAISE_MIN });
+    expect(state.investor.rounds.map((r) => r.returnBps)).toEqual([800, 800]);
   });
 
   it('always leaves the player a quarter of the company', () => {
@@ -199,13 +211,24 @@ describe('saves', () => {
   /** A second round on day 0: near()'s reports are too bare to save. */
   const twice = (): GameState => {
     const state = newGame(1);
-    state.investor.rounds.push({ day: 0, amount: 250_000, valuation: 900_000, ownsBps: 6_087 });
+    state.investor.rounds.push({ day: 0, amount: 1_250_000, valuation: 2_500_000, ownsBps: 6_667, returnBps: 1_200 });
     return state;
   };
 
   it('keep the rounds', () => {
     const state = twice();
     expect(deserialize(serialize(state)).investor).toEqual(state.investor);
+  });
+
+  it('from before bigger amounts cost more are at the first rate', () => {
+    const old = raw(twice());
+    for (const r of old.investor.rounds) delete r.returnBps;
+    expect(deserialize(JSON.stringify(old)).investor.rounds.map((r) => r.returnBps)).toEqual([800, 800]);
+    for (const returnBps of [799, 10_001, 900.5, '800', null]) {
+      const bad = raw(twice());
+      bad.investor.rounds[1].returnBps = returnBps;
+      expect(() => deserialize(JSON.stringify(bad)), String(returnBps)).toThrow();
+    }
   });
 
   it('from before the money had an owner get their level’s investor, and a word about it', () => {

@@ -221,6 +221,7 @@ export function guidePages(by: { touch: boolean; narrow: boolean }): GuidePage[]
         { look: { face: 'banker', mood: 'friendly' }, name: 'Sterling', text: 'Loans, and what the bank thinks of you.' },
         { look: { face: 'crew', mood: 'friendly' }, name: 'Gus', text: 'Jobs, repairs, and which cable to bury.' },
         { look: { face: 'care', mood: 'friendly' }, name: 'Belle', text: 'Who joins, who leaves, and why.' },
+        { look: { face: 'investor', mood: 'friendly' }, name: 'Preston', text: 'Invests, and wants a return.' },
         { look: { face: 'rival', mood: 'friendly' }, name: 'Rex', text: 'Not on your side!' },
       ],
     },

@@ -1,6 +1,6 @@
 # The cast and the button pictures: Gemini prompts
 
-Six people who talk to the player, each with one job, so a face says what a
+Seven people who talk to the player, each with one job, so a face says what a
 message is about before anyone reads it.
 
 | File name | Who | Speaks up about | Color |
@@ -10,10 +10,11 @@ message is about before anyone reads it.
 | `banker` | Sterling Vault, banker | Loans, the bank's limits, payments due | Violet |
 | `crew` | Gus Hoist, crew chief | Storms, cut cables, repairs, jobs finished | Butter yellow |
 | `care` | Belle Ringer, customer care | Happy and unhappy customers, full cabinets, prices | Coral |
+| `investor` | Preston, the investor | The return on the money, a sale, money for another town | Navy blue |
 | `rival` | Rex Coax, the cable company | Price wars and poached customers | Charcoal and acid green |
 
-The art is in: `characters/<file name>.webp` are the six sheets as they came
-from Gemini, and `characters/cast.webp` is the group picture. Some of the six
+The art is in: `characters/<file name>.webp` are the seven sheets as they came
+from Gemini, and `characters/cast.webp` is the group picture. Some of them
 came out looking different from the descriptions below; the art is what counts.
 
 `python3 light-speed-tycoon/scripts/characters.py` cuts the sheets into the
@@ -109,6 +110,31 @@ The customer care lead: a warm, lively young person with East Asian features, sh
 
 ```
 The rival cable boss: a slick, thin, theatrical man in his 50s with pale skin, a pointy chin, slicked-back black hair, a curled moustache, a shiny charcoal pinstripe suit, a tie made from thick black coaxial cable, and an acid-green pocket square. A comic villain: make expression 1 smug, 3 a gloating laugh, and 5 sulking in defeat.
+```
+
+## Prompt 4: Preston, the investor
+
+A seventh character, after the first six: someone from outside the company who
+owns part of it. The owner chose the name and the look (East Coast private
+equity, suit and tie). One prompt, one sheet: attach the group picture first
+(`characters/cast.webp`). The art is in: `characters/investor.webp`.
+
+```
+Use the attached picture as the exact style reference: same soft 3D vinyl toy look, same oversized head and small sturdy body, same matte surfaces, same large expressive eyes, same warm daylight from the upper left. Create an expression sheet for ONE NEW character who belongs in the same cast but looks like none of the six people in the picture.
+
+THE CHARACTER: Preston, the investor. A polished East Coast private equity man in his early 50s with warm tan skin, a square clean-shaven jaw, and thick chestnut-brown hair in a neat side part, silver at the temples. He wears chunky tortoiseshell glasses, a bright navy-blue double-breasted blazer (#24549C) with big gold buttons, a crisp pale-blue shirt, a wide tie with thick navy and cream diagonal stripes, and a folded cream pocket square. His prop is a slim caramel-brown leather portfolio. Confident, courteous and a little impatient: he likes you, but he is always running the numbers. He must look clearly different from the two other men in suits in the picture: no moustache, not bald, no pinstripes, no purple, no black or charcoal suit, and not a villain.
+
+LAYOUT: six busts of this same character (head, shoulders and hands, cut off at the chest) in a neat grid, 3 across and 2 down. Every bust is the same size and centered in its own equal square, with clear empty space all around it, so nothing touches or overlaps. No lines, boxes or borders between them. Same face, hair, glasses and clothes in all six.
+
+EXPRESSIONS:
+Top row, left to right: (1) friendly and relaxed, a small confident smile, portfolio tucked under one arm, looking at the viewer; (2) explaining a deal, one hand pointing toward the left side of the picture; (3) delighted, big open smile, one fist up in celebration.
+Bottom row, left to right: (4) thinking, hand on chin, eyes looking up, doing sums in his head; (5) worried, eyebrows raised, tugging at his tie; (6) alarmed and urgent, eyes wide, glasses slipping, both hands up.
+
+Make each expression big and obvious, so it can be recognized when the face is only 60 pixels tall.
+
+BACKGROUND: one completely flat, solid magenta color, #FF00FF, edge to edge. No shadows on the background, no gradient, and no magenta or pink light on the character. No pink, magenta or purple anywhere on the character.
+
+3:2 landscape image, highest resolution available. No text, letters, numbers, logos or watermarks anywhere.
 ```
 
 ## Later, if you want more

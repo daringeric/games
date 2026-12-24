@@ -46,7 +46,8 @@ src/
     advisor.ts    the month-end briefing and the advisor's ranked suggestions, snoozes and repeats
     company.ts    the player's company: name rules, suggested names, difficulty levels
     buyout.ts     selling the company: what a buyer wants, what it pays, the market
-    investor.ts, raising.ts  who else owns the company, how a sale is shared, and raising money to open a town
+    investor.ts, raising.ts  who else owns the company, how a sale is shared, and what they want for more money
+    paying.ts     the three ways to pay for the next town: cash, a bank loan, an investor
     metrics.ts    cost-per-passing bands and report KPIs
     milestones.ts scorecard milestones
     notices.ts    player-facing notices raised by the sim
@@ -69,7 +70,7 @@ src/
     overlay.ts    tool previews
     theme.ts      colors and sizes
   ui/           HTML/CSS HUD, tools, input, zoom stops (viewControls), watching a crew (jobWatch), storage;
-                suggestions.ts is what the six characters say, alertTray.ts their faces under the top bar;
+                suggestions.ts is what the seven characters say, alertTray.ts their faces under the top bar;
                 construction.ts and constructionPanel.ts are the Construction window: jobs, repairs, what to bury
   assets/       the logo banner (start screen, menu), imported so it gets a hashed /assets URL
   main.ts       bootstrap

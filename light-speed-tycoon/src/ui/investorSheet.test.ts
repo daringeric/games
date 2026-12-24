@@ -1,17 +1,16 @@
-// What the goal card says about who owns the company, and the terms of an
-// investment in words (investorSheet.ts). The rules are tested in
-// sim/investor.test.ts; clicking through it in e2e/buyout.spec.ts.
+// What the goal card says about who owns the company (investorSheet.ts). The
+// rules are tested in sim/investor.test.ts; clicking through it in
+// e2e/buyout.spec.ts.
 
 import { describe, expect, it } from 'vitest';
 import { snoozeAdvice } from '../sim/advisor';
 import { townHomes } from '../sim/buyout';
 import { newGame } from '../sim/game';
 import { getService } from '../sim/network';
-import { raiseTerms } from '../sim/raising';
 import type { GameState, MonthlyReport } from '../sim/types';
 import { gameOverFacts } from './gameOverDialog';
-import { ownersView, raiseView } from './investorSheet';
-import { SAY_WORDS_MAX, suggestionsOf } from './suggestions';
+import { investorLine, ownersView } from './investorSheet';
+import { SAY_WORDS_MAX, statusOf, suggestionsOf } from './suggestions';
 
 const report = (revenue: number, costs: number) => ({ totals: { revenue, overhead: -costs }, net: revenue - costs, debt: null }) as unknown as MonthlyReport;
 
@@ -36,15 +35,22 @@ describe('who owns it', () => {
     // 10 years of $480,000, and the $750,000 still in the bank.
     const view = ownersView(company(40_000));
     expect(view.sale).toEqual({ owner: '$2,775,000', investor: '$2,775,000' });
-    expect(view.verdict).toMatchObject({ tone: 'good', text: expect.stringMatching(/^They would make \d+% a year today\.$/) });
+    expect(view.verdict).toMatchObject({ tone: 'good', text: expect.stringMatching(/^A sale today would make Preston \d+% a year\.$/) });
   });
 
   it('says when the promise eats into the player’s part, or takes it all', () => {
     const short = ownersView(company(8_000));
-    expect(short.verdict).toMatchObject({ tone: 'warn', text: expect.stringMatching(/so \$[\d,]+ of yours goes to them/) });
+    expect(short.verdict).toMatchObject({ tone: 'warn', text: expect.stringMatching(/so \$[\d,]+ of yours goes on top/) });
     const all = ownersView(company(1_000));
     expect(all.sale!.owner).toBe('$0');
     expect(all.verdict!.text).toContain('take all of it');
+  });
+
+  it('names each rate once their rounds differ', () => {
+    const state = company(8_000);
+    state.investor.rounds.push({ day: 900, amount: 1_200_000, valuation: 2_000_000, ownsBps: 6_875, returnBps: 1_200 });
+    expect(ownersView(state).words).toBe('Preston put in $750,000 at 8% a year and $1,200,000 at 12% a year. When you sell, the investor gets that part, and never less than the money back plus that.');
+    expect(investorLine(state, 1_000_000)).toBe('Investor: money back plus 8% to 12% a year');
   });
 
   it('is all the player’s without one', () => {
@@ -54,28 +60,27 @@ describe('who owns it', () => {
   });
 });
 
-describe('the terms', () => {
-  it('show the part you give up, and that it is worth the same today', () => {
-    const terms = raiseTerms(company(40_000));
-    const view = raiseView(terms, 1_850_000);
-    expect(view).toMatchObject({ amount: '$1,850,000', before: 0.5, yoursNow: '50% of $5,550,000', yoursAfter: '38% of $7,400,000', worth: '$2,775,000' });
-    expect(view.after).toBeCloseTo(0.625, 3);
-    expect(view.builds).toContain('about 1,750 homes');
-  });
-});
-
-describe('Penny', () => {
-  it('brings the investor’s offer, and later says when they expect more', () => {
+describe('Preston', () => {
+  it('offers money for another town, and later says when a sale would fall short', () => {
     const state = company(8_000, 3_000, 0.9);
-    const said = suggestionsOf(state).get('accountant')!;
+    const said = suggestionsOf(state).get('investor')!;
     expect(said).toMatchObject({ key: 'say:raise', buttons: [{ does: { kind: 'go', action: { kind: 'openPanel', panel: 'raise' } } }] });
     expect(snoozeAdvice(state, 'say:raise').ok).toBe(true);
-    const next = suggestionsOf(state).get('accountant')!;
+    const next = suggestionsOf(state).get('investor')!;
     expect(next.key).toBe('say:investorBehind');
     for (const s of [said, next]) {
       expect(s.text.length).toBeLessThanOrEqual(SAY_WORDS_MAX);
       expect(s.detail.length).toBeLessThanOrEqual(230);
     }
+  });
+});
+
+describe('Preston, with nothing new', () => {
+  it('says what the money is doing, and when there would be more', () => {
+    expect(statusOf(newGame(1), 'investor')).toMatchObject({ text: 'My money is in', detail: 'I put in $750,000 and want 8% a year when you sell. Nothing to pay until then.' });
+    expect(statusOf(company(40_000), 'investor')).toMatchObject({ mood: 'delighted', text: expect.stringMatching(/^\d+% a year so far$/), detail: expect.stringContaining('I would put in up to $2,750,000') });
+    expect(statusOf(company(8_000, 3_000), 'investor')).toMatchObject({ mood: 'thinking', text: 'Grow it first' });
+    expect(statusOf(newGame(1, { difficulty: 'bootstrapped' }), 'investor')).toMatchObject({ text: 'It is all your money', detail: expect.stringMatching(/not yet\. Light 60% of the town first\.$/) });
   });
 });
 

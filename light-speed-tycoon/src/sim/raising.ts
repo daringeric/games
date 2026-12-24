@@ -5,9 +5,10 @@
 // The value is what an owner would be left with today (companyValue: price
 // and cash, less the loans), so nobody loses by the deal itself: the player
 // owns less of a company that is worth more by the money that came in. What
-// it costs shows at the sale. Pure but for the command.
+// it costs shows at the sale: the smaller part, and the yearly return they
+// want on it, which is higher for a bigger amount. Pure but for the command.
 
-import { BUYOUT_FLOW_MONTHS, CPP_TARGET, RAISE_LIT_SHARE, RAISE_MIN, RAISE_OWNER_KEEPS_BPS, RAISE_STEP, RAISE_VALUE_SHARE, TOWN_OPEN_COST } from './balance';
+import { BUYOUT_FLOW_MONTHS, INVESTOR_RETURN_BPS, RAISE_LIT_SHARE, RAISE_MIN, RAISE_OWNER_KEEPS_BPS, RAISE_RATES, RAISE_STEP, RAISE_VALUE_SHARE } from './balance';
 import { buyoutChecks, companyValue, declineBuyout } from './buyout';
 import { formatMoney, postEntry } from './finance';
 import { WHOLE_BPS } from './investor';
@@ -74,12 +75,17 @@ export interface RaiseQuote {
   /** What the investor owns before and after, hundredths of a percent. */
   ownsBps: number;
   afterBps: number;
-  /** About how many homes it builds past in a new town, after its central office, at the target cost. */
-  homes: number;
+  /** The yearly return they want on it, hundredths of a percent. */
+  returnBps: number;
+}
+
+/** The yearly return they want on a round of `amount`. */
+export function returnFor(amount: number): number {
+  return RAISE_RATES.find((r) => amount <= r.upTo)?.bps ?? INVESTOR_RETURN_BPS;
 }
 
 export function quoteRaise(terms: RaiseTerms, amount: number): RaiseQuote {
-  return { amount, ownsBps: terms.ownsBps, afterBps: ownsAfter(terms.ownsBps, terms.valuation, amount), homes: Math.max(0, Math.floor((amount - TOWN_OPEN_COST) / CPP_TARGET)) };
+  return { amount, ownsBps: terms.ownsBps, afterBps: ownsAfter(terms.ownsBps, terms.valuation, amount), returnBps: returnFor(amount) };
 }
 
 /** raiseMoney command: the money comes in at today's terms. An open offer to buy the company is turned down. */
@@ -89,9 +95,9 @@ export function raiseMoney(state: GameState, amount: number): CommandResult {
   if (!Number.isInteger(amount) || amount % RAISE_STEP !== 0 || amount < terms.min || amount > terms.max) {
     return { ok: false, reason: `The investor puts in ${formatMoney(terms.min)} to ${formatMoney(terms.max)}, in steps of ${formatMoney(RAISE_STEP)}` };
   }
-  const { afterBps } = quoteRaise(terms, amount);
-  state.investor.rounds.push({ day: state.day, amount, valuation: terms.valuation, ownsBps: afterBps });
-  postEntry(state, 'investment', amount, `Investor: now owns ${Math.round(afterBps / 100)}%`);
+  const { afterBps, returnBps } = quoteRaise(terms, amount);
+  state.investor.rounds.push({ day: state.day, amount, valuation: terms.valuation, ownsBps: afterBps, returnBps });
+  postEntry(state, 'investment', amount, `Investor: now owns ${Math.round(afterBps / 100)}%, wants ${returnBps / 100}% a year`);
   if (state.buyout.offer) declineBuyout(state);
   return { ok: true, cost: -amount };
 }
