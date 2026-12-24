@@ -77,7 +77,7 @@ describe('what it pays', () => {
     expect(value.extras.map((e) => [e.id, e.ok])).toEqual([['everyHome', true], ['popular', false], ['happy', true], ['region', false]]);
     expect(value.years).toBe(NORMAL + 2 * BUYOUT_BONUS_YEARS);
     expect(value.price).toBe(240_000 * value.years);
-    expect(value.takeHome).toBe(value.price + state.finance.cash - totalDebt(state));
+    expect(value.net).toBe(value.price + state.finance.cash - totalDebt(state));
     expect(companyValue(litTown(0.96, good())).years).toBe(NORMAL + BUYOUT_BONUS_YEARS);
   });
 
@@ -166,7 +166,7 @@ describe('an offer', () => {
     const cash = state.finance.cash;
     state.finance.reports = [];
     expect(applyCommand(state, { type: 'acceptBuyout' })).toEqual({ ok: true, cost: 0 });
-    expect(state.gameOver).toMatchObject({ day: 400, reason: 'sold', sale: { price, debt: 0, cash, takeHome: price + cash } });
+    expect(state.gameOver).toMatchObject({ day: 400, reason: 'sold', sale: { price, debt: 0, cash, investor: (price + cash) / 2, takeHome: (price + cash) / 2 } });
     expect(state.finance.cash).toBe(cash);
     expect(applyCommand(state, { type: 'declineBuyout' }).ok).toBe(false);
     const day = state.day;
@@ -300,7 +300,7 @@ describe('saves', () => {
     expect(broken((s) => (s.buyout.market.tenths = 300))).toThrow(/buyout.market.tenths/);
     expect(broken((s) => (s.buyout.market.mood = 'wild' as never))).toThrow(/buyout.market.mood/);
     expect(broken((s) => (s.gameOver = { day: 40, reason: 'sold', message: 'Sold' }))).toThrow(/gameOver.sale/);
-    expect(broken((s) => (s.gameOver = { day: 40, reason: 'sold', message: 'Sold', sale: { price: 10, debt: 2, cash: 3, takeHome: 12 } }))).toThrow(/takeHome/);
-    expect(broken((s) => (s.gameOver = { day: 40, reason: 'insolvent', message: 'x', sale: { price: 1, debt: 0, cash: 0, takeHome: 1 } }))).toThrow(/only on a company/);
+    expect(broken((s) => (s.gameOver = { day: 40, reason: 'sold', message: 'Sold', sale: { price: 10, debt: 2, cash: 3, investor: 5, takeHome: 7 } }))).toThrow(/takeHome/);
+    expect(broken((s) => (s.gameOver = { day: 40, reason: 'insolvent', message: 'x', sale: { price: 1, debt: 0, cash: 0, investor: 0, takeHome: 1 } }))).toThrow(/only on a company/);
   });
 });

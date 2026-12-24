@@ -1,5 +1,6 @@
 // Selling the company: the goal in Milestones, the offer that stops the clock,
-// a no that keeps the game going and a yes that wins it.
+// a no that keeps the game going and a yes that wins it; and the investor:
+// their part of the sale, and their money to grow with instead.
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { open, watchErrors } from './helpers';
@@ -31,6 +32,11 @@ test('the goal is at the top of Milestones, with its three steps', async ({ page
   await expect(goal).toContainText('Light the town');
   await expect(goal).toContainText('0% of 80%');
   await expect(goal.getByRole('button', { name: 'See the offer' })).toHaveCount(0);
+  // And who owns it: the money it started with is an investor's.
+  await expect(goal.getByTestId('owners')).toContainText('Investor 50%');
+  await expect(goal.getByTestId('owners')).toContainText('They put in $750,000 and want 8% a year when you sell.');
+  // Raising more waits until the company is worth something.
+  await expect(goal.getByTestId('owners')).not.toContainText('Raise money');
 });
 
 test('an offer waits under the top bar, stops the clock, and a no keeps the game going', async ({ page }) => {
@@ -63,10 +69,53 @@ test('selling asks once more, then ends the game as a win that survives a reload
   await sheet.getByRole('button', { name: 'Sell the company' }).click();
   await page.getByRole('button', { name: 'Sell and finish' }).click();
   const won = page.getByRole('dialog', { name: 'You sold the company!' });
-  await expect(won).toContainText('You walk away with');
+  // $900,000 and the $750,000 in the bank, half each.
+  await expect(won.locator('.sale-sum')).toContainText('Investor’s 50%-$825,000');
+  await expect(won.locator('.sale-sum .is-total')).toContainText('$825,000');
   await expect(won.getByRole('button', { name: 'Start a new town' })).toBeVisible();
   expect(await page.evaluate(() => window.__lst!.getState().gameOver!.reason)).toBe('sold');
   await expect(page.locator('dialog[open]')).toHaveCount(1);
   await page.reload();
   await expect(page.getByRole('dialog', { name: 'You sold the company!' })).toBeVisible();
+});
+
+test('an investor can put in more instead: a bigger part of the company, and money to open a town', async ({ page }) => {
+  // A whole town in miniature: the streets around the CO, lit, no others built yet, and a business that pays for itself.
+  const lit = await page.evaluate(() => {
+    const lst = window.__lst!;
+    const { city } = lst.getState();
+    const near = city.segments.filter((s) => s.a === city.coNode || s.b === city.coNode).map((s) => s.id);
+    lst.dispatch({ type: 'placeCabinet', node: city.coNode });
+    lst.dispatch({ type: 'layCable', segments: near, method: 'underground' });
+    lst.tick(125);
+    const state = lst.getState();
+    for (const parcel of state.city.parcels) if (!near.includes(parcel.segment)) parcel.appearsDay = 100_000;
+    for (const report of state.finance.reports) {
+      report.totals = { ...report.totals, revenue: 60_000 };
+      report.net += 60_000;
+    }
+    state.finance.cash = 750_000;
+    return state.network.spans.filter((s) => s.liveDay !== null).length;
+  });
+  expect(lit).toBeGreaterThan(0);
+  await offer(page);
+  await page.getByRole('button', { name: /^Offer: \$900,000/ }).click();
+  await page.getByTestId('offer-raise').click();
+  const terms = page.getByRole('dialog', { name: 'Raise money to grow' });
+  await expect(terms).toContainText('This turns down Summit Fiber’s offer of $900,000.');
+  await expect(terms.getByTestId('raise-after')).toContainText(/You \d+%Investor \d+%/);
+  const slider = terms.getByTestId('raise-slider');
+  await slider.focus();
+  await page.keyboard.press('Home');
+  await expect(terms.getByTestId('raise-amount')).toHaveText('$200,000');
+  await terms.getByRole('button', { name: 'Take more' }).click();
+  await terms.getByRole('button', { name: 'Take $250,000' }).click();
+  // Straight on to what it is for.
+  await expect(page.getByRole('dialog', { name: 'Towns' })).toBeVisible();
+  const after = await page.evaluate(() => {
+    const { investor, buyout, finance } = window.__lst!.getState();
+    return { rounds: investor.rounds.length, amount: investor.rounds.at(-1)!.amount, owns: investor.rounds.at(-1)!.ownsBps, offer: buyout.offer, cash: finance.cash };
+  });
+  expect(after).toMatchObject({ rounds: 2, amount: 250_000, offer: null, cash: 1_000_000 });
+  expect(after.owns).toBeGreaterThan(5_000);
 });

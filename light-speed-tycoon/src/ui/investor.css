@@ -1,0 +1,114 @@
+/* Who owns the company (in the goal card), and raising money (investorSheet.ts). */
+
+.owners {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--card);
+}
+
+.owners h4 { margin: 0; font: 600 16px / 1.15 var(--font-display); }
+.owners p, .raise-owners p { margin: 0; color: var(--text-2); font: 700 13.5px / 1.35 var(--font-ui); }
+
+.owners-bar {
+  display: flex;
+  gap: 2px;
+  height: 28px;
+  overflow: hidden;
+  border-radius: 10px;
+}
+
+.owners-bar > span {
+  flex: 1 1 0;
+  min-width: max-content;
+  padding: 0 10px;
+  color: #fff;
+  background: #a8362a;
+  font: 800 13px / 28px var(--font-ui);
+  white-space: nowrap;
+}
+
+.owners-bar > .is-investor { background: #f2c14e; color: #3f2f08; text-align: right; }
+
+.owners-sale {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px 18px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--chip);
+  font: 700 14px / 1.2 var(--font-ui);
+}
+
+.owners-sale > div { display: grid; gap: 1px; text-align: right; }
+.owners-sale small { color: var(--text-2); font: 700 12.5px / 1.2 var(--font-ui); }
+.owners-sale b { font-size: 17px; }
+
+.owners .owners-verdict { display: flex; align-items: center; gap: 7px; }
+.owners-verdict.is-good { color: var(--success); }
+.owners-verdict.is-warn { color: var(--text); }
+
+.owners-raise {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 9px;
+  border-top: 2px solid var(--card-border);
+}
+
+.owners-raise > div { display: grid; gap: 2px; }
+.owners-raise b { font: 600 15.5px / 1.15 var(--font-display); }
+.owners-raise small { color: var(--text-2); font: 700 12.5px / 1.3 var(--font-ui); }
+.owners-raise .btn { flex: none; min-height: 42px; }
+
+/* Raising money ------------------------------------------------------------------- */
+
+.sheet.raise { width: min(540px, calc(100vw - 24px)); }
+.raise .sheet-body { display: grid; gap: 14px; }
+
+.raise-owners {
+  display: grid;
+  gap: 9px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: var(--chip);
+}
+
+.raise-owner {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr);
+  align-items: center;
+  gap: 3px 8px;
+}
+
+.raise-owner > b { font: 600 15px / 1 var(--font-display); }
+.raise-owner > small { grid-column: 2; color: var(--text-2); font-size: 13px; font-weight: 700; }
+
+.raise-facts { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.raise-facts li { display: flex; align-items: center; gap: 9px; }
+.raise-facts p { margin: 0; font: 700 14px / 1.35 var(--font-ui); }
+.raise-facts .is-warn { padding: 8px 10px; border-radius: 12px; background: #fdf0cd; }
+
+/* An offer's third way out, and the Towns window's way to pay for the next one. */
+.raise-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.raise-hint p { margin: 0; color: var(--text-2); font: 700 14px / 1.35 var(--font-ui); }
+.raise-hint .btn { flex: none; min-height: 42px; }
+.towns .raise-hint { padding: 10px 14px; border-radius: 16px; background: #fdf0cd; }
+.towns .raise-hint[hidden] { display: none; }
+
+@media (max-width: 480px) {
+  .owners-sale { grid-template-columns: 1fr 1fr; }
+  .owners-sale > span { grid-column: 1 / -1; }
+  .owners-sale > div { text-align: left; }
+  .owners-raise, .raise-hint { flex-wrap: wrap; }
+  .owners-raise .btn, .raise-hint .btn { flex: 1 0 100%; justify-content: center; }
+}

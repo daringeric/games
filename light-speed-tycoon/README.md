@@ -11,7 +11,7 @@ npm run check      # typecheck + unit tests + production build
 npm run e2e        # Playwright smoke tests against the production build
 ```
 
-A first launch (no saved game) opens the start screen: company name, difficulty (starting cash) and town. Pages with `?debug=1` (every e2e test) skip it and start a Seed-round game at once unless the URL also has `?start=1`; the menu's New game always shows it. `?seed=N` plays that town in an autosave of its own.
+A first launch (no saved game) opens the start screen: company name, difficulty (starting cash, and whose it is) and town. Pages with `?debug=1` (every e2e test) skip it and start a Seed-round game at once unless the URL also has `?start=1`; the menu's New game always shows it. `?seed=N` plays that town in an autosave of its own.
 
 The how-to-play guide opens by itself the first time (`lst:guide` in localStorage remembers it), never on a `?debug=1` page unless the URL also has `?guide=1`. Its pictures are photographs of the game: `scripts/guide-pictures.mjs` and `scripts/guide-pictures.py` retake them.
 
@@ -45,6 +45,8 @@ src/
     incumbent.ts  the incumbent cable company's local promos
     advisor.ts    the month-end briefing and the advisor's ranked suggestions, snoozes and repeats
     company.ts    the player's company: name rules, suggested names, difficulty levels
+    buyout.ts     selling the company: what a buyer wants, what it pays, the market
+    investor.ts, raising.ts  who else owns the company, how a sale is shared, and raising money to open a town
     metrics.ts    cost-per-passing bands and report KPIs
     milestones.ts scorecard milestones
     notices.ts    player-facing notices raised by the sim

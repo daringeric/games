@@ -61,9 +61,10 @@ describe('difficulty cards', () => {
     expect(cards.map((c) => c.id)).toEqual(DIFFICULTY_LEVELS.map((l) => l.id));
     for (const [i, card] of cards.entries()) {
       const level = DIFFICULTY_LEVELS[i]!;
-      expect(card).toEqual({ id: level.id, name: level.name, investment: formatMoney(level.startCash), stacks: coinStacks(level.startCash), level: card.level, feel: level.feel, checked: level.id === 'bootstrapped' });
+      expect(card).toEqual({ id: level.id, name: level.name, investment: formatMoney(level.startCash), owners: card.owners, stacks: coinStacks(level.startCash), level: card.level, feel: level.feel, checked: level.id === 'bootstrapped' });
     }
     expect(cards.filter((c) => c.checked)).toHaveLength(1);
+    expect(cards.map((c) => c.owners)).toEqual(['Investor owns 60%', 'Investor owns 50%', 'You own it all', 'You own it all']);
     // One plain word each, all different.
     expect(new Set(cards.map((c) => c.level)).size).toBe(cards.length);
     for (const card of cards) expect(card.level).toMatch(/^[A-Z][a-z]+$/);

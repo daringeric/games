@@ -40,15 +40,17 @@ import {
   BUYOUT_MARKET_RANGE,
   BUYOUT_MOOD_CLOSES,
   INTERNET_CIRCUITS_MAX,
+  INVESTOR_RETURN,
   NEIGHBOR_TOWNS,
 } from './balance';
 import { isAdviceKey, newAdvisorState } from './advisor';
 import { dateOf, formatMonth } from './calendar';
-import { COMPANY_NAME_MAX, defaultCompanyName, normalizeCompanyName } from './company';
+import { COMPANY_NAME_MAX, defaultCompanyName, isDifficultyId, normalizeCompanyName } from './company';
 import { AWARENESS_PPM, newCustomers, seedStreets } from './customers';
 import { formatMoney, groupThousands } from './finance';
 import { newBuyout } from './buyout';
 import { newInternet, seedCircuits, STRAIN_MAX } from './internet';
+import { newInvestor, WHOLE_BPS } from './investor';
 import { MARKETING_PPM, newMarketing, newOrders } from './marketing';
 import { getService } from './network';
 import { postNotice } from './notices';
@@ -194,6 +196,7 @@ export function deserialize(json: string): GameState {
   const withoutCustomers = !('customers' in raw);
   const withoutInternet = !('internet' in raw);
   const withoutRepairs = isRecord(raw.weather) && !('repairs' in raw.weather);
+  const withoutInvestor = !('investor' in raw);
   upgradeEarlyV4(raw);
   checkState(raw, 4);
   const state = raw as unknown as GameState;
@@ -201,6 +204,7 @@ export function deserialize(json: string): GameState {
   if (withoutCustomers) seedStreets(state);
   if (withoutInternet) seedCircuits(state);
   if (withoutRepairs) for (const town of [state, ...state.towns]) seedRepairs(town);
+  if (withoutInvestor) noteInvestor(state);
   return state;
 }
 
@@ -242,6 +246,10 @@ export function deserialize(json: string): GameState {
  * - Before the company could be sold: buyout = buyout.newBuyout() right
  *   after `internet`. Before what buyers pay moved: buyout.market = the
  *   ordinary one, rng.market = deriveSeed(seed, 'market').
+ * - Before the starting money had an owner: investor = investor.newInvestor(
+ *   the difficulty) right after `buyout`, and a notice says so
+ *   (noteInvestor, in deserialize). A company already sold had none:
+ *   investor = { rounds: [] }, gameOver.sale.investor = 0.
  * - Before a company could run several towns: town = 0, towns = [] right
  *   after `weather`.
  */
@@ -289,6 +297,13 @@ function upgradeEarlyV4(save: Json): void {
   if (!('internet' in save)) insertAfter(save, 'marketing', 'internet', newInternet());
   if (!('buyout' in save)) insertAfter(save, 'internet', 'buyout', newBuyout());
   if (isRecord(save.buyout) && !('market' in save.buyout)) save.buyout.market = newBuyout().market;
+  if (!('investor' in save)) {
+    const over = save.gameOver;
+    const sale = isRecord(over) && isRecord(over.sale) ? over.sale : null;
+    if (sale) insertAfter(sale, 'cash', 'investor', 0);
+    const level = isRecord(save.company) ? save.company.difficulty : null;
+    insertAfter(save, 'buyout', 'investor', sale || !isDifficultyId(level) ? { rounds: [] } : newInvestor(level));
+  }
   if (isRecord(save.rng) && !('market' in save.rng)) insertAfter(save.rng, 'marketing', 'market', deriveSeed(seed, 'market'));
   if (!('town' in save)) insertAfter(save, 'weather', 'town', HOME_TOWN);
   if (!('towns' in save)) insertAfter(save, 'town', 'towns', []);
@@ -371,6 +386,7 @@ function toCurrent(v3: V3State): GameState {
   // Round 4c/4d fix: the lit streets' awareness and lit days from the plant, not as if lit today.
   seedStreets(state);
   seedCircuits(state);
+  noteInvestor(state);
   return state;
 }
 
@@ -433,7 +449,7 @@ export type V3Account = Omit<Account, 'locks'>;
 /** A month's sales accruals as schemaVersion 2 and 3 saved them (no outage credits). */
 export type V3MonthAccrual = Omit<MonthAccrual, 'outageCreditDollarDays'>;
 /** A schemaVersion 3 game: the round-3 shape (no company, weather, locks, promos, frozen counters or advisor). */
-export type V3State = Omit<GameState, 'schemaVersion' | 'company' | 'rng' | 'network' | 'debt' | 'sales' | 'customers' | 'marketing' | 'internet' | 'buyout' | 'weather' | 'town' | 'towns' | 'advisor'> & {
+export type V3State = Omit<GameState, 'schemaVersion' | 'company' | 'rng' | 'network' | 'debt' | 'sales' | 'customers' | 'marketing' | 'internet' | 'buyout' | 'investor' | 'weather' | 'town' | 'towns' | 'advisor'> & {
   schemaVersion: 3;
   rng: { events: number; sales: number };
   network: Omit<Network, 'spans'> & { spans: V3Span[] };
@@ -563,6 +579,7 @@ export function migrateV3toV4(v3: V3State): GameState {
     marketing: newMarketing(v3.seed, sales.marketingPerMonth, sales.month.marketingDollarDays),
     internet: newInternet(),
     buyout: newBuyout(),
+    investor: newInvestor(DEFAULT_DIFFICULTY),
     weather: newWeather(),
     town: HOME_TOWN,
     towns: [],
@@ -602,6 +619,18 @@ function noteRetiredTiers(state: GameState): void {
         `${n === 1 ? 'moves' : 'move'} to ${to.name} (${formatMoney(to.price)}) at the ${close} close; offer ${tier.name} again before then to keep ${n === 1 ? 'it' : 'them'} on it.`,
     );
   }
+}
+
+/** The money a company starts with became an investor's: a game from before that is told once, with what it means for the sale. */
+function noteInvestor(state: GameState): void {
+  const [first] = state.investor.rounds;
+  if (state.gameOver || !first) return;
+  postNotice(
+    state,
+    'rulesUpdated',
+    `New in this version: the ${formatMoney(first.amount)} you started with came from an investor, who owns ${first.ownsBps / 100}% of ${state.company.name}. ` +
+      `When you sell, they get their part, and never less than their money back plus ${Math.round(INVESTOR_RETURN * 100)}% a year. Milestones shows where that stands.`,
+  );
 }
 
 /**
@@ -886,10 +915,11 @@ const LEDGER_CATEGORIES = members<LedgerCategory>({
   interest: true,
   principal: true,
   loanProceeds: true,
+  investment: true,
   other: true,
 });
-/** Categories a schemaVersion 3 save can contain (no repairs, no internet circuits). */
-const V3_LEDGER_CATEGORIES: readonly LedgerCategory[] = LEDGER_CATEGORIES.filter((c) => c !== 'repair' && c !== 'internet');
+/** Categories a schemaVersion 3 save can contain (no repairs, no internet circuits, no investor). */
+const V3_LEDGER_CATEGORIES: readonly LedgerCategory[] = LEDGER_CATEGORIES.filter((c) => c !== 'repair' && c !== 'internet' && c !== 'investment');
 /** Categories a schemaVersion 2 save can contain (no financing flows but the never-posted 'interest'). */
 const V2_LEDGER_CATEGORIES: readonly LedgerCategory[] = V3_LEDGER_CATEGORIES.filter((c) => c !== 'principal' && c !== 'loanProceeds');
 /** Categories a schemaVersion 1 save can contain. */
@@ -1081,6 +1111,7 @@ function checkState(save: Json, version: Version): void {
   if (version >= 4) checkMarketing(obj(save.marketing, 'marketing'), ctx);
   if (version >= 4) checkInternet(obj(save.internet, 'internet'), ctx);
   if (version >= 4) checkBuyout(obj(save.buyout, 'buyout'), ctx);
+  if (version >= 4) checkInvestor(obj(save.investor, 'investor'), ctx);
   if (version >= 4) checkTowns(save, ctx);
   checkProgress(save, ctx);
 }
@@ -1293,6 +1324,20 @@ function checkBuyout(buyout: Json, ctx: Context): void {
   oneOf(market.mood, 'buyout.market.mood', BUYOUT_MOODS);
   int(market.tenths, 'buyout.market.tenths', BUYOUT_MARKET_RANGE[0], BUYOUT_MARKET_RANGE[1]);
   int(market.closesLeft, 'buyout.market.closesLeft', 1, BUYOUT_MOOD_CLOSES[1]);
+}
+
+/** The investor's rounds (v4), oldest first: only the first can be the money the company started with, and each leaves the investor owning no less. */
+function checkInvestor(investor: Json, ctx: Context): void {
+  let day = 0;
+  let owns = 1;
+  list(investor.rounds, 'investor.rounds').forEach((value, i) => {
+    const path = `investor.rounds[${i}]`;
+    const round = obj(value, path);
+    day = int(round.day, `${path}.day`, day, ctx.day);
+    int(round.amount, `${path}.amount`, 1);
+    int(round.valuation, `${path}.valuation`, i === 0 ? 0 : 1);
+    owns = int(round.ownsBps, `${path}.ownsBps`, owns, WHOLE_BPS);
+  });
 }
 
 /** The company (v4, round 4b): a name already in normalizeCompanyName's form, a known difficulty. */
@@ -1838,7 +1883,8 @@ function checkProgress(save: Json, ctx: Context): void {
       const price = int(sale.price, 'gameOver.sale.price', 1);
       const debt = int(sale.debt, 'gameOver.sale.debt', 0);
       const cash = int(sale.cash, 'gameOver.sale.cash', Number.MIN_SAFE_INTEGER);
-      if (sale.takeHome !== price + cash - debt) corrupt('gameOver.sale.takeHome', 'is not the price and the cash less the debt');
+      const investor = ctx.version >= 4 ? int(sale.investor, 'gameOver.sale.investor', 0) : 0;
+      if (sale.takeHome !== price + cash - debt - investor) corrupt('gameOver.sale.takeHome', 'is not the price and the cash less the debt and the investor’s money');
     } else if ('sale' in over) corrupt('gameOver.sale', 'is only on a company that was sold');
   }
 }

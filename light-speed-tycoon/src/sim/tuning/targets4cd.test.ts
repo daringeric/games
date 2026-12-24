@@ -126,9 +126,9 @@ function medianOf(difficulty: DifficultyId, pick: (run: RunResult) => number, pl
 // ---------------------------------------------------------------------------
 
 describe('A. difficulty levels: only the starting cash differs', () => {
-  it('a new game differs between levels only in its starting cash and its level', () => {
+  it('a new game differs between levels only in its starting cash, whose it is, and its level', () => {
     for (const seed of TUNING_SEEDS) {
-      const strip = (s: GameState) => ({ ...s, finance: { ...s.finance, cash: 0 }, company: { ...s.company, difficulty: 'seed' } });
+      const strip = (s: GameState) => ({ ...s, finance: { ...s.finance, cash: 0 }, company: { ...s.company, difficulty: 'seed' }, investor: null });
       const base = JSON.stringify(strip(at(seed, 'seed')));
       for (const level of DIFFICULTY_LEVELS) {
         const state = at(seed, level.id);

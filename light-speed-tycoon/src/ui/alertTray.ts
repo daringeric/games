@@ -195,10 +195,10 @@ export class AlertTray {
     this.draw();
   }
 
-  /** What `who` has to say that no alert says already. */
+  /** What `who` has to say that no alert of theirs says already. */
   private sayOf(who: CastId): Suggestion | undefined {
     const said = this.said.get(who);
-    return said && this.alerts.some(({ key }) => ALERT_SAYS[key] !== undefined && said.key?.startsWith(ALERT_SAYS[key])) ? undefined : said;
+    return said && this.alerts.some(({ key, who: from }) => from === who && ALERT_SAYS[key] !== undefined && said.key?.startsWith(ALERT_SAYS[key])) ? undefined : said;
   }
 
   /** Something new from `who` that has not been opened yet. */

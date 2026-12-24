@@ -38,6 +38,7 @@ const CATEGORY_ORDER: Record<LedgerCategory, number> = {
   interest: 10,
   principal: 11,
   loanProceeds: 12,
+  investment: 12.5,
   other: 13,
 };
 

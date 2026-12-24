@@ -23,6 +23,7 @@ import type { DifficultyId } from '../sim/types';
 import { el, icon } from './dom';
 import { formatMoney } from './format';
 import { pic } from './glance';
+import { WANTS } from './investorSheet';
 import { logoImage } from './logo';
 
 /** Per-browser memory of the last difficulty picked (a convenience: never game state). */
@@ -90,6 +91,8 @@ export interface DifficultyCard {
   name: string;
   /** The starting investment, formatted ("$750,000"). */
   investment: string;
+  /** Whose money it is: "Investor owns 50%", or "Your savings, all yours". */
+  owners: string;
   /** The same as coins to draw. */
   stacks: number[];
   /** "Easy" .. "Expert". */
@@ -104,6 +107,7 @@ export function difficultyCards(selected: DifficultyId): DifficultyCard[] {
     id: level.id,
     name: level.name,
     investment: formatMoney(level.startCash),
+    owners: level.investorBps > 0 ? `Investor owns ${level.investorBps / 100}%` : 'You own it all',
     stacks: coinStacks(level.startCash),
     level: LEVEL_WORD[level.id],
     feel: level.feel,
@@ -369,6 +373,7 @@ export class StartScreen {
           el('span', { class: 'start-card-name', text: card.name }),
           el('span', { class: 'start-card-cash num', text: card.investment }),
           el('span', { class: 'start-card-level', text: card.level }),
+          el('span', { class: 'start-card-owners', text: card.owners }),
           pic('check', 'start-card-check'),
           el('span', { class: 'start-card-feel visually-hidden', text: card.feel }),
         ],
@@ -390,7 +395,7 @@ export class StartScreen {
 
     // What the chosen level is like, in a line; the "?" says it on every card.
     const feel = el('p', { class: 'start-feel', attrs: { 'aria-hidden': 'true' } });
-    const note = el('p', { class: 'start-note visually-hidden', text: 'Difficulty only changes how much cash you start with.' });
+    const note = el('p', { class: 'start-note visually-hidden', text: `Difficulty changes how much cash you start with, and whose it is. An investor gets their part when you sell the company, and never less than their money back plus ${WANTS}.` });
     const about = el('button', { class: 'btn explain-button start-about', attrs: { type: 'button', 'aria-expanded': 'false', 'aria-label': 'About the difficulties', title: 'About the difficulties' } }, [
       el('span', { text: '?', attrs: { 'aria-hidden': 'true' } }),
     ]);

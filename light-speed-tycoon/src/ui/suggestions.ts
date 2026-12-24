@@ -17,12 +17,14 @@ import { advicePlans, discountUnseen, homesToWin, isSnoozed, SUGGESTED_BORROWING
 import type { AdvicePlan } from '../sim/advisor';
 import { bestPush, planSpend, pushKey } from '../sim/autoMarketing';
 import { INCUMBENT_PRICE, INCUMBENT_PROMO_MIN_PASSINGS, INCUMBENT_PROMO_TAKE_RATE, TERM_LOAN_YEARS } from '../sim/balance';
-import { buyoutChecks, marketTrend } from '../sim/buyout';
+import { buyoutChecks, companyValue, marketTrend } from '../sim/buyout';
 import { bankHealth, maxSafeTermLoan, totalDebt } from '../sim/debt';
 import { areaTakeRates, retriggerTakeRate } from '../sim/incumbent';
+import { investorShare, splitSale } from '../sim/investor';
 import { channelSpec, marketingReport } from '../sim/marketing';
 import { operatingCashFlow, trailingRepairs } from '../sim/metrics';
 import { getService } from '../sim/network';
+import { raiseTerms } from '../sim/raising';
 import { buryPlan, reliabilitySteps } from '../sim/reliability';
 import type { Reliability } from '../sim/reliability';
 import { subscriberUnits } from '../sim/sales';
@@ -239,8 +241,41 @@ function ofBelle(state: GameState, advised: Suggestion | undefined): Suggestion 
 const LOSING_MONTHS = 3;
 const LOSING_CASH_MONTHS = 36;
 
-/** Penny: the business losing money month after month. */
-function ofPenny(state: GameState): Suggestion | null {
+/** Penny: an investor who would put money in, before anything the advisor has for her but trouble; the business losing money month after month; or an investor who expects more. */
+function ofPenny(state: GameState, advised: Suggestion | undefined): Suggestion | null {
+  const investor = ofInvestor(state);
+  if (investor?.key === 'say:raise' && advised?.mood !== 'worried') return investor;
+  return advised ?? losing(state) ?? investor;
+}
+
+/** An investor who would put more in; or one the player would have to make up for if they sold now. */
+function ofInvestor(state: GameState): Suggestion | null {
+  const terms = raiseTerms(state);
+  if (terms.ok && fresh(state, 'say:raise')) {
+    return {
+      who: 'accountant',
+      key: 'say:raise',
+      mood: 'delighted',
+      text: 'An investor wants to back us',
+      detail: `They would put in up to ${formatMoney(terms.max)} for a part of the company, so we can open another town instead of selling.`,
+      buttons: [go('See the terms', 'raise')],
+    };
+  }
+  if (investorShare(state) === 0 || buyoutChecks(state).some((c) => !c.ok) || !fresh(state, 'say:investorBehind')) return null;
+  const { topUp } = splitSale(state, companyValue(state).net);
+  if (topUp <= 0) return null;
+  return {
+    who: 'accountant',
+    key: 'say:investorBehind',
+    mood: 'thinking',
+    text: 'Our investor expects more',
+    detail: `If we sold today, their part would fall short of what we promised them, and ${formatMoney(topUp)} of yours would make up for it. A better price fixes that.`,
+    buttons: [go('See the goal', 'buyout')],
+  };
+}
+
+/** Money going out month after month, with the end in sight. */
+function losing(state: GameState): Suggestion | null {
   const recent = state.finance.reports.slice(-LOSING_MONTHS);
   if (recent.length < LOSING_MONTHS || !fresh(state, 'say:losing')) return null;
   const flow = (r: (typeof recent)[number]) => operatingCashFlow(r) - (r.debt ? r.debt.annualDebtService / 12 : 0);
@@ -393,7 +428,9 @@ export function* suggestionSteps(state: GameState): Generator<undefined, Map<Cas
   const gus = ofGus(state, yield* reliabilitySteps(state), said.get('crew'));
   if (gus) said.set('crew', gus);
   yield;
-  for (const own of [ofJuno, ofPenny, ofSterling, ofRex]) {
+  const penny = ofPenny(state, said.get('accountant'));
+  if (penny) said.set('accountant', penny);
+  for (const own of [ofJuno, ofSterling, ofRex]) {
     const suggestion = own(state);
     if (suggestion && !said.has(suggestion.who)) said.set(suggestion.who, suggestion);
   }

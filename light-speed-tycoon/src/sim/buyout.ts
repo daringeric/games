@@ -27,6 +27,7 @@ import {
 import { formatDate } from './calendar';
 import { totalDebt } from './debt';
 import { formatMoney } from './finance';
+import { splitSale } from './investor';
 import { operatingCashFlow } from './metrics';
 import { getService } from './network';
 import { postNotice } from './notices';
@@ -167,7 +168,10 @@ export interface CompanyValue {
   /** What the company owes: paid off out of the price. */
   debt: number;
   cash: number;
-  /** What the owner walks away with: price + cash - debt. */
+  /** What there is to share out: price + cash - debt. */
+  net: number;
+  /** The investor's money out of it, and what the player walks away with (investor.splitSale). */
+  investor: number;
   takeHome: number;
 }
 
@@ -203,7 +207,9 @@ export function companyValue(state: GameState): CompanyValue {
   const price = Math.round((earnings * tenths) / 10_000) * 1_000;
   const debt = totalDebt(state);
   const { cash } = state.finance;
-  return { earnings, years, extras, price, debt, cash, takeHome: price + cash - debt };
+  const net = price + cash - debt;
+  const { investor, owner } = splitSale(state, net);
+  return { earnings, years, extras, price, debt, cash, net, investor, takeHome: owner };
 }
 
 /**
@@ -234,7 +240,8 @@ export function acceptBuyout(state: GameState): CommandResult {
   if (!offer) return { ok: false, reason: 'Nobody is offering to buy the company right now' };
   const debt = totalDebt(state);
   const { cash } = state.finance;
-  const sale = { price: offer.price, debt, cash, takeHome: offer.price + cash - debt };
+  const { investor, owner } = splitSale(state, offer.price + cash - debt);
+  const sale = { price: offer.price, debt, cash, investor, takeHome: owner };
   const message = `${BUYER_NAME} bought ${state.company.name} for ${formatMoney(offer.price)}. You walk away with ${formatMoney(sale.takeHome)}.`;
   state.gameOver = { day: state.day, reason: 'sold', message, sale };
   state.buyout.offer = null;

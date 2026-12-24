@@ -192,7 +192,7 @@ export function guidePages(by: { touch: boolean; narrow: boolean }): GuidePage[]
         { look: { toy: 'tag' }, name: 'Pricing', text: 'Set plans and prices. Lower prices win more homes, earning less each.' },
         { look: { toy: 'customers' }, name: 'Customers', text: 'Who is happy, your support, and why others stay away.' },
         { look: { toy: 'megaphone' }, name: 'Marketing', text: 'Set a budget. Belle spends it.' },
-        { look: { toy: 'trophy' }, name: 'Milestones', text: 'How close you are to selling.' },
+        { look: { toy: 'trophy' }, name: 'Milestones', text: 'Your goal, and who gets what.' },
         { look: { toy: 'town' }, name: 'Towns', text: 'Make money, then open a second one.' },
       ],
     },

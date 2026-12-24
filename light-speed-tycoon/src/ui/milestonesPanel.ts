@@ -136,6 +136,8 @@ export class MilestonesPanel {
   constructor(
     private readonly getState: () => GameState,
     private readonly seeOffer: () => void,
+    /** An investor's terms (RaiseSheet). */
+    private readonly raise: () => void,
   ) {}
 
   get isOpen(): boolean {
@@ -179,10 +181,17 @@ export class MilestonesPanel {
       });
     }
     sheet.body.append(
-      goalCard(this.getState(), () => {
-        sheet.close();
-        this.seeOffer();
-      }),
+      goalCard(
+        this.getState(),
+        () => {
+          sheet.close();
+          this.seeOffer();
+        },
+        () => {
+          sheet.close();
+          this.raise();
+        },
+      ),
       el('ol', { class: 'trophies' }, rows.map((row, i) => el('li', { attrs: { 'data-milestone': row.id } }, [tiles[i]!]))),
       detail,
     );

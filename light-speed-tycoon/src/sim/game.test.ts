@@ -27,6 +27,7 @@ import { generateCity } from './citygen';
 import { COMPANY_NAME_MAX, defaultCompanyName } from './company';
 import { newDebt, rateOf } from './debt';
 import { applyCommand, newGame, runDays, tick } from './game';
+import { newInvestor } from './investor';
 import { newMarketing } from './marketing';
 import { getService, layCable, quoteCable } from './network';
 import { deriveSeed, Rng, withRng } from './rng';
@@ -54,7 +55,7 @@ function closedOn(report: MonthlyReport): number {
 }
 
 describe('newGame: company and difficulty (round 4b)', () => {
-  it('starts every difficulty with its own starting cash and nothing else different', () => {
+  it('starts every difficulty with its own starting cash, its investor and nothing else different', () => {
     const city = makeGridCity();
     const base = newGame(42, { city });
     expect(base.company).toEqual({ name: defaultCompanyName(city.name), difficulty: DEFAULT_DIFFICULTY });
@@ -63,8 +64,9 @@ describe('newGame: company and difficulty (round 4b)', () => {
       const state = newGame(42, { city, difficulty: level.id });
       expect(state.company.difficulty).toBe(level.id);
       expect(state.finance.cash).toBe(level.startCash);
-      // Only the cash (and the difficulty on record) differ: the same seed replays the same town and streams.
-      expect({ ...state, company: base.company, finance: { ...state.finance, cash: START_CASH } }).toEqual(base);
+      expect(state.investor).toEqual(newInvestor(level.id));
+      // Only the cash, whose it is, and the difficulty on record differ: the same seed replays the same town and streams.
+      expect({ ...state, company: base.company, investor: base.investor, finance: { ...state.finance, cash: START_CASH } }).toEqual(base);
     }
   });
 
@@ -214,6 +216,7 @@ describe('newGame', () => {
       marketing: newMarketing(42, MARKETING_DEFAULT_PER_MONTH),
       internet: { circuits: [], strain: 0, slowSince: null, month: { rentDollarDays: 0 } },
       buyout: { offer: null, declined: 0, nextDay: 0, market: { mood: 'steady', tenths: 100, closesLeft: 12 } },
+      investor: newInvestor(DEFAULT_DIFFICULTY),
       weather: newWeather(),
       town: 0,
       towns: [],

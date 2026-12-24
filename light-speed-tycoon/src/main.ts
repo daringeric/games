@@ -32,6 +32,7 @@ import './ui/marketing.css';
 import { buildBriefing } from './sim/advisor';
 import { MONTH_ABBR, dateOf, formatDate } from './sim/calendar';
 import { newGame } from './sim/game';
+import { raiseTerms } from './sim/raising';
 import type { AdviceAction, Briefing, CabinetId, GameState } from './sim/types';
 import { Camera } from './render/camera';
 import type { Insets } from './render/camera';
@@ -60,6 +61,7 @@ import { el } from './ui/dom';
 import { newsOf, noticeWords, standingAlert } from './ui/events';
 import { formatMoney } from './ui/format';
 import { BuyoutSheet } from './ui/buyoutSheet';
+import { RaiseSheet } from './ui/investorSheet';
 import { GameOverDialog } from './ui/gameOverDialog';
 import { Hud } from './ui/hud';
 import { Guide, guideSeen, showsFirstGuide } from './ui/guide';
@@ -211,8 +213,9 @@ async function boot(): Promise<void> {
   const pricing = new PricingPanel(session, toasts, { marketing: () => openMarketing() });
   const marketing = new MarketingPanel(session, toasts, { showMe: (action) => showMe(action) });
   const bank = new BankPanel(session, toasts);
-  const buyout = new BuyoutSheet(session, toasts);
-  const milestones = new MilestonesPanel(() => session.state, () => buyout.open());
+  const raise = new RaiseSheet(session, toasts, { towns: () => towns.open() });
+  const buyout = new BuyoutSheet(session, toasts, () => raise.open());
+  const milestones = new MilestonesPanel(() => session.state, () => buyout.open(), () => raise.open());
   const rateCard = new RateCard();
   const gameOver = new GameOverDialog();
   const startScreen = new StartScreen();
@@ -300,7 +303,7 @@ async function boot(): Promise<void> {
     },
   });
   // All the electronics in town on one screen, and one cabinet's card on the map.
-  const towns = new TownsPanel(session, toasts, { office: () => office.open() });
+  const towns = new TownsPanel(session, toasts, { office: () => office.open(), raise: () => raise.open() });
   const office = new OfficePanel(session, toasts, { locate: (cabinet) => showMe({ kind: 'focusCabinet', cabinet }) });
   const construction = new ConstructionPanel(session, toasts, {
     watch: (part) => {
@@ -534,6 +537,7 @@ async function boot(): Promise<void> {
     towns.close();
     milestones.close();
     buyout.close();
+    raise.close();
     rateCard.close();
     guide.close();
     briefing.dismiss();
@@ -590,6 +594,8 @@ async function boot(): Promise<void> {
       else if (action.panel === 'marketing') marketing.open();
       // The goal is in Milestones once the offer is gone.
       else if (action.panel === 'buyout') (session.state.buyout.offer ? buyout : milestones).open();
+      // So is what an investor would want to see first.
+      else if (action.panel === 'raise') (raiseTerms(session.state).ok ? raise : milestones).open();
       else if (action.panel === 'towns') towns.open();
       else if (action.panel === 'construction') construction.open();
       else office.open();
@@ -747,6 +753,7 @@ async function boot(): Promise<void> {
     towns.close();
     milestones.close();
     buyout.close();
+    raise.close();
     scene.sync(session.state);
     fitCamera();
   };

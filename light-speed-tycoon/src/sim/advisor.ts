@@ -983,7 +983,7 @@ function costs(amount: number): string {
   return `Costs ${money(amount)}.`;
 }
 
-const PANEL_LABEL: Record<AdvicePanel, string> = { pricing: 'Open Pricing', bank: 'Open Bank', olt: 'Open the CO', customers: 'Open Customers', marketing: 'Open Marketing', buyout: 'See the offer', towns: 'See the towns', construction: 'Open Construction' };
+const PANEL_LABEL: Record<AdvicePanel, string> = { pricing: 'Open Pricing', bank: 'Open Bank', olt: 'Open the CO', customers: 'Open Customers', marketing: 'Open Marketing', buyout: 'See the offer', raise: 'See the terms', towns: 'See the towns', construction: 'Open Construction' };
 
 /** The severity of a priority's band. */
 export function severityOf(priority: number): AdviceSeverity {
@@ -3640,6 +3640,7 @@ const CATEGORY_RANK: Record<LedgerCategory, number> = {
   interest: 10,
   principal: 11,
   loanProceeds: 12,
+  investment: 12.5,
   other: 13,
 };
 
@@ -3703,6 +3704,7 @@ function periodNotices(state: GameState, report: MonthlyReport, before: MonthlyR
 const MONEY_PLACE: Record<LedgerCategory, { group: MoneyGroupKey | 'in'; line: MoneyLineKey }> = {
   revenue: { group: 'in', line: 'bills' },
   loanProceeds: { group: 'in', line: 'borrowed' },
+  investment: { group: 'in', line: 'invested' },
   overhead: { group: 'running', line: 'overhead' },
   payroll: { group: 'running', line: 'payroll' },
   poleRent: { group: 'running', line: 'poleRent' },
@@ -3723,7 +3725,7 @@ const MONEY_GROUPS: readonly MoneyGroupKey[] = ['running', 'building', 'loans'];
 /**
  * The money partition of a period's reports (see BriefingMoney), from their
  * ledger totals only: bills = revenue (a negative revenue total would count
- * as running costs), borrowed = loanProceeds; each group's lines are its
+ * as running costs), borrowed = loanProceeds, invested = investment; each group's lines are its
  * categories' totals as money out (a refund nets negative); the overhead is
  * split into overheadBase / overheadCustomers / overheadPlant when every
  * report of the period has OpsStats.overhead and the lines add up to its
@@ -3742,6 +3744,7 @@ export function briefingMoney(period: readonly MonthlyReport[]): BriefingMoney {
   }
   let bills = 0;
   let borrowed = 0;
+  let invested = 0;
   let otherIn = 0;
   const lines: Record<MoneyGroupKey, MoneyLine[]> = { running: [], building: [], loans: [] };
   const out = (group: MoneyGroupKey, key: MoneyLineKey, amount: number) => {
@@ -3753,6 +3756,7 @@ export function briefingMoney(period: readonly MonthlyReport[]): BriefingMoney {
     if (place.group === 'in') {
       if (total >= 0) {
         if (place.line === 'bills') bills += total;
+        else if (place.line === 'invested') invested += total;
         else borrowed += total;
       } else out(place.line === 'bills' ? 'running' : 'loans', place.line === 'bills' ? 'otherOut' : 'principal', -total);
       continue;
@@ -3800,6 +3804,7 @@ export function briefingMoney(period: readonly MonthlyReport[]): BriefingMoney {
   });
   const inLines: MoneyLine[] = [{ key: 'bills', amount: bills }];
   if (borrowed !== 0) inLines.push({ key: 'borrowed', amount: borrowed });
+  if (invested !== 0) inLines.push({ key: 'invested', amount: invested });
   if (otherIn !== 0) inLines.push({ key: 'otherIn', amount: otherIn });
   const moneyIn = bills + borrowed + otherIn;
   let moneyOut = 0;

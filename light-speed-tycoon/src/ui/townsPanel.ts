@@ -8,6 +8,7 @@
 import './towns.css';
 import { BUYOUT_FLOW_MONTHS, NEIGHBOR_TOWNS, TOWN_OPEN_COST, TOWN_SITE_PER_MONTH } from '../sim/balance';
 import { getService } from '../sim/network';
+import { raiseTerms } from '../sim/raising';
 import { inTown, townIds, townName } from '../sim/region';
 import { homesIn, neighborCity, openTownIds, quoteTown, townSummaries } from '../sim/towns';
 import type { City, GameState, SegmentId } from '../sim/types';
@@ -133,6 +134,8 @@ interface Dom {
   net: HTMLElement;
   rows: HTMLElement;
   rowsKey: string;
+  raise: HTMLElement;
+  raiseText: HTMLElement;
   cards: HTMLElement;
   /** Which towns are run, as the cards were built. */
   shape: string;
@@ -142,6 +145,8 @@ interface Dom {
 export interface TownsLinks {
   /** The central office: the circuits every town shares. */
   office(): void;
+  /** An investor's terms (RaiseSheet). */
+  raise(): void;
 }
 
 export class TownsPanel {
@@ -182,9 +187,15 @@ export class TownsPanel {
     const net = el('b', { class: 'num' });
     const rows = el('ol', { class: 'goal-rows towns-needs', attrs: { 'aria-label': 'To open another town', 'data-testid': 'towns-needs' } });
     const cards = el('ul', { class: 'towns-cards' });
+    const raiseText = el('p');
+    const raise = el('div', { class: 'raise-hint', attrs: { 'data-testid': 'towns-raise', hidden: '' } }, [
+      raiseText,
+      el('button', { class: 'btn', text: 'See the terms', attrs: { type: 'button' }, on: { click: () => { this.close(); this.links.raise(); } } }),
+    ]);
     sheet.body.append(
       el('div', { class: 'host' }, [face, el('div', { class: 'host-bubble' }, [says, capEl(`${CAST.engineer.name}, ${CAST.engineer.job.toLowerCase()}`)])]),
       rows,
+      raise,
       cards,
       el('div', { class: 'towns-net' }, [
         pic('globe'),
@@ -193,7 +204,7 @@ export class TownsPanel {
       ]),
       el('p', { class: 'towns-words', text: `Every town keeps running, whichever one you are looking at. They share one bank account. Prices, marketing and support are set town by town, and each extra central office adds ${formatMoney(TOWN_SITE_PER_MONTH)} a month to your office costs.` }),
     );
-    this.dom = { face, mood: '', says, net, rows, rowsKey: '', cards, shape: '', of: new Map() };
+    this.dom = { face, mood: '', says, net, rows, rowsKey: '', raise, raiseText, cards, shape: '', of: new Map() };
     this.refresh();
   }
 
@@ -224,6 +235,9 @@ export class TownsPanel {
       dom.rows.replaceChildren(...needs.map(goalRowEl));
       dom.rows.hidden = needs.length === 0;
     }
+    const terms = raiseTerms(state);
+    dom.raise.hidden = !terms.ok;
+    if (terms.ok) setText(dom.raiseText, `An investor would put in up to ${formatMoney(terms.max)} to open and build the next town.`);
     const shape = `${state.seed}|${state.town}|${townIds(state).join()}`;
     if (shape !== dom.shape) {
       dom.shape = shape;

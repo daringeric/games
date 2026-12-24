@@ -970,6 +970,7 @@
 .panel-source.seg-bills { --seg: var(--success); }
 .panel-source.seg-borrowed,
 .panel-source.seg-loans { --seg: var(--tone-aerial); }
+.panel-source.seg-invested { --seg: var(--cpp-amber); }
 .panel-source.seg-otherIn { --seg: var(--tone-info); }
 .panel-source.seg-running { --seg: var(--text-2); }
 .panel-source.seg-building { --seg: var(--crew); }

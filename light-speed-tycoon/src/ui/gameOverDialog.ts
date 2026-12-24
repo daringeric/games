@@ -7,6 +7,7 @@
 // Owner: ui-economy workstream.
 
 import { BUYER_NAME, townHomes } from '../sim/buyout';
+import { investedMoney } from '../sim/investor';
 import { MILESTONES } from '../sim/milestones';
 import { sumTowns } from '../sim/region';
 import { subscriberUnits } from '../sim/sales';
@@ -34,13 +35,14 @@ export function gameOverSubtitle(reason: GameOverReason, companyName: string): s
   return reason === 'default' ? `${companyName} has defaulted on its loans.` : `${companyName} has gone bankrupt.`;
 }
 
-/** How it ended, in figures: the cash left (when given) and how long the company lasted. */
-export function gameOverFacts(over: GameOver, cash?: number): Fact[] {
+/** How it ended, in figures: the cash left (when given), how long the company lasted, and what an investor lost with it. */
+export function gameOverFacts(over: GameOver, cash?: number, invested = 0): Fact[] {
   const start = dateOf(0);
   const end = dateOf(over.day);
   const months = (end.year - start.year) * 12 + end.month - start.month;
   const facts: Fact[] = [{ pic: 'calendar', value: plural(months, 'month'), cap: 'in business', label: 'in business' }];
   if (cash !== undefined) facts.unshift({ pic: 'cash', value: formatMoney(cash), cap: 'cash at end', label: 'in cash at the end', tone: cash < 0 ? 'bad' : 'plain' });
+  if (invested > 0) facts.push({ pic: 'coin', value: formatMoney(invested), cap: 'investor’s loss', label: 'investor’s loss', tone: 'bad' });
   return facts;
 }
 
@@ -94,10 +96,10 @@ export class GameOverDialog {
     if (sale) {
       sheet.body.append(
         el('div', { class: 'sold-team' }, TEAM.map((who) => faceEl(who, 'delighted', 'face-big'))),
-        saleSumEl(saleSum(sale)),
+        saleSumEl(saleSum(state, sale)),
         el('div', { class: 'sold-facts' }, soldFacts(state).map(factEl)),
       );
-    } else this.explainEnd(sheet, over, state.finance.cash);
+    } else this.explainEnd(sheet, over, state);
     const button = (label: string, cls: string, run: () => void) =>
       el('button', { class: `btn ${cls}`, text: label, attrs: { type: 'button' }, on: { click: run } });
     const exportButton = button('Export', 'sheet-secondary', () => actions.exportGame());
@@ -114,7 +116,7 @@ export class GameOverDialog {
   }
 
   /** Bankrupt or defaulted: who says so, the figures, and the story behind the "?". */
-  private explainEnd(sheet: Sheet, over: GameOver, cash: number): void {
+  private explainEnd(sheet: Sheet, over: GameOver, state: GameState): void {
     const about = explain('the end', [
       el('p', { text: over.message }),
       el('p', { text: 'This town is finished: the clock has stopped and nothing more can be built.' }),
@@ -123,7 +125,7 @@ export class GameOverDialog {
       el('div', { class: 'game-over-scene' }, [
         // The banker calls the loans; the accountant runs out of cash.
         faceEl(over.reason === 'default' ? 'banker' : 'accountant', 'alarmed', 'face-big'),
-        el('div', { class: 'facts' }, gameOverFacts(over, cash).map(factEl)),
+        el('div', { class: 'facts' }, gameOverFacts(over, state.finance.cash, investedMoney(state)).map(factEl)),
         about.button,
       ]),
       about.block,

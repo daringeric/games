@@ -36,11 +36,12 @@ export const CAPEX_CATEGORIES: readonly LedgerCategory[] = ['construction', 'equ
 
 /**
  * Ledger categories that are financing rather than operating cash flow:
- * interest (and late fees), principal repaid, and money borrowed. Operating
+ * interest (and late fees), principal repaid, and money borrowed or put in by
+ * an investor. Operating
  * cash flow excludes them (it is what the lender measures leverage and
  * coverage against); net cash flow (report.net) includes them.
  */
-export const FINANCING_CATEGORIES: readonly LedgerCategory[] = ['interest', 'principal', 'loanProceeds'];
+export const FINANCING_CATEGORIES: readonly LedgerCategory[] = ['interest', 'principal', 'loanProceeds', 'investment'];
 
 /** KPIs derived from one closed month. Ratios are plain fractions; money is unrounded dollars. */
 export interface ReportKpis {

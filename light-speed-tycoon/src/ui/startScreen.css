@@ -185,12 +185,12 @@
 .start-card {
   position: relative;
   display: grid;
-  grid-template-columns: 60px minmax(0, 1fr);
+  grid-template-columns: 60px auto minmax(0, 1fr);
   grid-template-areas:
-    'coins name'
-    'coins cash'
-    'coins level'
-    'feel feel';
+    'coins name name'
+    'coins cash level'
+    'coins owners owners'
+    'feel feel feel';
   /* Rows pack at the top, so cards side by side line up when one's text wraps longer. */
   align-content: start;
   align-items: center;
@@ -260,6 +260,14 @@
   color: var(--text-2);
   font-size: 13px;
   font-weight: 800;
+}
+
+/* Whose money it is. */
+.start-card-owners {
+  grid-area: owners;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 700;
 }
 
 .start-card-check {
@@ -375,6 +383,7 @@
       'coins coins'
       'name name'
       'cash level'
+      'owners owners'
       'feel feel';
     padding: 10px 12px;
     gap: 2px 8px;
