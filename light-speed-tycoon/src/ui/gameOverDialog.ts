@@ -8,6 +8,7 @@
 
 import { BUYER_NAME, townHomes } from '../sim/buyout';
 import { MILESTONES } from '../sim/milestones';
+import { sumTowns } from '../sim/region';
 import { subscriberUnits } from '../sim/sales';
 import type { GameOver, GameOverReason, GameState } from '../sim/types';
 import { dateOf } from '../sim/calendar';
@@ -46,14 +47,15 @@ export function gameOverFacts(over: GameOver, cash?: number): Fact[] {
 /** The company you built, on the day you sold it. */
 export function soldFacts(state: GameState): Fact[] {
   const day = state.gameOver?.day ?? state.day;
-  const homes = townHomes(state);
-  const customers = subscriberUnits(state);
+  const lit = sumTowns(state, (s) => townHomes(s).lit);
+  const share = lit / Math.max(1, sumTowns(state, (s) => townHomes(s).total));
+  const customers = sumTowns(state, subscriberUnits);
   const last = state.finance.reports.at(-1);
   const rated = last?.customers ? last.customers.happy + last.customers.okay + last.customers.unhappy : 0;
   const years = Math.floor((dateOf(day).year - dateOf(0).year) + (dateOf(day).month - dateOf(0).month) / 12);
   return [
     { pic: 'calendar', value: years > 0 ? plural(years, 'year') : 'Under a year', cap: 'in business', label: 'in business' },
-    { pic: 'house', value: formatNumber(homes.lit), cap: 'homes lit', label: `homes lit, ${formatPercent(homes.share)} of the town` },
+    { pic: 'house', value: formatNumber(lit), cap: 'homes lit', label: `homes lit, ${formatPercent(share)} of ${state.towns.length > 0 ? 'your towns' : 'the town'}` },
     { pic: 'people', value: formatNumber(customers), cap: 'customers', label: 'customers' },
     { pic: 'coin', value: formatMoney(last?.totals.revenue ?? 0), cap: 'a month', label: 'of revenue in the last month' },
     ...(last?.customers && rated > 0 ? [{ pic: 'happy', value: formatPercent(last.customers.happy / rated), cap: 'happy customers', label: 'of customers are happy' } as const] : []),

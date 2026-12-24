@@ -60,6 +60,7 @@ export class GameSession {
   private lastNoticeId: number;
   private readonly monthListeners: ((report: MonthlyReport) => void)[] = [];
   private readonly replaceListeners: (() => void)[] = [];
+  private readonly townListeners: (() => void)[] = [];
   private readonly noticeListeners: ((notice: Notice) => void)[] = [];
   private readonly gameOverListeners: ((over: GameOver) => void)[] = [];
 
@@ -75,8 +76,10 @@ export class GameSession {
 
   dispatch(cmd: Command): CommandResult {
     const wasOver = this.isOver;
+    const { town } = this.state;
     const result = applyCommand(this.state, cmd);
     this.revision++;
+    if (this.state.town !== town) for (const fn of this.townListeners) fn();
     this.flushNotices();
     // Selling the company is the one command that ends the game.
     if (!wasOver && this.state.gameOver) {
@@ -185,6 +188,11 @@ export class GameSession {
 
   onReplaced(fn: () => void): void {
     this.replaceListeners.push(fn);
+  }
+
+  /** Another town of the same company came into view (the clock runs on). */
+  onTownChanged(fn: () => void): void {
+    this.townListeners.push(fn);
   }
 
   /** Every notice the sim posts from now on, once each, oldest first (after each tick and each command). */

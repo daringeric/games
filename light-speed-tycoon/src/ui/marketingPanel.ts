@@ -12,6 +12,7 @@
 // Changes apply as they are made (they are free and undoable): a slider
 // re-quotes while it moves and is sent when it is let go.
 
+import { titleIn } from './townMap';
 import { CUSTOMER_QUOTE_MONTHS, MARKETING_CHANNELS, MARKETING_MAX_PER_MONTH } from '../sim/balance';
 import type { MarketingChannelSpec } from '../sim/balance';
 import { homesToWin } from '../sim/advisor';
@@ -212,7 +213,7 @@ export class MarketingPanel {
 
   private build(): void {
     const sheet = openSheet({
-      title: 'Marketing',
+      title: titleIn(this.session.state, 'Marketing'),
       className: 'marketing',
       onClose: () => {
         if (this.sheet === sheet) {

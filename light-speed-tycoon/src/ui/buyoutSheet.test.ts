@@ -57,6 +57,7 @@ describe('the offer', () => {
       ['Light every last home', '96% lit', false],
       ['Sign up 45% of homes', '0% now', false],
       ['Keep 90% of customers happy', '88% this year', false],
+      ['Run a second town', '1 town', false],
     ]);
   });
 

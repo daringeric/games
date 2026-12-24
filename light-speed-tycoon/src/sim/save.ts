@@ -40,6 +40,7 @@ import {
   BUYOUT_MARKET_RANGE,
   BUYOUT_MOOD_CLOSES,
   INTERNET_CIRCUITS_MAX,
+  NEIGHBOR_TOWNS,
 } from './balance';
 import { isAdviceKey, newAdvisorState } from './advisor';
 import { dateOf, formatMonth } from './calendar';
@@ -52,6 +53,7 @@ import { MARKETING_PPM, newMarketing } from './marketing';
 import { getService } from './network';
 import { postNotice } from './notices';
 import { newDebt } from './debt';
+import { HOME_TOWN } from './region';
 import { deriveSeed } from './rng';
 import { otherEnd, segmentsAtNode } from './streets';
 import { INSTALLS_PAUSED_PREFIX, INSTALLS_RESUMED_PREFIX, newSales, retireDestination, unitsByTier } from './sales';
@@ -233,6 +235,8 @@ export function deserialize(json: string): GameState {
  * - Before the company could be sold: buyout = buyout.newBuyout() right
  *   after `internet`. Before what buyers pay moved: buyout.market = the
  *   ordinary one, rng.market = deriveSeed(seed, 'market').
+ * - Before a company could run several towns: town = 0, towns = [] right
+ *   after `weather`.
  */
 function upgradeEarlyV4(save: Json): void {
   const weather = save.weather;
@@ -274,6 +278,8 @@ function upgradeEarlyV4(save: Json): void {
   if (!('buyout' in save)) insertAfter(save, 'internet', 'buyout', newBuyout());
   if (isRecord(save.buyout) && !('market' in save.buyout)) save.buyout.market = newBuyout().market;
   if (isRecord(save.rng) && !('market' in save.rng)) insertAfter(save.rng, 'marketing', 'market', deriveSeed(seed, 'market'));
+  if (!('town' in save)) insertAfter(save, 'weather', 'town', HOME_TOWN);
+  if (!('towns' in save)) insertAfter(save, 'town', 'towns', []);
   const customers = save.customers;
   if (isRecord(customers)) {
     if (Array.isArray(customers.streets)) {
@@ -390,7 +396,7 @@ export type V3Account = Omit<Account, 'locks'>;
 /** A month's sales accruals as schemaVersion 2 and 3 saved them (no outage credits). */
 export type V3MonthAccrual = Omit<MonthAccrual, 'outageCreditDollarDays'>;
 /** A schemaVersion 3 game: the round-3 shape (no company, weather, locks, promos, frozen counters or advisor). */
-export type V3State = Omit<GameState, 'schemaVersion' | 'company' | 'rng' | 'network' | 'debt' | 'sales' | 'customers' | 'marketing' | 'internet' | 'buyout' | 'weather' | 'advisor'> & {
+export type V3State = Omit<GameState, 'schemaVersion' | 'company' | 'rng' | 'network' | 'debt' | 'sales' | 'customers' | 'marketing' | 'internet' | 'buyout' | 'weather' | 'town' | 'towns' | 'advisor'> & {
   schemaVersion: 3;
   rng: { events: number; sales: number };
   network: Omit<Network, 'spans'> & { spans: V3Span[] };
@@ -521,6 +527,8 @@ export function migrateV3toV4(v3: V3State): GameState {
     internet: newInternet(),
     buyout: newBuyout(),
     weather: newWeather(),
+    town: HOME_TOWN,
+    towns: [],
     advisor: newAdvisorState(),
     milestones: v3.milestones,
     notices: v3.notices,
@@ -855,7 +863,7 @@ const LEDGER_CATEGORIES_BY_VERSION: Record<Version, readonly LedgerCategory[]> =
   3: V3_LEDGER_CATEGORIES,
   4: LEDGER_CATEGORIES,
 };
-const CIRCUIT_OFFERS = members<CircuitOfferId>({ gig1: true, gig10: true });
+const CIRCUIT_OFFERS = members<CircuitOfferId>({ gig1: true, gig10: true, gig100: true });
 const OUTAGE_CAUSES = members<OutageCause>({ storm: true, digIn: true });
 const CONVERSION_STAGES: readonly BuildStage[] = ['permitting', 'constructing'];
 const LOCK_REASONS = members<PriceLockReason>({ grandfather: true, notice: true, promo: true, retention: true });
@@ -914,8 +922,10 @@ function describe(value: unknown): string {
   return String(value);
 }
 
+const CORRUPT = 'Corrupt save: ';
+
 function corrupt(path: string, problem: string): never {
-  throw new SaveError(`Corrupt save: ${path} ${problem}`);
+  throw new SaveError(`${CORRUPT}${path} ${problem}`);
 }
 
 function expected(path: string, what: string, value: unknown): never {
@@ -1032,7 +1042,40 @@ function checkState(save: Json, version: Version): void {
   if (version >= 4) checkMarketing(obj(save.marketing, 'marketing'));
   if (version >= 4) checkInternet(obj(save.internet, 'internet'), ctx);
   if (version >= 4) checkBuyout(obj(save.buyout, 'buyout'), ctx);
+  if (version >= 4) checkTowns(save, ctx);
   checkProgress(save, ctx);
+}
+
+/**
+ * The company's towns: the one in view (town) and the others (towns), one of
+ * them where the company started and the rest its neighbors, ascending and
+ * none twice. Each of the others passes the checks the one in view does.
+ */
+function checkTowns(save: Json, ctx: Context): void {
+  const last = NEIGHBOR_TOWNS.length;
+  const inView = int(save.town, 'town', HOME_TOWN, last);
+  const ids = list(save.towns, 'towns').map((value, i) => {
+    const path = `towns[${i}]`;
+    const town = obj(value, path);
+    const id = int(town.id, `${path}.id`, HOME_TOWN, last);
+    if (id === inView) corrupt(`${path}.id`, `is the town in view (${inView})`);
+    const rng = obj(town.rng, `${path}.rng`);
+    for (const stream of ['events', 'sales', 'weather', 'marketing'] as const) int(rng[stream], `${path}.rng.${stream}`, 0, UINT32_MAX);
+    try {
+      const own: Context = { ...ctx, city: checkCity(obj(town.city, 'city')) };
+      own.nextStormId = checkWeather(obj(town.weather, 'weather'), own);
+      checkNetwork(obj(town.network, 'network'), own);
+      checkSales(obj(town.sales, 'sales'), own);
+      checkCustomers(obj(town.customers, 'customers'), own);
+      checkMarketing(obj(town.marketing, 'marketing'));
+    } catch (err) {
+      if (err instanceof SaveError) throw new SaveError(err.message.replace(CORRUPT, `${CORRUPT}${path}.`));
+      throw err;
+    }
+    return id;
+  });
+  ascending(ids, 'towns (by id)');
+  if (inView !== HOME_TOWN && ids[0] !== HOME_TOWN) corrupt('towns', 'lacks the town the company started in');
 }
 
 /** Null, or an integer in [min, max]. */
@@ -1433,6 +1476,7 @@ function checkFinance(finance: Json, ctx: Context): void {
     oneOf(entry.category, `${path}.category`, categories);
     int(entry.amount, `${path}.amount`);
     str(entry.memo, `${path}.memo`);
+    if (entry.town !== undefined) int(entry.town, `${path}.town`, HOME_TOWN, NEIGHBOR_TOWNS.length);
   });
 
   list(finance.reports, 'finance.reports').forEach((value, i) => {
@@ -1460,6 +1504,15 @@ function checkFinance(finance: Json, ctx: Context): void {
       if (ops.overhead !== null) checkOverheadLines(obj(ops.overhead, `${path}.ops.overhead`), `${path}.ops.overhead`);
     }
     if (ctx.version >= 4 && report.customers !== undefined) checkCustomerStats(obj(report.customers, `${path}.customers`), `${path}.customers`, ctx);
+    if (ctx.version >= 4 && report.towns !== undefined) {
+      const ids = list(report.towns, `${path}.towns`).map((value, t) => {
+        const own = obj(value, `${path}.towns[${t}]`);
+        for (const field of ['passings', 'subscribers', 'joined', 'left'] as const) int(own[field], `${path}.towns[${t}].${field}`, 0);
+        int(own.flow, `${path}.towns[${t}].flow`);
+        return int(own.town, `${path}.towns[${t}].town`, HOME_TOWN, NEIGHBOR_TOWNS.length);
+      });
+      ascending(ids, `${path}.towns (by town)`);
+    }
   });
 
   if (ctx.version === 1) return;
@@ -1687,6 +1740,7 @@ function checkProgress(save: Json, ctx: Context): void {
     str(notice.message, `${path}.message`);
     if (notice.cabinet !== null) int(notice.cabinet, `${path}.cabinet`, 1, ctx.nextId - 1);
     if (notice.milestone !== null) oneOf(notice.milestone, `${path}.milestone`, MILESTONE_IDS);
+    if (notice.town !== undefined) int(notice.town, `${path}.town`, HOME_TOWN, NEIGHBOR_TOWNS.length);
     return id;
   });
   ascending(ids, 'notices (by id)');

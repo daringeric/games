@@ -1,0 +1,83 @@
+/* The Towns window (townsPanel.ts): what the next town takes, then a card a
+   town with its streets from above, the ones being run first. */
+
+.sheet.towns { width: min(940px, calc(100vw - 24px)); }
+.towns .sheet-body { display: flex; flex-direction: column; gap: 14px; }
+
+.towns-needs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.towns-needs[hidden] { display: none; }
+
+.towns-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+
+.towns-card {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
+  gap: 10px 14px;
+  padding: 12px;
+  border: 2.5px solid transparent;
+  border-radius: 20px;
+  background: var(--page);
+}
+
+.towns-card.is-here { border-color: var(--tone-underground); }
+.towns-card.is-next { background: none; border: 2.5px dashed var(--card-border); }
+
+.towns-map { grid-row: span 2; display: grid; place-items: center; padding: 6px; border-radius: 14px; background: var(--grass, #dcebc6); }
+.towns-map svg { display: block; width: 100%; height: 118px; }
+.is-next .towns-map { background: color-mix(in srgb, var(--grass, #dcebc6) 45%, var(--card)); }
+.towns-map .plan-streets { stroke-width: 1; }
+.is-next .towns-map .plan-streets { stroke: color-mix(in srgb, var(--text-2) 45%, var(--card)); }
+.towns-lit { fill: none; stroke: var(--tone-underground); stroke-width: 1.4; stroke-linecap: round; }
+.towns-co { fill: var(--active); stroke: #fff; stroke-width: 0.8; }
+
+.towns-about { display: grid; align-content: start; gap: 5px; min-width: 0; }
+.sheet.towns h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 8px;
+  margin: 0;
+  color: var(--text);
+  font: 600 19px / 1.15 var(--font-display);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.towns-flag { padding: 3px 10px; border-radius: var(--pill); background: var(--chip); color: var(--text-2); font: 800 12.5px / 1.2 var(--font-ui); white-space: nowrap; }
+.towns-flag:empty { display: none; }
+.is-here .towns-flag { background: var(--tone-underground); color: #fff; }
+
+.towns-about p { margin: 0; font-size: 14px; font-weight: 700; line-height: 1.3; }
+.towns-homes > span { color: var(--text-2); }
+.towns-bar { height: 8px; overflow: hidden; border-radius: 4px; background: color-mix(in srgb, var(--tone-underground) 14%, var(--card)); }
+.towns-bar i { display: block; height: 100%; border-radius: 4px; background: var(--tone-underground); }
+.towns-figures { display: flex; flex-wrap: wrap; gap: 0 12px; }
+.towns-figures b + b { color: var(--success); }
+.towns-figures b.is-losing { color: var(--danger); }
+.towns-trouble { display: flex; align-items: center; gap: 6px; color: var(--danger); }
+.towns-trouble[hidden] { display: none; }
+.towns-trouble .pic { flex: none; width: 20px; height: 20px; }
+
+.btn.towns-go { justify-content: center; min-height: var(--touch); padding: 6px 14px; border-radius: 16px; font: 600 16px / 1.15 var(--font-display); }
+.btn.towns-go:not(.sheet-primary) { background: var(--card); }
+.btn.towns-go:not(.sheet-primary):hover { background: var(--hover); }
+.btn.towns-go:disabled { background: var(--chip); color: var(--text-2); box-shadow: none; }
+
+.towns-net { display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-radius: 16px; background: var(--page); font-size: 14px; font-weight: 700; }
+.towns-net > .pic { flex: none; width: 30px; height: 30px; }
+.towns-net-words { flex: 1; min-width: 0; line-height: 1.35; }
+.towns-net-words > span { color: var(--text-2); }
+.btn.towns-circuits { flex: none; min-height: var(--touch); padding: 0 14px; border-radius: 14px; background: var(--card); font: 700 14px / 1 var(--font-ui); }
+.towns-words { margin: 0; color: var(--text-2); font-size: 13.5px; font-weight: 700; line-height: 1.4; }
+
+@media (max-width: 760px) {
+  .towns-needs, .towns-cards { grid-template-columns: minmax(0, 1fr); }
+  .towns-card { grid-template-columns: 104px minmax(0, 1fr); gap: 8px 12px; padding: 10px; }
+  .towns-map { grid-row: auto; padding: 4px; }
+  .towns-map svg { height: 92px; }
+  .btn.towns-go { grid-column: 1 / -1; }
+  .towns-net { flex-wrap: wrap; }
+  .towns-net-words { flex: 1 1 calc(100% - 60px); }
+  .btn.towns-circuits { flex: 1 1 100%; }
+}

@@ -12,6 +12,9 @@ import { bankHealth } from '../sim/debt';
 import { getFeed } from '../sim/feed';
 import { MILESTONES } from '../sim/milestones';
 import { getService, ponPortsUsed } from '../sim/network';
+import { noticeFrom } from '../sim/notices';
+import { inTown } from '../sim/region';
+import { troubleElsewhere } from '../sim/towns';
 import type { AdviceAction, GameState, Notice } from '../sim/types';
 import type { CastId, Mood } from './cast';
 import { formatMoney, plural } from './format';
@@ -30,8 +33,18 @@ export interface News {
 
 const isOut = (state: GameState) => state.network.spans.filter((s) => s.outage !== null);
 
-/** A sim notice as news. */
+/** A sim notice as news, looked up in the town it is about. */
 export function newsOf(notice: Notice, state: GameState): News {
+  return noticeFrom(state, notice) === null ? newsHere(notice, state) : inTown(state, notice.town ?? state.town, () => newsHere(notice, state));
+}
+
+/** The whole sentence behind the news: from another town it says which. */
+export function noticeWords(notice: Notice, state: GameState): string {
+  const from = noticeFrom(state, notice);
+  return from === null ? notice.message : `${from}: ${notice.message}`;
+}
+
+function newsHere(notice: Notice, state: GameState): News {
   const say = (who: CastId, mood: Mood, pic: PictureId, text: string): News => ({ who, mood, pic, text });
   switch (notice.kind) {
     case 'cabinetFull':
@@ -108,7 +121,7 @@ export function newsOf(notice: Notice, state: GameState): News {
   }
 }
 
-export type AlertKey = 'offer' | 'cash' | 'outage' | 'dark' | 'cabinetFull' | 'coFull' | 'internet' | 'installs' | 'bank' | 'cableDeal';
+export type AlertKey = 'offer' | 'elsewhere' | 'cash' | 'outage' | 'dark' | 'cabinetFull' | 'coFull' | 'internet' | 'installs' | 'bank' | 'cableDeal';
 
 export interface Alert {
   key: AlertKey;
@@ -136,6 +149,23 @@ export function alertsOf(state: GameState): Alert[] {
   }
   if (state.finance.cash < 0) {
     add({ key: 'cash', who: 'accountant', mood: 'alarmed', pic: 'cash', tone: 'danger', count: 1, text: 'Cash is below $0', detail: 'Close too many months below $0 and the company folds.', go: [{ kind: 'openPanel', panel: 'bank' }] });
+  }
+  const elsewhere = troubleElsewhere(state);
+  if (elsewhere.length > 0) {
+    const what = (t: (typeof elsewhere)[number]) =>
+      [t.broken > 0 ? `${plural(t.broken, 'street')} down` : '', t.fullCabinets > 0 ? `${plural(t.fullCabinets, 'full cabinet')}` : ''].filter(Boolean).join(' and ');
+    const [first] = elsewhere;
+    add({
+      key: 'elsewhere',
+      who: 'engineer',
+      mood: 'worried',
+      pic: 'pin',
+      tone: 'warn',
+      count: elsewhere.reduce((n, t) => n + t.broken + t.fullCabinets, 0),
+      text: elsewhere.length === 1 && first ? `${first.name} needs you` : 'Other towns need you',
+      detail: `${elsewhere.map((t) => `${t.name}: ${what(t)}`).join('. ')}.`,
+      go: [{ kind: 'openPanel', panel: 'towns' }],
+    });
   }
   const down = isOut(state);
   if (down.length > 0) {
@@ -229,3 +259,9 @@ export const NOTICE_ALERT: Partial<Record<Notice['kind'], AlertKey>> = {
   installsPaused: 'installs',
   incumbentPromo: 'cableDeal',
 };
+
+/** The alert that already shows this notice: for a full cabinet in another town, the one about that town. */
+export function standingAlert(notice: Notice, state: GameState): AlertKey | undefined {
+  if (noticeFrom(state, notice) === null) return NOTICE_ALERT[notice.kind];
+  return notice.kind === 'cabinetFull' ? 'elsewhere' : undefined;
+}

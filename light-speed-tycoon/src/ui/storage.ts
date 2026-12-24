@@ -4,6 +4,7 @@
 
 import { deserialize, serialize } from '../sim/save';
 import type { GameState } from '../sim/types';
+import { pack, unpack } from './pack';
 
 export const AUTOSAVE_KEY = 'lst:autosave';
 /** Autosave for a town opened from a ?seed= link, kept apart so a link never overwrites the main game. */
@@ -19,7 +20,7 @@ export function readSave(key: string): GameState | null {
   }
   if (text === null) return null;
   try {
-    return deserialize(text);
+    return deserialize(unpack(text));
   } catch {
     return null;
   }
@@ -27,7 +28,7 @@ export function readSave(key: string): GameState | null {
 
 export function writeSave(key: string, state: GameState): boolean {
   try {
-    window.localStorage.setItem(key, serialize(state));
+    window.localStorage.setItem(key, pack(serialize(state)));
     return true;
   } catch {
     return false;
@@ -87,5 +88,5 @@ export function exportSave(state: GameState): void {
 
 /** Parse an imported save file; throws SaveError (or a read error) on bad input. */
 export async function importSave(file: File): Promise<GameState> {
-  return deserialize(await file.text());
+  return deserialize(unpack(await file.text()));
 }

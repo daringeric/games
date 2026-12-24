@@ -37,6 +37,7 @@ import {
 import { DAYS_PER_YEAR, MONTH_LENGTHS } from './calendar';
 import { canAfford, formatMoney, postEntry, postEntryOn } from './finance';
 import { postNotice } from './notices';
+import { mapTowns, sumTowns } from './region';
 import { subscriberUnits, unitsByTier } from './sales';
 import type { Circuit, CircuitOfferId, CommandResult, GameState, InternetState, TierId } from './types';
 
@@ -84,8 +85,10 @@ export interface InternetUse {
 
 export function internetUse(state: GameState): InternetUse {
   let peakMbps = 0;
-  const units = unitsByTier(state);
-  for (const tier of Object.keys(units) as TierId[]) peakMbps += units[tier] * usePerCustomer(tier, state.day);
+  // Every town goes out through the same exchange.
+  for (const units of mapTowns(state, () => unitsByTier(state))) {
+    for (const tier of Object.keys(units) as TierId[]) peakMbps += units[tier] * usePerCustomer(tier, state.day);
+  }
   let capacityMbps = INTERNET_INCLUDED_MBPS;
   let orderedMbps = 0;
   for (const circuit of state.internet.circuits) {
@@ -196,7 +199,7 @@ export function cancelCircuit(state: GameState, id: number): CommandResult {
 
 /** Use at the busiest hour `days` from now: customers joining at the pace of the last INTERNET_PACE_MONTHS closed months (never fewer than today), each using as much as they will by then. Pure. */
 export function internetForecast(state: GameState, days: number): number {
-  const units = subscriberUnits(state);
+  const units = sumTowns(state, subscriberUnits);
   if (units === 0) return 0;
   const recent = state.finance.reports.slice(-INTERNET_PACE_MONTHS);
   let joined = 0;

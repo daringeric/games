@@ -43,6 +43,8 @@ export function internetStatus(state: GameState): InternetStatus {
   return { ...base, level: 'ok', tone: 'good', word: 'Has room', detail: more.trim() };
 }
 
+const CAPTION = 'internet used at the busiest hour';
+
 interface OfferDom {
   button: HTMLButtonElement;
   small: HTMLElement;
@@ -50,6 +52,7 @@ interface OfferDom {
 
 export class InternetSection {
   readonly root: HTMLElement;
+  private readonly caption = capEl(CAPTION);
   private readonly figure = el('b', { class: 'num office-ports', attrs: { 'data-testid': 'net-use' } });
   private readonly word = el('span');
   private readonly bar = el('div', { class: 'net-bar', attrs: { 'aria-hidden': 'true' } }, [el('i', { class: 'has' }), el('i', { class: 'coming' }), el('i', { class: 'used' }), el('i', { class: 'limit' })]);
@@ -80,7 +83,7 @@ export class InternetSection {
     });
     this.root = el('section', { class: 'office-co office-net', attrs: { 'aria-label': 'Internet', 'data-testid': 'office-net' } }, [
       el('div', { class: 'office-have' }, [
-        el('div', { class: 'office-line' }, [pic('globe', 'pic pic-big'), el('span', { class: 'stack' }, [this.figure, ' ', capEl('internet used at the busiest hour')]), this.word]),
+        el('div', { class: 'office-line' }, [pic('globe', 'pic pic-big'), el('span', { class: 'stack' }, [this.figure, ' ', this.caption]), this.word]),
         this.bar,
         this.detail,
         this.list,
@@ -93,6 +96,7 @@ export class InternetSection {
     const s = internetStatus(state);
     const { peakMbps, capacityMbps, orderedMbps } = internetUse(state);
     setText(this.figure, s.figure);
+    setText(this.caption, state.towns.length > 0 ? `${CAPTION}, all towns together` : CAPTION);
     this.root.classList.toggle('is-slow', s.level === 'slow');
     this.word.className = `office-need tone-${s.tone}`;
     setText(this.word, s.word);

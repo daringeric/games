@@ -1299,6 +1299,7 @@ export interface CircuitOffer {
 export const INTERNET_OFFERS: readonly CircuitOffer[] = [
   { id: 'gig1', provider: 'Pinecone Telephone', mbps: 1_000, rent: 700, setup: 1_000, days: 30 },
   { id: 'gig10', provider: 'Longhaul Networks', mbps: 10_000, rent: 2_400, setup: 5_000, days: 60 },
+  { id: 'gig100', provider: 'Longhaul Networks', mbps: 100_000, rent: 8_500, setup: 25_000, days: 90 },
 ];
 /** Rented circuits at once, those on order included. */
 export const INTERNET_CIRCUITS_MAX = 5;
@@ -1350,8 +1351,25 @@ export const BUYOUT_BONUS_YEARS = 1;
 /** this share of the homes passed buying, */
 export const BUYOUT_TAKE_GOAL = 0.45;
 /** this share of the customers happy, over the year. */
+/** Towns the company runs. */
+export const BUYOUT_REGION_GOAL = 2;
 export const BUYOUT_HAPPY_GOAL = 0.9;
 /** Days an offer stands (three month closes). */
 export const BUYOUT_OPEN_DAYS = 92;
 /** Days until the next offer after one was turned down or ran out. */
 export const BUYOUT_AGAIN_DAYS = 180;
+
+// ---------------------------------------------------------------------------
+// More towns (towns.ts)
+// ---------------------------------------------------------------------------
+
+/** The towns on the same exchange as the first one, and the size of their maps in cells: a small, a middling and a big one. */
+export const NEIGHBOR_TOWNS = [
+  { id: 1, width: 80, height: 56 },
+  { id: 2, width: 96, height: 64 },
+  { id: 3, width: 112, height: 72 },
+] as const;
+/** A central office in another town: the building, its electronics and the line to the exchange. */
+export const TOWN_OPEN_COST = 100_000;
+/** What each town after the first adds to the office's costs a month. */
+export const TOWN_SITE_PER_MONTH = 1_500;

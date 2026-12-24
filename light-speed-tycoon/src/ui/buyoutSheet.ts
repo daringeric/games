@@ -5,6 +5,7 @@
 
 import { BUYOUT_AGAIN_DAYS, BUYOUT_FLOW_MONTHS, BUYOUT_MARKET_RANGE, BUYOUT_MARKET_TENTHS } from '../sim/balance';
 import { BUYER_NAME, buyoutChecks, companyValue, marketTrend, townHomes } from '../sim/buyout';
+import { inTown, townName } from '../sim/region';
 import type { BuyoutCheckId, BuyoutExtraId } from '../sim/buyout';
 import { formatDate } from '../sim/calendar';
 import type { GameState } from '../sim/types';
@@ -21,7 +22,8 @@ import './buyout.css';
 
 /** One line with a bar: a step to an offer, or something that raises it. */
 export interface GoalRow {
-  id: BuyoutCheckId | BuyoutExtraId;
+  /** 'cost': the Towns window's own (townsPanel.ts). */
+  id: BuyoutCheckId | BuyoutExtraId | 'cost';
   pic: PictureId;
   ok: boolean;
   name: string;
@@ -35,13 +37,16 @@ export interface GoalRow {
 
 /** The three steps to an offer. */
 export function buyoutSteps(state: GameState): GoalRow[] {
-  const homes = townHomes(state);
   const { reports } = state.finance;
-  return buyoutChecks(state).map(({ id, ok, value, goal }): GoalRow => {
+  const several = state.towns.length > 0;
+  return buyoutChecks(state).map(({ id, ok, value, goal, town }): GoalRow => {
     switch (id) {
       case 'lit': {
+        // With several towns: the one furthest behind.
+        const homes = inTown(state, town ?? state.town, () => townHomes(state));
+        const place = several ? `${townName(state, town ?? state.town)}: ` : '';
         const left = Math.max(0, Math.ceil(goal * homes.total) - homes.lit);
-        return { id, pic: 'house', ok, name: 'Light the town', figure: ok ? percentDown(value) : `${percentDown(value)} of ${formatPercent(goal)}`, note: ok ? `${formatNumber(homes.lit)} of ${formatNumber(homes.total)} homes lit` : `${formatNumber(left)} more ${left === 1 ? 'home' : 'homes'} to light`, share: Math.min(1, value / goal) };
+        return { id, pic: 'house', ok, name: several ? 'Light every town' : 'Light the town', figure: ok ? percentDown(value) : `${percentDown(value)} of ${formatPercent(goal)}`, note: ok ? `${place}${formatNumber(homes.lit)} of ${formatNumber(homes.total)} homes lit` : `${place}${formatNumber(left)} more ${left === 1 ? 'home' : 'homes'} to light`, share: Math.min(1, value / goal) };
       }
       case 'revenue':
         return { id, pic: 'people', ok, name: 'Bring in revenue', figure: `${formatMoney(value)}/mo`, note: ok ? 'Customers pay you every month' : 'Win your first customers', share: ok ? 1 : 0 };
@@ -68,13 +73,14 @@ export function buyoutExtras(state: GameState): GoalRow[] {
     everyHome: { pic: 'house', name: () => 'Light every last home', now: 'lit' },
     popular: { pic: 'people', name: (goal) => `Sign up ${goal} of homes`, now: 'now' },
     happy: { pic: 'happy', name: (goal) => `Keep ${goal} of customers happy`, now: 'this year' },
+    region: { pic: 'globe', name: () => 'Run a second town', now: '' },
   };
   return companyValue(state).extras.map(({ id, ok, value, goal }) => ({
     id,
     ok,
     pic: about[id].pic,
     name: about[id].name(formatPercent(goal)),
-    figure: `${percentDown(value)} ${about[id].now}`,
+    figure: id === 'region' ? `${value} ${value === 1 ? 'town' : 'towns'}` : `${percentDown(value)} ${about[id].now}`,
     share: Math.min(1, value / goal),
   }));
 }

@@ -18,6 +18,7 @@ import {
   MILESTONES,
 } from '../sim/milestones';
 import { getService } from '../sim/network';
+import { sumTowns } from '../sim/region';
 import { subscriberUnits } from '../sim/sales';
 import type { GameState, MilestoneId } from '../sim/types';
 import { goalCard } from './buyoutSheet';
@@ -113,8 +114,8 @@ function progressRing(id: MilestoneId, state: GameState, passings: number, subsc
 
 /** Every milestone in MILESTONES order, with its achievement date or today's progress. */
 export function milestoneRows(state: GameState): MilestoneRow[] {
-  const passings = getService(state).passings;
-  const subscribers = subscriberUnits(state);
+  const passings = sumTowns(state, (s) => getService(s).passings);
+  const subscribers = sumTowns(state, subscriberUnits);
   return MILESTONES.map((def) => {
     const record = state.milestones.find((m) => m.id === def.id);
     return {

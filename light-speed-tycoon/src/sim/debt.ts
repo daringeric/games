@@ -78,6 +78,7 @@ import { dateOf, DAYS_PER_YEAR, formatMonth, isFirstOfMonth, MONTH_ABBR, MONTH_L
 import { estimateCashAtClose, estimateMonthOperatingCashFlow, formatMoney, monthOperatingCashFlow, postEntry, postEntryOn } from './finance';
 import { costPerPassing, cppBand, operatingCashFlow, trailingRepairs } from './metrics';
 import { getService } from './network';
+import { sumTowns } from './region';
 import { postNotice } from './notices';
 import { fixedCostsPerMonth } from './overhead';
 import type {
@@ -602,11 +603,11 @@ export function leverageSpreadBps(leverage: number | null): number {
 
 /**
  * Lifetime cost per passing the lender prices on: metrics.costPerPassing(
- * finance.capex.osp, getService(state).passings) (the HUD's figure); null
+ * finance.capex.osp, every town's passings) (the HUD's figure); null
  * while nothing is passed (no CPP spread).
  */
 export function pricingCpp(state: GameState): number | null {
-  return costPerPassing(state.finance.capex.osp, getService(state).passings);
+  return costPerPassing(state.finance.capex.osp, sumTowns(state, (s) => getService(s).passings));
 }
 
 /** Which product a rate is for: the credit line, or a term loan of `years`. */

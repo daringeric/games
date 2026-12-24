@@ -29,9 +29,9 @@ test('the menu shows the logo above its items, outside the menu list and never f
   const menuButton = page.getByRole('button', { name: 'Menu' });
   await menuButton.click();
   const logo = await menuLogo(page);
-  // Not an item: the list holds the eight items and nothing else.
+  // Not an item: the list holds the nine items and nothing else.
   await expect(page.getByRole('menu').getByRole('img')).toHaveCount(0);
-  await expect(page.getByRole('menuitem')).toHaveCount(8);
+  await expect(page.getByRole('menuitem')).toHaveCount(9);
   const box = (await logo.boundingBox())!;
   const first = (await page.getByRole('menuitem', { name: /How to play/ }).boundingBox())!;
   expect(box.height).toBeGreaterThanOrEqual(40);

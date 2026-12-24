@@ -410,6 +410,8 @@ export interface LedgerEntry {
   /** Signed whole dollars: negative = money out, positive = money in. */
   amount: number;
   memo: string;
+  /** The town it was for, once the company runs several (absent: the company's own, or the only town). */
+  town?: number;
 }
 
 /**
@@ -444,6 +446,18 @@ export interface MonthlyStats {
   ponPorts: number;
   /** Cabinets turning signups away at month end (Sales.fullCabinets.length). */
   fullCabinets: number;
+}
+
+/** One town's share of a month, in a company that runs several. */
+export interface TownMonth {
+  town: number;
+  passings: number;
+  subscribers: number;
+  /** Signups, and cancellations with those whose service went away. */
+  joined: number;
+  left: number;
+  /** Its operating cash flow: bills less its own running costs (not the office, circuits, loans or building). */
+  flow: number;
 }
 
 export interface MonthlyReport {
@@ -483,6 +497,8 @@ export interface MonthlyReport {
    * round-4cd close writes (customers.closeCustomersMonth).
    */
   customers?: CustomerStats;
+  /** With several towns: each one's share, ascending town. Every other figure is the whole company's. */
+  towns?: TownMonth[];
 }
 
 /**
@@ -1102,6 +1118,8 @@ export interface Notice {
   cabinet: CabinetId | null;
   /** The milestone achieved (milestone), else null. */
   milestone: MilestoneId | null;
+  /** The town it happened in, once the company runs several (absent: the whole company, or the only town). */
+  town?: number;
 }
 
 /**
@@ -1403,7 +1421,7 @@ export interface CustomersState {
 }
 
 /** The sizes of circuit for rent (balance.INTERNET_OFFERS). */
-export type CircuitOfferId = 'gig1' | 'gig10';
+export type CircuitOfferId = 'gig1' | 'gig10' | 'gig100';
 
 /** One rented circuit between the CO and the exchange, live or on order. */
 export interface Circuit {
@@ -1424,6 +1442,18 @@ export interface InternetState {
   slowSince: number | null;
   /** The open month: rent x days so far (posted at the close over the month's days). */
   month: { rentDollarDays: number };
+}
+
+/** A town the company runs that is not in view (region.ts): what GameState holds for the one that is. */
+export interface ParkedTown {
+  id: number;
+  rng: Omit<RngStreams, 'market'>;
+  city: City;
+  network: Network;
+  sales: Sales;
+  customers: CustomersState;
+  marketing: MarketingState;
+  weather: Weather;
 }
 
 export interface GameState {
@@ -1451,6 +1481,10 @@ export interface GameState {
   buyout: BuyoutState;
   /** Round 4: storms and the month's outage totals (weather.newWeather() for a new game). */
   weather: Weather;
+  /** The town in view: city, network, sales, customers, marketing and weather are its own (0: where the company started). */
+  town: number;
+  /** The company's other towns, ascending id. They keep running (region.ts). */
+  towns: ParkedTown[];
   /** Round 4b: snoozed and recently shown suggestions (advisor.newAdvisorState() for a new game). */
   advisor: AdvisorState;
   /** Achieved milestones, in the order achieved; each id at most once. */
@@ -1496,6 +1530,10 @@ export type Command =
   | { type: 'acceptBuyout' }
   /** Turn the open offer down and play on. Free. */
   | { type: 'declineBuyout' }
+  /** Open a central office in a neighboring town (towns.quoteTown), and go there. */
+  | { type: 'openTown'; town: number }
+  /** Put another of the company's towns in view. Free. */
+  | { type: 'viewTown'; town: number }
   /**
    * Replace every tier's price and offered flag (each TierId exactly once) and
    * the SMB multiplier. Free. Round 4: a price rise reaches today's
@@ -2256,13 +2294,14 @@ export type AdviceId =
   | 'support' // round 4c/4d: outages or unhappiness drive cancellations: Great support pays (or Basic costs customers)
   | 'growCustomers' // round 4c/4d: lit areas under-signed: the cheapest way to more customers (marketing, a campaign, referral credits or a new street)
   | 'redCpp' // red-CPP builds are raising the rate on new debt
+  | 'openTown' // the town in view is mostly lit and the company can pay for another
   | 'firstBuild' // round 4c/4d: nothing lit yet: a concrete first build sized to the cash
   | 'expand'; // idle cash or safe borrowing room with green-CPP corners nearby: build there
 
 export type AdviceSeverity = 'urgent' | 'important' | 'tip';
 
 /** A panel the UI can open for an advice ('customers': the Customers dashboard; 'marketing': the channel mix). */
-export type AdvicePanel = 'pricing' | 'bank' | 'olt' | 'customers' | 'marketing' | 'buyout';
+export type AdvicePanel = 'pricing' | 'bank' | 'olt' | 'customers' | 'marketing' | 'buyout' | 'towns';
 
 /** What "Show me" does: move the camera to a place (and highlight it), or open a panel. */
 export type AdviceAction =
@@ -2364,6 +2403,8 @@ export interface Briefing {
   changes: BriefingChange[];
   /** The period's notices still in the log (ids after the previous report's ops.lastNoticeId), oldest first. */
   notices: Notice[];
+  /** Names of the towns those are about, by id; absent while there is one town. */
+  townNames?: Readonly<Record<number, string>>;
   /** The period's ledger totals by category (revenue first, then costs), summed over its months. */
   breakdown: { category: LedgerCategory; amount: number }[];
   forward: {

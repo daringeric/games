@@ -1012,6 +1012,10 @@ function withoutCircuits(copy: Save): void {
   // Nor was there anybody to sell the company to.
   expect(copy.buyout).toEqual(newBuyout());
   delete copy.buyout;
+  // Nor any other town.
+  expect([copy.town, copy.towns]).toEqual([0, []]);
+  delete copy.town;
+  delete copy.towns;
 }
 
 /**
@@ -1383,6 +1387,8 @@ describe('round 4b: schemaVersion 4 extended in place', () => {
     const full: Save = JSON.parse(JSON.stringify(save));
     delete save.company;
     delete save.advisor;
+    delete save.town;
+    delete save.towns;
     delete save.sales.month.outageCreditDollarDays;
     delete save.sales.incumbentPromos[0].triggerTakePct;
     delete save.sales.incumbentPromos[0].answered;

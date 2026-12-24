@@ -30,6 +30,7 @@
 //
 // Owner: ui-customers workstream (round 4c/4d; pricing-balance in round 4b, sim-pricing in round 4, ui-economy before).
 
+import { titleIn } from './townMap';
 import {
   GRANDFATHER_MONTHS_DEFAULT,
   GRANDFATHER_MONTHS_MAX,
@@ -800,7 +801,7 @@ export class PricingPanel {
     const base = state.sales.pricing;
     const draft = draftFrom(base, state.sales.promo);
     const sheet = openSheet({
-      title: 'Pricing',
+      title: titleIn(state, 'Pricing'),
       subtitle: incumbentOffer(),
       className: 'pricing',
       onClose: () => {

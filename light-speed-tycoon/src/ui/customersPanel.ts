@@ -22,6 +22,7 @@
 //
 // Owner: ui-customers workstream (round 4c/4d; the contract wrote the stub).
 
+import { titleIn } from './townMap';
 import { CUSTOMER_QUOTE_MONTHS, SUPPORT_LEVELS } from '../sim/balance';
 import { formatMonth } from '../sim/calendar';
 import {
@@ -32,6 +33,8 @@ import {
 } from '../sim/customers';
 import { roughMoney, subscriberUnits } from '../sim/sales';
 import { cornerName } from '../sim/streets';
+import { townHistory } from '../sim/towns';
+import type { TownHistoryPoint } from '../sim/towns';
 import type {
   AdviceAction,
   CabinetId,
@@ -115,10 +118,9 @@ function reportMonth(report: Pick<MonthlyReport, 'year' | 'month'>): string {
 /** The header: customers today, the last closed month's joined and left, and the share of the homes you can sell to (spec I.5). Pure. */
 export function customersHeader(state: GameState, reasons: SwitchReasons): CustomersHeader {
   const customers = subscriberUnits(state);
-  const last = state.finance.reports.at(-1);
-  const stats = last?.stats;
-  const joined = stats ? stats.grossAdds : null;
-  const left = stats ? stats.churned + stats.lostService : null;
+  const last = townHistory(state).at(-1);
+  const joined = last?.joined ?? null;
+  const left = last?.left ?? null;
   const { passings, subscribed } = reasons.overall;
   const share = passings > 0 ? subscribed / passings : null;
   return {
@@ -126,7 +128,7 @@ export function customersHeader(state: GameState, reasons: SwitchReasons): Custo
     title: plural(customers, 'customer'),
     joined,
     left,
-    change: last && stats ? `+${formatNumber(stats.grossAdds)} joined, -${formatNumber(stats.churned + stats.lostService)} left in ${reportMonth(last)}` : 'No month has closed yet.',
+    change: last ? `+${formatNumber(last.joined)} joined, -${formatNumber(last.left)} left in ${reportMonth(last)}` : 'No month has closed yet.',
     share,
     shareLine: share === null ? "You can't sell to any homes yet: light a street first." : `${formatPercent(share)} of the homes you can sell to are customers.`,
   };
@@ -150,15 +152,9 @@ export interface GrowthPoint {
   left: number;
 }
 
-/** The last `months` closed months with figures (reports with stats), oldest first. Pure. */
-export function growthSeries(reports: readonly MonthlyReport[], months: number = GROWTH_MONTHS): GrowthPoint[] {
-  const points: GrowthPoint[] = [];
-  for (const report of reports) {
-    const s = report.stats;
-    if (!s) continue;
-    points.push({ year: report.year, month: report.month, label: formatMonth(report.year, report.month), customers: s.subscribers, joined: s.grossAdds, left: s.churned + s.lostService });
-  }
-  return points.slice(Math.max(0, points.length - months));
+/** The last `months` of a town's closed months, oldest first. Pure. */
+export function growthSeries(history: readonly TownHistoryPoint[], months: number = GROWTH_MONTHS): GrowthPoint[] {
+  return history.slice(Math.max(0, history.length - months)).map((p) => ({ ...p, label: formatMonth(p.year, p.month) }));
 }
 
 /** The growth chart's text summary (its accessible name and the line under it). Pure. */
@@ -583,7 +579,7 @@ export class CustomersPanel {
   private build(): void {
     const state = this.session.state;
     const sheet = openSheet({
-      title: 'Customers',
+      title: titleIn(state, 'Customers'),
       subtitle: plural(subscriberUnits(state), 'customer'),
       className: 'customers',
       onClose: () => {
@@ -792,7 +788,7 @@ export class CustomersPanel {
 
   private refreshGrowth(state: GameState): void {
     const dom = this.dom!;
-    const series = growthSeries(state.finance.reports);
+    const series = growthSeries(townHistory(state));
     const key = series.map((p) => `${p.year}-${p.month}:${p.customers}:${p.joined}:${p.left}`).join('|');
     if (key === dom.seriesKey) return;
     dom.seriesKey = key;

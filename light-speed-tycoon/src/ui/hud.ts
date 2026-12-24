@@ -23,6 +23,7 @@ import { acceleratedSchedule, bankHealth, cureFor, estimateSweep, totalDebt } fr
 import { runwayMonths } from '../sim/finance';
 import { costPerPassing, cppBand } from '../sim/metrics';
 import { getService, ponPortsUsed } from '../sim/network';
+import { sumTowns } from '../sim/region';
 import { monthlyRecurringRevenue, subscriberUnits } from '../sim/sales';
 import type { CppBand, GameOverReason, GameState } from '../sim/types';
 import { cureAdvice } from './bankPanel';
@@ -51,7 +52,8 @@ export function hudIdentity(state: GameState): HudIdentity {
   const { name, difficulty } = state.company;
   const level = isDifficultyId(difficulty) ? difficultyLevel(difficulty) : null;
   const started = level ? ` Difficulty: ${level.name} (started with ${formatMoney(level.startCash)}).` : '';
-  return { company: name, town: state.city.name, tip: `${name}, wiring up ${state.city.name}.${started}` };
+  const others = state.towns.length > 0 ? ` Homes, customers and income up here are for ${state.city.name}; cash is for all ${state.towns.length + 1} towns.` : '';
+  return { company: name, town: state.city.name, tip: `${name}, wiring up ${state.city.name}.${others}${started}` };
 }
 
 /** OLT PON ports at or above this share in use turn the HUD chip amber. */
@@ -95,7 +97,8 @@ export interface CppStatus {
  * while nothing is passed.
  */
 export function cppStatus(state: GameState): CppStatus | null {
-  const passings = getService(state).passings;
+  // What was spent in every town, over the homes passed in every town.
+  const passings = sumTowns(state, (s) => getService(s).passings);
   const cpp = costPerPassing(state.finance.capex.osp, passings);
   if (cpp === null) return null;
   return {
@@ -263,6 +266,8 @@ export const MRR_TIP =
   'The Bank lends against lending ARR: your recent months’ annualized revenue, smoothed.';
 
 export interface HudActions {
+  /** Every town, and the next one to open. */
+  towns(): void;
   pricing(): void;
   milestones(): void;
   /** Open the Bank panel (the bank button, the debt and covenant chips). */
@@ -296,6 +301,7 @@ export class Hud {
   readonly officeButton: HTMLButtonElement;
   readonly milestonesButton: HTMLButtonElement;
   readonly bankButton: HTMLButtonElement;
+  readonly townsButton: HTMLButtonElement;
   private readonly speedButtons = new Map<Speed, HTMLButtonElement>();
   private readonly when: HTMLElement;
   /** Round 4c/4d (spec E): a button; a tap shows the whole name (a phone cuts a long one short). */
@@ -336,6 +342,7 @@ export class Hud {
   private readonly covenantChip: HTMLButtonElement;
   /** Session revision and state the subscriber figures were last computed for. */
   private seen: { revision: number; state: GameState | null } = { revision: -1, state: null };
+  private names = '';
 
   constructor(session: GameSession, actions: HudActions) {
     const speeds = el('div', { class: 'speed-group', attrs: { role: 'group', 'aria-label': 'Game speed' } });
@@ -392,6 +399,8 @@ export class Hud {
     this.officeButton.setAttribute('data-testid', 'hud-office');
     this.milestonesButton = action('Milestones', 'Milestones', 'trophy', actions.milestones);
     this.bankButton = action('Bank', 'Bank: credit line and loans', 'bank', actions.bank);
+    this.townsButton = action('Towns', 'Towns: go to another one, or open the next', 'town', actions.towns);
+    this.townsButton.setAttribute('data-testid', 'hud-towns');
     this.menuButton = el('button', {
       class: 'btn icon-btn menu-button',
       attrs: { type: 'button', 'aria-label': 'Menu', 'aria-haspopup': 'true', 'aria-expanded': 'false' },
@@ -461,7 +470,7 @@ export class Hud {
       this.when,
       el('span', { class: 'hud-money' }, [this.cash, el('small', { class: 'cap', text: 'cash', attrs: { 'aria-hidden': 'true' } })]),
       this.alert,
-      el('div', { class: 'hud-actions' }, [this.pricingButton, this.customersButton, this.marketingButton, this.officeButton, this.milestonesButton, this.bankButton]),
+      el('div', { class: 'hud-actions' }, [this.pricingButton, this.customersButton, this.marketingButton, this.officeButton, this.milestonesButton, this.bankButton, this.townsButton]),
       this.menuButton,
       stats,
     ]);
@@ -476,8 +485,10 @@ export class Hud {
       // The clock is frozen once the game is over.
       if (button.disabled !== over) button.disabled = over;
     }
-    if (this.seen.state !== state) {
-      // Names only change with the game in play.
+    if (this.seen.state !== state || this.names !== `${state.town}/${state.towns.length}`) {
+      // Names only change with the game in play and the town in view.
+      this.names = `${state.town}/${state.towns.length}`;
+      this.root.classList.toggle('several-towns', state.towns.length > 0);
       const who = hudIdentity(state);
       setText(this.company, who.company);
       setText(this.companyFullName, who.company);

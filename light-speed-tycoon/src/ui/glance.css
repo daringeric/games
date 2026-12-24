@@ -1006,6 +1006,11 @@
   .hud-stats .chip-subs, .hud-stats .cpp-dot { display: none; }
   .hud-stats .chip-warn,
   .hud-stats .chip-danger { flex: none; }
+  /* With several towns, which one this is matters more than the company's name. */
+  .hud.several-towns .hud-company { display: none; }
+  .hud.several-towns .hud-when-line { flex-direction: column-reverse; flex-wrap: nowrap; align-items: center; height: auto; }
+  .hud.several-towns .hud-town { display: -webkit-box; flex: none; max-width: 100%; overflow: hidden; color: var(--text); font-size: 12.5px; font-weight: 800; line-height: 1.1; text-align: center; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+  .hud.several-towns .hud-town::before { content: none; }
   .hud.alerting .hud-stats { flex: 1 0 calc(100% - 110px); }
   .hud .hud-alert { order: 4; margin: 0 auto; }
 
@@ -1016,13 +1021,15 @@
 
 /* The smallest phones: the date whole, the names smaller. */
 @media (max-width: 360px) {
-  .hud-name { font-size: 9.5px; }
+  .hud-name { font-size: 9px; letter-spacing: -0.02em; }
+  .hud-actions { gap: 1px; }
+  .btn.icon-btn.hud-action { padding-right: 0; padding-left: 0; }
   .hud .speed { min-width: 34px; padding: 0 5px; }
   .hud-actions ~ .menu-button .hud-name, .menu-button .hud-name { display: none; }
   .btn.icon-btn.menu-button { width: 44px; min-width: 44px; }
   .hud .hud-company { font-size: 11px; white-space: nowrap; }
   .hud .hud-date { overflow: visible; font-size: 13px; }
-  .hud .hud-town, .panel:not(.expanded) .mtd-label { display: none; }
+  .hud:not(.several-towns) .hud-town, .panel:not(.expanded) .mtd-label { display: none; }
   .hud-stats .cap { font-size: 10px; }
   .toolbar .tool { min-width: 0; padding: 0 3px; }
   .toolbar .tool-name { font-size: 9px; }
@@ -1053,7 +1060,8 @@
 @media (min-width: 881px) and (max-height: 500px) {
   .toolbar { gap: 1px; padding-block: 5px; }
   .toolbar .tool { height: 38px; min-height: 38px; }
-  /* The warning takes a third row: the tools stand beside the bar, pictures only. */
+  /* The warning takes a third row: the tools stand beside the bar, pictures only, and the bar keeps clear of them. */
+  .hud.alerting { max-width: calc(100vw - 156px); }
   .hud.alerting ~ .toolbar { top: 50%; transform: translateY(-50%); }
   .hud.alerting ~ .toolbar .tool { justify-content: center; width: 38px; padding: 0; }
   .hud.alerting ~ .toolbar :is(.tool-name, kbd) { display: none; }

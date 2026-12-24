@@ -74,7 +74,7 @@ describe('what it pays', () => {
     const state = litTown(1, good());
     const value = companyValue(state);
     expect(value.earnings).toBe(240_000);
-    expect(value.extras.map((e) => [e.id, e.ok])).toEqual([['everyHome', true], ['popular', false], ['happy', true]]);
+    expect(value.extras.map((e) => [e.id, e.ok])).toEqual([['everyHome', true], ['popular', false], ['happy', true], ['region', false]]);
     expect(value.years).toBe(NORMAL + 2 * BUYOUT_BONUS_YEARS);
     expect(value.price).toBe(240_000 * value.years);
     expect(value.takeHome).toBe(value.price + state.finance.cash - totalDebt(state));

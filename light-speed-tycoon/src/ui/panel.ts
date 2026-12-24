@@ -770,14 +770,15 @@ export class ReportPanel {
       for (const tone of ['ok', 'warn', 'danger'] as const) this.bankLink.classList.toggle(`tone-${tone}`, view.bank.tone === tone);
     }
     setText(this.mtd, view.mtd.amount);
-    this.drawReport(finance.reports.at(-1) ?? null);
+    this.drawReport(finance.reports.at(-1) ?? null, state.towns.length > 0);
     this.showParts();
   }
 
   /** The closed month in pictures: the cash and which way it went, the customers and who came and went, the cost per home. */
-  private drawReport(report: MonthlyReport | null): void {
-    if (report === this.drawn) return;
+  private drawReport(report: MonthlyReport | null, severalTowns: boolean): void {
+    if (report === this.drawn && severalTowns === this.drawnSeveral) return;
     this.drawn = report;
+    this.drawnSeveral = severalTowns;
     if (!report) return;
     this.title.dataset['short'] = MONTH_ABBR[report.month - 1] ?? '';
     const way = report.net > 0 ? 'up' : report.net < 0 ? 'down' : 'flat';
@@ -793,7 +794,8 @@ export class ReportPanel {
       const take = kpis?.takeRate ?? null;
       this.customersView.replaceChildren(
         ...[
-          factEl({ pic: 'people', value: formatNumber(stats.subscribers), cap: 'customers', label: 'customers' }),
+          // The report is the company's, whichever town is in view.
+          factEl({ pic: 'people', value: formatNumber(stats.subscribers), cap: severalTowns ? 'in all towns' : 'customers', label: severalTowns ? 'customers in all towns' : 'customers' }),
           stats.grossAdds > 0 ? factEl({ pic: 'join', value: `+${formatNumber(stats.grossAdds)}`, cap: 'joined', label: 'joined', tone: 'good' }) : null,
           left > 0 ? factEl({ pic: 'leave', value: `-${formatNumber(left)}`, cap: 'left', label: 'left', tone: 'bad' }) : null,
           take === null ? null : ringEl(take, 'of homes', `${formatPercent(take)} of the homes you pass`),
@@ -804,6 +806,7 @@ export class ReportPanel {
   }
 
   private drawn: MonthlyReport | null = null;
+  private drawnSeveral = false;
 
   private fillBar(bar: BarView, model: MoneyBar): void {
     setText(bar.total, model.value);

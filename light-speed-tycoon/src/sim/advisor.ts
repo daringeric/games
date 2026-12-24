@@ -132,6 +132,8 @@ import {
   TERM_LOAN_YEARS,
   TIER_DEFAULTS,
   UNDERGROUND_COST_PER_FT,
+  TOWN_OPEN_COST,
+  TOWN_SITE_PER_MONTH,
 } from './balance';
 import { buildOutPlan, cheapestBuild, coveragePreview, smallerBuildPlan } from './coverage';
 import { dateOf, DAYS_PER_YEAR, dayOf, formatDate, formatMonth, MONTH_ABBR, MONTH_LENGTHS } from './calendar';
@@ -176,12 +178,14 @@ import {
 } from './debt';
 import { estimateCashAtClose, formatMoney, groupThousands, monthlyBurn, monthlyPoleRent, runwayMonths } from './finance';
 import { activePromos, bestIncumbentAnswer } from './incumbent';
+import { buyoutChecks } from './buyout';
 import { circuitOffer, formatGbps, internetUse, monthlyCircuitRent, quoteCancelCircuit, spareCircuit, suggestCircuit } from './internet';
 import { channelSpec, currentMix, expectedPulls, marketingReport, marketingSwitchFactor, marketingTargetFactor, mixTotal, streetPull } from './marketing';
 import { costPerPassing, cppBand, operatingCashFlow, passingsWeightedRate, REPAIR_TRAILING_MONTHS, reportKpis, trailingRepairs } from './metrics';
 import { getService, orderFees, outageImpact, outageService, plannedService, ponPortsUsed, quoteConvert, quoteOltCard, quoteSplitter } from './network';
-import { fixedCostsPerMonth, fixedOverheadLines, perCustomerCost } from './overhead';
+import { elsewhereMargin, fixedCostsPerMonth, fixedOverheadLines, perCustomerCost } from './overhead';
 import {
+  monthlyRecurringRevenue,
   accountUnits,
   cabinetPortCapacity,
   closeDayAfter,
@@ -196,6 +200,8 @@ import {
   targetTakeRate,
   unitsByTier,
 } from './sales';
+import { townIds, townName } from './region';
+import { openTownIds, quoteTown } from './towns';
 import { cornerName, parcelsServedBy, polesOnSegment, segmentsWithin } from './streets';
 import { cityExposure, cutOffOf, exposureBand, nearestCorner, outageChurnFor, outageSpanIds, repairCost } from './weather';
 import type {
@@ -307,6 +313,8 @@ export const ATTENTION_NOTICE_KINDS: ReadonlySet<NoticeKind> = new Set<NoticeKin
  * two entries.
  */
 export const ADVICE_PRIORITY = {
+  /** Everything in the towns the company has comes first. */
+  openTown: 101,
   paymentShort: 390,
   loansCalled: 380,
   covenantCureUrgent: 350,
@@ -967,7 +975,7 @@ function costs(amount: number): string {
   return `Costs ${money(amount)}.`;
 }
 
-const PANEL_LABEL: Record<AdvicePanel, string> = { pricing: 'Open Pricing', bank: 'Open Bank', olt: 'Open the CO', customers: 'Open Customers', marketing: 'Open Marketing', buyout: 'See the offer' };
+const PANEL_LABEL: Record<AdvicePanel, string> = { pricing: 'Open Pricing', bank: 'Open Bank', olt: 'Open the CO', customers: 'Open Customers', marketing: 'Open Marketing', buyout: 'See the offer', towns: 'See the towns' };
 
 /** The severity of a priority's band. */
 export function severityOf(priority: number): AdviceSeverity {
@@ -1018,6 +1026,7 @@ const PRICING: AdviceAction = { kind: 'openPanel', panel: 'pricing' };
 const OLT: AdviceAction = { kind: 'openPanel', panel: 'olt' };
 const CUSTOMERS: AdviceAction = { kind: 'openPanel', panel: 'customers' };
 const MARKETING: AdviceAction = { kind: 'openPanel', panel: 'marketing' };
+const TOWNS: AdviceAction = { kind: 'openPanel', panel: 'towns' };
 
 /** Financing a FundingHint suggests: its wording and its commands (the draw first: fundingHint prices the loan with it). */
 interface Funding {
@@ -1402,9 +1411,9 @@ function matureMonthlyFlow(state: GameState, r: Readings): number {
   const fixed = fixedOverheadLines(state);
   const repairs = -trailingRepairs(state.finance.reports) / REPAIR_TRAILING_MONTHS;
   const costs = fixed.base + fixed.perPlant + perCustomerCost(state) * units + monthlyPoleRent(state) + monthlyCircuitRent(state) + state.sales.marketingPerMonth + repairs;
-  // Never less than the bills the last closed month brought.
-  const billed = state.finance.reports.at(-1)?.totals.revenue ?? 0;
-  return Math.round(Math.max(units * price, billed) - costs);
+  // Never less than the bills the last closed month brought (with several towns: this one's bills today).
+  const billed = state.towns.length > 0 ? monthlyRecurringRevenue(state) : (state.finance.reports.at(-1)?.totals.revenue ?? 0);
+  return Math.round(Math.max(units * price, billed) - costs + elsewhereMargin(state, monthlyRecurringRevenue));
 }
 
 /** The marketing budget cashRunway suggests when nothing safe can be borrowed: MARKETING_CUT_SHARE of today's, rounded down. */
@@ -2868,7 +2877,7 @@ function firstBuildPays(state: GameState, r: Readings, plan: BuildOutPlan & { li
   const margin = r.forecast().signupPrice - perCustomerCost(state);
   const fixed = fixedOverheadLines(state);
   const costs = fixed.base + fixed.perPlant + monthlyPoleRent(state) + monthlyCircuitRent(state) + state.sales.marketingPerMonth + planRunningCost(state, plan);
-  return target * margin > costs;
+  return target * margin + elsewhereMargin(state, monthlyRecurringRevenue) > costs;
 }
 
 /**
@@ -3548,6 +3557,29 @@ function growCustomersRule(state: GameState, r: Readings): AdvicePlan | null {
   return plan(makeAdvice('growCustomers', ADVICE_PRIORITY.growCustomersHint, 'Sign up more homes on your streets', why, CUSTOMERS, ADVICE_KEYS.growCustomers('hint'), { detail }));
 }
 
+/** How lit every town is before another is worth suggesting. */
+const OPEN_TOWN_LIT_SHARE = 0.6;
+
+/**
+ * openTown (tip): every town is OPEN_TOWN_LIT_SHARE lit or more, a new one
+ * may be opened (towns.quoteTown: cash flow positive, the cash there), and as
+ * much again is left to start building with, on top of what is kept aside.
+ * The next neighbor is the player's to pick, so no commands.
+ */
+function openTownRule(state: GameState, r: Readings): AdvicePlan | null {
+  const [next] = openTownIds(state);
+  if (next === undefined || !quoteTown(state, next).ok) return null;
+  if (state.debt.covenant.stage !== 'compliant') return null;
+  const lit = buyoutChecks(state).find((c) => c.id === 'lit');
+  if (!lit || lit.value < OPEN_TOWN_LIT_SHARE) return null;
+  if (state.finance.cash - r.claims.spend - r.keep() < 2 * TOWN_OPEN_COST) return null;
+  const why: Wording = [`You make money every month: a central office in the next town is ${money(TOWN_OPEN_COST)}.`, `A central office there is ${money(TOWN_OPEN_COST)}.`];
+  const detail =
+    `Your streets here are ${pct(lit.value)} lit, so the next homes to win are in the next town. It shares your bank account and your internet circuits, ` +
+    `and adds ${money(TOWN_SITE_PER_MONTH)} a month to the office. This town keeps running while you build there.`;
+  return plan(makeAdvice('openTown', ADVICE_PRIORITY.openTown, 'Open a second town', why, TOWNS, 'openTown', { detail, cost: TOWN_OPEN_COST }));
+}
+
 const RULES: Record<AdviceId, Rule> = {
   paymentShort: paymentShortRule,
   loansCalled: loansCalledRule,
@@ -3568,6 +3600,7 @@ const RULES: Record<AdviceId, Rule> = {
   redCpp: redCppRule,
   firstBuild: firstBuildRule,
   expand: expandRule,
+  openTown: openTownRule,
 };
 
 // ---------------------------------------------------------------------------
@@ -3938,6 +3971,7 @@ export function buildBriefing(state: GameState, span = 1): Briefing | null {
     },
     changes,
     notices,
+    ...(state.towns.length > 0 ? { townNames: Object.fromEntries(townIds(state).map((id) => [id, townName(state, id)])) } : {}),
     breakdown,
     forward: {
       nextCloseDay: nextCloseDay(state.day),

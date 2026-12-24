@@ -33,6 +33,8 @@ src/
                   levers (neighborhood campaigns, support level, referral credits) with their forecasts
     marketing.ts  the marketing mix: six channels, the town's hidden taste, monthly results, wear, credit, the report
     finance.ts    ledger, monthly close, insolvency
+    region.ts     several towns in one game: the one in view, and running code in any other
+    towns.ts      the neighbors, what opening one takes, and how each town is doing
     overhead.ts   overhead that scales with the company: base, per customer (with the support level), per unit of plant
     debt.ts       credit line, term loans, underwriting, pricing, covenants, default,
                   the frozen-line sweep and loan acceleration

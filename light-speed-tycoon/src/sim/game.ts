@@ -24,9 +24,11 @@ import {
   removeCabinet,
   removeSpan,
 } from './network';
+import { HOME_TOWN, mapTowns } from './region';
 import { deriveSeed, withRng } from './rng';
 import { accrueDay, newSales, setMarketing, setPricing, stepSales } from './sales';
 import type { CableMethod, CircuitOfferId, City, Command, CommandResult, DifficultyId, GameState, IntroPromo, MarketingMix, SupportLevel, TermYears, TierSetting } from './types';
+import { openTown, viewTown } from './towns';
 import { newWeather, stepWeather } from './weather';
 
 export interface NewGameOptions {
@@ -99,6 +101,8 @@ export function newGame(seed: number, opts: NewGameOptions = {}): GameState {
     internet: newInternet(),
     buyout: newBuyout(),
     weather: newWeather(),
+    town: HOME_TOWN,
+    towns: [],
     advisor: newAdvisorState(),
     milestones: [],
     notices: [],
@@ -185,6 +189,12 @@ export function applyCommand(state: GameState, cmd: Command): CommandResult {
       return acceptBuyout(state);
     case 'declineBuyout':
       return declineBuyout(state);
+    case 'openTown':
+      if (typeof fields.town !== 'number') return reject('openTown needs a town');
+      return openTown(state, fields.town);
+    case 'viewTown':
+      if (typeof fields.town !== 'number') return reject('viewTown needs a town');
+      return viewTown(state, fields.town);
     case 'setPricing': {
       const { tiers, smbMultiplier, grandfatherMonths } = fields;
       if (!Array.isArray(tiers) || !tiers.every(isTierSettingShape)) {
@@ -305,20 +315,24 @@ function describeType(type: unknown): string {
 export function tick(state: GameState): void {
   if (state.gameOver) return;
   endDebtDay(state);
-  if (state.day === 0) accrueDay(state);
+  if (state.day === 0) mapTowns(state, () => accrueDay(state));
   const closing = isFirstOfMonth(state.day + 1);
   // Parcels appear by day, so take passings before the day moves on.
-  const passings = closing ? getService(state).passings : 0;
+  const passings = new Map(closing ? mapTowns(state, (town) => [town, getService(state).passings] as const) : []);
   state.day += 1;
   if (closing) withRng(state, 'market', (rng) => stepMarket(state, rng));
-  if (closing) withRng(state, 'sales', (rng) => closeMonth(state, passings, rng));
+  if (closing) withRng(state, 'sales', (rng) => closeMonth(state, passings.get(state.town) ?? 0, rng, passings));
   if (state.gameOver) return;
-  advanceNetwork(state);
-  withRng(state, 'weather', (rng) => stepWeather(state, rng));
+  mapTowns(state, () => {
+    advanceNetwork(state);
+    withRng(state, 'weather', (rng) => stepWeather(state, rng));
+  });
   stepInternet(state);
-  stepMarketing(state);
-  stepCustomers(state);
-  withRng(state, 'sales', (rng) => stepSales(state, rng));
+  mapTowns(state, () => {
+    stepMarketing(state);
+    stepCustomers(state);
+    withRng(state, 'sales', (rng) => stepSales(state, rng));
+  });
 }
 
 /** Run `days` ticks (fewer days pass if the game ends on the way: tick() is then a no-op). */

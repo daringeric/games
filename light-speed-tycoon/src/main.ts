@@ -56,7 +56,7 @@ import { confirmDialog } from './ui/confirm';
 import { CustomersPanel } from './ui/customersPanel';
 import { graphicsParam, installDebugHook, searchWithoutSeed, showsFirstLaunchStart } from './ui/debugHook';
 import { el } from './ui/dom';
-import { NOTICE_ALERT, newsOf } from './ui/events';
+import { newsOf, noticeWords, standingAlert } from './ui/events';
 import { formatMoney } from './ui/format';
 import { BuyoutSheet } from './ui/buyoutSheet';
 import { GameOverDialog } from './ui/gameOverDialog';
@@ -67,6 +67,7 @@ import { MapControls } from './ui/mapControls';
 import { MarketingPanel } from './ui/marketingPanel';
 import type { MarketingFocus } from './ui/marketingPanel';
 import { Menu } from './ui/menu';
+import { TownsPanel } from './ui/townsPanel';
 import { MilestonesPanel } from './ui/milestonesPanel';
 import { Toasts, noticeTone } from './ui/overlays';
 import { NextStepCard } from './ui/nextStep';
@@ -220,6 +221,7 @@ async function boot(): Promise<void> {
     customers: () => customers.open(),
     marketing: () => marketing.open(),
     office: () => office.open(),
+    towns: () => towns.open(),
     crews: () => {
       located.close();
       watch.watchNext();
@@ -270,6 +272,7 @@ async function boot(): Promise<void> {
     },
   });
   // All the electronics in town on one screen, and one cabinet's card on the map.
+  const towns = new TownsPanel(session, toasts, { office: () => office.open() });
   const office = new OfficePanel(session, toasts, { locate: (cabinet) => showMe({ kind: 'focusCabinet', cabinet }) });
   const located = new LocatedCard(session, toasts, {
     show: (overlay) => {
@@ -471,6 +474,7 @@ async function boot(): Promise<void> {
     },
     briefing: () => reopenBriefing(),
     rateCard: () => rateCard.open(),
+    towns: () => towns.open(),
     guide: () => guide.open(),
   });
   hud.root.append(menu.root);
@@ -491,6 +495,7 @@ async function boot(): Promise<void> {
     customers.close();
     marketing.close();
     office.close();
+    towns.close();
     milestones.close();
     buyout.close();
     rateCard.close();
@@ -549,6 +554,7 @@ async function boot(): Promise<void> {
       else if (action.panel === 'marketing') marketing.open();
       // The goal is in Milestones once the offer is gone.
       else if (action.panel === 'buyout') (session.state.buyout.offer ? buyout : milestones).open();
+      else if (action.panel === 'towns') towns.open();
       else office.open();
       return;
     }
@@ -678,18 +684,17 @@ async function boot(): Promise<void> {
     // The open briefing lists the close's notices; later ones toast as usual.
     if (briefing.isOpen && !briefing.booksOnly && notice.id <= briefingNotices) return;
     // A face at the edge of the map already says it: its count goes up instead.
-    const standing = NOTICE_ALERT[notice.kind];
+    const standing = standingAlert(notice, session.state);
     if (standing && tray.has(standing)) return;
-    toasts.show(notice.message, noticeTone(notice), undefined, newsOf(notice, session.state));
+    toasts.show(noticeWords(notice, session.state), noticeTone(notice), undefined, newsOf(notice, session.state));
   });
   session.onGameOver(() => {
     // A sale comes between month closes: keep it too.
     autosave();
     showGameOver();
   });
-  session.onReplaced(() => {
-    // The replace already paused the game: close the briefing without resuming.
-    briefing.dismiss();
+  /** Show the city of the game in play, with everything about the last one put away. */
+  const showCity = () => {
     guide.close();
     highlight.clear();
     controls.reset();
@@ -701,12 +706,19 @@ async function boot(): Promise<void> {
     customers.close();
     marketing.close();
     office.close();
+    towns.close();
     milestones.close();
     buyout.close();
     scene.sync(session.state);
     fitCamera();
+  };
+  session.onReplaced(() => {
+    // The replace already paused the game: close the briefing without resuming.
+    briefing.dismiss();
+    showCity();
     showGameOver();
   });
+  session.onTownChanged(showCity);
 
   controls.attachInput(menu);
 
@@ -798,6 +810,7 @@ async function boot(): Promise<void> {
     customers.update(session);
     marketing.update(session);
     office.update(session);
+    towns.update(session);
     if (controls.tool !== 'inspect') located.close();
     located.update();
     tray.update(session);

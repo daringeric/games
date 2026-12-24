@@ -6,6 +6,7 @@
 // quotes, never literal dollar amounts. Winning new customers:
 // marketingPanel.test.ts, areaCampaigns.test.ts, referralCredits.test.ts.
 
+import { townHistory } from '../sim/towns';
 import { describe, expect, it } from 'vitest';
 import { CUSTOMER_QUOTE_MONTHS, SUPPORT_LEVELS, SUPPORT_QUOTE_MONTHS } from '../sim/balance';
 import { formatMonth } from '../sim/calendar';
@@ -92,6 +93,9 @@ function reasonsOf(overall: Partial<SwitchReasons['overall']>, areas: SwitchReas
   return { overall: o, areas };
 }
 
+/** The growth series of a company with these closed months in its one town. */
+const seriesOf = (reports: readonly MonthlyReport[], months?: number) => growthSeries(townHistory({ town: 0, finance: { reports } } as unknown as GameState), months);
+
 describe('the header', () => {
   it('counts customers today, the last closed month joined and left, and the share of homes you can sell to', () => {
     const { state } = litTown();
@@ -133,24 +137,24 @@ describe('growth', () => {
     const all = reports(figures);
     // A report without stats (an old save's) is skipped.
     all.splice(3, 0, closedMonth(2027, 4, 0));
-    const series = growthSeries(all);
+    const series = seriesOf(all);
     expect(series).toHaveLength(GROWTH_MONTHS);
     expect(series[0]!.customers).toBe((30 - GROWTH_MONTHS) * 10);
     expect(series.at(-1)).toEqual({ year: 2029, month: 6, label: formatMonth(2029, 6), customers: 290, joined: 12, left: 2 });
-    expect(growthSeries(all, 3).map((p) => p.customers)).toEqual([270, 280, 290]);
-    expect(growthSeries([])).toEqual([]);
+    expect(seriesOf(all, 3).map((p) => p.customers)).toEqual([270, 280, 290]);
+    expect(seriesOf([])).toEqual([]);
   });
 
   it('counts lost service as left', () => {
     const r = reports([[5, 6, 1]]);
     r[0]!.stats!.lostService = 3;
-    expect(growthSeries(r)[0]!.left).toBe(4);
+    expect(seriesOf(r)[0]!.left).toBe(4);
   });
 
   it('sums the period up in words (the chart\'s accessible text)', () => {
     expect(growthSummary([])).toBe('The chart starts once your first month closes.');
-    expect(growthSummary(growthSeries(reports([[7, 7, 0]])))).toBe(`${formatMonth(2027, 1)}: 7 customers at the end of ${formatMonth(2027, 1)}. 7 joined and 0 left.`);
-    const series = growthSeries(
+    expect(growthSummary(seriesOf(reports([[7, 7, 0]])))).toBe(`${formatMonth(2027, 1)}: 7 customers at the end of ${formatMonth(2027, 1)}. 7 joined and 0 left.`);
+    const series = seriesOf(
       reports([
         [10, 10, 0],
         [25, 17, 2],
@@ -172,7 +176,7 @@ describe('growth', () => {
   });
 
   it('draws customers as a line on its own scale, and joined vs left as bars from one baseline on one scale', () => {
-    const series = growthSeries(
+    const series = seriesOf(
       reports([
         [10, 10, 0],
         [25, 20, 5],
@@ -201,7 +205,7 @@ describe('growth', () => {
       expect(bar.x + bar.width).toBeLessThanOrEqual((i + 1) * CHART_COLUMN);
     }
     // Nothing joined or left: no bars to scale, the baseline in the middle.
-    const flat = growthGeometry(growthSeries(reports([[0, 0, 0]])));
+    const flat = growthGeometry(seriesOf(reports([[0, 0, 0]])));
     expect(flat.baseline).toBe(CHART_HEIGHT / 2);
     expect(flat.bars[0]!.joinedHeight).toBe(0);
     expect(growthGeometry([]).line).toBe('');
@@ -360,7 +364,7 @@ describe('plain words', () => {
     const reasons = whyNotSwitched(state);
     const texts: string[] = [];
     const h = customersHeader(state, reasons);
-    texts.push(h.title, h.change, h.shareLine, growthSummary(growthSeries(state.finance.reports)), switchIntro(reasons));
+    texts.push(h.title, h.change, h.shareLine, growthSummary(seriesOf(state.finance.reports)), switchIntro(reasons));
     for (const row of switchRows(state, reasonsOf({ unaware: 1, deciding: 1, notWorth: 1, tooExpensive: 1, waiting: 1, notLit: 1, passings: 5 }, [{ cabinet, unaware: 1, deciding: 1, notWorth: 1, tooExpensive: 1, waiting: 1, unsigned: 5, passings: 5, subscribed: 0, notLit: 0 }]))) {
       texts.push(row.label, row.countText, row.lever, ...row.links.map((l) => l.label));
     }

@@ -5,6 +5,9 @@
 //
 // The CO's button (src/assets/buttons/co.webp) is the central office itself:
 //   node scripts/toy-button.mjs central-office - co.png -34 "Backup generator" "Cooling units"
+// The Towns button (src/assets/buttons/town.webp) is a few buildings, each with
+// where it stands as <id>@<x>,<z>,<turn>, joined by "+":
+//   node scripts/toy-button.mjs "mid-rise@6,-5+cottage@-6,1+cottage@5,8" - town.png -28
 // cropped to what is drawn and fitted into a 144 x 144 WebP. Needs Playwright's Chromium (or CHROMIUM=/path/to/chromium).
 import { createRequire } from 'node:module';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -30,7 +33,17 @@ window.shoot = (id, state, turn, without) => {
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.NoToneMapping;
   const scene = new THREE.Scene();
-  const model = globalThis.createKit(THREE).make(id, state === '-' ? undefined : state, { base: false });
+  const kit = globalThis.createKit(THREE);
+  const model = new THREE.Group();
+  for (const one of id.split('+')) {
+    const [name, at = '0,0,0'] = one.split('@');
+    const [x = 0, z = 0, own = 0] = at.split(',').map(Number);
+    const part = kit.make(name, state === '-' ? undefined : state, { base: false });
+    part.position.x += x;
+    part.position.z += z;
+    part.rotation.y += (own * Math.PI) / 180;
+    model.add(part);
+  }
   for (const name of without) model.getObjectByName(name)?.removeFromParent();
   model.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; const c = o.material.color; o.material = new THREE.MeshStandardMaterial({ color: c, roughness: 0.62, metalness: 0 }); } });
   model.rotation.y = (turn * Math.PI) / 180;

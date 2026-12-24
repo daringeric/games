@@ -260,6 +260,7 @@ const KEY_PATTERN: Record<AdviceId, RegExp> = {
   redCpp: /^redCpp$/,
   firstBuild: /^firstBuild(:node:\d+)?$/,
   expand: /^expand:node:\d+$/,
+  openTown: /^openTown$/,
 };
 
 /** Everything an advice says: the card's short reason and the longer reasoning behind it (round 4c/4d: the figures moved to the detail). */
@@ -311,7 +312,7 @@ function expectWellFormed(advice: Advice): void {
   expect(advice.priority).toBeGreaterThanOrEqual(lo);
   expect(advice.priority).toBeLessThanOrEqual(hi);
   const label =
-    advice.action.kind === 'openPanel' ? { pricing: 'Open Pricing', bank: 'Open Bank', olt: 'Open the CO', customers: 'Open Customers', marketing: 'Open Marketing', buyout: 'See the offer' }[advice.action.panel] : 'Show me';
+    advice.action.kind === 'openPanel' ? { pricing: 'Open Pricing', bank: 'Open Bank', olt: 'Open the CO', customers: 'Open Customers', marketing: 'Open Marketing', buyout: 'See the offer', towns: 'See the towns' }[advice.action.panel] : 'Show me';
   expect(advice.actionLabel).toBe(label);
   expect(advice.title.length).toBeGreaterThan(0);
   expect(advice.why.length).toBeGreaterThan(0);

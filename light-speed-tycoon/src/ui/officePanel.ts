@@ -27,6 +27,7 @@ import { InternetSection } from './internetSection';
 import { ignoreOpeningTap } from './mapPanel';
 import { cabinetLetter, cabinetOrder, cabinetRows, officeSays } from './office';
 import type { CabinetRow } from './office';
+import { streetsPath, svg, titleIn, townViewBox } from './townMap';
 import './office.css';
 import type { Toasts } from './overlays';
 import type { GameSession } from './session';
@@ -130,7 +131,7 @@ export class OfficePanel {
 
   private build(): void {
     const sheet = openSheet({
-      title: 'Central office',
+      title: titleIn(this.session.state, 'Central office'),
       className: 'office',
       onClose: () => {
         if (this.sheet !== sheet) return;
@@ -351,15 +352,6 @@ function slotsEl(splitters: number): HTMLElement {
   ]);
 }
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
-
-function svg(tag: string, attrs: Record<string, string>, children: Node[] = []): SVGElement {
-  const node = document.createElementNS(SVG_NS, tag);
-  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
-  node.append(...children);
-  return node;
-}
-
 /**
  * The town from above: its streets, the live cable, the CO and every cabinet as
  * its letter in the list, in the color of how it is. A picture of the list beside it (the list
@@ -383,24 +375,15 @@ class TownPlan {
   draw(state: GameState, rows: readonly CabinetRow[], picked: CabinetId | null): void {
     const { city, network } = state;
     const at = (node: number) => city.nodes[node] ?? { x: 0, y: 0 };
-    const line = (id: number) => {
-      const s = city.segments[id];
-      return s ? `M${at(s.a).x} ${at(s.a).y}L${at(s.b).x} ${at(s.b).y}` : '';
-    };
     if (city !== this.city) {
       this.city = city;
       this.cableKey = this.dotsKey = '';
       this.cable = svg('path', { class: 'plan-cable' });
       this.layer = svg('g', {});
       const co = at(city.coNode);
-      const xs = city.nodes.map((n) => n.x);
-      const ys = city.nodes.map((n) => n.y);
-      const pad = 4;
-      const x = Math.min(...xs) - pad;
-      const y = Math.min(...ys) - pad;
       this.root.replaceChildren(
-        svg('svg', { viewBox: `${x} ${y} ${Math.max(...xs) + pad - x} ${Math.max(...ys) + pad - y}` }, [
-          svg('path', { class: 'plan-streets', d: city.segments.map((s) => line(s.id)).join('') }),
+        svg('svg', { viewBox: townViewBox(city) }, [
+          svg('path', { class: 'plan-streets', d: streetsPath(city, city.segments.map((s) => s.id)) }),
           this.cable,
           svg('rect', { class: 'plan-co', x: String(co.x - 2.4), y: String(co.y - 2.4), width: '4.8', height: '4.8', rx: '1.3' }),
           Object.assign(svg('text', { class: 'plan-co-name', x: String(co.x), y: String(co.y + 0.85) }), { textContent: 'CO' }),
@@ -411,7 +394,7 @@ class TownPlan {
     const live = network.spans.filter((s) => s.stage === 'live').map((s) => s.segment);
     if (this.cableKey !== live.join()) {
       this.cableKey = live.join();
-      this.cable?.setAttribute('d', live.map(line).join(''));
+      this.cable?.setAttribute('d', streetsPath(city, live));
     }
     const key = rows.map((r) => `${r.id}:${r.tone}`).join();
     if (key === this.dotsKey) return;

@@ -254,7 +254,7 @@ describe('saves', () => {
     // Its keys are where a new game's are, and it loads as it saves.
     expect(Object.keys(loaded)).toEqual(Object.keys(busy));
     expect(serialize(deserialize(serialize(loaded)))).toBe(serialize(loaded));
-    expect(deserialize(JSON.stringify(before(using(town(), 9)))).internet.circuits[0]!.offer).toBe(big.id);
+    expect(deserialize(JSON.stringify(before(using(town(), 8)))).internet.circuits[0]!.offer).toBe(big.id);
   });
 
   it('plays the same reloaded every week as straight through', () => {

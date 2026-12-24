@@ -13,10 +13,12 @@ import { checkMilestones } from './milestones';
 import { ponPortsUsed } from './network';
 import { postNotice } from './notices';
 import { closeOverhead, fixedOverheadLines, overheadLinesOf, perCustomerCost } from './overhead';
+import { mapTowns, sumTowns, townIds } from './region';
+import { withRng } from './rng';
 import type { Rng } from './rng';
 import { closeSalesMonth, monthlyRecurringRevenue, subscriberUnits } from './sales';
 import { polesOnSegment } from './streets';
-import type { GameState, LedgerCategory, LedgerEntry, MonthlyReport, MonthlyStats } from './types';
+import type { CustomerStats, GameState, LedgerCategory, LedgerEntry, MonthlyReport, MonthlyStats, OpsStats, OverheadLines, TownMonth } from './types';
 import { closeWeatherMonth } from './weather';
 
 // Order of category totals in a report; the Record type keeps it exhaustive
@@ -52,9 +54,14 @@ export function formatMoney(amount: number): string {
   return `${rounded < 0 ? '-' : ''}$${groupThousands(Math.abs(rounded))}`;
 }
 
-function record(state: GameState, entry: LedgerEntry): void {
+/** What a town earns or spends itself; the rest (loans, circuits, ...) is the company's. */
+const TOWN_CATEGORIES: ReadonlySet<LedgerCategory> = new Set(['construction', 'equipment', 'install', 'refund', 'poleRent', 'revenue', 'overhead', 'payroll', 'marketing', 'repair']);
+
+/** `company`: not the town in view's own, whatever its category (the office). */
+function record(state: GameState, entry: LedgerEntry, company = false): void {
   // Money is whole dollars everywhere; a fractional amount is a bug upstream.
   if (!Number.isInteger(entry.amount)) throw new RangeError(`Ledger amount must be whole dollars, got ${entry.amount}`);
+  if (state.towns.length > 0 && !company && TOWN_CATEGORIES.has(entry.category)) entry.town = state.town;
   state.finance.monthToDate.push(entry);
   state.finance.cash += entry.amount;
 }
@@ -68,8 +75,8 @@ export function postEntry(state: GameState, category: LedgerCategory, amount: nu
  * Like postEntry, dated `day` instead of today: month-close charges are dated
  * the ended month's last day.
  */
-export function postEntryOn(state: GameState, day: number, category: LedgerCategory, amount: number, memo: string): void {
-  record(state, { day, category, amount, memo });
+export function postEntryOn(state: GameState, day: number, category: LedgerCategory, amount: number, memo: string, company = false): void {
+  record(state, { day, category, amount, memo }, company);
 }
 
 /** True when cash covers a non-negative cost. */
@@ -88,9 +95,9 @@ function rentedPoles(state: GameState): number {
   return poles;
 }
 
-/** Pole rent owed for one month: live aerial spans x poles on their segments x POLE_RENT_PER_POLE_PER_MONTH. */
+/** Pole rent owed for one month, in every town: live aerial spans x poles on their segments x POLE_RENT_PER_POLE_PER_MONTH. */
 export function monthlyPoleRent(state: GameState): number {
-  return rentedPoles(state) * POLE_RENT_PER_POLE_PER_MONTH;
+  return sumTowns(state, rentedPoles) * POLE_RENT_PER_POLE_PER_MONTH;
 }
 
 /** What the next close will post for the open month (closeMonth steps 1-3), estimated at today's rates (estimateCashAtClose). */
@@ -129,12 +136,11 @@ interface CloseFlows {
 }
 
 function estimateCloseFlows(state: GameState): CloseFlows {
-  const { finance, sales } = state;
+  const { finance } = state;
   const date = dateOf(state.day);
   const daysInMonth = MONTH_LENGTHS[date.month - 1] as number;
   // Days still to accrue: tick() accrues each day as it moves onto it (day 0 on the first tick).
   const left = daysInMonth - date.day + (state.day === 0 ? 1 : 0);
-  const month = sales.month;
   let installs = 0;
   for (const entry of finance.monthToDate) if (entry.category === 'install') installs += entry.amount;
   // The pace: this month's installs so far with the last closed month's, over their days.
@@ -143,9 +149,10 @@ function estimateCloseFlows(state: GameState): CloseFlows {
   const lastDays = last ? (MONTH_LENGTHS[last.month - 1] as number) : 0;
   const fixed = fixedOverheadLines(state);
   return {
-    revenue: Math.round((month.revenueDollarDays + monthlyRecurringRevenue(state) * left) / daysInMonth),
-    marketing: Math.round((month.marketingDollarDays + sales.marketingPerMonth * left) / daysInMonth) + referralCreditsDue(state).credits,
-    perCustomer: Math.round((perCustomerCost(state) * (month.subscriberUnitDays + subscriberUnits(state) * left)) / daysInMonth),
+    // Each town's lines are rounded at its own close.
+    revenue: sumTowns(state, (s) => Math.round((s.sales.month.revenueDollarDays + monthlyRecurringRevenue(s) * left) / daysInMonth)),
+    marketing: sumTowns(state, (s) => Math.round((s.sales.month.marketingDollarDays + s.sales.marketingPerMonth * left) / daysInMonth) + referralCreditsDue(s).credits),
+    perCustomer: sumTowns(state, (s) => Math.round((perCustomerCost(s) * (s.sales.month.subscriberUnitDays + subscriberUnits(s) * left)) / daysInMonth)),
     overhead: fixed.base + fixed.perPlant,
     poleRent: monthlyPoleRent(state),
     internet: estimateCircuitRent(state, daysInMonth, left),
@@ -251,31 +258,19 @@ export function monthOperatingCashFlow(state: GameState): number {
  * Returns the report. Every report it writes has `stats`, `debt` (zeros
  * with no debt) and `ops`.
  */
-export function closeMonth(state: GameState, passings: number, rng: Rng): MonthlyReport {
+export function closeMonth(state: GameState, passings: number, rng: Rng, elsewhere: ReadonlyMap<number, number> = new Map()): MonthlyReport {
   const lastDay = state.day - 1;
   // Throws for day 0: no month has ended yet.
   const ended = dateOf(lastDay);
   const label = formatMonth(ended.year, ended.month);
+  const here = state.town;
+  const [first] = townIds(state);
 
-  const poles = rentedPoles(state);
-  if (poles > 0) {
-    record(state, {
-      day: lastDay,
-      category: 'poleRent',
-      amount: -poles * POLE_RENT_PER_POLE_PER_MONTH,
-      memo: `Pole rent for ${label}: ${groupThousands(poles)} poles x ${formatMoney(POLE_RENT_PER_POLE_PER_MONTH)}`,
-    });
-  }
-  closeInternetMonth(state, lastDay, ended.month, label);
-  // Round 4c/4d: overhead.closeOverhead posts the fixed lines (base, per plant).
-  const fixedOverhead = closeOverhead(state, lastDay, label);
-
-  const sales = closeSalesMonth(state, rng, MONTH_LENGTHS[ended.month - 1] as number, lastDay);
-  // The marketing mix: the month's result per channel, for the dollars just posted.
-  closeMarketingMonth(state, sales.marketing, lastDay);
-  // Round 4c/4d: referral credits, happiness memory, the month's customer figures (before weather resets the month's outages).
-  const customers = closeCustomersMonth(state, lastDay);
-  const weather = closeWeatherMonth(state);
+  // Each town's own books, in turn; the company's lines go with the first.
+  const closes = mapTowns(state, (town) => {
+    const close = (draws: Rng, passed: number) => closeTown(state, passed, draws, { ended, lastDay, label, company: town === first });
+    return town === here ? close(rng, passings) : withRng(state, 'sales', (own) => close(own, elsewhere.get(town) ?? 0));
+  });
   const debtClose = closeDebtMonth(state, lastDay);
 
   const sums = new Map<LedgerCategory, number>();
@@ -290,57 +285,124 @@ export function closeMonth(state: GameState, passings: number, rng: Rng): Monthl
   }
 
   const { capex } = state.finance;
-  const stats: MonthlyStats = {
-    subscribers: subscriberUnits(state),
-    accounts: state.sales.accounts.length,
-    subscriberDays: sales.subscriberDays,
-    grossAdds: sales.grossAdds,
-    churned: sales.churned,
-    lostService: sales.lostService,
-    connectsTotal: state.sales.connectsTotal,
-    capexOsp: capex.osp,
-    capexConnect: capex.connect,
-    capexCo: capex.co,
-    ponPortsUsed: ponPortsUsed(state),
-    ponPorts: state.network.olt.ponPorts,
-    fullCabinets: state.sales.fullCabinets.length,
-  };
   const report: MonthlyReport = {
     year: ended.year,
     month: ended.month,
     totals,
     net,
     cashEnd: state.finance.cash,
-    passings,
-    stats,
-    customers,
+    passings: closes.reduce((sum, c) => sum + c.passings, 0),
+    stats: { ...addUp(closes.map((c) => c.stats)), capexOsp: capex.osp, capexConnect: capex.connect, capexCo: capex.co },
+    customers: {
+      ...addUp(closes.map(({ customers: { areas: _areas, ...counts } }) => counts)),
+      areas: closes.flatMap((c) => c.customers.areas).sort((a, b) => a.cabinet - b.cabinet),
+    },
   };
+  if (closes.length > 1) report.towns = closes.map((c) => townMonth(state, c));
   state.finance.reports.push(report);
   state.finance.monthToDate = [];
-  const incumbentPromos = promosRunningBetween(state, lastDay - ended.day + 1, lastDay);
+  const incumbentPromos = sumTowns(state, (s) => promosRunningBetween(s, lastDay - ended.day + 1, lastDay));
 
   checkMilestones(state, report);
   reviewDebt(state, report, debtClose);
-  if (!state.gameOver) reviewIncumbent(state);
+  if (!state.gameOver) mapTowns(state, () => reviewIncumbent(state));
   checkInsolvency(state);
   reviewBuyout(state);
+  const { outageCredits, ...ops } = addUp(closes.map((c) => c.ops));
   report.ops = {
     lastNoticeId: state.nextNoticeId - 1,
-    tierMoves: sales.tierMoves,
-    priceChurn: sales.priceChurn,
-    outageChurn: sales.outageChurn,
-    incumbentChurn: sales.incumbentChurn,
-    outageUnitDays: weather.outageUnitDays,
-    storms: weather.storms,
-    spansDamaged: weather.spansDamaged,
-    repairs: weather.repairs,
+    ...ops,
     incumbentPromos,
-    mrr: monthlyRecurringRevenue(state),
-    outageCredits: sales.outageCredits,
+    mrr: sumTowns(state, monthlyRecurringRevenue),
+    outageCredits,
+    overhead: addUp(closes.map((c) => c.overhead)),
+  };
+  return report;
+}
+
+interface TownClose {
+  town: number;
+  passings: number;
+  stats: MonthlyStats;
+  customers: CustomerStats;
+  ops: Omit<OpsStats, 'lastNoticeId' | 'incumbentPromos' | 'mrr' | 'overhead'>;
+  overhead: OverheadLines;
+}
+
+/** Steps 1 and 2 of closeMonth for the town in view. `company`: post the office and the circuits with it. */
+function closeTown(state: GameState, passings: number, rng: Rng, at: { ended: ReturnType<typeof dateOf>; lastDay: number; label: string; company: boolean }): TownClose {
+  const { ended, lastDay, label } = at;
+  const poles = rentedPoles(state);
+  if (poles > 0) {
+    record(state, {
+      day: lastDay,
+      category: 'poleRent',
+      amount: -poles * POLE_RENT_PER_POLE_PER_MONTH,
+      memo: `Pole rent for ${label}: ${groupThousands(poles)} poles x ${formatMoney(POLE_RENT_PER_POLE_PER_MONTH)}`,
+    });
+  }
+  if (at.company) closeInternetMonth(state, lastDay, ended.month, label);
+  // Round 4c/4d: overhead.closeOverhead posts the fixed lines (base, per plant).
+  const fixedOverhead = closeOverhead(state, lastDay, label, at.company);
+
+  const sales = closeSalesMonth(state, rng, MONTH_LENGTHS[ended.month - 1] as number, lastDay);
+  // The marketing mix: the month's result per channel, for the dollars just posted.
+  closeMarketingMonth(state, sales.marketing, lastDay);
+  // Round 4c/4d: referral credits, happiness memory, the month's customer figures (before weather resets the month's outages).
+  const customers = closeCustomersMonth(state, lastDay);
+  const weather = closeWeatherMonth(state);
+  return {
+    town: state.town,
+    passings,
+    stats: {
+      subscribers: subscriberUnits(state),
+      accounts: state.sales.accounts.length,
+      subscriberDays: sales.subscriberDays,
+      grossAdds: sales.grossAdds,
+      churned: sales.churned,
+      lostService: sales.lostService,
+      connectsTotal: state.sales.connectsTotal,
+      // The company's, filled in by closeMonth.
+      capexOsp: 0,
+      capexConnect: 0,
+      capexCo: 0,
+      ponPortsUsed: ponPortsUsed(state),
+      ponPorts: state.network.olt.ponPorts,
+      fullCabinets: state.sales.fullCabinets.length,
+    },
+    customers,
+    ops: {
+      tierMoves: sales.tierMoves,
+      priceChurn: sales.priceChurn,
+      outageChurn: sales.outageChurn,
+      incumbentChurn: sales.incumbentChurn,
+      outageUnitDays: weather.outageUnitDays,
+      storms: weather.storms,
+      spansDamaged: weather.spansDamaged,
+      repairs: weather.repairs,
+      outageCredits: sales.outageCredits,
+    },
     // Round 4c/4d: the overhead by line (overhead.closeOverhead's fixed lines, sales' per-customer line).
     overhead: overheadLinesOf(fixedOverhead, sales.perCustomer, sales.support),
   };
-  return report;
+}
+
+/** Records of numbers with the same keys, added up key by key. */
+function addUp<T extends { [K in keyof T]: number }>(records: readonly T[]): T {
+  const [first, ...rest] = records as [T, ...T[]];
+  const sum = { ...first };
+  for (const record of rest) for (const key of Object.keys(sum) as (keyof T)[]) sum[key] = ((sum[key] as number) + (record[key] as number)) as T[keyof T];
+  return sum;
+}
+
+/** A town's share of the month, before its ledger entries are cleared. */
+function townMonth(state: GameState, close: TownClose): TownMonth {
+  const { town, passings, stats } = close;
+  let flow = 0;
+  for (const entry of state.finance.monthToDate) {
+    if (entry.town === town && !CAPEX_CATEGORIES.includes(entry.category)) flow += entry.amount;
+  }
+  return { town, passings, subscribers: stats.subscribers, joined: stats.grossAdds, left: stats.churned + stats.lostService, flow };
 }
 
 /** "Mar 2027" for the month the latest close ended (falls back to the current month). */
