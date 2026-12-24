@@ -107,6 +107,7 @@ import type {
   NodeId,
   ParcelId,
   ParcelKind,
+  RepairRecord,
   SegmentId,
   ServiceSnapshot,
   Storm,
@@ -141,7 +142,7 @@ export function emptyWeatherMonth(): WeatherMonth {
 
 /** Weather for a new game and for saves migrated from schemaVersion 3: no storms yet. */
 export function newWeather(): Weather {
-  return { storms: [], nextStormId: 1, month: emptyWeatherMonth(), cutOff: [] };
+  return { storms: [], nextStormId: 1, repairs: [], month: emptyWeatherMonth(), cutOff: [] };
 }
 
 /**
@@ -831,8 +832,36 @@ function streetCustomers(state: GameState, segment: StreetSegment): StreetCustom
   return { customers, price, margin: Math.max(0, price - perCustomerCost(state)) };
 }
 
+/** What owning a span costs a year, by part (spanYearlyCost), dollars, not rounded. */
+export interface SpanYearlyCost {
+  /** Pole rent (aerial only). */
+  rent: number;
+  /** Expected storm and dig-in repairs. */
+  repairs: number;
+  /** What its outages cost in cancellations and unbilled days. */
+  customers: number;
+  /** Outages a year, and days out. */
+  breaks: number;
+  daysOut: number;
+}
+
+/**
+ * methodYearlyCost by part, for a span that feeds `customers` customers: the
+ * ones an outage there would really cut off (network.customersBehind), not
+ * the ones its own street may have some day. Pure.
+ */
+export function spanYearlyCost(state: GameState, segment: StreetSegment, method: CableMethod, customers: number): SpanYearlyCost {
+  const price = householdPrice(state);
+  return yearlyCostParts(state, segment, method, { customers, price, margin: Math.max(0, price - perCustomerCost(state)) });
+}
+
 /** methodYearlyCost with the street's customers worked out once (preferredMethod prices both methods with them). */
 function yearlyCostWith(state: GameState, segment: StreetSegment, method: CableMethod, who: StreetCustomers): number {
+  const parts = yearlyCostParts(state, segment, method, who);
+  return parts.rent + parts.repairs + parts.customers;
+}
+
+function yearlyCostParts(state: GameState, segment: StreetSegment, method: CableMethod, who: StreetCustomers): SpanYearlyCost {
   const rent = method === 'aerial' ? polesOnSegment(segment) * POLE_RENT_PER_POLE_PER_MONTH * 12 : 0;
   const risk = stormRisk(state, segment, method);
   let outages = 0;
@@ -841,7 +870,7 @@ function yearlyCostWith(state: GameState, segment: StreetSegment, method: CableM
     const perOutage = outageChurnProbability(days) * LOST_CUSTOMER_MONTHS * who.margin + (days / DAYS_PER_BILL) * who.price;
     outages = risk.outagesPerYear * who.customers * perOutage;
   }
-  return rent + risk.repairCostPerYear + outages;
+  return { rent, repairs: risk.repairCostPerYear, customers: outages, breaks: risk.outagesPerYear, daysOut: risk.outageDaysPerYear };
 }
 
 /** lifetimeMethodCost with the street's customers worked out once. */
@@ -1023,6 +1052,72 @@ function dropOldStorms(state: GameState): void {
   let drop = 0;
   while (drop < storms.length && state.day - (storms[drop] as Storm).day >= STORM_LOG_DAYS) drop++;
   if (drop > 0) storms.splice(0, drop);
+  const repairs = state.weather.repairs;
+  let old = 0;
+  while (old < repairs.length && state.day - (repairs[old] as RepairRecord).day >= STORM_LOG_DAYS) old++;
+  if (old > 0) repairs.splice(0, old);
+}
+
+/**
+ * The repair record for a game from before there was one: every span the storm
+ * log says was damaged and that still stands, the storm's bill shared by what
+ * each street costs to repair (whole dollars, the remainder on the last).
+ * Dig-ins were not logged, so none are listed.
+ */
+export function seedRepairs({ city, network, weather }: Pick<GameState, 'city' | 'network' | 'weather'>): void {
+  const byId = new Map(network.spans.map((s) => [s.id, s]));
+  weather.repairs = [];
+  for (const storm of weather.storms) {
+    const hit = storm.spans.flatMap((id) => {
+      const segment = city.segments[byId.get(id)?.segment ?? -1];
+      return segment ? [{ segment: segment.id, weight: repairCost(segment, 'aerial', city) }] : [];
+    });
+    // A span removed since keeps its share out of the record.
+    const total = hit.length === 0 ? 0 : Math.round((storm.repairCost * hit.length) / storm.spans.length);
+    const weights = hit.reduce((sum, h) => sum + h.weight, 0);
+    let left = total;
+    hit.forEach((h, i) => {
+      const cost = i === hit.length - 1 ? left : Math.min(left, Math.floor((total * h.weight) / Math.max(1, weights)));
+      left -= cost;
+      weather.repairs.push({ day: storm.day, segment: h.segment, cause: 'storm', cost });
+    });
+  }
+}
+
+/** One storm of stormTrials: the overhead streets it breaks, and for how many days each. */
+export type StormTrial = { segment: SegmentId; days: number }[];
+
+/** Storms a year from STORM_START_DAY on. */
+export const STORMS_PER_YEAR = DAYS_PER_YEAR * STORM_CHANCE_PER_DAY;
+
+/**
+ * One make-believe storm over overhead cable on `segments`, drawn as
+ * stormHits draws a real one but from `rng` alone: nothing in the game
+ * changes. Which streets break in the same storm is what stormRisk, street by
+ * street, cannot say (reliability.ts).
+ */
+export function stormTrial(city: City, segments: readonly SegmentId[], rng: Rng): StormTrial {
+  const { x, y } = pickStormCenter(city, rng.next());
+  const radius = rng.int(STORM_RADIUS_MIN, STORM_RADIUS_MAX);
+  const severity = rng.int(1, STORM_SEVERITY_MAX);
+  const exposure = cityExposure(city);
+  const hits: StormTrial = [];
+  for (const id of segments) {
+    const segment = city.segments[id];
+    if (!segment || !inStorm(city, segment, x, y, radius)) continue;
+    if (rng.chance(stormDamageChance('aerial', severity, exposure[id] ?? 1))) hits.push({ segment: id, days: drawOutageDays('aerial', rng, streetCanopy(city, segment)) });
+  }
+  return hits;
+}
+
+/** Whether a storm at (x, y) covers the middle of a street. Doubled coordinates: the midpoint may sit on a half cell. */
+function inStorm(city: City, segment: StreetSegment, x: number, y: number, radius: number): boolean {
+  const a = city.nodes[segment.a];
+  const b = city.nodes[segment.b];
+  if (!a || !b) return false;
+  const dx = 2 * x - (a.x + b.x);
+  const dy = 2 * y - (a.y + b.y);
+  return dx * dx + dy * dy <= 4 * radius * radius;
 }
 
 /** Damage drawn for one span, applied once every draw is made. */
@@ -1046,20 +1141,13 @@ function stormHits(state: GameState, rng: Rng, subStream: SubStream): void {
   const severity = rng.int(1, STORM_SEVERITY_MAX);
   const id = weather.nextStormId++;
   const stormSeed = stormSeedOf(drawSeed(rng), id);
-  const reach2 = 4 * radius * radius;
   const exposure = cityExposure(city);
 
   const damage: Damage[] = [];
   for (const span of network.spans) {
     if (span.stage !== 'live' || span.outage !== null) continue;
     const segment = city.segments[span.segment];
-    const a = segment ? city.nodes[segment.a] : undefined;
-    const b = segment ? city.nodes[segment.b] : undefined;
-    if (!segment || !a || !b) continue;
-    // Doubled coordinates: the midpoint may sit on a half cell.
-    const dx = 2 * x - (a.x + b.x);
-    const dy = 2 * y - (a.y + b.y);
-    if (dx * dx + dy * dy > reach2) continue;
+    if (!segment || !inStorm(city, segment, x, y, radius)) continue;
     const roll = subStream(streetSeed(stormSeed, segment.id));
     if (!roll.chance(stormDamageChance(span.method, severity, exposure[segment.id] ?? 1))) continue;
     const canopy = streetCanopy(city, segment);
@@ -1087,6 +1175,7 @@ function stormHits(state: GameState, rng: Rng, subStream: SubStream): void {
   let maxDays = 0;
   for (const d of damage) {
     d.span.outage = { cause: 'storm', storm: id, startDay: state.day, daysLeft: d.daysLeft, repairCost: d.repairCost };
+    weather.repairs.push({ day: state.day, segment: d.span.segment, cause: 'storm', cost: d.repairCost });
     minDays = Math.min(minDays, d.daysLeft);
     maxDays = Math.max(maxDays, d.daysLeft);
   }
@@ -1127,6 +1216,7 @@ function digIns(state: GameState, seed: number, subStream: SubStream): void {
     network.version++;
     const street = city.segments[cut.span.segment]?.name ?? 'a street';
     postEntry(state, 'repair', -cut.repairCost, `Dig-in repair on ${street}`);
+    weather.repairs.push({ day: state.day, segment: cut.span.segment, cause: 'digIn', cost: cut.repairCost });
     weather.month.repairs += cut.repairCost;
     weather.month.spansDamaged += 1;
     const units = newlyCutOff(state, before);

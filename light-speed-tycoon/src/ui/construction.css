@@ -1,0 +1,137 @@
+/* The Construction window (constructionPanel.ts). The host, the letters on the
+   neighborhoods and the town plan's basics are shared (glance.css, office.css). */
+
+.sheet.works { width: min(1080px, calc(100vw - 24px)); }
+.works .sheet-body { display: flex; flex-direction: column; gap: 14px; }
+.works-top { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+
+.works-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-content: start; padding: 14px 16px; border-radius: 20px; background: var(--page); }
+.works-top > .works-box { height: 100%; }
+.works-year-figures { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+
+/* Nothing going on: a line for that, and the repairs across the whole width. */
+.works-top.is-quiet { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 861px) {
+  .is-quiet > .works-year { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 24px; }
+  .is-quiet > .works-year > h3 { grid-column: 1 / -1; }
+  .is-quiet > .works-now { grid-template-columns: auto minmax(0, 1fr); gap: 10px 20px; align-items: center; }
+}
+
+.sheet.works h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--text);
+  font: 600 19px / 1.2 var(--font-display);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.works h3 .pic { width: 26px; height: 26px; }
+.works-words { margin: 0; color: var(--text-2); font-size: 13.5px; font-weight: 700; line-height: 1.35; }
+.works ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.btn.works-more { justify-self: start; min-height: 36px; padding: 0 14px; border-radius: 14px; background: var(--card); font: 700 13.5px / 1 var(--font-ui); }
+
+/* Happening now ------------------------------------------------------------------ */
+
+.works-job { display: grid; grid-template-columns: 32px minmax(0, 1fr) 112px auto; gap: 2px 10px; align-items: center; padding: 8px 8px 8px 10px; border-radius: 16px; background: var(--card); }
+.works-job-pic .pic { display: block; width: 30px; height: 30px; }
+.works-job-words { display: grid; min-width: 0; font-size: 14px; line-height: 1.25; }
+.works-job-words b { font-weight: 800; }
+.works-job-where { font-weight: 700; }
+.works-job-note { color: var(--text-2); font: 700 12.5px / 1.3 var(--font-ui); }
+.works-job.tone-bad .works-job-note { color: var(--danger); }
+.works-job-far { display: grid; gap: 5px; font-size: 13.5px; font-weight: 700; }
+.works-job-bar { height: 8px; overflow: hidden; border-radius: 4px; background: color-mix(in srgb, var(--text) 12%, var(--card)); }
+.works-job-bar i { display: block; height: 100%; border-radius: 4px; background: var(--tone-underground); transition: width 0.3s; }
+.works-job.tone-bad .works-job-bar i { background: var(--danger); }
+.works-job.tone-warn .works-job-bar i { background: var(--cpp-amber); }
+.btn.works-show { flex-direction: row; gap: 5px; min-height: 42px; padding: 0 12px 0 8px; border-radius: 14px; background: var(--chip); font: 700 13.5px / 1 var(--font-ui); }
+.btn.works-show .pic { width: 20px; height: 20px; }
+.btn.works-show:hover, .btn.works-more:hover, .btn.works-focus:hover, .btn.works-whole:hover { background: var(--hover); }
+
+/* The last twelve months ----------------------------------------------------------- */
+
+.works-facts { gap: 8px 18px; }
+.works-months { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 5px; height: 84px; }
+.works-months > span { position: relative; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 3px; justify-items: center; }
+.works-months i { align-self: end; width: 100%; max-width: 18px; border-radius: 4px 4px 0 0; background: var(--cpp-amber); }
+.works-months > span::after { content: ''; position: absolute; right: -2.5px; bottom: 15px; left: -2.5px; border-bottom: 1.5px solid color-mix(in srgb, var(--text) 18%, transparent); }
+.works-months small { color: var(--text-2); font: 700 11.5px / 13px var(--font-ui); }
+.works-months > span { padding-top: 14px; }
+.works-months .works-months-top { position: absolute; top: 0; color: var(--text); white-space: nowrap; }
+.works-months > span:nth-child(-n + 2) .works-months-top { left: 0; }
+.works-months > span:nth-last-child(-n + 2) .works-months-top { right: 0; }
+
+.works-breaks { display: grid; gap: 6px; }
+.works-breaks li { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 6px 12px 6px 10px; border-radius: 14px; background: var(--card); font-size: 14px; }
+.works-breaks .pic { width: 24px; height: 24px; }
+.works-break-words { display: grid; line-height: 1.25; }
+.works-break-words small { color: var(--text-2); font: 700 12.5px / 1.3 var(--font-ui); }
+
+/* Worth burying --------------------------------------------------------------------- */
+
+.works-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 440px); gap: 14px 20px; align-items: start; }
+.works-bury-plan, .works-plan { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.works .ideas-spend { background: var(--card); }
+.works-where { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 4px 6px 4px 10px; border-radius: 14px; background: var(--card); font-size: 14px; font-weight: 700; }
+.works-where .pic { width: 22px; height: 22px; }
+.btn.works-whole { min-height: 36px; margin-left: auto; padding: 0 14px; border-radius: 12px; background: var(--chip); font: 700 13.5px / 1 var(--font-ui); }
+.works-gain { gap: 8px 18px; }
+.works-effect { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 14px; margin: 0; padding: 9px 12px; border-radius: 14px; background: var(--card); font-size: 14px; }
+.works-effect dt { color: var(--text-2); font-weight: 700; }
+.works-effect dd { margin: 0; font-weight: 700; text-align: right; white-space: nowrap; }
+.works-effect b { color: var(--success); font-weight: 800; }
+.works-streets li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 12px; padding: 8px 12px; border-radius: 14px; background: var(--card); font-size: 14.5px; }
+.works-streets b { font-weight: 800; }
+.works-streets small { color: var(--text-2); font: 700 13px / 1.2 var(--font-ui); }
+.works-streets p { grid-column: 1 / -1; font-size: 13px; }
+.works-streets .num, .works-breaks li > .num { font: 600 15px / 1.3 var(--font-display); }
+.works-fine { display: flex; align-items: center; gap: 10px; margin: 0; padding: 10px 12px; border-radius: 14px; background: var(--card); font-size: 14.5px; font-weight: 700; }
+.works-fine .pic { flex: none; width: 26px; height: 26px; }
+.btn.works-order { justify-content: center; min-height: 52px; border-radius: 18px; background: var(--active); color: var(--active-text); box-shadow: 0 3px 0 var(--active-shadow); font: 600 18px / 1.1 var(--font-display); }
+
+.works-map.office-plan { position: sticky; top: 0; order: 0; }
+.works-map.office-plan svg { max-height: none; }
+.risk-poles { fill: none; stroke: var(--tone-aerial); stroke-width: 0.8; stroke-linecap: round; opacity: 0.85; }
+.risk-digging { fill: none; stroke: var(--cpp-amber); stroke-width: 1.4; stroke-dasharray: 1.4 1.8; stroke-linecap: round; }
+.risk-plan-edge { fill: none; stroke: #fff; stroke-width: 3.2; stroke-linecap: round; }
+.risk-plan { fill: none; stroke: var(--active); stroke-width: 1.9; stroke-linecap: round; }
+.works-map figcaption { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; padding: 6px 4px 2px; color: var(--text); font: 700 13px / 1.2 var(--font-ui); }
+.works-map figcaption span { display: inline-flex; align-items: center; gap: 6px; }
+.works-map figcaption i { width: 20px; height: 4px; border-radius: 2px; }
+.works-map .is-poles { background: var(--tone-aerial); }
+.works-map .is-buried { background: var(--tone-underground); }
+.works-map figcaption .is-plan { height: 7px; border-radius: 4px; background: var(--active); }
+
+/* Neighborhoods --------------------------------------------------------------------- */
+
+.works-area { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 10px 12px; border: 2.5px solid transparent; border-radius: 18px; background: var(--card); }
+.works-area.is-picked { border-color: var(--active); }
+.works-area .office-letter { grid-row: span 4; align-self: start; }
+.works-area > .office-about, .works-area-facts, .works-area > .works-words { grid-column: 2; }
+.works .works-area h4 { margin: 0; font: 600 16.5px / 1.2 var(--font-display); }
+.works-area-facts { gap: 6px 18px; }
+.works-area .works-verdict { color: var(--text); }
+.btn.works-focus { grid-area: 1 / 3 / span 4; min-height: var(--touch); padding: 0 16px; border-radius: 16px; background: var(--chip); font: 700 14px / 1 var(--font-ui); white-space: nowrap; }
+
+@media (max-width: 860px) {
+  .works-top, .works-split { grid-template-columns: minmax(0, 1fr); }
+  .works-map.office-plan { position: static; order: -1; }
+  .works-map.office-plan svg { max-height: min(300px, 38vh); }
+}
+
+@media (max-width: 560px) {
+  .works-box { padding: 12px; }
+  .works-job { grid-template-columns: 30px minmax(0, 1fr) auto; }
+  .works-job-far { grid-column: 2; }
+  .btn.works-show { grid-area: 1 / 3 / span 2; }
+  .works-effect { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .works-effect dd { margin-bottom: 5px; text-align: left; }
+  .works-effect dd:last-child { margin-bottom: 0; }
+  .works-area { grid-template-columns: 34px minmax(0, 1fr); padding: 10px; }
+  .works-area .office-letter { grid-row: auto; align-self: center; width: 34px; height: 34px; font-size: 17px; }
+  .works-area-facts, .works-area > .works-words { grid-column: 1 / -1; }
+  .btn.works-focus { grid-area: auto; grid-column: 1 / -1; margin-top: 4px; }
+}

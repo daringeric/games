@@ -120,6 +120,7 @@ function populateRound4(s: Save): void {
   s.weather = {
     storms: [{ id: 1, day: Math.max(0, s.day - 1), x: 1, y: 1, radius: 8, severity: 2, spans: [span.id], repairCost: 1_500 }],
     nextStormId: 2,
+    repairs: [{ day: Math.max(0, s.day - 1), segment: span.segment, cause: 'storm', cost: 1_500 }],
     month: { segmentOutageDays: [{ segment: 0, days: 1 }, { segment: 1, days: 2 }], outageUnitDays: 5, storms: 1, spansDamaged: 1, repairs: 1_500 },
     cutOff: [{ parcel: s.sales.accounts[0].parcel, days: 2, charged: 0, units: 1 }],
   };
@@ -681,7 +682,27 @@ describe('deserialize errors', () => {
       expect(Object.keys(state.weather)).toEqual(Object.keys(newWeather()));
     });
 
+    it('works out what was repaired from the storms of a save written before repairs were kept', () => {
+      const early = withRound4((s) => {
+        delete s.weather.repairs;
+        // A second span the storm took, removed since: its share of the bill has no street to go to.
+        s.weather.storms[0].spans.push(s.nextId++);
+        s.weather.storms[0].repairCost = 3_000;
+      });
+      const state = deserialize(early);
+      const [storm] = state.weather.storms;
+      const hit = state.network.spans.find((x) => x.outage !== null)!;
+      expect(state.network.spans.some((x) => x.id === storm!.spans[1])).toBe(false);
+      expect(state.weather.repairs).toEqual([{ day: storm!.day, segment: hit.segment, cause: 'storm', cost: 1_500 }]);
+      expect(Object.keys(state.weather)).toEqual(Object.keys(newWeather()));
+    });
+
     const round4Cases: Array<[string, (save: Save) => void, RegExp]> = [
+      ['a repair on an unknown street', (s) => (s.weather.repairs[0].segment = 999), /weather\.repairs\[0\]\.segment should be an integer in 0\.\./],
+      ['a repair from the future', (s) => (s.weather.repairs[0].day = s.day + 1), /weather\.repairs\[0\]\.day should be an integer in 0\.\./],
+      ['repairs out of order', (s) => s.weather.repairs.push({ ...s.weather.repairs[0], day: 0 }), /weather\.repairs\[1\]\.day should be an integer in \d+\.\./],
+      ['a repair for an unknown cause', (s) => (s.weather.repairs[0].cause = 'alien'), /weather\.repairs\[0\]\.cause should be one of "storm", "digIn", got "alien"/],
+      ['a repair that pays you', (s) => (s.weather.repairs[0].cost = -1), /weather\.repairs\[0\]\.cost should be an integer >= 0, got -1/],
       ['a storm id not below nextStormId', (s) => (s.weather.storms[0].id = s.weather.nextStormId), /weather\.storms\[0\]\.id should be an integer in 1\.\.\d+/],
       ['a storm from the future', (s) => (s.weather.storms[0].day = s.day + 1), /weather\.storms\[0\]\.day should be an integer in 0\.\.\d+/],
       ['a storm off the map', (s) => (s.weather.storms[0].x = s.city.width + 1), /weather\.storms\[0\]\.x should be an integer in 0\.\.\d+/],
@@ -1566,6 +1587,9 @@ describe('v4 saves from before the marketing mix', () => {
     delete copy.rng.market;
     delete copy.marketing;
     withoutCircuits(copy);
+    // Nor were repairs kept apart from the storms that caused them.
+    expect(copy.weather.repairs.every((r: Save) => copy.weather.storms.some((storm: Save) => storm.day === r.day))).toBe(true);
+    delete copy.weather.repairs;
     for (const street of copy.customers.streets) {
       expect(street.organic).toBe(street.awareness);
       delete street.organic;

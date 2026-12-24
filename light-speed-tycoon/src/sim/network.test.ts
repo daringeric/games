@@ -44,7 +44,9 @@ import {
   cableCost,
   cableRoute,
   computeService,
+  burySpans,
   convertSpan,
+  customersBehind,
   getService,
   outageImpact,
   layCable,
@@ -54,6 +56,7 @@ import {
   quoteCabinet,
   quoteCable,
   cableStormRisk,
+  quoteBury,
   quoteConvert,
   quoteOltCard,
   quoteRemoveCabinet,
@@ -1848,6 +1851,76 @@ describe('quoteConvert', () => {
     for (const junk of [Number.NaN, -1, 1.5, 'x', null, undefined, {}]) {
       expect(quoteConvert(state, junk as never).ok).toBe(false);
     }
+  });
+});
+
+describe('burySpans', () => {
+  it('quotes several streets as one order: one set of fees, so cheaper than one by one', () => {
+    const state = makeState();
+    const spans = [addSpan(state, H(1, 0)), addSpan(state, H(0, 0))];
+    const quote = quoteBury(state, [spans[1]!, spans[0]!, spans[1]!]);
+    const fees = ENGINEERING_FEE + PERMIT_FEE_UNDERGROUND;
+    const alone = spans.map((s) => quoteConvert(state, s).cost);
+    expect(quote).toMatchObject({ ok: true, reasons: [], spans, fees, permitDaysMin: PERMIT_DAYS_MIN, permitDaysMax: PERMIT_DAYS_MAX });
+    expect(quote.cost).toBe(alone[0]! + alone[1]! - fees);
+    expect(quote.lengthFt).toBe(seg(state, H(0, 0)).lengthFt + seg(state, H(1, 0)).lengthFt);
+  });
+
+  it('charges the quote once and starts every street, with one permit for the lot', () => {
+    const state = makeState();
+    const spans = [H(0, 0), H(1, 0), V(0, 0)].map((s) => addSpan(state, s));
+    const quote = quoteBury(state, spans);
+    const version = state.network.version;
+    expect(burySpans(state, spans, new Rng(77))).toEqual({ ok: true, cost: quote.cost });
+    const days = refDraw(new Rng(77), 'underground');
+    const rebuilds = state.network.spans.map((s) => s.conversion!);
+    expect(rebuilds.map((c) => [c.stage, c.stageDaysLeft, c.orderedDay])).toEqual(spans.map(() => ['permitting', days, 0]));
+    // The fees are shared out to the dollar.
+    expect(rebuilds.reduce((sum, c) => sum + c.cost, 0)).toBe(quote.cost);
+    expect(state.network.spans.map((s) => s.cost)).toEqual(rebuilds.map((c) => c.cost));
+    expect(state.finance.cash).toBe(START_CASH - quote.cost);
+    expect(state.finance.capex.osp).toBe(quote.cost);
+    expect(state.finance.monthToDate).toEqual([{ day: 0, category: 'construction', amount: -quote.cost, memo: expect.stringMatching(/^Underground rebuild: 1st St, A Ave \(/) }]);
+    expect(state.network.makeReady.map((m) => [m.segment, m.days])).toEqual(expect.arrayContaining([[H(0, 0), days], [H(1, 0), days], [V(0, 0), days]]));
+    expect(state.network.version).toBeGreaterThan(version);
+  });
+
+  it('refuses the whole order, untouched, when one street cannot be buried or the cash is short', () => {
+    const state = makeState();
+    const live = addSpan(state, H(0, 0));
+    const building = addSpan(state, H(1, 0), 'constructing');
+    expectRejected(state, (s) => burySpans(s, [], new Rng(1)), 'Pick at least one street to bury');
+    expectRejected(state, (s) => burySpans(s, [live, building], new Rng(1)), /is still being built/);
+    expectRejected(state, (s) => burySpans(s, [live, 12345], new Rng(1)), 'Unknown cable span: 12345');
+    state.finance.cash = 10;
+    expectRejected(state, (s) => burySpans(s, [live], new Rng(1)), /^Not enough cash/);
+    state.finance.cash = START_CASH;
+    expect(burySpans(state, [live], new Rng(1)).ok).toBe(true);
+    expectRejected(state, (s) => burySpans(s, [live], new Rng(1)), 'The cable on 1st St is already being rebuilt underground');
+  });
+
+  it('is a command, and checks its shape first', () => {
+    const state = makeState();
+    const span = addSpan(state, H(0, 0));
+    expect(applyCommand(state, { type: 'burySpans', spans: [span] })).toMatchObject({ ok: true });
+    expect(applyCommand(state, { type: 'burySpans', spans: 'all' } as never)).toEqual({ ok: false, reason: 'burySpans needs a list of cable span ids' });
+  });
+});
+
+describe('customersBehind', () => {
+  it('counts everyone fed through a street, and nobody when there is another way round', () => {
+    const state = makeState();
+    // A line out from the CO along the top row, with the cabinet at its far end.
+    for (const s of [H(0, 0), H(1, 0), H(2, 0)]) addSpan(state, s);
+    const cabinet = addCabinet(state, 3);
+    const homes = state.city.parcels.filter((p) => [H(1, 0), H(2, 0)].includes(p.segment)).slice(0, 5);
+    state.sales.accounts = homes.map((p) => ({ parcel: p.id, cabinet, tierUnits: { fiber500: 0, fiber1g: p.units, fiber2g: 0 }, since: 0, locks: [] }));
+    const total = (segment: SegmentId) => [...customersBehind(state, segment).values()].reduce((a, b) => a + b, 0);
+    expect(total(H(0, 0))).toBe(5);
+    expect([...customersBehind(state, H(0, 0)).keys()].every((s) => homes.some((p) => p.segment === s))).toBe(true);
+    // A second way round the block: the first street no longer matters to them.
+    for (const s of [V(0, 0), H(0, 1), H(1, 1), H(2, 1), V(3, 0)]) addSpan(state, s);
+    expect(total(H(0, 0))).toBe(0);
   });
 });
 

@@ -22,26 +22,15 @@ import { buildIdeas, cashToKeep, ideaBudget, percentOf, trackAreas } from './ide
 import type { AreaProgress, Idea, IdeaArea, IdeaStep, TrackedArea } from './ideas';
 import type { Toasts } from './overlays';
 import type { GameSession } from './session';
+import { SpendSlider } from './spendSlider';
 
 /** Streets listed before "+N more": fewer on a phone, where the map above needs the room, and on a low window. */
 const stepsShown = () => (window.innerWidth <= 880 || window.innerHeight <= 860 ? 3 : 5);
 /** Areas listed before "+N areas", those of the plan first. */
 const areasShown = () => (window.innerWidth <= 880 || window.innerHeight <= 860 ? 3 : 4);
 
-/** How much of the cash Juno may plan with, in percent; kept between visits. */
-const SHARE_KEY = 'lst:juno-share';
-const SHARE = { min: 10, max: 100, step: 5, first: 50, nudge: 10 };
 /** While the slider moves, a new plan at most this often. */
 const RETHINK_MS = 140;
-
-function savedShare(): number {
-  try {
-    const share = Number(window.localStorage.getItem(SHARE_KEY) ?? SHARE.first);
-    return share >= SHARE.min && share <= SHARE.max ? share : SHARE.first;
-  } catch {
-    return SHARE.first;
-  }
-}
 
 export interface IdeasPanelDeps {
   /** Draw this on the map (null: nothing). */
@@ -56,14 +45,7 @@ export class IdeasPanel {
   readonly root: HTMLElement;
   private readonly head = el('header', { class: 'ideas-head' });
   private readonly plan = el('div', { class: 'ideas-plan' });
-  /** Stays in place while the plan around it is redrawn, so a drag is never cut short. */
-  private readonly spend: HTMLElement;
-  private readonly slider: HTMLInputElement;
-  private readonly amount = el('b', { class: 'num', attrs: { 'data-testid': 'ideas-budget' } });
-  private readonly shareCap = el('small', { class: 'cap' });
-  private readonly less: HTMLButtonElement;
-  private readonly more: HTMLButtonElement;
-  private share = savedShare();
+  private readonly spend = new SpendSlider({ key: 'lst:juno-share', id: 'ideas', onMove: (settled) => this.spendUpTo(settled) });
   private budget = 0;
   private rethink = 0;
   private ideas: Idea[] = [];
@@ -83,21 +65,8 @@ export class IdeasPanel {
     private readonly toasts: Toasts,
     private readonly deps: IdeasPanelDeps,
   ) {
-    this.slider = el('input', {
-      class: 'ideas-slider',
-      attrs: { type: 'range', min: String(SHARE.min), max: String(SHARE.max), step: String(SHARE.step), 'aria-label': 'Spend up to', 'data-testid': 'ideas-slider' },
-      on: { input: () => this.spendUpTo(Number(this.slider.value), false), change: () => this.spendUpTo(Number(this.slider.value), true) },
-    });
-    const nudge = (by: number, name: string, glyph: string, id: string) =>
-      el('button', { class: 'btn ideas-nudge', text: glyph, attrs: { type: 'button', 'aria-label': name, title: name, 'data-testid': id }, on: { click: () => this.spendUpTo(this.share + by, true) } });
-    this.less = nudge(-SHARE.nudge, 'Spend less', '−', 'ideas-less');
-    this.more = nudge(SHARE.nudge, 'Spend more', '+', 'ideas-more');
-    this.spend = el('div', { class: 'ideas-spend', attrs: { role: 'group', 'aria-label': 'How much to spend' } }, [
-      el('div', { class: 'ideas-spend-line' }, [el('span', { text: 'Spend up to' }), this.amount, this.shareCap]),
-      el('div', { class: 'ideas-spend-line' }, [this.less, this.slider, this.more]),
-    ]);
     this.root = el('aside', { class: 'ideas-card pill-card', attrs: { 'aria-label': 'Where to build next', 'data-testid': 'ideas-card', hidden: '' } }, [
-      el('div', { class: 'ideas-body' }, [this.head, this.spend, this.plan]),
+      el('div', { class: 'ideas-body' }, [this.head, this.spend.root, this.plan]),
       el('button', { class: 'btn ideas-close', html: ICONS.close, attrs: { type: 'button', 'aria-label': 'Close' }, on: { click: () => this.close() } }),
     ]);
   }
@@ -156,18 +125,12 @@ export class IdeasPanel {
   }
 
   /** The slider moved (`settled`: let go, so the map may move to the new plan). */
-  private spendUpTo(share: number, settled: boolean): void {
-    this.share = Math.min(SHARE.max, Math.max(SHARE.min, share));
-    this.budget = ideaBudget(this.session.state.finance.cash, this.share / 100);
-    this.drawSpend();
+  private spendUpTo(settled: boolean): void {
+    this.budget = ideaBudget(this.session.state.finance.cash, this.spend.share);
+    this.spend.draw(this.budget);
     if (settled) {
       window.clearTimeout(this.rethink);
       this.rethink = 0;
-      try {
-        window.localStorage.setItem(SHARE_KEY, String(this.share));
-      } catch {
-        // Private browsing: it lasts for this visit.
-      }
       this.allSteps = false;
       this.thinkAgain(true);
     } else if (this.rethink === 0) {
@@ -176,16 +139,6 @@ export class IdeasPanel {
         if (this.isOpen) this.thinkAgain(false, true);
       }, RETHINK_MS);
     }
-  }
-
-  private drawSpend(): void {
-    this.amount.textContent = formatMoney(this.budget);
-    this.shareCap.textContent = this.share === 100 ? 'all your cash' : `${this.share}% of cash`;
-    this.slider.value = String(this.share);
-    this.slider.style.setProperty('--fill', `${((this.share - SHARE.min) / (SHARE.max - SHARE.min)) * 100}%`);
-    this.slider.setAttribute('aria-valuetext', `${formatMoney(this.budget)}, ${this.shareCap.textContent}`);
-    this.less.disabled = this.share <= SHARE.min;
-    this.more.disabled = this.share >= SHARE.max;
   }
 
   private keyNow(): string {
@@ -198,7 +151,7 @@ export class IdeasPanel {
   /** `quick`: while the slider moves, only the first idea (the others follow when it is let go). */
   private think(quick = false): void {
     const { state } = this.session;
-    this.budget = ideaBudget(state.finance.cash, this.share / 100);
+    this.budget = ideaBudget(state.finance.cash, this.spend.share);
     this.tracked = trackAreas(state);
     this.ideas = buildIdeas(state, { budget: this.budget, at: this.only ?? undefined, ...(quick && this.at === 0 ? { count: 1 } : {}) });
     this.key = this.keyNow();
@@ -207,8 +160,8 @@ export class IdeasPanel {
   private draw(frame: boolean): void {
     const idea = this.ideas[this.at];
     // With too little cash for any good build there is nothing to scale: the card says how much is missing.
-    this.spend.hidden = !this.ideas.some((i) => i.cashAfter >= 0);
-    this.drawSpend();
+    this.spend.root.hidden = !this.ideas.some((i) => i.cashAfter >= 0);
+    this.spend.draw(this.budget);
     if (!idea) {
       this.head.replaceChildren(faceEl('engineer', this.only === null ? 'thinking' : 'delighted', 'face-big'), el('p', { class: 'ideas-say', text: this.only === null ? 'Nothing good left nearby.' : 'This area is all done!' }));
       this.plan.replaceChildren(...this.areasEl(null));

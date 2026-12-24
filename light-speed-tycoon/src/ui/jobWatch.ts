@@ -51,7 +51,15 @@ export function openOrders(state: GameState): WorkOrder[] {
       orders.push({ kind: spans[0]?.method ?? 'aerial', parts: spans.map((s) => ({ kind: 'span', id: s.id })) });
     }
   }
-  for (const s of state.network.spans) if (s.conversion) orders.push({ kind: 'rebuild', parts: [{ kind: 'rebuild', id: s.id }] });
+  // Streets sent underground the same day are one job (burySpans).
+  const buried = new Map<number, WorkRef[]>();
+  for (const s of state.network.spans) {
+    if (!s.conversion) continue;
+    const parts = buried.get(s.conversion.orderedDay);
+    if (parts) parts.push({ kind: 'rebuild', id: s.id });
+    else buried.set(s.conversion.orderedDay, [{ kind: 'rebuild', id: s.id }]);
+  }
+  for (const [, parts] of [...buried].sort(([a], [b]) => a - b)) orders.push({ kind: 'rebuild', parts });
   for (const c of state.network.cabinets) if (c.stage !== 'live') orders.push({ kind: 'cabinet', parts: [{ kind: 'cabinet', id: c.id }] });
   return orders;
 }

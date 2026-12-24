@@ -95,7 +95,7 @@ import type {
   Zone,
   CircuitOfferId,
 } from './types';
-import { CUT_OFF_DAYS_MAX, newWeather } from './weather';
+import { CUT_OFF_DAYS_MAX, newWeather, seedRepairs } from './weather';
 
 const SCHEMA_VERSION = 4;
 const UINT32_MAX = 0xffffffff;
@@ -193,12 +193,14 @@ export function deserialize(json: string): GameState {
   }
   const withoutCustomers = !('customers' in raw);
   const withoutInternet = !('internet' in raw);
+  const withoutRepairs = isRecord(raw.weather) && !('repairs' in raw.weather);
   upgradeEarlyV4(raw);
   checkState(raw, 4);
   const state = raw as unknown as GameState;
   // Round 4c/4d fix: a v4 save from before round 4c/4d gets its lit streets seeded from its plant (customers.seedStreets).
   if (withoutCustomers) seedStreets(state);
   if (withoutInternet) seedCircuits(state);
+  if (withoutRepairs) for (const town of [state, ...state.towns]) seedRepairs(town);
   return state;
 }
 
@@ -235,6 +237,8 @@ export function deserialize(json: string): GameState {
  * - Before the internet circuits: internet = internet.newInternet() right
  *   after `marketing`, with a circuit that carries what the town already
  *   uses once the save checks out (internet.seedCircuits, in deserialize).
+ * - Before repairs were recorded: weather.repairs from the storm log
+ *   (weather.seedRepairs, in deserialize), in every town.
  * - Before the company could be sold: buyout = buyout.newBuyout() right
  *   after `internet`. Before what buyers pay moved: buyout.market = the
  *   ordinary one, rng.market = deriveSeed(seed, 'market').
@@ -244,6 +248,9 @@ export function deserialize(json: string): GameState {
 function upgradeEarlyV4(save: Json): void {
   const weather = save.weather;
   if (isRecord(weather) && !('cutOff' in weather)) weather.cutOff = [];
+  for (const own of [weather, ...(Array.isArray(save.towns) ? save.towns.map((t) => (isRecord(t) ? t.weather : null)) : [])]) {
+    if (isRecord(own) && !('repairs' in own)) insertAfter(own, 'nextStormId', 'repairs', []);
+  }
   const city = save.city;
   if (!('company' in save) && isRecord(city) && typeof city.name === 'string') {
     insertAfter(save, 'seed', 'company', { name: defaultCompanyName(city.name), difficulty: DEFAULT_DIFFICULTY });
@@ -1356,6 +1363,15 @@ function checkWeather(weather: Json, ctx: Context): number {
     return id;
   });
   ascending(ids, 'weather.storms (by id)');
+  let last = 0;
+  list(weather.repairs, 'weather.repairs').forEach((value, i) => {
+    const path = `weather.repairs[${i}]`;
+    const repair = obj(value, path);
+    last = int(repair.day, `${path}.day`, last, day);
+    ref(repair.segment, `${path}.segment`, city.segments, 'segment');
+    oneOf(repair.cause, `${path}.cause`, OUTAGE_CAUSES);
+    int(repair.cost, `${path}.cost`, 0);
+  });
   const month = obj(weather.month, 'weather.month');
   const segments = list(month.segmentOutageDays, 'weather.month.segmentOutageDays').map((value, i) => {
     const path = `weather.month.segmentOutageDays[${i}]`;
@@ -1605,6 +1621,7 @@ function checkCustomerStats(stats: Json, path: string, ctx: Context): void {
     const area = obj(value, areaPath);
     int(area.passings, `${areaPath}.passings`, 0);
     int(area.units, `${areaPath}.units`, 0);
+    if ('out' in area) int(area.out, `${areaPath}.out`, 1);
     return int(area.cabinet, `${areaPath}.cabinet`, 1, ctx.nextId - 1);
   });
   ascending(cabinets, `${path}.areas (by cabinet)`);

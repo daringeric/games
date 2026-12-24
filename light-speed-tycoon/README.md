@@ -39,7 +39,8 @@ src/
     overhead.ts   overhead that scales with the company: base, per customer (with the support level), per unit of plant
     debt.ts       credit line, term loans, underwriting, pricing, covenants, default,
                   the frozen-line sweep and loan acceleration
-    weather.ts    storms, dig-ins, span outages and repairs, storm exposure
+    weather.ts    storms, dig-ins, span outages and repairs (with a two-year record), storm exposure
+    reliability.ts  how each street and area holds up, and which overhead cable is worth burying
     terrain.ts    the grove field the map's trees are drawn from (wooded streets are storm-exposed)
     incumbent.ts  the incumbent cable company's local promos
     advisor.ts    the month-end briefing and the advisor's ranked suggestions, snoozes and repeats
@@ -66,7 +67,8 @@ src/
     overlay.ts    tool previews
     theme.ts      colors and sizes
   ui/           HTML/CSS HUD, tools, input, zoom stops (viewControls), watching a crew (jobWatch), storage;
-                suggestions.ts is what the six characters say, alertTray.ts their faces under the top bar
+                suggestions.ts is what the six characters say, alertTray.ts their faces under the top bar;
+                construction.ts and constructionPanel.ts are the Construction window: jobs, repairs, what to bury
   assets/       the logo banner (start screen, menu), imported so it gets a hashed /assets URL
   main.ts       bootstrap
 assets3d/       the Toy Town models (code, no files to load); see its README

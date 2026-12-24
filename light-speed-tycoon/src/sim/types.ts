@@ -323,6 +323,16 @@ export interface Storm {
   repairCost: number;
 }
 
+/** One repair (Weather.repairs): what broke, where and what it cost. */
+export interface RepairRecord {
+  /** Day of the damage. */
+  day: number;
+  segment: SegmentId;
+  cause: OutageCause;
+  /** Repair dollars, whole, >= 0. */
+  cost: number;
+}
+
 /** Running weather totals for the open month, reset by each close (weather.closeWeatherMonth). */
 export interface WeatherMonth {
   /**
@@ -370,6 +380,8 @@ export interface Weather {
   storms: Storm[];
   /** Id the next storm gets (>= 1, greater than every id in storms). */
   nextStormId: number;
+  /** Every repair of the last STORM_LOG_DAYS days, oldest first: the Construction window's record of what keeps breaking. */
+  repairs: RepairRecord[];
   month: WeatherMonth;
   /**
    * Round 4: subscribers cut off by outages this month, or still cut off at
@@ -556,6 +568,8 @@ export interface AreaSnapshot {
   cabinet: CabinetId;
   passings: number;
   units: number;
+  /** Customer-days without service there in the month (subscribed units x days cut off). Absent when none, and on reports from before it was kept. */
+  out?: number;
 }
 
 /** Round-4 figures captured at a month close (finance.closeMonth assembles them). */
@@ -1591,6 +1605,8 @@ export type Command =
   | { type: 'setPromo'; promo: IntroPromo | null }
   /** Round 4: rebuild a live aerial span underground (permit, then construction; the aerial cable serves until it is live). Cost = quoteConvert(...).cost. */
   | { type: 'convertSpan'; span: SpanId }
+  /** Rebuild several live aerial spans underground as one order: one engineering and one permit fee, one permit. Cost = network.quoteBury(...).cost. */
+  | { type: 'burySpans'; spans: SpanId[] }
   /** Set the monthly marketing budget (whole dollars). Belle plans within it while she runs marketing; else the mix keeps its proportions (the default mix from $0). Free; spend accrues daily. */
   | { type: 'setMarketing'; perMonth: number }
   /** Set each channel's whole dollars a month (every channel given); the budget becomes their sum, and Belle stops running it. Free. See marketing.setMarketingMix. */
@@ -2191,6 +2207,23 @@ export interface ConvertQuote {
   exposure: ExposureBand;
 }
 
+/** What rebuilding several aerial spans underground as one order would take (network.quoteBury). */
+export interface BuryQuote {
+  ok: boolean;
+  reasons: string[];
+  /** The spans, ascending, each once. */
+  spans: SpanId[];
+  lengthFt: number;
+  /** Whole dollars: construction and rock for every segment, plus one order's fees. */
+  cost: number;
+  /** The part of `cost` that is engineering and the city permit, charged once per order. */
+  fees: number;
+  permitDaysMin: number;
+  permitDaysMax: number;
+  /** The longest street's construction, days: the crews work side by side. */
+  constructDays: number;
+}
+
 /**
  * Round 4b: the households a price lineup wins, by price sensitivity
  * (balance.DEMAND_SEGMENTS: value seekers who only take a cheap tier,
@@ -2347,7 +2380,7 @@ export type AdviceId =
 export type AdviceSeverity = 'urgent' | 'important' | 'tip';
 
 /** A panel the UI can open for an advice ('customers': the Customers dashboard; 'marketing': the channel mix). */
-export type AdvicePanel = 'pricing' | 'bank' | 'olt' | 'customers' | 'marketing' | 'buyout' | 'towns';
+export type AdvicePanel = 'pricing' | 'bank' | 'olt' | 'customers' | 'marketing' | 'buyout' | 'towns' | 'construction';
 
 /** What "Show me" does: move the camera to a place (and highlight it), or open a panel. */
 export type AdviceAction =
