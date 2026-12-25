@@ -61,6 +61,24 @@ export class MapView {
     if (quality === 2) this.renderer.shadowMap.enabled = false;
   }
 
+  /**
+   * One picture of the stage as `camera` sees it, in that camera's own size.
+   * The canvas on the page is borrowed for it: draw the map again before the
+   * browser shows the next frame.
+   */
+  photo(camera: Camera, shadows: boolean): HTMLCanvasElement {
+    this.size.w = 0;
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(camera.viewW, camera.viewH, false);
+    this.draw(camera, shadows);
+    const copy = document.createElement('canvas');
+    copy.width = camera.viewW;
+    copy.height = camera.viewH;
+    // Straight away: what was drawn is gone once the browser shows a frame.
+    copy.getContext('2d')?.drawImage(this.canvas, 0, 0);
+    return copy;
+  }
+
   /** Draw the stage as the camera sees it, `shadows` first when they changed. */
   render(camera: Camera, shadows: boolean, now: number): void {
     const ratio = Math.min(this.quality === 0 ? 2 : 1, window.devicePixelRatio || 1);
@@ -70,10 +88,15 @@ export class MapView {
       this.renderer.setPixelRatio(ratio);
       this.renderer.setSize(w, h);
     }
+    this.draw(camera, shadows);
+    this.watchPace(now);
+  }
+
+  private draw(camera: Camera, shadows: boolean): void {
     const pose = camera.pose();
     const { lens } = this;
     lens.fov = pose.fov;
-    lens.aspect = w / h;
+    lens.aspect = camera.viewW / camera.viewH;
     lens.near = pose.near;
     lens.far = pose.far;
     lens.updateProjectionMatrix();
@@ -81,7 +104,6 @@ export class MapView {
     lens.lookAt(...pose.target);
     if (shadows) this.renderer.shadowMap.needsUpdate = true;
     this.renderer.render(this.stage, lens);
-    this.watchPace(now);
   }
 
   /** Ease off after a run of slow frames. Only back-to-back frames count: an idle map draws none. */

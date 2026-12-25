@@ -69,7 +69,7 @@ src/
     pins.ts       the map symbols (overhead, underground, cabinet, waiting on a permit, down)
     overlay.ts    tool previews
     theme.ts      colors and sizes
-  ui/           HTML/CSS HUD, tools, input, zoom stops (viewControls), watching a crew (jobWatch), storage;
+  ui/           HTML/CSS HUD, tools, input, zoom stops (viewControls), watching a crew (jobWatch), storage, sharing a sale (shareSale);
                 suggestions.ts is what the seven characters say, alertTray.ts their faces under the top bar;
                 construction.ts and constructionPanel.ts are the Construction window: jobs, repairs, what to bury
   assets/       the logo banner (start screen, menu), imported so it gets a hashed /assets URL

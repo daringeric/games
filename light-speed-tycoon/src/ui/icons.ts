@@ -11,6 +11,7 @@ export const ICONS = {
   underground: svg('<path d="M3 8h18" stroke-dasharray="2 3"/><path d="M4.5 15.5h15" stroke-width="4.6"/>'),
   cabinet: svg('<rect x="5" y="5" width="14" height="14" rx="3.5"/><circle cx="12" cy="12" r="2.4" fill="currentColor"/>'),
   remove: svg('<circle cx="6.5" cy="7" r="2.6"/><circle cx="6.5" cy="17" r="2.6"/><path d="M8.6 8.6L20 18M8.6 15.4L20 6"/>'),
+  share: svg('<path d="M12 15V4M8 7.5L12 3.5l4 4"/><path d="M7 11H5.5v9h13v-9H17"/>'),
   pause: svg('<path d="M9 6v12M15 6v12" stroke-width="3"/>'),
   menu: svg('<path d="M5 7h14M5 12h14M5 17h14"/>'),
   home: svg('<path d="M4 11l8-6 8 6"/><path d="M6.5 10v9h11v-9"/>'),
