@@ -15,6 +15,8 @@
 
 import './ui/style.css';
 import './ui/mapTools.css';
+import './ui/providers.css';
+import './ui/competition.css';
 // Round 4: each workstream's styles, after the frozen style.css.
 import './ui/bank.css';
 import './ui/pricing.css';
@@ -80,6 +82,7 @@ import { PricingPanel } from './ui/pricingPanel';
 import { RateCard } from './ui/rateCard';
 import { JobWatch } from './ui/jobWatch';
 import { LocatedCard, servedStreets } from './ui/locatedCard';
+import { CompetitionPanel } from './ui/competitionPanel';
 import { ConstructionPanel } from './ui/constructionPanel';
 import { OfficePanel } from './ui/officePanel';
 import { GameSession, describeGame, latestNoticeId, replaceTitle } from './ui/session';
@@ -211,7 +214,7 @@ async function boot(): Promise<void> {
   const guide = new Guide({ pointing, onOpen: () => session.interrupt(), onClose: () => session.resume() });
   const hint = new NextStepCard({ guide: (page) => guide.open(page) });
   // Pricing links to Marketing (openMarketing is set below; the link runs later).
-  const pricing = new PricingPanel(session, toasts, { marketing: () => openMarketing() });
+  const pricing = new PricingPanel(session, toasts, { marketing: () => openMarketing(), competition: () => competition.open() });
   const marketing = new MarketingPanel(session, toasts, { showMe: (action) => showMe(action) });
   const bank = new BankPanel(session, toasts);
   const grow = new GrowSheet(session, toasts);
@@ -324,6 +327,15 @@ async function boot(): Promise<void> {
       watch.watch(part);
     },
     street: (segment) => showMe({ kind: 'focusSegment', segment }),
+  });
+  // Who the other companies are, and what to do about them.
+  const competition = new CompetitionPanel(session, toasts, {
+    map: () => controls.toggleProviderView(true),
+    answer: (id) => {
+      if (id === 'price') pricing.open();
+      else if (id === 'support') customers.open({ section: 'support' });
+      else ideas.open();
+    },
   });
   const located = new LocatedCard(session, toasts, {
     show: (overlay) => {
@@ -547,6 +559,7 @@ async function boot(): Promise<void> {
     marketing.close();
     office.close();
     construction.close();
+    competition.close();
     towns.close();
     milestones.close();
     buyout.close();
@@ -612,6 +625,7 @@ async function boot(): Promise<void> {
       else if (action.panel === 'raise') raiseTerms(session.state).ok ? grow.open({ way: 'investor' }) : milestones.open();
       else if (action.panel === 'towns') towns.open();
       else if (action.panel === 'construction') construction.open();
+      else if (action.panel === 'competition') competition.open();
       else office.open();
       return;
     }
@@ -660,7 +674,7 @@ async function boot(): Promise<void> {
   // Round 4c/4d: the Customers dashboard. Its "Show me" glides the map like an advice's (the game stays as it is).
   /** The Marketing panel, at a part of it when one is given. */
   const openMarketing = (focus?: MarketingFocus) => marketing.open(focus);
-  const customers = new CustomersPanel(session, toasts, { showMe: (action) => showMe(action), marketing: openMarketing });
+  const customers = new CustomersPanel(session, toasts, { showMe: (action) => showMe(action), marketing: openMarketing, providers: () => controls.toggleProviderView(true) });
   const briefing = new BriefingSheet({
     preference: briefingPref,
     // Continue (or Esc, or the backdrop): back to the speed the player had.
@@ -764,6 +778,7 @@ async function boot(): Promise<void> {
     marketing.close();
     office.close();
     construction.close();
+    competition.close();
     towns.close();
     milestones.close();
     buyout.close();
@@ -870,6 +885,7 @@ async function boot(): Promise<void> {
     marketing.update(session);
     office.update(session);
     construction.update(session);
+    competition.update(session);
     towns.update(session);
     if (controls.tool !== 'inspect') located.close();
     located.update();

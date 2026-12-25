@@ -70,6 +70,7 @@ import {
   unitPrice,
   unitsByTier,
 } from '../sim/sales';
+import { cablePlan, cablePrice, marketAt, marketReader } from '../sim/rivals';
 import { cornerName } from '../sim/streets';
 import type {
   CabinetId,
@@ -80,6 +81,8 @@ import type {
   Pricing,
   PricingQuote,
   RetentionQuote,
+  RivalMarket,
+  RivalPlan,
   TierId,
   TierSetting,
 } from '../sim/types';
@@ -133,8 +136,8 @@ export interface PricingPreview {
 }
 
 /** "The cable company: 300 Mbps down and 20 up for $75/mo": the dialog's description. */
-export function incumbentOffer(): string {
-  return `The cable company: ${formatNumber(INCUMBENT_DOWN_MBPS)} Mbps down and ${formatNumber(INCUMBENT_UP_MBPS)} up for ${formatMoney(INCUMBENT_PRICE)}/mo`;
+export function incumbentOffer(plan: RivalPlan = { price: INCUMBENT_PRICE, downMbps: INCUMBENT_DOWN_MBPS, upMbps: INCUMBENT_UP_MBPS }): string {
+  return `The cable company: ${formatNumber(plan.downMbps)} Mbps down and ${formatNumber(plan.upMbps)} up for ${formatMoney(plan.price)}/mo`;
 }
 
 /** How far under cable's price your cheapest plan has to be to make its boss think, then worry. */
@@ -142,11 +145,11 @@ const RIVAL_THINKS = 0.2;
 const RIVAL_WORRIES = 0.35;
 
 /** How the cable boss takes the prices on the shelf: laughing when none beats cable's, smug at a small cut, worried by a deep one. */
-export function rivalMood(draft: PricingDraft): Mood {
+export function rivalMood(draft: PricingDraft, cable: number = INCUMBENT_PRICE): Mood {
   const prices = draft.tiers.filter((t) => t.offered && inRange(t.price, TIER_PRICE_MIN, TIER_PRICE_MAX)).map((t) => t.price);
   if (prices.length === 0) return 'delighted';
   const cheapest = Math.min(...prices);
-  const under = 1 - cheapest / INCUMBENT_PRICE;
+  const under = 1 - cheapest / cable;
   if (under <= 0) return 'delighted';
   return under > RIVAL_WORRIES ? 'worried' : under > RIVAL_THINKS + 1e-9 ? 'thinking' : 'friendly';
 }
@@ -217,10 +220,10 @@ export function promoOk(promo: PromoDraft): boolean {
 /**
  * Check a draft the way setPricing/setPromo will, and preview its effect:
  * target take rates (with the intro promo valued) and tier mix from sales.ts
- * for the edited prices (names and speeds from `base`), business and promo
- * prices. (The marketing budget lives in the Marketing panel.)
+ * for the edited prices (names and speeds from `base`) against what the other
+ * companies offer (`market`), business and promo prices. (The marketing budget lives in the Marketing panel.)
  */
-export function pricingPreview(base: Pricing, draft: PricingDraft): PricingPreview {
+export function pricingPreview(base: Pricing, draft: PricingDraft, market: number | RivalMarket = INCUMBENT_PRICE): PricingPreview {
   const tierProblems = tierProblemsOf(base, draft);
   const problems = [...tierProblems];
   const smb = draft.smbMultiplier;
@@ -238,9 +241,9 @@ export function pricingPreview(base: Pricing, draft: PricingDraft): PricingPrevi
   const pricing = pricingFrom(base, draft, smbOk);
   const promo = promoValid ? draftPromo(draft) : null;
   const takeRate = {
-    home: targetTakeRate(pricing, 'home', INCUMBENT_PRICE, promo),
-    mdu: targetTakeRate(pricing, 'mdu', INCUMBENT_PRICE, promo),
-    smb: targetTakeRate(pricing, 'smb', INCUMBENT_PRICE, promo),
+    home: targetTakeRate(pricing, 'home', market, promo),
+    mdu: targetTakeRate(pricing, 'mdu', market, promo),
+    smb: targetTakeRate(pricing, 'smb', market, promo),
   };
   let smbPrices: Record<TierId, number> | null = null;
   if (smbOk) {
@@ -256,7 +259,7 @@ export function pricingPreview(base: Pricing, draft: PricingDraft): PricingPrevi
     valid: problems.length === 0,
     problems,
     takeRate,
-    mix: tierMix(pricing, 'home', INCUMBENT_PRICE, promo),
+    mix: tierMix(pricing, 'home', market, promo),
     smbPrices,
     promoPrices,
   };
@@ -369,7 +372,7 @@ export interface SegmentRow {
  * above its reservation (sales.reservationPrice): they do not sign up, or
  * only a few do. Null while the draft's tiers are invalid. Pure.
  */
-export function segmentRows(base: Pricing, draft: PricingDraft): SegmentRow[] | null {
+export function segmentRows(base: Pricing, draft: PricingDraft, market: number | RivalMarket = INCUMBENT_PRICE): SegmentRow[] | null {
   if (tierProblemsOf(base, draft).length > 0) return null;
   const smbOk = Number.isFinite(draft.smbMultiplier) && draft.smbMultiplier >= SMB_MULTIPLIER_MIN && draft.smbMultiplier <= SMB_MULTIPLIER_MAX;
   const pricing = pricingFrom(base, draft, smbOk);
@@ -377,7 +380,7 @@ export function segmentRows(base: Pricing, draft: PricingDraft): SegmentRow[] | 
   const discount = promoDiscountShare(promo);
   let cheapest = Infinity;
   for (const tier of pricing.tiers) if (tier.offered) cheapest = Math.min(cheapest, tier.price - tier.price * discount);
-  return segmentDemand(pricing, 'home', INCUMBENT_PRICE, promo).map((seg) => {
+  return segmentDemand(pricing, 'home', market, promo).map((seg) => {
     const label = SEGMENT_LABELS[seg.segment];
     const who = `${label} (${formatPercent(seg.share)})`;
     const tierName = seg.tier === null ? null : (base.tiers.find((t) => t.id === seg.tier)?.name ?? seg.tier);
@@ -469,9 +472,6 @@ export function pricingImpact(state: GameState, draft: PricingDraft): PricingImp
 
 // --- What the panel draws -------------------------------------------------------
 
-/** The price scale's right end: twice the cable company's price, or past the dearest plan. */
-const SCALE_END = 2 * INCUMBENT_PRICE;
-
 /** One plan on the shelf: where its price sits on the shared scale, and the customers on it. */
 export interface PlanLook {
   id: TierId;
@@ -498,17 +498,19 @@ export function shelfLook(state: GameState, draft: PricingDraft): ShelfLook {
   const now = (id: TierId) => state.sales.pricing.tiers.find((t) => t.id === id)?.price ?? null;
   const ok = (price: number | null): price is number => price !== null && inRange(price, TIER_PRICE_MIN, TIER_PRICE_MAX);
   const prices = draft.tiers.flatMap((t) => [t.price, now(t.id)]).filter(ok);
-  const end = Math.max(SCALE_END, ...prices.map((price) => price * 1.08));
+  const cable = cablePrice(state);
+  // The scale's right end: twice the cable company's price, or past the dearest plan.
+  const end = Math.max(2 * cable, ...prices.map((price) => price * 1.08));
   const at = (price: number) => (price - TIER_PRICE_MIN) / (end - TIER_PRICE_MIN);
   return {
-    cable: at(INCUMBENT_PRICE),
+    cable: at(cable),
     plans: draft.tiers.map(({ id, price }) => {
       const before = now(id);
       return {
         id,
         at: ok(price) ? at(price) : null,
         was: ok(before) && before !== price ? at(before) : null,
-        side: !ok(price) ? null : price < INCUMBENT_PRICE ? 'cheaper' : price > INCUMBENT_PRICE ? 'dearer' : 'same',
+        side: !ok(price) ? null : price < cable ? 'cheaper' : price > cable ? 'dearer' : 'same',
         customers: units[id],
         share: total > 0 ? units[id] / total : 0,
       };
@@ -536,6 +538,7 @@ export function effectLook(state: GameState, draft: PricingDraft): EffectLook | 
   const pricing = pricingFrom(state.sales.pricing, draft, true);
   const promo = promoOk(draft.promo) ? draftPromo(draft) : state.sales.promo;
   const service = getService(state);
+  const marketFor = marketReader(state);
   const change = new Map<string, number>();
   let joins = 0;
   for (const id of service.passedParcels) {
@@ -545,7 +548,7 @@ export function effectLook(state: GameState, draft: PricingDraft): EffectLook | 
     const key = `${parcel.kind}:${cabinet ?? ''}`;
     let delta = change.get(key);
     if (delta === undefined) {
-      delta = targetTakeRate(pricing, parcel.kind, incumbentPriceFor(state, cabinet), promo) - stateTakeRate(state, parcel.kind, cabinet);
+      delta = targetTakeRate(pricing, parcel.kind, marketFor(incumbentPriceFor(state, cabinet)), promo) - stateTakeRate(state, parcel.kind, cabinet);
       change.set(key, delta);
     }
     joins += parcel.units * delta;
@@ -642,7 +645,7 @@ export interface IncumbentRow {
   /** The cabinet's corner ("Elm St & 3rd Ave"). */
   place: string;
   price: number;
-  /** The day it ends (its price goes back to INCUMBENT_PRICE). */
+  /** The day it ends (its price goes back to cable's own). */
   endDay: number;
   /** Your households' target take rate on streets that cabinet serves, and where the incumbent runs no promo (draft prices when valid). */
   takeThere: number;
@@ -662,7 +665,8 @@ export function incumbentRows(state: GameState, draft: PricingDraft): IncumbentR
   const smbOk = Number.isFinite(draft.smbMultiplier) && draft.smbMultiplier >= SMB_MULTIPLIER_MIN && draft.smbMultiplier <= SMB_MULTIPLIER_MAX;
   const pricing = tiersOk ? pricingFrom(base, draft, smbOk) : base;
   const promo = tiersOk ? (promoOk(draft.promo) ? draftPromo(draft) : state.sales.promo) : state.sales.promo;
-  const elsewhere = targetTakeRate(pricing, 'home', INCUMBENT_PRICE, promo);
+  const marketFor = marketReader(state);
+  const elsewhere = targetTakeRate(pricing, 'home', marketFor(cablePrice(state)), promo);
   return running.map((p) => {
     const cabinet = state.network.cabinets.find((c) => c.id === p.cabinet);
     return {
@@ -670,7 +674,7 @@ export function incumbentRows(state: GameState, draft: PricingDraft): IncumbentR
       place: cabinet ? cornerName(state.city, cabinet.node) : 'a removed cabinet',
       price: p.price,
       endDay: p.endDay,
-      takeThere: targetTakeRate(pricing, 'home', p.price, promo),
+      takeThere: targetTakeRate(pricing, 'home', marketFor(p.price), promo),
       takeElsewhere: elsewhere,
       retention: quoteRetention(state, p.cabinet),
       answered: p.answered,
@@ -742,6 +746,8 @@ const news = (mood: News['mood'], picture: PictureId, text: string): News => ({ 
 export interface PricingLinks {
   /** Open the Marketing window. */
   marketing?: () => void;
+  /** Open the Competition window. */
+  competition?: () => void;
 }
 
 /** Open the pricing panel over the game; at most one at a time. */
@@ -800,9 +806,10 @@ export class PricingPanel {
     const state = this.session.state;
     const base = state.sales.pricing;
     const draft = draftFrom(base, state.sales.promo);
+    const cable = cablePlan(state);
     const sheet = openSheet({
       title: titleIn(state, 'Pricing'),
-      subtitle: incumbentOffer(),
+      subtitle: incumbentOffer(cable),
       className: 'pricing',
       onClose: () => {
         if (this.sheet === sheet) this.sheet = null;
@@ -844,7 +851,7 @@ export class PricingPanel {
       return { id: tier.id, name: tier.name, price, offered, root, track, people, promo, line: el('li') };
     });
     const about = explain('the plans', [
-      el('p', { text: `The line across the prices is the cable company’s: ${formatNumber(INCUMBENT_DOWN_MBPS)} Mbps for ${formatMoney(INCUMBENT_PRICE)}/mo.` }),
+      el('p', { text: `The line across the prices is the cable company’s: ${formatNumber(cable.downMbps)} Mbps for ${formatMoney(cable.price)}/mo.` }),
       el('ul', {}, cards.map((c) => c.line)),
     ]);
     const shelf = el('section', { class: 'plan-shelf', attrs: { 'aria-label': 'Plans' } }, [
@@ -973,17 +980,17 @@ export class PricingPanel {
     const rivalFace = el('div', { class: 'rival-boss' });
     let mood: Mood | null = null;
     const offerAbout = explain('the cable company', [
-      el('p', { text: `${CAST.rival.name} runs the cable company, where your customers come from. Every home compares your plans with this one: ${formatNumber(INCUMBENT_DOWN_MBPS)} Mbps down, only ${formatNumber(INCUMBENT_UP_MBPS)} Mbps up.` }),
+      el('p', { text: `${CAST.rival.name} runs the cable company, where your customers come from. Every home compares your plans with this one: ${formatNumber(cable.downMbps)} Mbps down, only ${formatNumber(cable.upMbps)} Mbps up.` }),
       el('p', { text: `Where ${formatPercent(INCUMBENT_PROMO_TAKE_RATE)} of an area picks you, the price there can drop to ${formatMoney(INCUMBENT_PRICE - INCUMBENT_PROMO_DISCOUNT)} for ${INCUMBENT_PROMO_MONTHS} months to win people back.` }),
     ]);
     const offer = el('div', { class: 'rival-offer' }, [
       rivalFace,
       el('div', { class: 'rival-sells' }, [
         el('h3', { text: 'Cable company' }),
-        el('b', { class: 'rival-plan', text: `${formatNumber(INCUMBENT_DOWN_MBPS)} Mbps` }),
-        speedsEl(INCUMBENT_DOWN_MBPS, INCUMBENT_UP_MBPS),
+        el('b', { class: 'rival-plan', text: `${formatNumber(cable.downMbps)} Mbps` }),
+        speedsEl(cable.downMbps, cable.upMbps),
       ]),
-      el('p', { class: 'rival-price' }, [el('b', { class: 'num', text: formatMoney(INCUMBENT_PRICE) }), el('span', { text: '/mo' })]),
+      el('p', { class: 'rival-price' }, [el('b', { class: 'num', text: formatMoney(cable.price) }), el('span', { text: '/mo' })]),
       offerAbout.button,
     ]);
     const incumbentList = el('ul', { class: 'incumbent-list' });
@@ -991,7 +998,9 @@ export class PricingPanel {
     const rivalAbout = explain('the cable company’s promos', [incumbentLines]);
     const incumbent = el('section', { class: 'incumbent-promos', attrs: { 'aria-label': 'Incumbent promos' } }, [incumbentList, rivalAbout.block, rivalAbout.button]);
 
-    const rival = el('section', { class: 'rival-card', attrs: { 'aria-label': 'The cable company' } }, [offer, offerAbout.block, incumbent]);
+    const others = el('button', { class: 'btn rival-others', text: 'See all the competition', attrs: { type: 'button' }, on: { click: () => { sheet.close(); this.links.competition?.(); } } });
+    others.hidden = this.links.competition === undefined;
+    const rival = el('section', { class: 'rival-card', attrs: { 'aria-label': 'The cable company' } }, [offer, offerAbout.block, incumbent, others]);
 
     const problems = el('p', { class: 'sheet-hint' });
     const error = el('p', { class: 'sheet-error', attrs: { role: 'alert' } });
@@ -1009,11 +1018,12 @@ export class PricingPanel {
     const refresh = () => {
       const now = read();
       const game = this.session.state;
-      const p = pricingPreview(base, now);
+      const market = marketAt(game);
+      const p = pricingPreview(base, now, market);
       const look = shelfLook(game, now);
       const place = (at: number) => `left:${(at * 100).toFixed(1)}%`;
       for (const part of [shelf, rival]) part.style.setProperty('--cable', String(look.cable));
-      const feels = rivalMood(now);
+      const feels = rivalMood(now, market.price);
       if (feels !== mood) {
         mood = feels;
         rivalFace.replaceChildren(faceEl('rival', feels));
@@ -1066,7 +1076,7 @@ export class PricingPanel {
       const worth = promoVerdict(game, now);
       verdict.replaceChildren(...(worth ? [factEl(worth)] : []));
       promoFields.hidden = !now.promo.enabled;
-      const buyers = segmentRows(base, now);
+      const buyers = segmentRows(base, now, market);
       segments.hidden = buyers === null;
       segmentBars.replaceChildren(
         ...(buyers ?? []).map((row) => {

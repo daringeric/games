@@ -100,6 +100,7 @@ function populated(): Save {
   save.customers = {
     supportLevel: 'great',
     referrals: true,
+    payoffs: true,
     streets: [
       { segment: 0, litDay: 1, awareness: 250_000, organic: 200_000 },
       { segment: 1, litDay: 1, awareness: AWARENESS_PPM, organic: AWARENESS_PPM },
@@ -108,7 +109,7 @@ function populated(): Save {
     memories: [{ parcel, outageDays: 3, outageDay: save.day - 10, priceStepDay: null, waitedDay: save.day - 20 }],
     waits: [{ cabinet, day: save.day - 2 }],
     pausedDay: save.day - 30,
-    month: { referralMilli: 2_400, campaignSpend: 1_200 },
+    month: { referralMilli: 2_400, campaignSpend: 1_200, payoffMilli: 1_600 },
   };
   const report = save.finance.reports[0];
   report.ops.overhead = { base: 2_000, perCustomer: 300, support: 200, perPlant: 450 };
@@ -205,6 +206,9 @@ describe('round 4c/4d: schemaVersion 4 extended in place', () => {
     ['two memories of one parcel', (s) => s.customers.memories.push({ ...s.customers.memories[0] }), /customers\.memories \(by parcel\)\[1\] should be greater/],
     ['a wait in the future', (s) => (s.customers.waits[0].day = s.day + 1), /customers\.waits\[0\]\.day should be an integer in/],
     ['installs paused in the future', (s) => (s.customers.pausedDay = s.day + 1), /customers\.pausedDay should be an integer in/],
+    ['negative payoffs accrued', (s) => (s.customers.month.payoffMilli = -1), /customers\.month\.payoffMilli should be an integer >= 0/],
+    ['payoffs neither on nor off', (s) => (s.customers.payoffs = 'yes'), /customers\.payoffs should be/],
+    ['rivals from a day yet to come', (s) => (s.rivals.since = s.day + 1), /rivals\.since/],
     ['negative referral credits accrued', (s) => (s.customers.month.referralMilli = -1), /customers\.month\.referralMilli should be an integer >= 0/],
     ['overhead lines that are not an object', (s) => (s.finance.reports[0].ops.overhead = 5), /ops\.overhead should be an object, got 5/],
     ['more support than per-customer overhead', (s) => (s.finance.reports[0].ops.overhead.support = 301), /ops\.overhead\.support should be an integer in 0\.\.300/],

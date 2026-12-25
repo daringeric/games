@@ -3,7 +3,7 @@
 import { INSOLVENCY_GRACE_MONTHS, POLE_RENT_PER_POLE_PER_MONTH } from './balance';
 import { reviewBuyout } from './buyout';
 import { dateOf, formatMonth, MONTH_LENGTHS } from './calendar';
-import { closeCustomersMonth, referralCreditsDue } from './customers';
+import { closeCustomersMonth, payoffsDue, referralCreditsDue } from './customers';
 import { closeDebtMonth, estimateNextDebtService, reviewDebt, totalDebt } from './debt';
 import { promosRunningBetween, reviewIncumbent } from './incumbent';
 import { closeInternetMonth, estimateCircuitRent } from './internet';
@@ -152,7 +152,7 @@ function estimateCloseFlows(state: GameState): CloseFlows {
   return {
     // Each town's lines are rounded at its own close.
     revenue: sumTowns(state, (s) => Math.round((s.sales.month.revenueDollarDays + monthlyRecurringRevenue(s) * left) / daysInMonth)),
-    marketing: sumTowns(state, (s) => Math.round((s.sales.month.marketingDollarDays + s.sales.marketingPerMonth * left) / daysInMonth) + referralCreditsDue(s).credits),
+    marketing: sumTowns(state, (s) => Math.round((s.sales.month.marketingDollarDays + s.sales.marketingPerMonth * left) / daysInMonth) + referralCreditsDue(s).credits + payoffsDue(s).cost),
     perCustomer: sumTowns(state, (s) => Math.round((perCustomerCost(s) * (s.sales.month.subscriberUnitDays + subscriberUnits(s) * left)) / daysInMonth)),
     overhead: fixed.base + fixed.perPlant,
     poleRent: monthlyPoleRent(state),

@@ -1,7 +1,8 @@
 // Tool palette: vertical on the left, a bottom bar at phone width. After the
-// tools come the view switches (not tools): the $/ft cost overlay and (round
-// 4b) the storm-exposure overlay. MapControls keeps the two overlays apart:
-// switching one on switches the other off.
+// tools come the view switches (not tools): the $/ft cost overlay, (round
+// 4b) the storm-exposure overlay and, where there is room, whose customer
+// each home is (Customers opens it too). MapControls shows one at a time:
+// switching one on switches the others off.
 
 import { el, icon } from './dom';
 import { ICONS } from './icons';
@@ -37,6 +38,8 @@ function face(image: string, name: string, more: string, key: string): HTMLEleme
 export const OVERLAY_KEY = 'O';
 /** Round 4b: the storm-exposure overlay's key. */
 export const EXPOSURE_KEY = 'E';
+/** The view of who every home chose. */
+export const PROVIDERS_KEY = 'R';
 
 export class Toolbar {
   readonly root: HTMLElement;
@@ -44,9 +47,11 @@ export class Toolbar {
   readonly overlayButton: HTMLButtonElement;
   /** Round 4b: the storm-exposure overlay switch. */
   readonly exposureButton: HTMLButtonElement;
+  /** The switch for who every home chose. */
+  readonly providersButton: HTMLButtonElement;
   private readonly buttons = new Map<ToolId, HTMLButtonElement>();
 
-  constructor(onPick: (tool: ToolId) => void, onToggleOverlay: () => void = () => {}, onToggleExposure: () => void = () => {}) {
+  constructor(onPick: (tool: ToolId) => void, onToggleOverlay: () => void = () => {}, onToggleExposure: () => void = () => {}, onToggleProviders: () => void = () => {}) {
     this.root = el('nav', { class: 'toolbar pill-card', attrs: { 'aria-label': 'Tools' } });
     for (const tool of TOOLS) {
       const button = el(
@@ -100,7 +105,23 @@ export class Toolbar {
       },
       face(ICONS.storm, 'Storms', ' by street', EXPOSURE_KEY),
     );
-    this.root.append(this.overlayButton, this.exposureButton);
+    this.providersButton = el(
+      'button',
+      {
+        class: 'btn tool tool-providers',
+        attrs: {
+          type: 'button',
+          'aria-label': `Who homes chose (${PROVIDERS_KEY})`,
+          'aria-pressed': 'false',
+          'aria-keyshortcuts': PROVIDERS_KEY,
+          'data-tip': `Who homes chose: color every roof by the company they get internet from (${PROVIDERS_KEY})`,
+          'data-testid': 'providers-toggle',
+        },
+        on: { click: () => onToggleProviders() },
+      },
+      face(ICONS.home, 'Rivals', ' by home', PROVIDERS_KEY),
+    );
+    this.root.append(this.overlayButton, this.exposureButton, this.providersButton);
   }
 
   select(tool: ToolId): void {
@@ -110,6 +131,11 @@ export class Toolbar {
   /** Show the cost overlay switch as on or off. */
   setOverlay(on: boolean): void {
     this.overlayButton.setAttribute('aria-pressed', String(on));
+  }
+
+  /** Show the switch for who homes chose as on or off. */
+  setProviderView(on: boolean): void {
+    this.providersButton.setAttribute('aria-pressed', String(on));
   }
 
   /** Show the storm-exposure overlay switch as on or off. */

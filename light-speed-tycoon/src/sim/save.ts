@@ -56,6 +56,7 @@ import { getService } from './network';
 import { postNotice } from './notices';
 import { newDebt } from './debt';
 import { HOME_TOWN } from './region';
+import { newRivals } from './rivals';
 import { deriveSeed } from './rng';
 import { otherEnd, segmentsAtNode } from './streets';
 import { INSTALLS_PAUSED_PREFIX, INSTALLS_RESUMED_PREFIX, newSales, retireDestination, unitsByTier } from './sales';
@@ -197,6 +198,7 @@ export function deserialize(json: string): GameState {
   const withoutInternet = !('internet' in raw);
   const withoutRepairs = isRecord(raw.weather) && !('repairs' in raw.weather);
   const withoutInvestor = !('investor' in raw);
+  const withoutRivals = !('rivals' in raw);
   upgradeEarlyV4(raw);
   checkState(raw, 4);
   const state = raw as unknown as GameState;
@@ -205,6 +207,7 @@ export function deserialize(json: string): GameState {
   if (withoutInternet) seedCircuits(state);
   if (withoutRepairs) for (const town of [state, ...state.towns]) seedRepairs(town);
   if (withoutInvestor) noteInvestor(state);
+  if (withoutRivals) noteRivals(state);
   return state;
 }
 
@@ -255,6 +258,10 @@ export function deserialize(json: string): GameState {
  * - Before what is built counted in the price: buyout.offer.built = 0.
  * - Before a company could run several towns: town = 0, towns = [] right
  *   after `weather`.
+ * - Before rivals moved with the years: rivals = rivals.newRivals(the day of
+ *   the save) right after `investor`, so their years start now, and a notice
+ *   says so (noteRivals, in deserialize). Every town's customers:
+ *   payoffs = false, month.payoffMilli = 0.
  */
 function upgradeEarlyV4(save: Json): void {
   const weather = save.weather;
@@ -310,6 +317,8 @@ function upgradeEarlyV4(save: Json): void {
   } else if (isRecord(save.investor) && Array.isArray(save.investor.rounds)) {
     for (const round of save.investor.rounds) if (isRecord(round) && !('returnBps' in round)) round.returnBps = INVESTOR_RETURN_BPS;
   }
+  if (!('rivals' in save)) insertAfter(save, 'investor', 'rivals', newRivals(isWhole(save.day, Number.MAX_SAFE_INTEGER) ? save.day : 0));
+  for (const town of [save, ...(Array.isArray(save.towns) ? save.towns : [])]) if (isRecord(town)) upgradePayoffs(town.customers);
   if (isRecord(save.rng) && !('market' in save.rng)) insertAfter(save.rng, 'marketing', 'market', deriveSeed(seed, 'market'));
   if (!('town' in save)) insertAfter(save, 'weather', 'town', HOME_TOWN);
   if (!('towns' in save)) insertAfter(save, 'town', 'towns', []);
@@ -322,6 +331,13 @@ function upgradeEarlyV4(save: Json): void {
       for (const campaign of customers.campaigns) if (isRecord(campaign) && !('outcome' in campaign)) insertAfter(campaign, 'units', 'outcome', 'solid');
     }
   }
+}
+
+/** A town's customers from before cable sold bundles: none are paid off. */
+function upgradePayoffs(customers: unknown): void {
+  if (!isRecord(customers)) return;
+  if (!('payoffs' in customers)) insertAfter(customers, 'referrals', 'payoffs', false);
+  if (isRecord(customers.month) && !('payoffMilli' in customers.month)) customers.month.payoffMilli = 0;
 }
 
 /**
@@ -393,6 +409,7 @@ function toCurrent(v3: V3State): GameState {
   seedStreets(state);
   seedCircuits(state);
   noteInvestor(state);
+  noteRivals(state);
   return state;
 }
 
@@ -455,7 +472,7 @@ export type V3Account = Omit<Account, 'locks'>;
 /** A month's sales accruals as schemaVersion 2 and 3 saved them (no outage credits). */
 export type V3MonthAccrual = Omit<MonthAccrual, 'outageCreditDollarDays'>;
 /** A schemaVersion 3 game: the round-3 shape (no company, weather, locks, promos, frozen counters or advisor). */
-export type V3State = Omit<GameState, 'schemaVersion' | 'company' | 'rng' | 'network' | 'debt' | 'sales' | 'customers' | 'marketing' | 'internet' | 'buyout' | 'investor' | 'weather' | 'town' | 'towns' | 'advisor'> & {
+export type V3State = Omit<GameState, 'schemaVersion' | 'company' | 'rng' | 'network' | 'debt' | 'sales' | 'customers' | 'marketing' | 'internet' | 'buyout' | 'investor' | 'rivals' | 'weather' | 'town' | 'towns' | 'advisor'> & {
   schemaVersion: 3;
   rng: { events: number; sales: number };
   network: Omit<Network, 'spans'> & { spans: V3Span[] };
@@ -586,6 +603,7 @@ export function migrateV3toV4(v3: V3State): GameState {
     internet: newInternet(),
     buyout: newBuyout(),
     investor: newInvestor(DEFAULT_DIFFICULTY),
+    rivals: newRivals(v3.day),
     weather: newWeather(),
     town: HOME_TOWN,
     towns: [],
@@ -636,6 +654,16 @@ function noteInvestor(state: GameState): void {
     'rulesUpdated',
     `New in this version: the ${formatMoney(first.amount)} you started with came from an investor, who owns ${first.ownsBps / 100}% of ${state.company.name}. ` +
       `When you sell, they get their part, and never less than their money back plus ${INVESTOR_RETURN_BPS / 100}% a year. Milestones shows where that stands.`,
+  );
+}
+
+/** Rivals change with the years now: a game from before that is told once, and starts at their first year. */
+function noteRivals(state: GameState): void {
+  if (state.gameOver || state.day === 0) return;
+  postNotice(
+    state,
+    'rulesUpdated',
+    'New in this version: the companies you compete with change with the years. Cable gets dearer but faster, and new companies come to town. For you the first of those years starts today. Rex has the news.',
   );
 }
 
@@ -862,6 +890,9 @@ const NOTICE_KINDS = members<NoticeKind>({
   buyoutLapsed: true,
   buyersUp: true,
   buyersDown: true,
+  cablePrice: true,
+  rivalNews: true,
+  cableDown: true,
   circuitLive: true,
   serviceRestored: true,
   gameOver: true,
@@ -883,6 +914,9 @@ const V4_NOTICE_KINDS: readonly NoticeKind[] = [
   'buyoutLapsed',
   'buyersUp',
   'buyersDown',
+  'cablePrice',
+  'rivalNews',
+  'cableDown',
   'circuitLive',
   'serviceRestored',
 ];
@@ -1118,6 +1152,7 @@ function checkState(save: Json, version: Version): void {
   if (version >= 4) checkInternet(obj(save.internet, 'internet'), ctx);
   if (version >= 4) checkBuyout(obj(save.buyout, 'buyout'), ctx);
   if (version >= 4) checkInvestor(obj(save.investor, 'investor'), ctx);
+  if (version >= 4) int(obj(save.rivals, 'rivals').since, 'rivals.since', 0, day);
   if (version >= 4) checkTowns(save, ctx);
   checkProgress(save, ctx);
 }
@@ -1170,6 +1205,7 @@ function checkCustomers(customers: Json, ctx: Context): void {
   const { city, day, nextId } = ctx;
   oneOf(customers.supportLevel, 'customers.supportLevel', SUPPORT_LEVEL_IDS);
   bool(customers.referrals, 'customers.referrals');
+  bool(customers.payoffs, 'customers.payoffs');
   const segments = list(customers.streets, 'customers.streets').map((value, i) => {
     const path = `customers.streets[${i}]`;
     const street = obj(value, path);
@@ -1215,6 +1251,7 @@ function checkCustomers(customers: Json, ctx: Context): void {
   const month = obj(customers.month, 'customers.month');
   int(month.referralMilli, 'customers.month.referralMilli', 0);
   int(month.campaignSpend, 'customers.month.campaignSpend', 0, SANE_DEBT_MAX);
+  int(month.payoffMilli, 'customers.month.payoffMilli', 0);
 }
 
 /** Exactly one whole number in min..max per marketing channel. */

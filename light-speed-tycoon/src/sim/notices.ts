@@ -21,6 +21,7 @@ const TOWN_KINDS: ReadonlySet<NoticeKind> = new Set([
   'priceStep',
   'incumbentPromo',
   'incumbentPromoEnded',
+  'cableDown',
   'storm',
   'digIn',
   'serviceRestored',

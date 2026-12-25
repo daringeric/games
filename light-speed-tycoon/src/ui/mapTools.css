@@ -263,10 +263,11 @@
     height: auto;
   }
 
+  /* Over the month's report (mapControls.placeLegend). */
   .cost-legend {
-    top: 124px;
-    bottom: auto;
-    left: 8px;
+    right: 8px;
+    bottom: 160px;
+    left: auto;
   }
 
   .float-card.has-lines {
@@ -274,7 +275,7 @@
   }
 }
 
-/* Phones: seven buttons (five tools, two overlay switches) fit a 390px-wide bar. */
+/* Phones: eight buttons (five tools, three overlay switches) fit a 390px-wide bar. */
 @media (max-width: 480px) {
   .toolbar {
     justify-content: space-between;
@@ -284,11 +285,12 @@
   }
 
   .toolbar .tool {
-    min-width: 44px;
+    min-width: clamp(41px, 11vw, 44px);
     height: 50px;
     padding: 0 2px;
     border-radius: 14px;
   }
 
-  .toolbar .tool-name { font-size: 10.5px; }
+  /* So that "Underground" keeps clear of its neighbors. */
+  .toolbar .tool-name { font-size: clamp(9.5px, 2.44vw, 10.5px); }
 }

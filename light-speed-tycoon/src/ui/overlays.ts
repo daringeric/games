@@ -46,6 +46,8 @@ export function noticeTone(notice: Notice): ToastTone {
     case 'circuitLive':
     case 'buyoutOffer':
     case 'buyersUp':
+    case 'cablePrice':
+    case 'cableDown':
     case 'incumbentPromoEnded':
       return 'ok';
     case 'gameOver':
@@ -60,6 +62,7 @@ export function noticeTone(notice: Notice): ToastTone {
     case 'tierRetired':
     case 'priceStep':
     case 'incumbentPromo':
+    case 'rivalNews':
     case 'storm':
     case 'digIn':
       return 'warn';

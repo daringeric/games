@@ -16,8 +16,9 @@
 import { advicePlans, discountUnseen, homesToWin, isSnoozed, SUGGESTED_BORROWING_HEADROOM } from '../sim/advisor';
 import type { AdvicePlan } from '../sim/advisor';
 import { bestPush, planSpend, pushKey } from '../sim/autoMarketing';
-import { INCUMBENT_PRICE, INCUMBENT_PROMO_MIN_PASSINGS, INCUMBENT_PROMO_TAKE_RATE, TERM_LOAN_YEARS } from '../sim/balance';
+import { BUNDLE_MONTHS, BUNDLE_PAYOFF_COST, CABLE_DOWN_NEWS_HOMES, INCUMBENT_PROMO_MIN_PASSINGS, INCUMBENT_PROMO_TAKE_RATE, TERM_LOAN_YEARS } from '../sim/balance';
 import { buyoutChecks, companyValue, marketTrend } from '../sim/buyout';
+import { quoteCampaign, quotePayoffs, unsignedUnitsIn, whyNotSwitched } from '../sim/customers';
 import { bankHealth, maxSafeTermLoan, totalDebt } from '../sim/debt';
 import { areaTakeRates, retriggerTakeRate } from '../sim/incumbent';
 import { investedMoney, investorShare, splitSale, yearlyReturn } from '../sim/investor';
@@ -27,11 +28,14 @@ import { getService } from '../sim/network';
 import { raiseTerms } from '../sim/raising';
 import { buryPlan, reliabilitySteps } from '../sim/reliability';
 import type { Reliability } from '../sim/reliability';
+import { cableDownAt, cablePrice, homesByProvider, rivalEvents } from '../sim/rivals';
+import type { RivalEvent } from '../sim/rivals';
 import { subscriberUnits } from '../sim/sales';
 import { cornerName } from '../sim/streets';
 import type { AdviceAction, AdviceId, CabinetId, Command, GameState, SegmentId } from '../sim/types';
 import { BUDGET_STOPS, MORE_MONEY, moreWouldPay, pushWords, reasonNow } from './belleWords';
 import type { CastId, Mood } from './cast';
+import { speedWords } from './competition';
 import { formatMoney, formatNumber, formatPercent, MONTH_NAMES, plural } from './format';
 import { keepCash, payback } from './construction';
 import { healthWordOf } from './health';
@@ -184,6 +188,8 @@ function ofBelle(state: GameState, advised: Suggestion | undefined): Suggestion 
   const spending = state.sales.marketingPerMonth;
   const homes = homesToWin(state);
   if (!homes.lit) return advised ?? null;
+  const rival = whileCableIsDown(state) ?? newcomer(state);
+  if (rival) return rival;
   if (homes.few && spending > 0 && fresh(state, 'say:fewHomes')) {
     const left = homes.left === 0 ? 'nobody new on your streets is likely to sign up' : `only about ${plural(homes.left, 'home')} on your streets ${homes.left === 1 ? 'is' : 'are'} still likely to sign up`;
     const better = orders.runs ? spending : planSpend(state).spend;
@@ -207,6 +213,8 @@ function ofBelle(state: GameState, advised: Suggestion | undefined): Suggestion 
     };
   }
   if (advised?.key?.startsWith('support')) return advised;
+  const bundles = buyOutBundles(state);
+  if (bundles) return bundles;
   if (!orders.runs && spending > 0 && fresh(state, 'say:runIt')) {
     const waste = marketingReport(state).channels.find((c) => c.spend > 0 && c.verdict === 'poor');
     if (waste) {
@@ -236,6 +244,85 @@ function ofBelle(state: GameState, advised: Suggestion | undefined): Suggestion 
     }
   }
   return advised ?? null;
+}
+
+/** Days a rival's news is worth a word after it happened, and how long before it word gets around. */
+const RIVAL_NEWS_DAYS = 45;
+const RIVAL_RUMOR_DAYS = 120;
+
+const COMPETITION = go('See the competition', 'competition');
+
+/** The rival's doings that match `is` and are news now: just happened, or (`ahead`) about to. */
+function rivalTalk(state: GameState, ahead: boolean, is: (event: RivalEvent) => boolean): RivalEvent | undefined {
+  const { day, rivals } = state;
+  return rivalEvents(state).find((e) => is(e) && (ahead ? e.day > day && e.day <= day + RIVAL_RUMOR_DAYS : e.day <= day && e.day > rivals.since && e.day > day - RIVAL_NEWS_DAYS) && fresh(state, rivalKey(e, ahead)));
+}
+
+const rivalKey = (e: RivalEvent, ahead: boolean) => `say:rival:${ahead ? 'soon' : 'now'}:${e.who}:${e.kind}:${e.day}`;
+
+/** Belle: cable is down around homes that are not yours yet, and a push there reaches them while it is. */
+function whileCableIsDown(state: GameState): Suggestion | null {
+  if (state.marketing.orders.pushes !== 'ask') return null;
+  let best: { cabinet: CabinetId; node: number; homes: number; cost: number; signups: number } | null = null;
+  for (const cabinet of state.network.cabinets) {
+    if (cabinet.stage !== 'live' || !cableDownAt(state, cabinet.id) || !fresh(state, pushKey(cabinet.id))) continue;
+    const homes = unsignedUnitsIn(state, cabinet.id);
+    if (homes < CABLE_DOWN_NEWS_HOMES || (best && homes <= best.homes)) continue;
+    const quote = quoteCampaign(state, cabinet.id);
+    if (quote.ok && quote.pays) best = { cabinet: cabinet.id, node: cabinet.node, homes, cost: quote.cost, signups: Math.round(quote.extraSignups) };
+  }
+  if (!best || best.signups < 1) return null;
+  return {
+    who: 'care',
+    job: MARKETING,
+    key: pushKey(best.cabinet),
+    mood: 'delighted',
+    text: 'Cable is down. Go now?',
+    detail: `Cable is out this month around ${cornerName(state.city, best.node)}, and ${plural(best.homes, 'home')} there ${best.homes === 1 ? 'is' : 'are'} not yours yet. Going door to door now brings about ${plural(best.signups, 'customer')}.`,
+    buttons: [{ label: `Go for ${formatMoney(best.cost)}`, does: { kind: 'push', cabinet: best.cabinet } }, show({ kind: 'focusCabinet', cabinet: best.cabinet })],
+  };
+}
+
+/** Belle: another company came to town, or is about to. */
+function newcomer(state: GameState): Suggestion | null {
+  const arrived = rivalTalk(state, false, (e) => e.who !== 'cable');
+  const coming = arrived ? undefined : rivalTalk(state, true, (e) => e.kind === 'arrives');
+  const event = arrived ?? coming;
+  if (!event?.plan) return null;
+  const { price, downMbps } = event.plan;
+  const name = event.who === 'wireless' ? 'Wireless' : 'Satellite';
+  const offered = state.sales.pricing.tiers.filter((t) => t.offered).map((t) => t.price);
+  const mine = offered.length > 0 ? Math.min(...offered) : null;
+  const offer = `${speedWords(downMbps)} for ${formatMoney(price)} a month.`;
+  const answer = mine !== null && mine > price ? `Our cheapest plan is ${formatMoney(mine)}, so homes that look at the price first may pick them.` : 'Our cheapest plan costs no more than that, so we are in good shape.';
+  return {
+    who: 'care',
+    key: rivalKey(event, !arrived),
+    mood: arrived ? 'worried' : 'thinking',
+    text: arrived ? (event.kind === 'arrives' ? `${name} came to town` : `${name} is faster now`) : `${name} may come to town`,
+    detail: arrived ? `${offer} ${answer}` : `Customers talk about a ${name.toLowerCase()} company that wants to sell here soon. The more homes we win before that, the better.`,
+    buttons: arrived ? [COMPETITION, go('See prices', 'pricing')] : [COMPETITION, BUILD],
+  };
+}
+
+/** Homes tied to a cable bundle that are worth a word from Belle. */
+const TIED_WORTH_IT = 15;
+
+/** Belle: homes that want to switch but wait for their cable bundle to run out, when paying them off brings in more than it costs. */
+function buyOutBundles(state: GameState): Suggestion | null {
+  if (state.customers.payoffs || !fresh(state, 'say:payoffs')) return null;
+  const { tied } = whyNotSwitched(state).overall;
+  if (tied < TIED_WORTH_IT) return null;
+  const quote = quotePayoffs(state);
+  if (quote.netValue <= 0 || quote.homes < 1) return null;
+  return {
+    who: 'care',
+    key: 'say:payoffs',
+    mood: 'explaining',
+    text: 'Pay off their bundles?',
+    detail: `${plural(tied, 'home')} on our streets ${tied === 1 ? 'is' : 'are'} tied to a cable bundle. For ${formatMoney(BUNDLE_PAYOFF_COST)} each we pay it off, and they can switch now.`,
+    buttons: [send('Pay off bundles', 'Paying off bundles', { type: 'setPayoffs', on: true }), COMPETITION],
+  };
 }
 
 /** Closed months in a row that lost money, and the months of cash left at that rate, before Penny speaks up: every new company loses some at first. */
@@ -328,8 +415,28 @@ function ofSterling(state: GameState): Suggestion | null {
 /** How near cable's trigger an area is when Rex starts to grumble, as a share of its homes. */
 const NEAR_TRIGGER = 0.05;
 
-/** Rex: an area about to be worth a cable deal. */
+/** Rex: what cable just did or is up to, or an area about to be worth a cable deal. */
 function ofRex(state: GameState): Suggestion | null {
+  return cableBoasts(state) ?? cableNear(state);
+}
+
+function cableBoasts(state: GameState): Suggestion | null {
+  const done = rivalTalk(state, false, (e) => e.who === 'cable');
+  const event = done ?? rivalTalk(state, true, (e) => e.who === 'cable');
+  if (!event) return null;
+  const bundles = event.kind === 'bundles';
+  const years = `${BUNDLE_MONTHS / 12}-year`;
+  const [text, detail] = done
+    ? bundles
+      ? [`Try my ${years} bundles!`, `TV, phone and internet, and they are mine for ${plural(BUNDLE_MONTHS / 12, 'year')}. On streets you have not lit yet, more homes sign one every month.`]
+      : ['I am faster now!', `${speedWords(event.plan?.downMbps ?? 0)} for ${formatMoney(event.plan?.price ?? 0)} a month. Still want to switch for the speed?`]
+    : bundles
+      ? ['I have a plan, kid', 'Bundles. TV, phone, internet, all on one long contract. Let us see how many homes you win once they sign.']
+      : ['Something fast is coming', 'My engineers are busy, and that is all I say. Enjoy being the fast one while it lasts.'];
+  return { who: 'rival', key: rivalKey(event, !done), mood: done ? 'delighted' : 'friendly', text, detail, buttons: done && !bundles ? [COMPETITION, go('See prices', 'pricing')] : [COMPETITION, BUILD] };
+}
+
+function cableNear(state: GameState): Suggestion | null {
   if (!fresh(state, 'say:cableNear')) return null;
   let closest: { cabinet: CabinetId; takeRate: number; short: number } | null = null;
   for (const area of areaTakeRates(state)) {
@@ -504,10 +611,10 @@ export function statusOf(state: GameState, who: CastId): Suggestion {
     }
     case 'rival': {
       const passed = getService(state).passings;
-      if (passed === 0) return say('delighted', 'They all pay me', `Every home in ${state.city.name} pays me ${formatMoney(INCUMBENT_PRICE)} a month. Good luck, kid.`, go('See prices', 'pricing'));
-      const mine = Math.max(0, passed - customers);
+      if (passed === 0) return say('delighted', 'They all pay me', `Every home in ${state.city.name} pays me ${formatMoney(cablePrice(state))} a month. Good luck, kid.`, COMPETITION, go('See prices', 'pricing'));
+      const homes = homesByProvider(state);
       const share = customers / passed;
-      return say(share >= 0.5 ? 'worried' : 'delighted', `${formatNumber(mine)} homes stay with me`, `They are on your own streets, and they still pay me ${formatMoney(INCUMBENT_PRICE)} a month.`, go('See prices', 'pricing'));
+      return say(share >= 0.5 ? 'worried' : 'delighted', `${formatNumber(homes.cable)} homes stay with me`, `That is ${formatPercent(homes.cable / Math.max(1, homes.total))} of ${state.city.name}, and they pay me ${formatMoney(cablePrice(state))} a month.`, COMPETITION, go('See prices', 'pricing'));
     }
   }
 }

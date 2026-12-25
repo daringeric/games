@@ -643,8 +643,11 @@ export const ADVICE_SNOOZE_URGENT_MONTHS = 1;
  * year that did not show the first's costs yet: at 15% an advisor-follower at
  * Bootstrapped breached its coverage covenant and defaulted (spec B: never
  * bust from the advice).
+ * Competition: 0.25 -> 0.35. With wireless and cable bundles in town a new
+ * area fills slower, so a storm soon after a financed build cut deeper into
+ * the margin: at 25% a follower at Bootstrapped came to the covenant warning.
  */
-export const EXPAND_COVENANT_HEADROOM = 0.25;
+export const EXPAND_COVENANT_HEADROOM = 0.35;
 /** expand: months of the new area's expected installs (connect capex) kept in reserve on top of EXPAND_RESERVE_MONTHS of running costs. */
 export const EXPAND_INSTALL_MONTHS = 6;
 /** Bank: the term-loan builder starts at the largest loan this far inside the covenant limits (debt.maxSafeTermLoan headroom), not exactly on them. */
@@ -1410,6 +1413,73 @@ export const RAISE_STEP = 50_000;
 export const RAISE_VALUE_SHARE = 0.5;
 /** The player always keeps at least this much of the company, hundredths of a percent. */
 export const RAISE_OWNER_KEEPS_BPS = 2_500;
+
+// ---------------------------------------------------------------------------
+// Rivals over the years (rivals.ts)
+// Months count from RivalsState.since: a new game's first day, or the day an
+// older save was first opened with rivals in it, so nobody's company meets
+// ten years of news at once. The first year is as it always was.
+// ---------------------------------------------------------------------------
+
+/** The cable company raises its price by this many dollars each January, from the second one on, at most this many times. */
+export const CABLE_PRICE_STEP = 3;
+export const CABLE_PRICE_STEPS_MAX = 10;
+/** Its plan from each month on (INCUMBENT_DOWN_MBPS / INCUMBENT_UP_MBPS until the first). */
+export const CABLE_UPGRADES = [
+  { month: 30, downMbps: 600, upMbps: 35 },
+  { month: 60, downMbps: 1_000, upMbps: 50 },
+  { month: 96, downMbps: 2_000, upMbps: 200 },
+] as const;
+/**
+ * What homes make of a rival's speed above cable's first plan (down and up),
+ * against the same speed on fiber: it slows down when the neighbors come home.
+ */
+export const RIVAL_FAST_WORTH = 0.25;
+/**
+ * From this month the cable company sells two-year bundles (TV, phone and
+ * internet) on streets without your fiber: this share of the homes a month,
+ * up to the most. Light a street and it stops there, but the homes already
+ * signed cannot leave until their two years are up.
+ */
+export const BUNDLE_START_MONTH = 18;
+export const BUNDLE_SHARE_PER_MONTH = 0.02;
+export const BUNDLE_SHARE_MAX = 0.35;
+export const BUNDLE_MONTHS = 24;
+/** What it costs to pay off one home's bundle so it can switch now (customers.setPayoffs). */
+export const BUNDLE_PAYOFF_COST = 300;
+/** Its service is poor: from this month, the chance a month that cable is down around one of your cabinets ... */
+export const CABLE_DOWN_START_MONTH = 12;
+export const CABLE_DOWN_CHANCE = 1 / 40;
+/** ... and how much faster homes there switch that month. The better your own support, the more of them come. */
+export const CABLE_DOWN_BOOST: Readonly<Record<SupportLevel, number>> = { basic: 1.3, good: 1.6, great: 2 };
+/** Fewer homes than this still with others in the area is not news. */
+export const CABLE_DOWN_NEWS_HOMES = 40;
+
+/**
+ * The wireless company puts up its tower in this span of months (each town
+ * its own). Homes come to consider it over the next WIRELESS_KNOWN_MONTHS, up
+ * to WIRELESS_REACH of them: the rest have a poor signal or never think of it.
+ */
+export const WIRELESS_ARRIVES = [30, 42] as const;
+export const WIRELESS_KNOWN_MONTHS = 24;
+export const WIRELESS_REACH = 0.6;
+/** Its plan, and the faster one it has this many months after it came. No contract. */
+export const WIRELESS_PRICE = 50;
+export const WIRELESS_PLANS = [
+  { month: 0, downMbps: 150, upMbps: 15 },
+  { month: 48, downMbps: 300, upMbps: 30 },
+] as const;
+/** The satellite company, later: anywhere at all, but dearer. */
+export const SATELLITE_ARRIVES = [66, 78] as const;
+export const SATELLITE_KNOWN_MONTHS = 24;
+export const SATELLITE_REACH = 0.3;
+export const SATELLITE_PRICE = 65;
+export const SATELLITE_DOWN_MBPS = 200;
+export const SATELLITE_UP_MBPS = 20;
+/** The most of a town's homes that go to each newcomer, over this many months; a street with your fiber loses them this much slower. */
+export const NEWCOMER_SHARE_MAX: Readonly<Record<'wireless' | 'satellite', number>> = { wireless: 0.3, satellite: 0.12 };
+export const NEWCOMER_SHARE_MONTHS = 48;
+export const NEWCOMER_LIT_PACE = 0.4;
 
 // ---------------------------------------------------------------------------
 // More towns (towns.ts)

@@ -1,0 +1,123 @@
+/* Who every home gets its internet from: the bar and its key (providers.ts),
+   on the map's legend, in Customers and in the Competition window. A company
+   has one color everywhere (themeCss.ts), and its name beside it. */
+
+[data-provider='you'] {
+  --provider: var(--yours);
+}
+
+[data-provider='cable'] {
+  --provider: var(--rival-cable);
+}
+
+[data-provider='wireless'] {
+  --provider: var(--rival-wireless);
+}
+
+[data-provider='satellite'] {
+  --provider: var(--rival-satellite);
+}
+
+.providers-bar {
+  display: flex;
+  gap: 2px;
+  height: 18px;
+}
+
+.providers-bar i {
+  flex: 1 1 0;
+  min-width: 4px;
+  background: var(--provider);
+}
+
+.providers-bar i:first-child {
+  border-radius: 6px 0 0 6px;
+}
+
+.providers-bar i:last-child {
+  border-radius: 0 6px 6px 0;
+}
+
+.providers-bar i:only-child {
+  border-radius: 6px;
+}
+
+.providers-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.providers-key li {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.providers-key i {
+  align-self: center;
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  background: var(--provider);
+}
+
+.providers-share {
+  color: var(--text-2);
+}
+
+/* On the map: one company a line, so the counts line up. */
+
+.provider-legend .providers-key {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+}
+
+.provider-legend .providers-key li {
+  display: grid;
+  grid-template-columns: 12px 1fr auto auto;
+}
+
+.provider-legend .providers-share {
+  min-width: 34px;
+  text-align: right;
+}
+
+.provider-legend .cost-legend-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+/* The legend lets the map through; its own button does not. */
+.provider-legend-close {
+  width: 26px;
+  height: 26px;
+  margin: -4px -4px -2px 0;
+  padding: 5px;
+  pointer-events: auto;
+}
+
+@media (max-width: 880px) {
+  .provider-legend-close {
+    width: 34px;
+    height: 34px;
+    padding: 9px;
+  }
+}
+
+/* In Customers: the bar and the counts (Competition has the shares), then to the map, or to who they are. */
+.customers-providers .providers-share { display: none; }
+.customers-providers-go { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.customers-providers-go .btn { flex-direction: row; gap: 6px; min-height: var(--touch); padding: 0 16px 0 12px; border-radius: 14px; background: var(--chip); font: 700 14px / 1 var(--font-ui); }
+.customers-providers-go .btn:hover { background: var(--hover); }
+.customers-providers-go .pic { width: 22px; height: 22px; }
+
+.rival-others { justify-self: start; min-height: var(--touch); margin-bottom: 2px; padding: 0 14px; border-radius: 12px; background: #46515A; color: #FFFFFF; font: 700 13.5px / 1 var(--font-ui); }
+.rival-others:hover { background: #55616B; }

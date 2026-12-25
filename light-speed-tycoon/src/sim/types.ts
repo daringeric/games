@@ -1112,6 +1112,9 @@ export type NoticeKind =
   | 'buyoutLapsed' // an offer nobody answered ran out
   | 'buyersUp' // buyers have started paying more for companies like yours
   | 'buyersDown' // ... or less
+  | 'cablePrice' // cable's yearly price rise
+  | 'rivalNews' // a rival got faster, came to town or started selling bundles
+  | 'cableDown' // cable is out around one of your cabinets this month: homes there switch faster (Notice.cabinet set)
   | 'serviceRestored' // round 4: repairs finished and interrupted streets have service again
   | 'gameOver' // insolvency, default or a sale ended the game
   | 'milestone';
@@ -1479,6 +1482,8 @@ export interface CustomersMonth {
   referralMilli: number;
   /** Neighborhood campaigns bought so far this month, dollars >= 0. */
   campaignSpend: number;
+  /** Signups whose cable bundle you pay off so far this month, in thousandths of a home (rivals.ts). The close pays for round(/ 1000) of them. */
+  payoffMilli: number;
 }
 
 /** Round 4c/4d: the customers model's saved state (GameState.customers; customers.newCustomers() for a new game). */
@@ -1486,6 +1491,8 @@ export interface CustomersState {
   supportLevel: SupportLevel;
   /** Referral credits on (setReferrals): REFERRAL_CREDIT off for both sides of each referral signup. */
   referrals: boolean;
+  /** Paying off cable bundles (setPayoffs): homes tied to one can switch now, for BUNDLE_PAYOFF_COST each. */
+  payoffs: boolean;
   /** One per lit segment, ascending segment. */
   streets: StreetAwareness[];
   /** Running or cooling down, ascending cabinet, at most one per cabinet. */
@@ -1521,6 +1528,31 @@ export interface InternetState {
   slowSince: number | null;
   /** The open month: rent x days so far (posted at the close over the month's days). */
   month: { rentDollarDays: number };
+}
+
+/** Who a home gets its internet from when that is not you. */
+export type RivalId = 'cable' | 'wireless' | 'satellite';
+
+/** What a rival sells on a day. */
+export interface RivalPlan {
+  price: number;
+  downMbps: number;
+  upMbps: number;
+}
+
+/**
+ * What homes on a street weigh your plans against: cable's plan there, and
+ * the newcomers' by the share of homes that would consider them. Functions
+ * that take one also take a number: cable's first plan at that price, alone.
+ */
+export interface RivalMarket extends RivalPlan {
+  others: readonly (RivalPlan & { known: number })[];
+}
+
+/** The rivals (rivals.ts): what they do follows from the day, so only the day their years count from is kept. */
+export interface RivalsState {
+  /** The day their years count from: 0 in a new game, the day an older save was opened. */
+  since: number;
 }
 
 /** A town the company runs that is not in view (region.ts): what GameState holds for the one that is. */
@@ -1560,6 +1592,8 @@ export interface GameState {
   buyout: BuyoutState;
   /** The investor's part of the company (investor.newInvestor(difficulty) for a new game). */
   investor: InvestorState;
+  /** The other companies selling internet, and since when (rivals.newRivals() for a new game). */
+  rivals: RivalsState;
   /** Round 4: storms and the month's outage totals (weather.newWeather() for a new game). */
   weather: Weather;
   /** The town in view: city, network, sales, customers, marketing and weather are its own (0: where the company started). */
@@ -1676,7 +1710,9 @@ export type Command =
   /** Round 4c/4d: set the support level (its cost per customer from the next daily accrual). Free now. See customers.setSupport. */
   | { type: 'setSupport'; level: SupportLevel }
   /** Round 4c/4d: turn referral credits on or off. Free now; each referral signup costs 2 x REFERRAL_CREDIT at the close. See customers.setReferrals. */
-  | { type: 'setReferrals'; on: boolean };
+  | { type: 'setReferrals'; on: boolean }
+  /** Pay off the cable bundles of homes that want to switch (BUNDLE_PAYOFF_COST each, at the close), or stop. See customers.setPayoffs. */
+  | { type: 'setPayoffs'; on: boolean };
 
 /**
  * On success `cost` is the net cash spent now: negative for a refund or money
@@ -2405,7 +2441,7 @@ export type AdviceId =
 export type AdviceSeverity = 'urgent' | 'important' | 'tip';
 
 /** A panel the UI can open for an advice ('customers': the Customers dashboard; 'marketing': the channel mix). */
-export type AdvicePanel = 'pricing' | 'bank' | 'olt' | 'customers' | 'marketing' | 'buyout' | 'raise' | 'towns' | 'construction';
+export type AdvicePanel = 'pricing' | 'bank' | 'olt' | 'customers' | 'marketing' | 'buyout' | 'raise' | 'towns' | 'construction' | 'competition';
 
 /** What "Show me" does: move the camera to a place (and highlight it), or open a panel. */
 export type AdviceAction =
@@ -2697,10 +2733,12 @@ export type SwitchReason = 'unaware' | 'deciding' | 'notWorth' | 'tooExpensive' 
 export interface SwitchReasonCounts {
   unaware: number;
   deciding: number;
+  /** Tied to a cable bundle until its two years are up (rivals.ts), while you do not pay those off. */
+  tied: number;
   notWorth: number;
   tooExpensive: number;
   waiting: number;
-  /** Lit units not signed up: exactly unaware + deciding + notWorth + tooExpensive + waiting. */
+  /** Lit units not signed up: exactly unaware + deciding + tied + notWorth + tooExpensive + waiting. */
   unsigned: number;
   /** Units passed (on lit streets) and subscribed units there. */
   passings: number;
@@ -2957,6 +2995,15 @@ export interface ReferralQuote {
   /** Value over the horizon of this setting against the other (margin of extra customers less credits and splitterCost). Dollars. */
   netValue: number;
   pays: boolean;
+}
+
+/** What paying off cable bundles would do over CUSTOMER_QUOTE_MONTHS (customers.quotePayoffs). */
+export interface PayoffQuote {
+  /** Homes that would switch with their bundle paid off, not rounded. */
+  homes: number;
+  costPerMonth: number;
+  /** Against waiting for the bundles to run out: the margin of customers who come sooner, less the payoffs and the splitters they need. Dollars. */
+  netValue: number;
 }
 
 /** Round 4c/4d: the levers the advisor weighs for more customers (advisor.growthOptions). */

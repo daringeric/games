@@ -71,6 +71,7 @@ import {
   SUGGESTED_PROMO,
   unitPrice,
 } from './sales';
+import { cablePrice } from './rivals';
 import { cornerName } from './streets';
 import type { CabinetId, CommandResult, GameState, IncumbentAnswer, IncumbentPromo, IntroPromo, PriceLock, PriceLockResume, RetentionQuote } from './types';
 
@@ -82,10 +83,10 @@ export function activePromoFor(state: GameState, cabinet: CabinetId): IncumbentP
   return null;
 }
 
-/** The incumbent's price on streets `cabinet` serves today: its promo price while one runs there, else INCUMBENT_PRICE. */
+/** The incumbent's price on streets `cabinet` serves today: its promo price while one runs there, else what it charges in town (rivals.cablePrice). */
 export function incumbentPriceFor(state: GameState, cabinet: CabinetId | undefined): number {
-  if (cabinet === undefined) return INCUMBENT_PRICE;
-  return activePromoFor(state, cabinet)?.price ?? INCUMBENT_PRICE;
+  const promo = cabinet === undefined ? null : activePromoFor(state, cabinet);
+  return promo ? promo.price : cablePrice(state);
 }
 
 /** Promos running today, ascending cabinet. */
@@ -100,7 +101,7 @@ export function promosRunningBetween(state: GameState, fromDay: number, toDay: n
   return count;
 }
 
-/** The incumbent's price while it runs a promo: INCUMBENT_PRICE - INCUMBENT_PROMO_DISCOUNT, at least $1. */
+/** The incumbent's price while it runs a promo: INCUMBENT_PRICE - INCUMBENT_PROMO_DISCOUNT, at least $1. It stays there as its everyday price goes up, so its promos bite harder with the years. */
 export function incumbentPromoPrice(): number {
   return Math.max(1, INCUMBENT_PRICE - INCUMBENT_PROMO_DISCOUNT);
 }
@@ -184,7 +185,7 @@ export function reviewIncumbent(state: GameState): void {
       postNotice(
         state,
         'incumbentPromoEnded',
-        `The cable company's promo around ${cabinetCorner(state, promo.cabinet)} has ended: its price there is back to ${formatMoney(INCUMBENT_PRICE)}/mo.`,
+        `The cable company's promo around ${cabinetCorner(state, promo.cabinet)} has ended: its price there is back to ${formatMoney(cablePrice(state))}/mo.`,
         { cabinet: promo.cabinet },
       );
     }

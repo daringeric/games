@@ -88,8 +88,8 @@ function litTown(): { state: GameState; cabinet: CabinetId } {
 }
 
 function reasonsOf(overall: Partial<SwitchReasons['overall']>, areas: SwitchReasons['areas'] = []): SwitchReasons {
-  const o = { unaware: 0, deciding: 0, notWorth: 0, tooExpensive: 0, waiting: 0, unsigned: 0, passings: 0, subscribed: 0, notLit: 0, ...overall };
-  if (overall.unsigned === undefined) o.unsigned = o.unaware + o.deciding + o.notWorth + o.tooExpensive + o.waiting;
+  const o = { unaware: 0, deciding: 0, tied: 0, notWorth: 0, tooExpensive: 0, waiting: 0, unsigned: 0, passings: 0, subscribed: 0, notLit: 0, ...overall };
+  if (overall.unsigned === undefined) o.unsigned = o.unaware + o.deciding + o.tied + o.notWorth + o.tooExpensive + o.waiting;
   return { overall: o, areas };
 }
 
@@ -252,8 +252,8 @@ describe('why homes haven\'t switched', () => {
   it('lists each reason with its count and the lever that addresses it', () => {
     const { state, cabinet } = litTown();
     const corner = cornerName(state.city, state.network.cabinets[0]!.node);
-    const reasons = reasonsOf({ unaware: 40, deciding: 20, notWorth: 20, tooExpensive: 10, waiting: 10, passings: 200, subscribed: 100 }, [
-      { cabinet, unaware: 40, deciding: 20, notWorth: 20, tooExpensive: 10, waiting: 10, unsigned: 100, passings: 200, subscribed: 100, notLit: 0 },
+    const reasons = reasonsOf({ unaware: 40, deciding: 20, tied: 0, notWorth: 20, tooExpensive: 10, waiting: 10, passings: 200, subscribed: 100 }, [
+      { cabinet, unaware: 40, deciding: 20, tied: 0, notWorth: 20, tooExpensive: 10, waiting: 10, unsigned: 100, passings: 200, subscribed: 100, notLit: 0 },
     ]);
     const rows = switchRows(state, reasons);
     expect(rows.map((r) => r.key)).toEqual(['unaware', 'deciding', 'notWorth', 'tooExpensive', 'waiting']);
@@ -365,7 +365,7 @@ describe('plain words', () => {
     const texts: string[] = [];
     const h = customersHeader(state, reasons);
     texts.push(h.title, h.change, h.shareLine, growthSummary(seriesOf(state.finance.reports)), switchIntro(reasons));
-    for (const row of switchRows(state, reasonsOf({ unaware: 1, deciding: 1, notWorth: 1, tooExpensive: 1, waiting: 1, notLit: 1, passings: 5 }, [{ cabinet, unaware: 1, deciding: 1, notWorth: 1, tooExpensive: 1, waiting: 1, unsigned: 5, passings: 5, subscribed: 0, notLit: 0 }]))) {
+    for (const row of switchRows(state, reasonsOf({ unaware: 1, deciding: 1, tied: 0, notWorth: 1, tooExpensive: 1, waiting: 1, notLit: 1, passings: 5 }, [{ cabinet, unaware: 1, deciding: 1, tied: 0, notWorth: 1, tooExpensive: 1, waiting: 1, unsigned: 5, passings: 5, subscribed: 0, notLit: 0 }]))) {
       texts.push(row.label, row.countText, row.lever, ...row.links.map((l) => l.label));
     }
     const view = happinessView(state, happinessReport(state));

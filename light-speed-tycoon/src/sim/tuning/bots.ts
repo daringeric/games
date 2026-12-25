@@ -143,7 +143,6 @@ import {
   CPP_TARGET,
   CUSTOMER_QUOTE_MONTHS,
   GRANDFATHER_MONTHS_MAX,
-  INCUMBENT_PRICE,
   INCUMBENT_PROMO_MIN_PASSINGS,
   INCUMBENT_PROMO_MONTHS,
   INCUMBENT_PROMO_QUIET_MONTHS,
@@ -222,6 +221,7 @@ import {
   quoteRemoveSpan,
   spanCharges,
 } from '../network';
+import { marketAt } from '../rivals';
 import { deriveSeed, Rng } from '../rng';
 import {
   accountUnits,
@@ -538,7 +538,8 @@ export const SMART_DEFAULTS: SmartOptions = {
   buryGain: 0,
   stormWeight: 1,
   stormReserveYears: 2,
-  stormCovenantYears: 1,
+  // Competition: 1 -> 1.5. Rivals slow the fill of new areas, so a storm year right after a loan needs more room.
+  stormCovenantYears: 1.5,
   convert: true,
   convertHits: 2,
   convertPaybackYears: 10,
@@ -784,7 +785,7 @@ export function installShare(days: number, perPassing: number, deal = 1, happySh
  * (none before the first customer), for a marketing budget of `perPassing`.
  */
 export function stateInstallShare(state: GameState, days: number, perPassing: number): number {
-  const deal = dealFactor(state.sales.pricing, 'home', INCUMBENT_PRICE, state.sales.promo);
+  const deal = dealFactor(state.sales.pricing, 'home', marketAt(state), state.sales.promo);
   const units = subscriberUnits(state);
   const happy = units > 0 ? happinessReport(state).happy / units : 0;
   return installShare(days, perPassing, deal, happy);
@@ -2943,12 +2944,22 @@ export interface MarketingForecastCheck {
   month: number;
   /** quoteMarketing(today's budget).signupsPerMonth x CUSTOMER_QUOTE_MONTHS. */
   quoted: number;
-  /** Units connected (stats.grossAdds) over the next CUSTOMER_QUOTE_MONTHS closes, SMART operating its network with the same budget and no new areas: the mean of EXPERIMENT_REPLICATES replicates (replicateState). */
+  /** Units connected on the streets lit at the start over the next CUSTOMER_QUOTE_MONTHS closes, SMART operating its network with the same budget and no new areas: the mean of EXPERIMENT_REPLICATES replicates (replicateState). */
   realized: number;
   /** Diagnostics: cabinets turning signups away at the start, passings at the start and the end. */
   fullAtStart: number;
   passingsStart: number;
   passingsEnd: number;
+}
+
+/** Subscribed units by parcel on the given streets. */
+function unitsOnStreets(state: GameState, streets: ReadonlySet<SegmentId>): Map<number, number> {
+  const units = new Map<number, number>();
+  for (const account of state.sales.accounts) {
+    const parcel = state.city.parcels[account.parcel];
+    if (parcel && streets.has(parcel.segment)) units.set(account.parcel, accountUnits(account));
+  }
+  return units;
 }
 
 /**
@@ -2961,15 +2972,28 @@ export interface MarketingForecastCheck {
  * stops at today's free ports). Marketing mix: each month's results are
  * rolled and the forecast is their expected value, so it is held against the
  * mean of the experiments' replicates, not one roll of the dice.
+ * Competition: signups on streets that light up during the year no longer
+ * count. Cable on order when the experiment starts does get built, and in
+ * one town it brought a third more homes that the quote says nothing about.
  */
 export function marketingForecastCheck(seed: number, month: number): MarketingForecastCheck {
   const start = runBot(seed, smartBot(), month).state;
   const quote = quoteMarketing(start, start.sales.marketingPerMonth);
+  // The quote is for the streets lit today, so only signups there count: cable already on order lights more during the year.
+  const lit = getService(start).litSegments;
   let realized = 0;
   let passingsEnd = 0;
   for (let r = 0; r < EXPERIMENT_REPLICATES; r++) {
-    const run = runBot(seed, smartBot(OPERATOR_OPTIONS), CUSTOMER_QUOTE_MONTHS, { state: replicateState(start, r) });
-    for (const report of run.reports) realized += (report.stats?.grossAdds ?? 0) / EXPERIMENT_REPLICATES;
+    const from = replicateState(start, r);
+    let before = unitsOnStreets(from, lit);
+    const run = runBot(seed, smartBot(OPERATOR_OPTIONS), CUSTOMER_QUOTE_MONTHS, {
+      state: from,
+      afterTick: (state) => {
+        const now = unitsOnStreets(state, lit);
+        for (const [parcel, units] of now) realized += Math.max(0, units - (before.get(parcel) ?? 0)) / EXPERIMENT_REPLICATES;
+        before = now;
+      },
+    });
     if (r === 0) passingsEnd = run.reports.at(-1)?.passings ?? 0;
   }
   return {

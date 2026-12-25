@@ -11,6 +11,7 @@
 
 import * as THREE from 'three';
 import { getService } from '../sim/network';
+import { rivalReader } from '../sim/rivals';
 import { accountUnits } from '../sim/sales';
 import type { City, ExposureBand, GameState, ParcelId, ServiceSnapshot } from '../sim/types';
 import type { Bounds, Camera, Point } from './camera';
@@ -57,6 +58,8 @@ export interface SceneStats {
   costOverlay: CostOverlayMode | null;
   /** Round 4b: streets the storm-exposure overlay shows in each band, or null when it is off. */
   exposureOverlay: Record<ExposureBand, number> | null;
+  /** Whether roofs show who chose whom. */
+  providerView: boolean;
   /** The strong rock texture is showing (underground tool). */
   rockEmphasis: boolean;
   /** Live spans drawn out of service (storm or dig-in damage). */
@@ -161,6 +164,9 @@ export class Scene {
   private costDrawn: { city: City; mode: CostOverlayMode } | null = null;
   private readonly exposure = new THREE.Mesh(new THREE.BufferGeometry(), ink);
   private exposureOn = false;
+  /** Roofs in the colors of who chose whom, and whether that has yet to be drawn. */
+  private providersOn = false;
+  private providersStale = false;
   private exposureDrawn: { city: City; bands: Record<ExposureBand, number> } | null = null;
   private readonly parcels: ParcelLayer;
   private readonly trees: TreeLayer;
@@ -259,9 +265,10 @@ export class Scene {
     }
     const service = getService(state);
     const subscribers = this.subscribedUnits(state);
-    if (service !== this.service || subscribers.changed) {
+    if (service !== this.service || subscribers.changed || this.providersStale) {
+      this.providersStale = false;
       this.service = service;
-      if (this.parcels.sync(state.day, new Set(service.passedParcels), subscribers.units, service.interruptedSegments)) {
+      if (this.parcels.sync(state.day, new Set(service.passedParcels), subscribers.units, service.interruptedSegments, { of: rivalReader(state), all: this.providersOn })) {
         this.network.subscribersChanged();
         this.reload();
       }
@@ -494,6 +501,13 @@ export class Scene {
     this.refreshExposureOverlay();
   }
 
+  /** Color every roof that is not yours by the company the home chose (rivals.ts), or go back to the ordinary map. */
+  setProviderView(on: boolean): void {
+    if (this.providersOn === on) return;
+    this.providersOn = on;
+    this.providersStale = true;
+  }
+
   private refreshExposureOverlay(): void {
     const city = this.city;
     if (this.exposureOn && city && this.exposureDrawn?.city !== city) {
@@ -523,6 +537,7 @@ export class Scene {
       fullCabinets: this.network.fullRings,
       costOverlay: this.cost.visible ? this.costMode : null,
       exposureOverlay: this.exposure.visible && this.exposureDrawn ? { ...this.exposureDrawn.bands } : null,
+      providerView: this.providersOn,
       rockEmphasis: this.rockStrong.visible,
       outageSpans: this.network.outageSpans,
       rebuildSpans: this.network.rebuildSpans,

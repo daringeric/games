@@ -8,12 +8,12 @@ import type { BuildingId } from './buildings';
 import { Soup } from './soup';
 
 /** Service colours, as in the kit: the roof or trim, its dark side, and the walls. */
-const TONE = {
+export const SERVICE_TONE = {
   unserved: { main: '#CFC8BA', dark: '#B9B1A1', wall: '#F0ECE3' },
   passed: { main: '#F6B93B', dark: '#DD9C1E', wall: '#FCF8EF' },
   subscribed: { main: '#E8553A', dark: '#C4402A', wall: '#FCF8EF' },
 } as const;
-export type Tone = keyof typeof TONE;
+export type Tone = keyof typeof SERVICE_TONE;
 
 const GLASS = '#BDE1F0';
 const SLATE = '#9FB4C7';
@@ -32,7 +32,7 @@ export type Fill = 'none' | 'some' | 'all';
 
 export function buildingStandin(id: BuildingId, tone: Tone, fill: Fill): BufferGeometry {
   const s = new Soup();
-  const t = TONE[tone];
+  const t = SERVICE_TONE[tone];
   const dark = () => false;
   const lit = (i: number) => fill === 'all' || (fill === 'some' && (i * 7) % 5 < 2);
   switch (id) {

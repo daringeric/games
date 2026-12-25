@@ -3,7 +3,7 @@
 // is `cell` world pixels on a side. Colors are CSS hex strings, which three.js
 // and CSS both accept.
 
-import type { CppBand, ExposureBand, StreetClass } from '../sim/types';
+import type { CppBand, ExposureBand, RivalId, StreetClass } from '../sim/types';
 
 export interface RoofColors {
   roof: string;
@@ -70,6 +70,14 @@ export interface Theme {
     /** Front path from door to curb. */
     path: string;
     passed: RoofColors;
+    /**
+     * Homes that chose another company. `roof`: in the map view of who chose
+     * whom. `hint`: on the ordinary map, on homes you do not reach yet
+     * (cable has none: grey is what they all start as). Checked with the
+     * subscriber coral for color blindness, all pairs; cable is grey on
+     * purpose. themeCss publishes the roofs as --rival-cable and so on.
+     */
+    rivals: Record<RivalId, { roof: RoofColors; hint: RoofColors | null }>;
   };
   /** Where fiber enters a building. */
   demarc: {
@@ -256,6 +264,11 @@ export const toyTown: Theme = {
   house: {
     path: '#F6F0E2',
     passed: { roof: '#F6B93B', ridge: '#DD9C1E' },
+    rivals: {
+      cable: { roof: { roof: '#5B6475', ridge: '#464E5C' }, hint: null },
+      wireless: { roof: { roof: '#46A6EE', ridge: '#2F86C9' }, hint: { roof: '#93BCD6', ridge: '#7EA6BF' } },
+      satellite: { roof: { roof: '#7B2FA0', ridge: '#5F2380' }, hint: { roof: '#AE90B8', ridge: '#977AA1' } },
+    },
   },
   demarc: {
     size: 6,

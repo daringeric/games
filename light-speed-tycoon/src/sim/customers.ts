@@ -162,6 +162,7 @@ import {
   HAPPY_CHURN_FLOOR,
   HAPPY_SCORE_MIN,
   INCUMBENT_PRICE,
+  BUNDLE_PAYOFF_COST,
   MARKETING_MAX_PER_MONTH,
   MAX_SPLITTERS_PER_CABINET,
   MDU_PORTS_PER_BUILDING,
@@ -216,6 +217,7 @@ import {
 import { slowInternetScore } from './internet';
 import { getService, litSinceDays, ponPortsUsed } from './network';
 import { perCustomerCost } from './overhead';
+import { cableDownBoost, cablePrice, marketReader, stillTied, tiedAtLighting, tiedShare } from './rivals';
 import {
   accountUnitPrice,
   accountUnits,
@@ -263,6 +265,7 @@ import type {
   ParcelId,
   ParcelKind,
   Pricing,
+  PayoffQuote,
   ReferralQuote,
   SegmentId,
   ServiceSnapshot,
@@ -270,6 +273,7 @@ import type {
   StreetSegment,
   SupportLevel,
   SupportQuote,
+  RivalMarket,
   SwitchReasonCounts,
   SwitchReasons,
   TierId,
@@ -334,7 +338,7 @@ export function joinAnyway(rate: number): number {
 
 /** The open month's customer figures of a new month. */
 export function emptyCustomersMonth(): CustomersMonth {
-  return { referralMilli: 0, campaignSpend: 0 };
+  return { referralMilli: 0, campaignSpend: 0, payoffMilli: 0 };
 }
 
 /**
@@ -347,6 +351,7 @@ export function newCustomers(): CustomersState {
   return {
     supportLevel: DEFAULT_SUPPORT_LEVEL,
     referrals: false,
+    payoffs: false,
     streets: [],
     campaigns: [],
     memories: [],
@@ -394,6 +399,13 @@ export function setSupport(state: GameState, level: SupportLevel): CommandResult
 export function setReferrals(state: GameState, on: boolean): CommandResult {
   if (typeof on !== 'boolean') return reject(`Referral credits are on or off (true or false), got ${describeValue(on)}`);
   state.customers.referrals = on;
+  return { ok: true, cost: 0 };
+}
+
+/** setPayoffs command: `on` must be a boolean (else rejected). Sets customers.payoffs; free now. Each home it brings costs BUNDLE_PAYOFF_COST at the close (payoffsDue). */
+export function setPayoffs(state: GameState, on: boolean): CommandResult {
+  if (typeof on !== 'boolean') return reject(`Paying off cable bundles is on or off (true or false), got ${describeValue(on)}`);
+  state.customers.payoffs = on;
   return { ok: true, cost: 0 };
 }
 
@@ -496,16 +508,16 @@ export function campaignStrengthOn(on: CampaignOn | undefined, litDay: number): 
 // ---------------------------------------------------------------------------
 
 /**
- * The deal a lineup offers a building kind over cable at `incumbentPrice`
- * with the intro promo valued: the mean over demand segments of each
+ * The deal a lineup offers a building kind over the rivals (`against`: a
+ * market, or cable's first plan at a price) with the intro promo valued: the mean over demand segments of each
  * segment's best advantage over the incumbent among the tiers that suit it
  * (sales.segmentDeals), weighted by share x take; null when no segment signs
  * up (nothing suits anyone). Pure.
  */
-export function dealAdvantage(pricing: Pricing, kind: ParcelKind, incumbentPrice: number = INCUMBENT_PRICE, promo: IntroPromo | null = null): number | null {
+export function dealAdvantage(pricing: Pricing, kind: ParcelKind, against: number | RivalMarket = INCUMBENT_PRICE, promo: IntroPromo | null = null): number | null {
   let weight = 0;
   let sum = 0;
-  for (const deal of segmentDeals(pricing, kind, incumbentPrice, promo)) {
+  for (const deal of segmentDeals(pricing, kind, against, promo)) {
     if (deal.advantage === null || !(deal.take > 0)) continue;
     const w = deal.share * deal.take;
     weight += w;
@@ -533,15 +545,15 @@ export function defaultDealAdvantage(kind: ParcelKind): number {
  * SWITCH_DEAL_MIN, SWITCH_DEAL_MAX); SWITCH_DEAL_MIN when nothing suits
  * anyone. 1 at the default prices where cable runs no promo. Pure.
  */
-export function dealFactor(pricing: Pricing, kind: ParcelKind, incumbentPrice: number = INCUMBENT_PRICE, promo: IntroPromo | null = null): number {
-  const advantage = dealAdvantage(pricing, kind, incumbentPrice, promo);
+export function dealFactor(pricing: Pricing, kind: ParcelKind, against: number | RivalMarket = INCUMBENT_PRICE, promo: IntroPromo | null = null): number {
+  const advantage = dealAdvantage(pricing, kind, against, promo);
   if (advantage === null) return SWITCH_DEAL_MIN;
   return clamp(1 + SWITCH_PER_ADVANTAGE * (advantage - defaultDealAdvantage(kind)), SWITCH_DEAL_MIN, SWITCH_DEAL_MAX);
 }
 
 /** dealFactor for every building kind. */
-export function dealFactors(pricing: Pricing, incumbentPrice: number = INCUMBENT_PRICE, promo: IntroPromo | null = null): Record<ParcelKind, number> {
-  return { home: dealFactor(pricing, 'home', incumbentPrice, promo), mdu: dealFactor(pricing, 'mdu', incumbentPrice, promo), smb: dealFactor(pricing, 'smb', incumbentPrice, promo) };
+export function dealFactors(pricing: Pricing, against: number | RivalMarket = INCUMBENT_PRICE, promo: IntroPromo | null = null): Record<ParcelKind, number> {
+  return { home: dealFactor(pricing, 'home', against, promo), mdu: dealFactor(pricing, 'mdu', against, promo), smb: dealFactor(pricing, 'smb', against, promo) };
 }
 
 /** How much stronger word of mouth is: REFERRAL_WOM_MULTIPLIER with referral credits on, else 1. */
@@ -651,6 +663,8 @@ export interface StreetSwitching {
   referral: number;
   /** Round 4c/4d fix: the intro promo is valued there (promoApplies: set, and the street young or contested). */
   promoApplies: boolean;
+  /** Share of the homes there that cannot leave cable yet (rivals.tiedShare). */
+  tied: number;
   /** Of `rate`, the share that would switch without the monthly marketing (its organic awareness, no speed-up). */
   organic: number;
   /** How that marketing's credit splits over the channels (marketing.pullShares; worked out when asked). */
@@ -660,8 +674,8 @@ export interface StreetSwitching {
 /**
  * The switching rule for one day (stepSales): per lit street (its serving
  * cabinet and whether cable runs a promo there), the rate before the deal
- * factor and the referral share. Reads awareness, happiness, campaigns and
- * the intro promo as they stand. Pure.
+ * factor and the referral share. Reads awareness, happiness, campaigns, the
+ * intro promo and whether cable is down there as they stand. Pure.
  */
 export function switchingDay(state: GameState): (segment: SegmentId, cabinet: CabinetId, contested: boolean) => StreetSwitching {
   const { customers, day } = state;
@@ -670,6 +684,12 @@ export function switchingDay(state: GameState): (segment: SegmentId, cabinet: Ca
   const promo = state.sales.promo;
   const referrals = customers.referrals;
   const pulls = actualPulls(state);
+  const down = new Map<CabinetId, number>();
+  const cableDown = (cabinet: CabinetId): number => {
+    let boost = down.get(cabinet);
+    if (boost === undefined) down.set(cabinet, (boost = cableDownBoost(state, cabinet)));
+    return boost;
+  };
   return (segment, cabinet, contested) => {
     const entry = streetIndex(customers.streets, segment);
     const awareness = entry ? entry.awareness / AWARENESS_PPM : AWARENESS_ON_LIT;
@@ -682,7 +702,8 @@ export function switchingDay(state: GameState): (segment: SegmentId, cabinet: Ca
     const street = streetFit(entry ? day - entry.litDay : 0, h);
     const push = marketingSwitchFactor(streetPull(pulls, street), awareness);
     return {
-      rate: switchRate(awareness, 1, wom, campaignSwitchFactor(strength), promoBoost(promo, young, contested), push),
+      rate: switchRate(awareness, cableDown(cabinet), wom, campaignSwitchFactor(strength), promoBoost(promo, young, contested), push),
+      tied: tiedShare(state, entry ? entry.litDay : day),
       referral: referralShareOf(share, referrals),
       promoApplies: promoApplies(promo, young, contested),
       organic: awareness > 0 ? Math.min(1, unmarketed / (awareness * push)) : 1,
@@ -786,7 +807,7 @@ function memoryIndex(memories: readonly CustomerMemory[], parcel: ParcelId): Cus
   return undefined;
 }
 
-/** The incumbent's price per cabinet where its promo ran on `day` (others: INCUMBENT_PRICE). */
+/** The incumbent's price per cabinet where its promo ran on `day` (others: rivals.cablePrice). */
 function cablePricesOn(state: GameState, day: number): Map<CabinetId, number> {
   const out = new Map<CabinetId, number>();
   for (const promo of state.sales.incumbentPromos) if (promo.startDay <= day && day < promo.endDay) out.set(promo.cabinet, promo.price);
@@ -802,13 +823,16 @@ interface HappinessContext {
   /** What slow evenings take off everyone's score (internet.slowInternetScore). */
   slow: number;
   cable: Map<CabinetId, number>;
+  /** ... and everywhere else. */
+  cablePrice: number;
   /** Price factors of a unit paying its tier's list price, by cable price, kind and tier (filled as asked: most units pay the list price). */
   atList: Map<number, Map<string, PriceScores>>;
 }
 
 function happinessContext(state: GameState, opts: { supportLevel?: SupportLevel; priceDay?: number } = {}): HappinessContext {
   const level = opts.supportLevel ?? state.customers.supportLevel;
-  return { state, day: state.day, support: SUPPORT_LEVELS[level]?.happiness ?? 0, slow: slowInternetScore(state), cable: cablePricesOn(state, opts.priceDay ?? state.day), atList: new Map() };
+  const priceDay = opts.priceDay ?? state.day;
+  return { state, day: state.day, support: SUPPORT_LEVELS[level]?.happiness ?? 0, slow: slowInternetScore(state), cable: cablePricesOn(state, priceDay), cablePrice: cablePrice(state, Math.max(0, priceDay)), atList: new Map() };
 }
 
 /** priceScores of a unit paying `paid`, from the context's list-price table when that is what it pays. */
@@ -842,7 +866,7 @@ function accountScores(ctx: HappinessContext, account: Account): AccountScores {
   const { state } = ctx;
   const kind = state.city.parcels[account.parcel]?.kind ?? 'home';
   const memory = memoryScores(memoryIndex(state.customers.memories, account.parcel), ctx.day);
-  const cablePrice = ctx.cable.get(account.cabinet) ?? INCUMBENT_PRICE;
+  const cableHere = ctx.cable.get(account.cabinet) ?? ctx.cablePrice;
   const pricing = state.sales.pricing;
   let units = 0;
   let cable = 0;
@@ -853,7 +877,7 @@ function accountScores(ctx: HappinessContext, account: Account): AccountScores {
     if (!n) continue;
     const lock = account.locks.length > 0 ? account.locks.find((l) => l.tier === tier.id) : undefined;
     const paid = lock ? Math.min(lock.price, tier.price) : tier.price;
-    const p = unitPriceScores(ctx, tier.id, kind, paid, tier.price, cablePrice);
+    const p = unitPriceScores(ctx, tier.id, kind, paid, tier.price, cableHere);
     units += n;
     cable += n * p.priceVsCable;
     market += n * p.priceVsMarket;
@@ -944,7 +968,7 @@ export function regularChurnReader(state: GameState, priceDay: number = state.da
       last = account;
     }
     const kind = state.city.parcels[account.parcel]?.kind ?? 'home';
-    const p = priceScores(tier, kind, paid, pricing.smbMultiplier, ctx.cable.get(account.cabinet) ?? INCUMBENT_PRICE);
+    const p = priceScores(tier, kind, paid, pricing.smbMultiplier, ctx.cable.get(account.cabinet) ?? ctx.cablePrice);
     const score = ctx.support + ctx.slow + memory + p.priceVsCable + p.priceVsMarket + p.goodDeal;
     const all = churnFromScore(score);
     const without = churnFromScore(score - p.priceVsCable);
@@ -1213,7 +1237,8 @@ export function stepCustomers(state: GameState): void {
  * last day for the entries' date. In order:
  * 1. Referral credits: n = round(month.referralMilli / 1000); when n > 0,
  *    'marketing' -(n x 2 x REFERRAL_CREDIT) dated lastDay, "Referral credits
- *    for Mar 2027: 9 referrals".
+ *    for Mar 2027: 9 referrals". Before it, the month's cable bundles paid
+ *    off (payoffsDue), 'marketing' too.
  * 2. Outage memories (after the churn draws): each account with days cut
  *    off in the month (Weather.cutOff, days > 0) adds them to its
  *    outageDays (restarting from them when its last outage day is
@@ -1235,9 +1260,20 @@ export function referralCreditsDue(state: GameState): { referrals: number; credi
   return { referrals, credits: referrals * 2 * REFERRAL_CREDIT };
 }
 
+/** What the next close pays for the cable bundles paid off in the open month so far: how many homes, and the dollars. */
+export function payoffsDue(state: GameState): { homes: number; cost: number } {
+  const homes = Math.max(0, Math.round(state.customers.month.payoffMilli / 1000));
+  return { homes, cost: homes * BUNDLE_PAYOFF_COST };
+}
+
 export function closeCustomersMonth(state: GameState, lastDay: number): CustomerStats {
   const month = state.customers.month;
   const { referrals, credits } = referralCreditsDue(state);
+  const payoffs = payoffsDue(state);
+  if (payoffs.cost > 0) {
+    const ended = dateOf(lastDay);
+    postEntryOn(state, lastDay, 'marketing', -payoffs.cost, `Cable bundles paid off in ${formatMonth(ended.year, ended.month)}: ${plural(payoffs.homes, 'home', 'homes')}`);
+  }
   if (credits > 0) {
     const ended = dateOf(lastDay);
     postEntryOn(state, lastDay, 'marketing', -credits, `Referral credits for ${formatMonth(ended.year, ended.month)}: ${plural(referrals, 'referral', 'referrals')}`);
@@ -1330,12 +1366,13 @@ function unitsByServingCabinet(state: GameState, service: ServiceSnapshot): Map<
 // ---------------------------------------------------------------------------
 
 function emptyCounts(): SwitchReasonCounts {
-  return { unaware: 0, deciding: 0, notWorth: 0, tooExpensive: 0, waiting: 0, unsigned: 0, passings: 0, subscribed: 0, notLit: 0 };
+  return { unaware: 0, deciding: 0, tied: 0, notWorth: 0, tooExpensive: 0, waiting: 0, unsigned: 0, passings: 0, subscribed: 0, notLit: 0 };
 }
 
 function addCounts(into: SwitchReasonCounts, row: SwitchReasonCounts): void {
   into.unaware += row.unaware;
   into.deciding += row.deciding;
+  into.tied += row.tied;
   into.notWorth += row.notWorth;
   into.tooExpensive += row.tooExpensive;
   into.waiting += row.waiting;
@@ -1363,9 +1400,9 @@ function largestRemainder(raw: readonly number[], total: number): number[] {
 }
 
 /** Share of a kind's households no offered tier suits (sum over segments of share x (1 - best suit)). */
-function tooExpensiveShare(pricing: Pricing, kind: ParcelKind, incumbentPrice: number, promo: IntroPromo | null): number {
+function tooExpensiveShare(pricing: Pricing, kind: ParcelKind, market: RivalMarket, promo: IntroPromo | null): number {
   let share = 0;
-  for (const deal of segmentDeals(pricing, kind, incumbentPrice, promo)) share += deal.share * (1 - clamp(deal.suit, 0, 1));
+  for (const deal of segmentDeals(pricing, kind, market, promo)) share += deal.share * (1 - clamp(deal.suit, 0, 1));
   return share;
 }
 
@@ -1376,8 +1413,9 @@ function tooExpensiveShare(pricing: Pricing, kind: ParcelKind, incumbentPrice: n
  * passed units - subscribed; target = its whole-unit target as stepSales
  * rounds it; gap = min(unsigned, target - subscribed); beyond = unsigned -
  * gap; tooExpensive = min(beyond, its households no offered tier suits);
- * notWorth = the rest of beyond; unaware = gap x (1 - awareness); the aware
- * part of the gap is waiting while the serving cabinet is in
+ * notWorth = the rest of beyond; tied = the part of the gap in a cable bundle
+ * (rivals.tiedShare; none while you pay those off); unaware = the rest of the gap x (1 - awareness); its aware
+ * part is waiting while the serving cabinet is in
  * Sales.fullCabinets, installs are paused or an outage cuts the street off
  * from it, else deciding; largest-remainder whole units per street. notLit: units on
  * existing parcels of streets with cable in any stage that are not lit.
@@ -1397,6 +1435,8 @@ function reasonsIn(state: GameState, only?: CabinetId): SwitchReasons {
   const paused = state.sales.installsPaused;
   const lift = marketingTargetFactor(state);
   const cable = cablePricesOn(state, state.day);
+  const usualPrice = cablePrice(state);
+  const market = marketReader(state);
   const models = new Map<number, { take: Record<ParcelKind, number>; expensive: Record<ParcelKind, number> }>();
   // Round 4c/4d fix: the intro promo valued only where it applies (promoApplies: young or contested streets).
   const modelAt = (price: number, valued: boolean) => {
@@ -1407,8 +1447,8 @@ function reasonsIn(state: GameState, only?: CabinetId): SwitchReasons {
       const expensive = { home: 0, mdu: 0, smb: 0 };
       const offer = valued ? promo : null;
       for (const kind of KINDS) {
-        take[kind] = targetTakeRate(pricing, kind, price, offer);
-        expensive[kind] = tooExpensiveShare(pricing, kind, price, offer);
+        take[kind] = targetTakeRate(pricing, kind, market(price), offer);
+        expensive[kind] = tooExpensiveShare(pricing, kind, market(price), offer);
       }
       model = { take, expensive };
       models.set(key, model);
@@ -1428,7 +1468,7 @@ function reasonsIn(state: GameState, only?: CabinetId): SwitchReasons {
     }
     const entry = streetIndex(state.customers.streets, parcel.segment);
     const valued = promoApplies(promo, entry ? isYoungStreet(entry.litDay, state.day) : true, cable.has(cabinet));
-    const model = modelAt(cable.get(cabinet) ?? INCUMBENT_PRICE, valued);
+    const model = modelAt(cable.get(cabinet) ?? usualPrice, valued);
     row.target += model.take[parcel.kind] * parcel.units;
     row.expensive += model.expensive[parcel.kind] * parcel.units;
     row.units += parcel.units;
@@ -1446,12 +1486,14 @@ function reasonsIn(state: GameState, only?: CabinetId): SwitchReasons {
     const cut = service.cutOffCabinets.get(segment)?.has(row.cabinet) ?? false;
     const blocked = full.has(row.cabinet) || paused || cut;
     const expensive = Math.min(beyond, row.expensive);
-    const aware = gap * awareness;
-    const [unaware, deciding, notWorth, tooExpensive, waiting] = largestRemainder(
-      [gap - aware, blocked ? 0 : aware, beyond - expensive, expensive, blocked ? aware : 0],
+    const litDay = streetIndex(state.customers.streets, segment)?.litDay ?? state.day;
+    const held = state.customers.payoffs ? 0 : Math.min(gap, Math.floor(target * tiedShare(state, litDay)));
+    const aware = (gap - held) * awareness;
+    const [unaware, deciding, notWorth, tooExpensive, waiting, tied] = largestRemainder(
+      [gap - held - aware, blocked ? 0 : aware, beyond - expensive, expensive, blocked ? aware : 0, held],
       unsigned,
-    ) as [number, number, number, number, number];
-    const counts: SwitchReasonCounts = { ...emptyCounts(), unaware, deciding, notWorth, tooExpensive, waiting, unsigned, passings: row.units, subscribed: row.subscribed };
+    ) as [number, number, number, number, number, number];
+    const counts: SwitchReasonCounts = { ...emptyCounts(), unaware, deciding, tied, notWorth, tooExpensive, waiting, unsigned, passings: row.units, subscribed: row.subscribed };
     addCounts(overall, counts);
     let area = areas.get(row.cabinet);
     if (!area) {
@@ -1519,6 +1561,8 @@ export interface ForecastOptions {
   marketingMix?: MarketingMix;
   supportLevel?: SupportLevel;
   referrals?: boolean;
+  /** Paying off cable bundles; default the game's. */
+  payoffs?: boolean;
   /** A campaign bought today in this cabinet's area (replacing its record). */
   campaignAt?: CabinetId;
   /** The intro promo (null: none); default the game's. */
@@ -1643,6 +1687,8 @@ export interface CustomerForecast {
   signups: number;
   /** Of them, credited to referral credits. */
   referrals: number;
+  /** Of them, homes whose cable bundle you pay off. */
+  paidOff: number;
   /** Expected cancellations (regular churn by happiness, the intro promo's step, foreseen outages' churn). */
   cancellations: number;
   /** Subscriber-days. */
@@ -1692,6 +1738,8 @@ interface ForecastStreet {
   /** Its target before rounding and marketing's lift. */
   raw: number;
   litDay: number;
+  /** Units of its target in a cable bundle the day it was lit (they come free over the two years). */
+  tied: number;
   contestedUntil: number;
   /** Happy share of today's customers there, and of new signups (on the list price, and while on the intro promo's discount). */
   happyOld: number;
@@ -1761,6 +1809,8 @@ export function forecastCustomers(state: GameState, opts: ForecastOptions = {}):
   const pricing = state.sales.pricing;
   const ctx = happinessContext(state, { supportLevel: level });
   const cable = ctx.cable;
+  const market = marketReader(state);
+  const payoffs = opts.payoffs ?? state.customers.payoffs;
   const mult = womMultiplier(referrals);
   const boost = promoSignupFactor(promo);
 
@@ -1778,8 +1828,9 @@ export function forecastCustomers(state: GameState, opts: ForecastOptions = {}):
     if (!model) {
       const offer = valued ? promo : null;
       const take = { home: 0, mdu: 0, smb: 0 };
-      for (const kind of KINDS) take[kind] = targetTakeRate(pricing, kind, price, offer);
-      const mix = tierMix(pricing, 'home', price, offer);
+      const against = market(price);
+      for (const kind of KINDS) take[kind] = targetTakeRate(pricing, kind, against, offer);
+      const mix = tierMix(pricing, 'home', against, offer);
       const tiers: SignupTier[] = [];
       let list = 0;
       for (const tier of pricing.tiers) {
@@ -1792,7 +1843,7 @@ export function forecastCustomers(state: GameState, opts: ForecastOptions = {}):
         tiers.push({ share, score: ctx.support + ctx.slow + p.priceVsCable + p.priceVsMarket + p.goodDeal, promoScore: ctx.support + ctx.slow + q.priceVsCable + q.priceVsMarket + q.goodDeal });
         list += share * tier.price;
       }
-      model = { take, deal: dealFactors(pricing, price, offer), tiers, price: list };
+      model = { take, deal: dealFactors(pricing, against, offer), tiers, price: list };
       models.set(key, model);
     }
     return model;
@@ -1865,7 +1916,7 @@ export function forecastCustomers(state: GameState, opts: ForecastOptions = {}):
       row = { cabinet, rawOn: 0, dealOn: 0, rawOff: 0, dealOff: 0, valued, sub: 0, open: 0, newPorts: 0, installs: 0, happy: 0, churn: 0, billed: 0 };
       rows.set(parcel.segment, row);
     }
-    const price = cable.get(cabinet) ?? INCUMBENT_PRICE;
+    const price = cable.get(cabinet) ?? ctx.cablePrice;
     const off = modelAt(price, false);
     const tOff = off.take[parcel.kind] * parcel.units;
     row.rawOff += tOff;
@@ -1922,7 +1973,7 @@ export function forecastCustomers(state: GameState, opts: ForecastOptions = {}):
     const targetOn = row.valued ? Math.max(0, Math.ceil(row.rawOn * lift0 - offset)) : targetOff;
     const target = row.valued ? targetOn : targetOff;
     const entry = streetIndex(state.customers.streets, segment);
-    const price = cable.get(row.cabinet) ?? INCUMBENT_PRICE;
+    const price = cable.get(row.cabinet) ?? ctx.cablePrice;
     const model = modelAt(price, row.valued);
     const e = exposureOf(segment);
     let happyNew = 0;
@@ -1949,6 +2000,7 @@ export function forecastCustomers(state: GameState, opts: ForecastOptions = {}):
       lift: targetOn - targetOff,
       raw: row.valued ? row.rawOn : row.rawOff,
       litDay: entry ? entry.litDay : day0,
+      tied: target * tiedAtLighting(state, entry ? entry.litDay : day0),
       contestedUntil: contested.get(row.cabinet) ?? -1,
       happyOld: row.sub > 0 ? row.happy / row.sub : 0,
       happyNew,
@@ -1980,7 +2032,7 @@ export function forecastCustomers(state: GameState, opts: ForecastOptions = {}):
     rateUnitsNum += (row.sub + row.open) * rate;
     rateUnits += row.sub + row.open;
   }
-  signupPrice = priceWeight > 0 ? signupPrice / priceWeight : modelAt(INCUMBENT_PRICE, false).price;
+  signupPrice = priceWeight > 0 ? signupPrice / priceWeight : modelAt(ctx.cablePrice, false).price;
 
   // The day loop runs on flat arrays (it is the quotes' hot path).
   const n = streets.length;
@@ -2025,6 +2077,7 @@ export function forecastCustomers(state: GameState, opts: ForecastOptions = {}):
   const cab = new Int32Array(n);
   // 1 where the area's campaign covers the street (lit when it was bought: campaignStrengthOn).
   const inCampaign = new Uint8Array(n);
+  const tied = new Float64Array(n);
   streets.forEach((street, i) => {
     gap[i] = street.gap;
     inTarget[i] = street.inTarget;
@@ -2043,6 +2096,7 @@ export function forecastCustomers(state: GameState, opts: ForecastOptions = {}):
     churnPromo[i] = street.churnPromo / DAYS_PER_MONTH;
     ports[i] = street.portsPerUnit;
     installPerUnit[i] = street.installPerUnit;
+    tied[i] = street.tied;
     cab[i] = cabinetAt.get(street.cabinet) ?? -1;
     const record = strengthOf.get(street.cabinet);
     inCampaign[i] = record && street.litDay <= record.startDay ? 1 : 0;
@@ -2064,6 +2118,7 @@ export function forecastCustomers(state: GameState, opts: ForecastOptions = {}):
   let happyShare = units > 0 ? streets.reduce((t, s) => t + s.happyOld * (s.inTarget + s.surplus), 0) / units : 0;
   let signups = 0;
   let referred = 0;
+  let paidOff = 0;
   let cancellations = 0;
   let unitDays = 0;
   let promoUnitDays = 0;
@@ -2157,12 +2212,15 @@ export function forecastCustomers(state: GameState, opts: ForecastOptions = {}):
       let rate = meanA * SWITCH_BASE_PER_DAY * (deal[i] as number) * wom * (1 + CAMPAIGN_SWITCH_BOOST * strength) * (mid < (boostUntil[i] as number) ? boost : 1) * marketingSwitchFactor(pull, meanA);
       if (rate > 1) rate = 1;
       const open = gap[i] as number;
-      let x = open > 0 ? open * (1 - powInt(1 - rate, span)) : 0;
+      // Homes in a cable bundle wait it out, or switch now when you pay it off.
+      const inBundle = (tied[i] as number) > 0 ? Math.min(Math.max(0, open), (tied[i] as number) * stillTied(litOn[i] as number, mid)) : 0;
+      const free = payoffs ? open : open - inBundle;
+      let x = free > 0 ? free * (1 - powInt(1 - rate, span)) : 0;
       const ppu = ports[i] as number;
       if (x > 0 && ppu > 0 && at >= 0) {
-        const free = freePorts[at] as number;
-        if (x * ppu > free) x = free / ppu;
-        freePorts[at] = free - x * ppu;
+        const portsLeft = freePorts[at] as number;
+        if (x * ppu > portsLeft) x = portsLeft / ppu;
+        freePorts[at] = portsLeft - x * ppu;
         const inUse = (portCap[at] as number) - (freePorts[at] as number);
         if (inUse > (peakUsed[at] as number)) peakUsed[at] = inUse;
       }
@@ -2179,6 +2237,7 @@ export function forecastCustomers(state: GameState, opts: ForecastOptions = {}):
       }
       installs += x * (installPerUnit[i] as number);
       if (referrals) referred += x * ((wom - 1) / wom);
+      if (payoffs && inBundle > 0) paidOff += (x * inBundle) / open;
       if (promo) promoUnitDays += x * Math.min(promoDays, days - t - span / 2);
       const keepOld = powInt(1 - (churnOld[i] as number), span);
       const cNew = lockedShare > 0 ? lockedShare * (churnPromo[i] as number) + (1 - lockedShare) * (churnNew[i] as number) : (churnNew[i] as number);
@@ -2225,6 +2284,7 @@ export function forecastCustomers(state: GameState, opts: ForecastOptions = {}):
     units,
     signups,
     referrals: referred,
+    paidOff,
     cancellations,
     unitDays: Math.max(0, unitDays),
     promoUnitDays,
@@ -2502,3 +2562,16 @@ export function quoteReferrals(state: GameState, on: boolean): ReferralQuote {
   return quote;
 }
 
+/**
+ * What paying off cable bundles would do over CUSTOMER_QUOTE_MONTHS, against
+ * waiting for them to run out (see PayoffQuote). Pure. netValue = the extra
+ * subscriber-months x the margin less the payoffs and the splitters needed.
+ */
+export function quotePayoffs(state: GameState): PayoffQuote {
+  const paid = forecastCustomers(state, { payoffs: true });
+  const waited = forecastCustomers(state, { payoffs: false });
+  const cost = paid.paidOff * BUNDLE_PAYOFF_COST;
+  const margin = marginOf(paid.price, perCustomerCost(state));
+  const value = ((paid.unitDays - waited.unitDays) / DAYS_PER_MONTH) * margin - cost - extraSplittersCost(state, paid, waited);
+  return { homes: paid.paidOff, costPerMonth: cost / CUSTOMER_QUOTE_MONTHS, netValue: Math.round(value) };
+}

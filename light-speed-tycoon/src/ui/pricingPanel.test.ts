@@ -27,6 +27,7 @@ import {
 import { formatDate } from '../sim/calendar';
 import { applyCommand, newGame } from '../sim/game';
 import { quoteRetention, reviewIncumbent } from '../sim/incumbent';
+import { cablePlan, cablePrice, marketAt, rivalDay } from '../sim/rivals';
 import {
   defaultPricing,
   lockEndDay,
@@ -45,8 +46,8 @@ import {
 } from '../sim/sales';
 import { cornerName } from '../sim/streets';
 import { addLivePlant, makeGridCity, makeTestState } from '../sim/testing/fixtures';
-import type { Account, CabinetId, GameState, TierId, TierSetting } from '../sim/types';
-import { formatMoney, formatPercent } from './format';
+import type { Account, CabinetId, GameState, RivalMarket, TierId, TierSetting } from '../sim/types';
+import { formatMoney, formatNumber, formatPercent } from './format';
 import {
   draftFrom,
   draftPromo,
@@ -196,6 +197,24 @@ describe('pricing preview', () => {
     // Nothing on sale, or a price still being typed, is no threat.
     expect(at()).toBe('delighted');
     expect(at(0)).toBe('delighted');
+  });
+
+  it('goes by what the cable company sells that year', () => {
+    const state = newGame(3);
+    state.day = rivalDay(state, 64);
+    const cable = cablePrice(state);
+    expect(cable).toBeGreaterThan(INCUMBENT_PRICE);
+    expect(incumbentOffer(cablePlan(state))).toBe(`The cable company: ${formatNumber(cablePlan(state).downMbps)} Mbps down and ${cablePlan(state).upMbps} up for ${formatMoney(cable)}/mo`);
+    // A price at today's default is cheap next to a dearer cable company.
+    const draft = draftFrom(pricing);
+    for (const t of draft.tiers) if (t.price < cable) t.price = cable;
+    expect(rivalMood(draft, cable)).toBe('delighted');
+    // The take rate reads the whole market: wireless in town, at the same cable offer, leaves you fewer homes.
+    const market = marketAt(state);
+    expect(market.others.length).toBeGreaterThan(0);
+    const preview = (against?: RivalMarket) => pricingPreview(pricing, draftFrom(pricing), against).takeRate?.home ?? 0;
+    expect(preview(market)).toBeLessThan(preview({ ...market, others: [] }));
+    expect(preview(marketAt(newGame(3)))).toBe(preview());
   });
 
   it('shows the marketing budget read-only (the Marketing panel sets it)', () => {
