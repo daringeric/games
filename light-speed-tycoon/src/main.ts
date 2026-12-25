@@ -63,6 +63,7 @@ import { formatMoney } from './ui/format';
 import { BuyoutSheet } from './ui/buyoutSheet';
 import { GrowSheet } from './ui/growSheet';
 import { GameOverDialog } from './ui/gameOverDialog';
+import { ShareSheet } from './ui/shareSale';
 import { Hud } from './ui/hud';
 import { Guide, guideSeen, showsFirstGuide } from './ui/guide';
 import { IdeasPanel } from './ui/ideasPanel';
@@ -218,6 +219,18 @@ async function boot(): Promise<void> {
   const milestones = new MilestonesPanel(() => session.state, () => buyout.open(), () => grow.open({ way: 'investor' }));
   const rateCard = new RateCard();
   const gameOver = new GameOverDialog();
+  // The shared picture shows the town in view through a camera of its own; the next frame draws the map again.
+  const share = new ShareSheet((w, h, insets) => {
+    const { city } = session.state;
+    const lens = new Camera();
+    lens.setViewport(w, h);
+    lens.setBounds(scene.bounds(city));
+    lens.fit(insets, scene.townBounds(city));
+    scene.applyCamera(lens);
+    const picture = view.photo(lens, scene.takeShadowsDirty());
+    scene.invalidate();
+    return picture;
+  });
   const startScreen = new StartScreen();
   const hud = new Hud(session, {
     pricing: () => pricing.open(),
@@ -552,6 +565,7 @@ async function boot(): Promise<void> {
         : undefined,
       startNewTown,
       exportGame: () => exportSave(session.state),
+      shareSale: () => share.open(session.state),
     });
   };
 

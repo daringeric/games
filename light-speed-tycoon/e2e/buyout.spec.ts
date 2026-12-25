@@ -81,6 +81,57 @@ test('selling asks once more, then ends the game as a win that survives a reload
   await expect(page.getByRole('dialog', { name: 'You sold the company!' })).toBeVisible();
 });
 
+test('a sale can be shared: the words, a picture of the town, and links to post it', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  // The device's own share menu, which headless Chromium lacks: note what it is handed.
+  await page.addInitScript(() => {
+    const w = window as unknown as { shared: unknown[] };
+    w.shared = [];
+    navigator.canShare = () => true;
+    navigator.share = async (data?: ShareData) => {
+      w.shared.push({ text: data?.text, files: (data?.files ?? []).map((f) => [f.name, f.type, f.size > 50_000]) });
+    };
+  });
+  await page.reload();
+  await page.waitForFunction(() => window.__lst !== undefined);
+  await offer(page);
+  await page.getByRole('button', { name: /^Offer: \$900,000/ }).click();
+  await page.getByRole('button', { name: 'Sell the company' }).click();
+  await page.getByRole('button', { name: 'Sell and finish' }).click();
+  await page.getByRole('button', { name: 'Share your sale' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Share your sale' });
+  const words = /^I just sold my company in Light Speed Tycoon for \$900,000! .*Can you beat it\? games-five-mu\.vercel\.app$/;
+  await expect(sheet.getByTestId('share-words')).toHaveText(words);
+
+  // The picture is there, square, and not one flat color.
+  const picture = sheet.getByRole('img', { name: /sold for \$900,000/ });
+  await expect.poll(() => picture.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight])).toEqual([1080, 1080]);
+  const colors = await picture.evaluate((img: HTMLImageElement) => {
+    const c = Object.assign(document.createElement('canvas'), { width: 60, height: 60 }).getContext('2d')!;
+    c.drawImage(img, 0, 100, 1080, 250, 0, 0, 60, 60);
+    const { data } = c.getImageData(0, 0, 60, 60);
+    return new Set(Array.from({ length: 3600 }, (_, i) => `${data[i * 4]! >> 4},${data[i * 4 + 1]! >> 4},${data[i * 4 + 2]! >> 4}`)).size;
+  });
+  expect(colors).toBeGreaterThan(8);
+
+  await sheet.getByRole('button', { name: 'Share', exact: true }).click();
+  const shared = await page.evaluate(() => (window as unknown as { shared: { text: string; files: unknown[] }[] }).shared);
+  expect(shared).toEqual([{ text: expect.stringMatching(/for \$900,000!.* https:\/\/games-five-mu\.vercel\.app\/$/), files: [['light-speed-tycoon-sold.jpg', 'image/jpeg', true]] }]);
+  await sheet.getByRole('button', { name: 'Copy words' }).click();
+  await expect(sheet.getByRole('status')).toHaveText('Words copied.');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(shared[0]!.text);
+  const download = page.waitForEvent('download');
+  await sheet.getByRole('button', { name: 'Save picture' }).click();
+  expect((await download).suggestedFilename()).toBe('light-speed-tycoon-sold.jpg');
+  for (const site of await sheet.locator('.share-site').all()) await expect(site).toHaveAttribute('target', '_blank');
+
+  // Closing it goes back to the ending, and the map is its own size again.
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: 'You sold the company!' })).toBeVisible();
+  expect(await page.locator('#app canvas').first().evaluate((c: HTMLCanvasElement) => c.width / c.height - c.clientWidth / c.clientHeight)).toBeCloseTo(0, 1);
+});
+
 test('an investor can put in more instead: a bigger part of the company, and money to open a town', async ({ page }) => {
   // A whole town in miniature: the streets around the CO, lit, no others built yet, and a business that pays for itself.
   const lit = await page.evaluate(() => {

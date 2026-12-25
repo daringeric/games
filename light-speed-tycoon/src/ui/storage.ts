@@ -74,11 +74,15 @@ export function exportFileName(state: GameState): string {
 
 /** Offer the game as a JSON download. */
 export function exportSave(state: GameState): void {
-  const blob = new Blob([serialize(state)], { type: 'application/json' });
+  downloadBlob(new Blob([serialize(state)], { type: 'application/json' }), exportFileName(state));
+}
+
+/** Offer `blob` as a download called `name`. */
+export function downloadBlob(blob: Blob, name: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = exportFileName(state);
+  a.download = name;
   document.body.append(a);
   a.click();
   a.remove();

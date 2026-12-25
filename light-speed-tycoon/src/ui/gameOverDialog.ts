@@ -17,16 +17,19 @@ import { saleSum, saleSumEl } from './buyoutSheet';
 import { faceEl } from './cast';
 import { explain, openSheet } from './confirm';
 import type { Sheet } from './confirm';
-import { el } from './dom';
+import { el, icon } from './dom';
 import { formatMoney, formatNumber, formatPercent, plural } from './format';
 import { factEl } from './glance';
 import type { Fact } from './glance';
+import { ICONS } from './icons';
 
 export interface GameOverActions {
   /** Present only when a manual save exists. */
   loadLastSave?: () => void;
   startNewTown(): void;
   exportGame(): void;
+  /** Tell friends about the sale (shareSale.ts). */
+  shareSale(): void;
 }
 
 /** The dialog's subtitle: how the company ended (round 4b: by its name, GameState.company.name). */
@@ -46,17 +49,22 @@ export function gameOverFacts(over: GameOver, cash?: number, invested = 0): Fact
   return facts;
 }
 
+/** How long the company lasted: "8 years", or "Under a year". */
+export function yearsInBusiness(state: GameState): string {
+  const [start, end] = [dateOf(0), dateOf(state.gameOver?.day ?? state.day)];
+  const years = Math.floor(end.year - start.year + (end.month - start.month) / 12);
+  return years > 0 ? plural(years, 'year') : 'Under a year';
+}
+
 /** The company you built, on the day you sold it. */
 export function soldFacts(state: GameState): Fact[] {
-  const day = state.gameOver?.day ?? state.day;
   const lit = sumTowns(state, (s) => townHomes(s).lit);
   const share = lit / Math.max(1, sumTowns(state, (s) => townHomes(s).total));
   const customers = sumTowns(state, subscriberUnits);
   const last = state.finance.reports.at(-1);
   const rated = last?.customers ? last.customers.happy + last.customers.okay + last.customers.unhappy : 0;
-  const years = Math.floor((dateOf(day).year - dateOf(0).year) + (dateOf(day).month - dateOf(0).month) / 12);
   return [
-    { pic: 'calendar', value: years > 0 ? plural(years, 'year') : 'Under a year', cap: 'in business', label: 'in business' },
+    { pic: 'calendar', value: yearsInBusiness(state), cap: 'in business', label: 'in business' },
     { pic: 'house', value: formatNumber(lit), cap: 'homes lit', label: `homes lit, ${formatPercent(share)} of ${state.towns.length > 0 ? 'your towns' : 'the town'}` },
     { pic: 'people', value: formatNumber(customers), cap: 'customers', label: 'customers' },
     { pic: 'coin', value: formatMoney(last?.totals.revenue ?? 0), cap: 'a month', label: 'of revenue in the last month' },
@@ -97,6 +105,7 @@ export class GameOverDialog {
       sheet.body.append(
         el('div', { class: 'sold-team' }, [...TEAM, ...(sale.investor > 0 ? (['investor'] as const) : [])].map((who) => faceEl(who, 'delighted', 'face-big'))),
         saleSumEl(saleSum(state, sale)),
+        el('button', { class: 'btn sold-share', attrs: { type: 'button' }, on: { click: () => actions.shareSale() } }, [icon(ICONS.share), 'Share your sale']),
         el('div', { class: 'sold-facts' }, soldFacts(state).map(factEl)),
       );
     } else this.explainEnd(sheet, over, state);
