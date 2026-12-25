@@ -66,8 +66,8 @@ describe('operatingCashFlow', () => {
     expect([...CAPEX_CATEGORIES].sort()).toEqual(['construction', 'equipment', 'install', 'refund']);
   });
 
-  it('leaves out financing too: interest, principal and money borrowed (round 3)', () => {
-    expect([...FINANCING_CATEGORIES].sort()).toEqual(['interest', 'loanProceeds', 'principal']);
+  it('leaves out financing too: interest, principal and money borrowed (round 3) or put in by an investor', () => {
+    expect([...FINANCING_CATEGORIES].sort()).toEqual(['interest', 'investment', 'loanProceeds', 'principal']);
     const plain = report();
     const totals = { ...plain.totals, interest: -1_200, principal: -3_000, loanProceeds: 50_000 };
     const net = Object.values(totals).reduce((a, b) => a + (b ?? 0), 0);

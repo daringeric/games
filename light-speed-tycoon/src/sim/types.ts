@@ -414,6 +414,7 @@ export type LedgerCategory =
   | 'interest' // financing: credit-line and term-loan interest, accrued interest on a prepayment, late fees (negative)
   | 'principal' // financing: credit-line repayments, scheduled term-loan principal, prepayments (negative)
   | 'loanProceeds' // financing: credit-line draws and term-loan proceeds (positive)
+  | 'investment' // financing: money an investor puts in for a part of the company (positive)
   | 'other';
 
 export interface LedgerEntry {
@@ -1151,8 +1152,26 @@ export interface GameOver {
   reason: GameOverReason;
   /** Player-facing explanation. */
   message: string;
-  /** Only on a sale: the price, what paid off the loans, the cash kept, and price + cash - debt. */
-  sale?: { price: number; debt: number; cash: number; takeHome: number };
+  /** Only on a sale: the price, what paid off the loans, the cash kept, what the investor got, and price + cash - debt - investor. */
+  sale?: { price: number; debt: number; cash: number; investor: number; takeHome: number };
+}
+
+/** Money an investor put into the company for a part of it. */
+export interface InvestmentRound {
+  day: number;
+  /** Whole dollars. */
+  amount: number;
+  /** What the company was held to be worth before it, whole dollars; 0 for the money it started with. */
+  valuation: number;
+  /** What the investor owns of the company from then on, earlier rounds included, in hundredths of a percent. */
+  ownsBps: number;
+  /** The yearly return promised on this amount, hundredths of a percent. */
+  returnBps: number;
+}
+
+/** Who else owns the company (investor.ts). Nobody without rounds. */
+export interface InvestorState {
+  rounds: InvestmentRound[];
 }
 
 /** An offer to buy the company. */
@@ -1537,6 +1556,8 @@ export interface GameState {
   internet: InternetState;
   /** The offer to buy the company, if there is one (buyout.newBuyout() for a new game). */
   buyout: BuyoutState;
+  /** The investor's part of the company (investor.newInvestor(difficulty) for a new game). */
+  investor: InvestorState;
   /** Round 4: storms and the month's outage totals (weather.newWeather() for a new game). */
   weather: Weather;
   /** The town in view: city, network, sales, customers, marketing and weather are its own (0: where the company started). */
@@ -1586,6 +1607,8 @@ export type Command =
   | { type: 'cancelCircuit'; circuit: number }
   /** Sell the company for the open offer: the game ends, won. */
   | { type: 'acceptBuyout' }
+  /** Take `amount` from an investor for a part of the company, at today's terms (raising.raiseTerms). */
+  | { type: 'raiseMoney'; amount: number }
   /** Turn the open offer down and play on. Free. */
   | { type: 'declineBuyout' }
   /** Open a central office in a neighboring town (towns.quoteTown), and go there. */
@@ -2380,7 +2403,7 @@ export type AdviceId =
 export type AdviceSeverity = 'urgent' | 'important' | 'tip';
 
 /** A panel the UI can open for an advice ('customers': the Customers dashboard; 'marketing': the channel mix). */
-export type AdvicePanel = 'pricing' | 'bank' | 'olt' | 'customers' | 'marketing' | 'buyout' | 'towns' | 'construction';
+export type AdvicePanel = 'pricing' | 'bank' | 'olt' | 'customers' | 'marketing' | 'buyout' | 'raise' | 'towns' | 'construction';
 
 /** What "Show me" does: move the camera to a place (and highlight it), or open a panel. */
 export type AdviceAction =
@@ -2540,7 +2563,8 @@ export type MoneyGroupKey = 'running' | 'building' | 'loans';
 
 /**
  * Round 4c/4d: one line of the money partition. Money in: bills (revenue),
- * borrowed (loanProceeds: loan proceeds and credit-line draws), otherIn
+ * borrowed (loanProceeds: loan proceeds and credit-line draws), invested
+ * (investment: an investor's money), otherIn
  * (any group or category that netted positive). Running the business:
  * overheadBase / overheadCustomers / overheadPlant (OpsStats.overhead's
  * lines, when every report of the period has them) or overhead (the whole
@@ -2552,6 +2576,7 @@ export type MoneyGroupKey = 'running' | 'building' | 'loans';
 export type MoneyLineKey =
   | 'bills'
   | 'borrowed'
+  | 'invested'
   | 'otherIn'
   | 'overheadBase'
   | 'overheadCustomers'
@@ -2592,9 +2617,9 @@ export interface BriefingMoneyGroup {
  * the change in cash over the period (the sum of the reports' nets).
  */
 export interface BriefingMoney {
-  /** Money in, whole dollars >= 0: bills + borrowed + otherIn. */
+  /** Money in, whole dollars >= 0: bills + borrowed + invested + otherIn. */
   in: number;
-  /** bills, then borrowed and otherIn when non-zero. */
+  /** bills, then borrowed, invested and otherIn when non-zero. */
   inLines: MoneyLine[];
   /** Money out, whole dollars >= 0: the groups' totals. */
   out: number;

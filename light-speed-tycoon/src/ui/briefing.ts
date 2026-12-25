@@ -366,6 +366,7 @@ export function summaryHeadline(b: Pick<Briefing, 'story' | 'headline' | 'forwar
 export const MONEY_LINE_LABEL: Readonly<Record<MoneyLineKey, string>> = {
   bills: 'Customer bills',
   borrowed: 'Borrowed',
+  invested: 'From an investor',
   otherIn: 'Other',
   overheadBase: 'Base costs (any size)',
   overheadCustomers: 'Per customer (support and billing)',
@@ -391,6 +392,7 @@ export const MONEY_LINE_LABEL: Readonly<Record<MoneyLineKey, string>> = {
 export const MONEY_LINE_SHORT: Readonly<Record<MoneyLineKey, string>> = {
   bills: 'customer bills',
   borrowed: 'borrowing',
+  invested: 'an investor',
   otherIn: 'other',
   overheadBase: 'base costs',
   overheadCustomers: 'customer support',
@@ -420,6 +422,7 @@ export const MONEY_LINE_SHORT: Readonly<Record<MoneyLineKey, string>> = {
 const MONEY_LINE_ORDER: readonly MoneyLineKey[] = [
   'bills',
   'borrowed',
+  'invested',
   'otherIn',
   'overheadBase',
   'overheadCustomers',
@@ -548,7 +551,7 @@ export function moneyGroups(b: MoneyFigures): MoneyGroupView[] {
 /**
  * The two bars on one scale (the larger of money in and money out is the
  * full width), so their lengths compare honestly. Money in is split by
- * source (customer bills, borrowed, other: only those that are not zero);
+ * source (customer bills, borrowed, an investor, other: only those that are not zero);
  * money out by group.
  */
 export function moneyBars(b: MoneyFigures): { scale: number; in: MoneyBar; out: MoneyBar; inLegend: boolean } {
@@ -637,7 +640,7 @@ export function cashHeadline(cash: Pick<BriefingCash, 'change' | 'end'>): Pick<C
  * period built fiber, what running the business alone made
  * (BriefingCash.withoutBuilding), or plainly that the bills don't cover the
  * running costs yet; when it rose, how much a month (and how much of it was
- * borrowed).
+ * borrowed or an investor's).
  */
 export function cashCard(b: Pick<Briefing, 'cash' | 'money' | 'story' | 'span'>): CashCardView {
   const { cash } = b;
@@ -645,7 +648,7 @@ export function cashCard(b: Pick<Briefing, 'cash' | 'money' | 'story' | 'span'>)
   const change = cash.change;
   const { headline, left, direction } = cashHeadline(cash);
   const lines: Words[] = [];
-  const borrowed = b.money.inLines.find((l) => l.key === 'borrowed')?.amount ?? 0;
+  const outside = outsideMoney(b);
   if (change < 0 && cash.paceMonths !== null) {
     lines.push(
       cash.paceMonths <= 0
@@ -654,14 +657,16 @@ export function cashCard(b: Pick<Briefing, 'cash' | 'money' | 'story' | 'span'>)
     );
   }
   if (change > 0) {
-    if (borrowed > 0) {
-      const own = change - borrowed;
+    if (outside.total > 0) {
+      const own = change - outside.total;
+      const amount = formatMoney(outside.total);
+      const from = outside.invested === 0 ? 'you borrowed' : outside.borrowed === 0 ? 'your investor put in' : 'you borrowed or your investor put in';
       lines.push(
         own > 0
-          ? [{ text: 'That includes ' }, { text: formatMoney(borrowed), strong: true }, { text: ` you borrowed; without it you'd still have added ${formatMoney(own)}.` }]
+          ? [{ text: 'That includes ' }, { text: amount, strong: true }, { text: ` ${from}; without it you'd still have added ${formatMoney(own)}.` }]
           : [
-              { text: 'You borrowed ' },
-              { text: formatMoney(borrowed), strong: true },
+              { text: outside.invested === 0 ? 'You borrowed ' : outside.borrowed === 0 ? 'Your investor put in ' : 'Your loans and your investor brought ' },
+              { text: amount, strong: true },
               { text: own < 0 ? `; without it your cash would have gone down ${formatMoney(-own)}.` : '; without it your cash would have stayed the same.' },
             ],
       );
@@ -948,13 +953,21 @@ export interface FuelGauge {
   tone: GlanceTone;
 }
 
+/** Money that came in from outside the business: borrowed, or put in by an investor. */
+function outsideMoney(b: Pick<Briefing, 'money'>): { borrowed: number; invested: number; total: number } {
+  const of = (key: MoneyLineKey) => b.money.inLines.find((l) => l.key === key)?.amount ?? 0;
+  const borrowed = of('borrowed');
+  const invested = of('invested');
+  return { borrowed, invested, total: borrowed + invested };
+}
+
 /** The period in one look: the accountant's mood, the cash that moved, what is left and what to know about it. */
 export interface MonthLook {
   mood: Mood;
   direction: 'up' | 'down' | 'flat';
   /** "+$1,200" / "-$4,479" / "$0" */
   change: string;
-  /** Good, or bad; careful when the cash went into building, or only rose because it was borrowed. */
+  /** Good, or bad; careful when the cash went into building, or only rose because it was borrowed or an investor's. */
   tone: GlanceTone;
   left: Fact;
   /** Why, in a word or two each: building, bills that do not cover the costs, the bank. */
@@ -969,7 +982,7 @@ export function monthLook(b: Pick<Briefing, 'cash' | 'money' | 'story' | 'span'>
   const trouble = troubles(b);
   const health = briefingHealth(b);
   const { direction } = cashHeadline(cash);
-  const borrowed = b.money.inLines.find((l) => l.key === 'borrowed')?.amount ?? 0;
+  const outside = outsideMoney(b).total;
   const months = cash.runwayMonths;
   const flags: Flag[] = [];
   const headline = summaryHeadline(b);
@@ -985,7 +998,7 @@ export function monthLook(b: Pick<Briefing, 'cash' | 'money' | 'story' | 'span'>
     mood: alarming ? 'alarmed' : trouble.length > 0 || b.story === 'billsShort' || b.story === 'bank' ? 'worried' : b.story === 'building' ? 'explaining' : cash.change > 0 ? 'delighted' : 'friendly',
     direction,
     change: cash.change === 0 ? formatMoney(0) : formatSignedMoney(cash.change),
-    tone: direction === 'flat' ? 'plain' : direction === 'up' ? (cash.change > borrowed ? 'good' : 'plain') : b.story === 'building' ? 'warn' : 'bad',
+    tone: direction === 'flat' ? 'plain' : direction === 'up' ? (cash.change > outside ? 'good' : 'plain') : b.story === 'building' ? 'warn' : 'bad',
     left: { pic: 'cash', value: formatMoney(cash.end), cap: cash.end < 0 ? 'overdrawn' : 'cash left', label: cash.end < 0 ? 'overdrawn' : 'in the bank', ...(cash.end < 0 ? { tone: 'bad' as const } : {}) },
     flags,
     fuel:
@@ -1023,6 +1036,7 @@ export function peopleLook(b: Pick<Briefing, 'headline' | 'changes' | 'report' |
 export const MONEY_PIC: Readonly<Partial<Record<MoneyLineKey | MoneyGroupKey, PictureId>>> = {
   bills: 'people',
   borrowed: 'bank',
+  invested: 'cash',
   otherIn: 'refund',
   running: 'wrench',
   building: 'digger',
@@ -1805,7 +1819,7 @@ export class BriefingSheet {
     const id = this.id('in');
     const bar = view.bars.in;
     return el('section', { class: 'briefing-money briefing-money-in', attrs: { 'aria-labelledby': id } }, [
-      this.moneyHead(id, 'Money in', bar.value, 'in', bar.segments.some((seg) => seg.key === 'borrowed')),
+      this.moneyHead(id, 'Money in', bar.value, 'in', bar.segments.some((seg) => seg.key === 'borrowed' || seg.key === 'invested')),
       bar.empty ? el('p', { class: 'briefing-empty visually-hidden', text: bar.empty }) : this.bar(bar, 'in'),
       // One source is the total itself; more are told apart by picture and amount.
       view.bars.inLegend

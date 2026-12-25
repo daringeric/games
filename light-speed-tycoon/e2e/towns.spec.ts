@@ -53,11 +53,16 @@ test('opens a second town, runs both, and goes back and forth', async ({ page })
   await page.getByTestId('hud-towns').click();
   const towns = page.getByTestId('towns');
   await towns.getByTestId('town-go-1').click();
-  await page.getByRole('button', { name: 'Not yet' }).click();
-  expect(await names(page)).toBe(home);
-  await towns.getByTestId('town-go-1').click();
-  await page.getByRole('button', { name: 'Open it' }).click();
+  const grow = page.getByRole('dialog', { name: 'Open another town' });
   await expect(towns).toHaveCount(0);
+  await grow.getByRole('button', { name: 'Not yet' }).click();
+  expect(await names(page)).toBe(home);
+  await page.getByTestId('hud-towns').click();
+  await towns.getByTestId('town-go-1').click();
+  // From the company's own cash, which can pay.
+  await expect(grow.getByRole('radio', { name: /^Your own cash/ })).toBeChecked();
+  await grow.getByTestId('grow-go').click();
+  await expect(grow).toHaveCount(0);
   const second = await names(page);
   expect(second).not.toBe(home);
   await expect(page.getByTestId('hud-town')).toHaveText(second);
@@ -86,6 +91,31 @@ test('opens a second town, runs both, and goes back and forth', async ({ page })
   // The clock never stopped, and both towns are on the same day.
   const day = await page.evaluate(() => window.__lst!.getState().day);
   await expect.poll(() => page.evaluate(() => window.__lst!.getState().day)).toBeGreaterThan(day);
+});
+
+test('a bank loan pays for a town the cash cannot, and another town can be picked on the way', async ({ page }) => {
+  await earn(page, 70_000);
+  await page.getByTestId('hud-towns').click();
+  await expect(page.getByTestId('towns')).toContainText('With a bank loan');
+  await page.getByTestId('town-go-1').click();
+  const grow = page.getByRole('dialog', { name: 'Open another town' });
+  await expect(grow.getByRole('radio', { name: /^Your own cash.*\$30,000 short/ })).toBeDisabled();
+  await expect(grow.getByRole('radio', { name: /^Preston, your investor/ })).toBeDisabled();
+  await expect(grow.getByRole('radio', { name: /^A bank loan/ })).toBeChecked();
+  const big = grow.locator('.grow-towns .grow-pick').nth(2);
+  const name = (await big.locator('b').textContent())!;
+  await big.click();
+  // Never less than what is missing.
+  await grow.getByTestId('grow-slider').focus();
+  await page.keyboard.press('Home');
+  await expect(grow.getByTestId('grow-amount')).toHaveText('$30,000');
+  await expect(grow.getByTestId('grow-deal')).toContainText('nothing left to build with');
+  await grow.getByRole('button', { name: 'Take more' }).click();
+  await grow.getByRole('button', { name: 'Borrow $40,000 and open' }).click();
+  await expect(grow).toHaveCount(0);
+  await expect(page.getByTestId('hud-town')).toHaveText(name);
+  await expect(page.getByTestId('hud-cash')).toHaveText('$10,000');
+  expect(await page.evaluate(() => window.__lst!.getState().debt.loans.map((l) => [l.balance, l.termMonths]))).toEqual([[40_000, 84]]);
 });
 
 test('both towns are there after a reload', async ({ page }) => {

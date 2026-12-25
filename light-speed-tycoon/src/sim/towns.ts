@@ -16,7 +16,7 @@ import { buyoutChecks, townHomes } from './buyout';
 import type { TownHomes } from './buyout';
 import { generateCity } from './citygen';
 import { newCustomers } from './customers';
-import { canAfford, formatMoney, postEntry } from './finance';
+import { formatMoney, postEntry } from './finance';
 import { newMarketing } from './marketing';
 import { HOME_TOWN, mapTowns, showTown, townIds, townName } from './region';
 import { deriveSeed } from './rng';
@@ -81,14 +81,14 @@ export interface TownQuote {
   perMonth: number;
 }
 
-/** What opening town `id` takes. Blockers: not a neighbor, already open, not cash flow positive, cash short. Pure. */
-export function quoteTown(state: GameState, id: number): TownQuote {
+/** What opening town `id` takes. Blockers: not a neighbor, already open, not cash flow positive, cash short even with `money` on top (a loan or an investor's, paying.ts). Pure. */
+export function quoteTown(state: GameState, id: number, money = 0): TownQuote {
   const quote = { cost: TOWN_OPEN_COST, perMonth: TOWN_SITE_PER_MONTH };
   if (townIds(state).includes(id)) return { ok: false, reasons: [`You already have a central office in ${townName(state, id)}`], ...quote };
   if (!NEIGHBOR_TOWNS.some((t) => t.id === id)) return { ok: false, reasons: [`Unknown town: ${String(id)}`], ...quote };
   const reasons: string[] = [];
   if (!buyoutChecks(state).some((c) => c.id === 'cashFlow' && c.ok)) reasons.push(`Be cash flow positive over ${BUYOUT_FLOW_MONTHS} months first`);
-  if (!canAfford(state, TOWN_OPEN_COST)) reasons.push(`Not enough cash: need ${formatMoney(TOWN_OPEN_COST)}, have ${formatMoney(state.finance.cash)}`);
+  if (state.finance.cash + money < TOWN_OPEN_COST) reasons.push(`Not enough cash: need ${formatMoney(TOWN_OPEN_COST)}, have ${formatMoney(state.finance.cash)}`);
   return { ok: reasons.length === 0, reasons, ...quote };
 }
 

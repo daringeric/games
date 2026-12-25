@@ -1,20 +1,24 @@
 // Selling the company (sim/buyout.ts): the goal card in Milestones, with its
 // three steps and what the company is worth today, and the offer itself: what
 // the buyer pays, what is left after the loans, what buyers are paying these
-// days, what would raise the next offer, and the two answers. The game waits while an offer is open.
+// days, what would raise the next offer, what an investor would put in to
+// grow instead, and the two answers. The game waits while an offer is open.
 
 import { BUYOUT_AGAIN_DAYS, BUYOUT_FLOW_MONTHS, BUYOUT_MARKET_RANGE, BUYOUT_MARKET_TENTHS } from '../sim/balance';
 import { BUYER_NAME, buyoutChecks, companyValue, marketTrend, townHomes } from '../sim/buyout';
 import { inTown, townName } from '../sim/region';
 import type { BuyoutCheckId, BuyoutExtraId } from '../sim/buyout';
 import { formatDate } from '../sim/calendar';
+import { splitSale } from '../sim/investor';
+import { raiseTerms } from '../sim/raising';
 import type { GameState } from '../sim/types';
-import { faceEl } from './cast';
+import { CAST, faceEl } from './cast';
 import { confirmDialog, openSheet } from './confirm';
 import type { Sheet } from './confirm';
 import { el } from './dom';
 import { formatMoney, formatNumber, formatPercent, formatSignedMoney } from './format';
 import { pic } from './glance';
+import { investorLine, ownersEl } from './investorSheet';
 import type { Toasts } from './overlays';
 import type { PictureId } from './pictures';
 import type { GameSession } from './session';
@@ -127,13 +131,14 @@ export interface SumLine {
   total?: boolean;
 }
 
-/** From the price to what the owner walks away with. */
-export function saleSum(sale: { price: number; cash: number; debt: number }): SumLine[] {
+/** From the price to what the player walks away with; `state` as on the day of the sale. */
+export function saleSum(state: Pick<GameState, 'investor' | 'day'>, sale: { price: number; cash: number; debt: number; investor: number; takeHome: number }): SumLine[] {
   return [
     { name: `${BUYER_NAME} pays`, value: formatMoney(sale.price) },
     { name: 'Your cash', value: formatSignedMoney(sale.cash) },
     ...(sale.debt > 0 ? [{ name: 'Loans paid off', value: formatSignedMoney(-sale.debt) }] : []),
-    { name: 'You walk away with', value: formatMoney(sale.price + sale.cash - sale.debt), total: true },
+    ...(sale.investor > 0 ? [{ name: investorLine(state, sale.price + sale.cash - sale.debt), value: formatSignedMoney(-sale.investor) }] : []),
+    { name: 'You walk away with', value: formatMoney(sale.takeHome), total: true },
   ];
 }
 
@@ -150,8 +155,8 @@ export function goalRowEl(row: GoalRow): HTMLElement {
   ]);
 }
 
-/** The goal of the game, for the top of Milestones; `seeOffer` opens the offer when there is one. */
-export function goalCard(state: GameState, seeOffer: () => void): HTMLElement {
+/** The goal of the game, for the top of Milestones; `seeOffer` opens the offer when there is one, `raise` an investor's terms. */
+export function goalCard(state: GameState, seeOffer: () => void, raise: () => void): HTMLElement {
   const { offer, nextDay } = state.buyout;
   const { price } = companyValue(state);
   const waiting = !offer && state.day < nextDay;
@@ -172,6 +177,7 @@ export function goalCard(state: GameState, seeOffer: () => void): HTMLElement {
     // Nothing to sell yet: nothing to say about what it would fetch.
     price > 0 ? marketEl(state) : null,
     offer ? el('button', { class: 'btn sheet-primary goal-offer', text: 'See the offer', attrs: { type: 'button' }, on: { click: seeOffer } }) : null,
+    ownersEl(state, raise),
   ]);
 }
 
@@ -181,6 +187,8 @@ export class BuyoutSheet {
   constructor(
     private readonly session: GameSession,
     private readonly toasts: Toasts,
+    /** An investor's terms (GrowSheet). */
+    private readonly raise: () => void,
   ) {}
 
   get isOpen(): boolean {
@@ -209,6 +217,8 @@ export class BuyoutSheet {
     });
     this.sheet = sheet;
     const value = companyValue(state);
+    const { investor, owner } = splitSale(state, offer.price + value.cash - value.debt);
+    const terms = raiseTerms(state);
     sheet.body.append(
       el('div', { class: 'buyout-scene' }, [
         faceEl('banker', 'delighted', 'face-big'),
@@ -218,7 +228,27 @@ export class BuyoutSheet {
           el('p', { class: 'buyout-why', text: `That is ${offer.years} times what the business earns in a year (${formatMoney(offer.earnings)}).` }),
         ]),
       ]),
-      saleSumEl(saleSum({ price: offer.price, cash: value.cash, debt: value.debt })),
+      saleSumEl(saleSum(state, { price: offer.price, cash: value.cash, debt: value.debt, investor, takeHome: owner })),
+      ...(terms.ok
+        ? [el('section', { class: 'buyout-raise' }, [
+            el('h3', { text: 'Or keep it and grow' }),
+            el('div', { class: 'raise-hint' }, [
+              faceEl('investor', 'explaining'),
+              el('p', { text: `${CAST.investor.name} would put in up to ${formatMoney(terms.max)} for a ${terms.ownsBps > 0 ? 'bigger ' : ''}part of the company, so you can open another town.` }),
+              el('button', {
+                class: 'btn sheet-secondary',
+                text: 'See the terms',
+                attrs: { type: 'button', 'data-testid': 'offer-raise' },
+                on: {
+                  click: () => {
+                    this.close();
+                    this.raise();
+                  },
+                },
+              }),
+            ]),
+          ])]
+        : []),
       el('section', { class: 'buyout-raise' }, [
         el('h3', { text: 'Or hold out for more' }),
         el('p', { text: 'The next offer could be higher or lower. It depends on what you earn, and on the market:' }),
@@ -229,7 +259,7 @@ export class BuyoutSheet {
       el('p', { class: 'buyout-until' }, [pic('calendar', 'pic-small'), `Good until ${formatDate(offer.untilDay)}. Say no and they may be back in ${Math.round(BUYOUT_AGAIN_DAYS / 30)} months.`]),
     );
     const no = el('button', { class: 'btn sheet-secondary buyout-no', text: 'No, keep building', attrs: { type: 'button' }, on: { click: () => this.decline() } });
-    const yes = el('button', { class: 'btn sheet-primary buyout-yes', text: 'Sell the company', attrs: { type: 'button' }, on: { click: () => void this.accept(offer.price) } });
+    const yes = el('button', { class: 'btn sheet-primary buyout-yes', text: 'Sell the company', attrs: { type: 'button' }, on: { click: () => void this.accept(offer.price, owner) } });
     sheet.actions.append(no, yes);
     // Start on the harmless close button: a Space meant for the clock must not answer.
     sheet.dialog.querySelector<HTMLButtonElement>('.sheet-close')?.focus();
@@ -241,12 +271,12 @@ export class BuyoutSheet {
     if (result.ok) this.toasts.show(`You turned ${BUYER_NAME} down. They may be back after ${formatDate(this.session.state.buyout.nextDay)}.`, 'ok', undefined, { who: 'banker', mood: 'thinking', pic: 'cash', text: 'Offer turned down' });
   }
 
-  private async accept(price: number): Promise<void> {
+  private async accept(price: number, owner: number): Promise<void> {
     const { company } = this.session.state;
     const yes = await confirmDialog({
       title: `Sell ${company.name}?`,
       detail: `${BUYER_NAME} takes over the company, and your game ends here as a win.`,
-      facts: [{ pic: 'cash', value: formatMoney(price), cap: 'sale price', label: 'sale price' }],
+      facts: [{ pic: 'cash', value: formatMoney(price), cap: 'sale price', label: 'sale price' }, { pic: 'coin', value: formatMoney(owner), cap: 'for you', label: 'for you' }],
       who: 'banker',
       mood: 'delighted',
       confirmLabel: 'Sell and finish',

@@ -47,8 +47,12 @@ describe('the three steps', () => {
 
 describe('the offer', () => {
   it('adds up from the price to what you keep', () => {
-    expect(saleSum({ price: 4_000_000, cash: 90_000, debt: 1_000_000 }).map((l) => l.value)).toEqual(['$4,000,000', '+$90,000', '-$1,000,000', '$3,090,000']);
-    expect(saleSum({ price: 100, cash: 5, debt: 0 }).map((l) => l.name)).not.toContain('Loans paid off');
+    const state = newGame(1);
+    const lines = saleSum(state, { price: 4_000_000, cash: 90_000, debt: 1_000_000, investor: 1_545_000, takeHome: 1_545_000 });
+    expect(lines.map((l) => l.value)).toEqual(['$4,000,000', '+$90,000', '-$1,000,000', '-$1,545,000', '$1,545,000']);
+    expect(lines[3]!.name).toBe('Investor’s 50%');
+    const alone = saleSum(newGame(1, { difficulty: 'bootstrapped' }), { price: 100, cash: 5, debt: 0, investor: 0, takeHome: 105 });
+    expect(alone.map((l) => l.name)).toEqual(['Summit Fiber pays', 'Your cash', 'You walk away with']);
   });
 
   it('names what would raise the next one', () => {
@@ -101,12 +105,14 @@ describe('selling', () => {
   it('is good news everywhere, with the company you built in figures', () => {
     const state = town(1, [report(30_000, 10_000)]);
     state.day = 4_020;
-    state.gameOver = { day: 4_020, reason: 'sold', message: 'Sold', sale: { price: 1, debt: 0, cash: 0, takeHome: 1 } };
+    state.gameOver = { day: 4_020, reason: 'sold', message: 'Sold', sale: { price: 3_800_000, debt: 0, cash: 0, investor: 1_900_000, takeHome: 1_900_000 } };
     expect(overdraftStatus(state)).toMatchObject({ tone: 'good', text: 'You won: company sold' });
     expect(gameOverSubtitle('sold', 'Otter Fiber')).toBe('Summit Fiber is taking over Otter Fiber.');
     const facts = soldFacts(state);
     expect(facts.map((f) => f.cap)).toEqual(['in business', 'homes lit', 'customers', 'a month', 'happy customers', 'milestones']);
     expect(facts[0]!.value).toBe('11 years');
     expect(facts[5]!.value).toBe('0/6');
+    // $750,000 grew to $1,900,000 in 11 years.
+    expect(saleSum(state, { price: 3_800_000, cash: 0, debt: 0, investor: 1_900_000, takeHome: 1_900_000 })[2]!.name).toBe('Investor’s 50% (9% a year)');
   });
 });

@@ -564,7 +564,10 @@ test.describe('on a phone', () => {
     const dialog = page.getByRole('dialog', { name: 'Milestones' });
     // The goal on top has its own few words; the shelf keeps to its limit without them.
     const goal = await visibleWords(dialog.locator('.goal-card'));
-    expect(goal.length, goal.join(' ')).toBeLessThanOrEqual(45);
+    // Who owns the company sits in the goal, with a limit of its own.
+    const owners = await visibleWords(dialog.getByTestId('owners'));
+    expect(owners.length, owners.join(' ')).toBeLessThanOrEqual(20);
+    expect(goal.length - owners.length, goal.join(' ')).toBeLessThanOrEqual(45);
     const words = await visibleWords(dialog);
     expect(words.length - goal.length, words.join(' ')).toBeLessThanOrEqual(62);
     await expect(dialog.locator('.trophy')).toHaveCount(6);

@@ -44,9 +44,12 @@ const PHONE_NEWS = 2;
 const PHONE_BARS = 360;
 const PHONE_FACE = 92;
 
-/** How many faces have their words beside them, alerts included, at a window width. */
-export function wordsAt(width: number): number {
-  return width >= 1360 ? 4 : width >= 1100 ? 3 : 2;
+/** A window lower than this has the tools and the report beside the row, not under it, px. */
+const LOW = 760;
+
+/** How many faces have their words beside them, alerts included, in a window of this size. */
+export function wordsAt(width: number, height: number): number {
+  return (width >= 1360 ? 4 : width >= 1100 ? 3 : 2) - (height < LOW ? 1 : 0);
 }
 
 /** How many new suggestions a phone has room for between the alerts, Juno and the team. */
@@ -195,10 +198,10 @@ export class AlertTray {
     this.draw();
   }
 
-  /** What `who` has to say that no alert says already. */
+  /** What `who` has to say that no alert of theirs says already. */
   private sayOf(who: CastId): Suggestion | undefined {
     const said = this.said.get(who);
-    return said && this.alerts.some(({ key }) => ALERT_SAYS[key] !== undefined && said.key?.startsWith(ALERT_SAYS[key])) ? undefined : said;
+    return said && this.alerts.some(({ key, who: from }) => from === who && ALERT_SAYS[key] !== undefined && said.key?.startsWith(ALERT_SAYS[key])) ? undefined : said;
   }
 
   /** Something new from `who` that has not been opened yet. */
@@ -207,27 +210,33 @@ export class AlertTray {
     return said !== undefined && !this.read.has(`${said.key}|${said.text}`);
   }
 
-  /** The six of them: words for the first few with something new, as many as fit. */
+  /** All of them: words for the first few with something new, as many as fit. */
   private draw(): void {
     const over = this.state?.gameOver !== null;
     const busy = new Set(this.alerts.map((a) => a.who));
-    let room = wordsAt(window.innerWidth) - this.alerts.length;
+    let room = wordsAt(window.innerWidth, window.innerHeight) - this.alerts.length;
     const phoneRoom = newsAt(window.innerHeight, this.alerts.length);
-    let news = 0;
+    // Preston's money for another town is about the whole company: it goes before the others' news.
+    const deal = !busy.has('investor') && this.said.get('investor')?.key === 'say:raise';
+    let news = deal && phoneRoom > 0 ? 1 : 0;
     this.behind = [];
     // Juno's words are always there, so they count first.
     room--;
+    const dealWords = deal && room > 0;
+    if (dealWords) room--;
     for (const who of SAY_ORDER) {
       const face = this.faces.get(who)!;
       const juno = who === 'engineer';
       const said = this.sayOf(who);
       // Somebody with an alert up is already there; Juno's own button stays, for where to build next.
       const hidden = over || (!juno && busy.has(who));
-      const words = juno || (!hidden && said !== undefined && room > 0);
-      if (!juno && words) room--;
+      const first = juno || (who === 'investor' && dealWords);
+      const words = first || (!hidden && said !== undefined && room > 0);
+      if (!first && words) room--;
       const fresh = !hidden && this.isNew(who);
-      const onPhone = juno || (!hidden && said !== undefined && news < phoneRoom);
-      if (!juno && onPhone) news++;
+      const counted = juno || (who === 'investor' && deal && phoneRoom > 0);
+      const onPhone = counted || (!hidden && said !== undefined && news < phoneRoom);
+      if (!counted && onPhone) news++;
       if (!onPhone) this.behind.push(who);
       const mood = said?.mood ?? 'friendly';
       const text = said?.text ?? (juno ? IDEAS_TEXT : '');

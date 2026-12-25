@@ -180,7 +180,7 @@
   color: var(--success);
 }
 
-/* Money in that includes borrowing: neutral (debt is never success green). */
+/* Money in that includes borrowing or an investor's money: neutral (debt is never success green). */
 .briefing-money-total.total-in.total-borrowed {
   color: var(--text);
 }
@@ -243,6 +243,11 @@
 /* Borrowed money: its own color, striped, so it never reads as earned. */
 .seg-borrowed {
   background: repeating-linear-gradient(135deg, var(--tone-aerial) 0 6px, color-mix(in srgb, var(--tone-aerial) 55%, var(--card)) 6px 10px);
+}
+
+/* An investor's money: not earned either. */
+.seg-invested {
+  background: repeating-linear-gradient(135deg, var(--cpp-amber) 0 6px, color-mix(in srgb, var(--cpp-amber) 55%, var(--card)) 6px 10px);
 }
 
 .seg-otherIn {

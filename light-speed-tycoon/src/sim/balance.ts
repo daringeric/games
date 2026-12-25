@@ -39,13 +39,15 @@ export const START_YEAR = 2027;
  */
 export const START_CASH = 750_000;
 
-/** Round 4b: one difficulty level (owner decision 2026-10-21: levels differ ONLY in starting cash). */
+/** Round 4b: one difficulty level (owner decision 2026-10-21: levels differ ONLY in starting cash, and since then in whose money it is). */
 export interface DifficultyLevel {
   id: DifficultyId;
   /** Start-screen card title, e.g. "Seed round". */
   name: string;
   /** finance.cash on day 0, whole dollars. */
   startCash: number;
+  /** What the investor who put it up owns, hundredths of a percent; 0: the player's own savings (investor.ts). */
+  investorBps: number;
   /** One line on the card: how it plays. */
   feel: string;
 }
@@ -53,13 +55,14 @@ export interface DifficultyLevel {
 /**
  * Round 4b: the four difficulty levels, easiest first (the start screen's
  * card order). Seed round is START_CASH, the tuned default game; the others
- * change nothing but the starting investment.
+ * change nothing but the starting investment and the investor's part: the
+ * easier the start, the less of the sale the player keeps.
  */
 export const DIFFICULTY_LEVELS: readonly DifficultyLevel[] = [
-  { id: 'angel', name: 'Angel-backed', startCash: 1_500_000, feel: 'Relaxed: cable a big chunk of town on day one.' },
-  { id: 'seed', name: 'Seed round', startCash: START_CASH, feel: 'The standard game: build smart, then borrow to grow.' },
-  { id: 'bootstrapped', name: 'Bootstrapped', startCash: 400_000, feel: 'Tight: one neighborhood, then sales and loans.' },
-  { id: 'shoestring', name: 'Shoestring', startCash: 200_000, feel: 'Expert: one good street, and every dollar counts.' },
+  { id: 'angel', name: 'Angel-backed', startCash: 1_500_000, investorBps: 6_000, feel: 'Relaxed: cable a big chunk of town on day one.' },
+  { id: 'seed', name: 'Seed round', startCash: START_CASH, investorBps: 5_000, feel: 'The standard game: build smart, then borrow to grow.' },
+  { id: 'bootstrapped', name: 'Bootstrapped', startCash: 400_000, investorBps: 0, feel: 'Tight: one neighborhood, then sales and loans.' },
+  { id: 'shoestring', name: 'Shoestring', startCash: 200_000, investorBps: 0, feel: 'Expert: one good street, and every dollar counts.' },
 ];
 /** Round 4b: the level a new game starts at unless the player picks another, and every save from before difficulty existed. */
 export const DEFAULT_DIFFICULTY: DifficultyId = 'seed';
@@ -1375,6 +1378,35 @@ export const BUYOUT_HAPPY_GOAL = 0.9;
 export const BUYOUT_OPEN_DAYS = 92;
 /** Days until the next offer after one was turned down or ran out. */
 export const BUYOUT_AGAIN_DAYS = 180;
+
+// ---------------------------------------------------------------------------
+// The investor (investor.ts, raising.ts)
+// Scripted players who build the whole town make 13-16% a year on the money
+// the company starts with by their first offers, all of it counted. So an
+// investor with half of it is about even with this promise in an ordinary
+// market: ahead of it in a hot one, topped up by the owner in a cold one.
+
+/** The yearly return the investor is promised on the money the company starts with, and the least they ever want: hundredths of a percent. */
+export const INVESTOR_RETURN_BPS = 800;
+/**
+ * What they want on money to open another town: more for a bigger amount, on
+ * all of that round. An owner decision (different rates for different
+ * amounts, never under 8%); the steps are ours to tune.
+ */
+export const RAISE_RATES = [
+  { upTo: 500_000, bps: INVESTOR_RETURN_BPS },
+  { upTo: 1_000_000, bps: 1_000 },
+  { upTo: Infinity, bps: 1_200 },
+] as const;
+/** They put more in once every town is lit this far: near a sale, before a buyer comes. */
+export const RAISE_LIT_SHARE = 0.6;
+/** The least a round brings (a central office and a first area), and the steps above it. */
+export const RAISE_MIN = 200_000;
+export const RAISE_STEP = 50_000;
+/** The most, as a share of what the company is worth. */
+export const RAISE_VALUE_SHARE = 0.5;
+/** The player always keeps at least this much of the company, hundredths of a percent. */
+export const RAISE_OWNER_KEEPS_BPS = 2_500;
 
 // ---------------------------------------------------------------------------
 // More towns (towns.ts)

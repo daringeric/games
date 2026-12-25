@@ -1,0 +1,103 @@
+// Raising money to grow: near a sale the investor (or a first one) offers to
+// put more in, for a bigger part of the company at what it is worth that day,
+// so it can open the next town instead of being sold.
+//
+// The value is what an owner would be left with today (companyValue: price
+// and cash, less the loans), so nobody loses by the deal itself: the player
+// owns less of a company that is worth more by the money that came in. What
+// it costs shows at the sale: the smaller part, and the yearly return they
+// want on it, which is higher for a bigger amount. Pure but for the command.
+
+import { BUYOUT_FLOW_MONTHS, INVESTOR_RETURN_BPS, RAISE_LIT_SHARE, RAISE_MIN, RAISE_OWNER_KEEPS_BPS, RAISE_RATES, RAISE_STEP, RAISE_VALUE_SHARE } from './balance';
+import { buyoutChecks, companyValue, declineBuyout } from './buyout';
+import { formatMoney, postEntry } from './finance';
+import { WHOLE_BPS } from './investor';
+import { townName } from './region';
+import { openTownIds } from './towns';
+import type { CommandResult, GameState } from './types';
+
+/** What an investor would do today. */
+export interface RaiseTerms {
+  ok: boolean;
+  /** Why not, for the player; empty when ok. */
+  reason: string;
+  /** What they hold the company to be worth before their money, whole dollars. */
+  valuation: number;
+  /** The least and the most they put in, whole RAISE_STEPs (0 and 0 when not ok). */
+  min: number;
+  max: number;
+  /** What they own now, hundredths of a percent. */
+  ownsBps: number;
+}
+
+/** Rounds that bought into a running company (not the money it started with). */
+function growthRounds(state: GameState): number {
+  return state.investor.rounds.filter((r) => r.valuation > 0).length;
+}
+
+/** The investor's part once `amount` comes in at `valuation`: they own the new money's share of the whole, and the old parts shrink alike. */
+export function ownsAfter(ownsBps: number, valuation: number, amount: number): number {
+  return WHOLE_BPS - Math.round(((WHOLE_BPS - ownsBps) * valuation) / (valuation + amount));
+}
+
+/**
+ * Whether an investor would put money in, and how much. They want what a
+ * buyer wants, but earlier: every town RAISE_LIT_SHARE lit, customers paying,
+ * and the business paying for itself. There must be a town left to open; the
+ * money of an earlier round must have opened its town first; and the player
+ * keeps at least RAISE_OWNER_KEEPS_BPS of the company.
+ */
+export function raiseTerms(state: GameState): RaiseTerms {
+  const ownsBps = state.investor.rounds.at(-1)?.ownsBps ?? 0;
+  const { net: valuation } = companyValue(state);
+  const no = (reason: string): RaiseTerms => ({ ok: false, reason, valuation, min: 0, max: 0, ownsBps });
+  if (state.gameOver) return no('The game is over');
+  if (openTownIds(state).length === 0) return no('There is no town left to open around here');
+  if (growthRounds(state) > state.towns.length) return no('Open the next town with the money you raised first');
+  const [lit, revenue, cashFlow] = buyoutChecks(state);
+  if (lit && lit.value < RAISE_LIT_SHARE) {
+    const place = state.towns.length > 0 ? townName(state, lit.town ?? state.town) : 'the town';
+    return no(`Light ${Math.round(RAISE_LIT_SHARE * 100)}% of ${place} first`);
+  }
+  if (!revenue?.ok) return no('Win paying customers first');
+  if (!cashFlow?.ok) return no(`Be cash flow positive over ${BUYOUT_FLOW_MONTHS} months first`);
+  const byValue = valuation * RAISE_VALUE_SHARE;
+  if (byValue < RAISE_MIN) return no('The company is worth too little yet');
+  const byOwner = (valuation * (WHOLE_BPS - ownsBps)) / RAISE_OWNER_KEEPS_BPS - valuation;
+  const max = Math.floor(Math.min(byValue, byOwner) / RAISE_STEP) * RAISE_STEP;
+  if (max < RAISE_MIN) return no('They already own as much as you can sell');
+  return { ok: true, reason: '', valuation, min: RAISE_MIN, max, ownsBps };
+}
+
+/** One amount on the slider. */
+export interface RaiseQuote {
+  amount: number;
+  /** What the investor owns before and after, hundredths of a percent. */
+  ownsBps: number;
+  afterBps: number;
+  /** The yearly return they want on it, hundredths of a percent. */
+  returnBps: number;
+}
+
+/** The yearly return they want on a round of `amount`. */
+export function returnFor(amount: number): number {
+  return RAISE_RATES.find((r) => amount <= r.upTo)?.bps ?? INVESTOR_RETURN_BPS;
+}
+
+export function quoteRaise(terms: RaiseTerms, amount: number): RaiseQuote {
+  return { amount, ownsBps: terms.ownsBps, afterBps: ownsAfter(terms.ownsBps, terms.valuation, amount), returnBps: returnFor(amount) };
+}
+
+/** raiseMoney command: the money comes in at today's terms. An open offer to buy the company is turned down. */
+export function raiseMoney(state: GameState, amount: number): CommandResult {
+  const terms = raiseTerms(state);
+  if (!terms.ok) return { ok: false, reason: terms.reason };
+  if (!Number.isInteger(amount) || amount % RAISE_STEP !== 0 || amount < terms.min || amount > terms.max) {
+    return { ok: false, reason: `The investor puts in ${formatMoney(terms.min)} to ${formatMoney(terms.max)}, in steps of ${formatMoney(RAISE_STEP)}` };
+  }
+  const { afterBps, returnBps } = quoteRaise(terms, amount);
+  state.investor.rounds.push({ day: state.day, amount, valuation: terms.valuation, ownsBps: afterBps, returnBps });
+  postEntry(state, 'investment', amount, `Investor: now owns ${Math.round(afterBps / 100)}%, wants ${returnBps / 100}% a year`);
+  if (state.buyout.offer) declineBuyout(state);
+  return { ok: true, cost: -amount };
+}

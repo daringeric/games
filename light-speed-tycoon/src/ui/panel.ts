@@ -365,6 +365,7 @@ export interface PanelMoney {
   in: MoneyBar;
   out: MoneyBar;
   /** Money in includes borrowing: its total is never success green (debt is not earnings). */
+  /** Some of what came in is a loan or an investor's: not earned. */
   borrowed: boolean;
 }
 
@@ -460,7 +461,7 @@ export function reportPanelView(state: GameState): ReportPanelView {
   // The month's money exactly as the month summary partitions it (one report: a span of 1).
   const figures = { money: briefingMoney([report]), span: 1, headline: { cpp: reportKpis(report)?.cpp ?? null, cppTarget: CPP_TARGET } };
   const bars = moneyBars(figures);
-  const money: PanelMoney = { in: bars.in, out: bars.out, borrowed: bars.in.segments.some((s) => s.key === 'borrowed') };
+  const money: PanelMoney = { in: bars.in, out: bars.out, borrowed: bars.in.segments.some((s) => s.key === 'borrowed' || s.key === 'invested') };
   const head = cashHeadline({ change: figures.money.cashChange, end: report.cashEnd });
   return {
     title: formatMonthLong(report.year, report.month),
@@ -545,7 +546,7 @@ const BOOKS_TEXT = 'See the full books';
 const COMPACT_QUERY = '(max-width: 880px), (max-height: 500px)';
 
 /** The money-in sources and money-out groups each bar can show, in moneyBars' order. */
-const IN_KEYS = ['bills', 'borrowed', 'otherIn'] as const;
+const IN_KEYS = ['bills', 'borrowed', 'invested', 'otherIn'] as const;
 const OUT_KEYS = ['running', 'building', 'loans'] as const;
 
 export interface ReportPanelDeps {
@@ -561,6 +562,7 @@ export interface ReportPanelDeps {
 const SOURCE_PIC: Readonly<Record<string, PictureId>> = {
   bills: 'people',
   borrowed: 'bank',
+  invested: 'cash',
   otherIn: 'coin',
   running: 'wrench',
   building: 'digger',

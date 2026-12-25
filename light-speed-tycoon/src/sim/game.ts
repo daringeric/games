@@ -4,6 +4,8 @@ import { handToBelle, setBudget, setOrders, stepBelle, takeOverMix } from './aut
 import { DEFAULT_DIFFICULTY, OLT_START_CARDS, OLT_START_PON_PORTS } from './balance';
 import { newAdvisorState, noteAdviceShown, snoozeAdvice } from './advisor';
 import { acceptBuyout, declineBuyout, newBuyout, stepMarket } from './buyout';
+import { newInvestor } from './investor';
+import { raiseMoney } from './raising';
 import { isFirstOfMonth } from './calendar';
 import { generateCity } from './citygen';
 import type { CityGenOptions } from './citygen';
@@ -111,6 +113,7 @@ export function newGame(seed: number, opts: NewGameOptions = {}): GameState {
     marketing,
     internet: newInternet(),
     buyout: newBuyout(),
+    investor: newInvestor(difficulty),
     weather: newWeather(),
     town: HOME_TOWN,
     towns: [],
@@ -200,6 +203,8 @@ export function applyCommand(state: GameState, cmd: Command): CommandResult {
       return cancelCircuit(state, fields.circuit);
     case 'acceptBuyout':
       return acceptBuyout(state);
+    case 'raiseMoney':
+      return raiseMoney(state, fields.amount as number);
     case 'declineBuyout':
       return declineBuyout(state);
     case 'openTown':

@@ -1,4 +1,4 @@
-// Character suggestions: what each of the six people has to say about their
+// Character suggestions: what each of the seven people has to say about their
 // part of the business (alertTray.ts draws the faces under the top bar,
 // sayCard.ts what one of them says when tapped). At most one thing each: a few
 // words beside the face, a sentence or two behind a tap, and a button that
@@ -17,12 +17,14 @@ import { advicePlans, discountUnseen, homesToWin, isSnoozed, SUGGESTED_BORROWING
 import type { AdvicePlan } from '../sim/advisor';
 import { bestPush, planSpend, pushKey } from '../sim/autoMarketing';
 import { INCUMBENT_PRICE, INCUMBENT_PROMO_MIN_PASSINGS, INCUMBENT_PROMO_TAKE_RATE, TERM_LOAN_YEARS } from '../sim/balance';
-import { buyoutChecks, marketTrend } from '../sim/buyout';
+import { buyoutChecks, companyValue, marketTrend } from '../sim/buyout';
 import { bankHealth, maxSafeTermLoan, totalDebt } from '../sim/debt';
 import { areaTakeRates, retriggerTakeRate } from '../sim/incumbent';
+import { investedMoney, investorShare, splitSale, yearlyReturn } from '../sim/investor';
 import { channelSpec, marketingReport } from '../sim/marketing';
 import { operatingCashFlow, trailingRepairs } from '../sim/metrics';
 import { getService } from '../sim/network';
+import { raiseTerms } from '../sim/raising';
 import { buryPlan, reliabilitySteps } from '../sim/reliability';
 import type { Reliability } from '../sim/reliability';
 import { subscriberUnits } from '../sim/sales';
@@ -34,6 +36,7 @@ import { formatMoney, formatNumber, formatPercent, MONTH_NAMES, plural } from '.
 import { keepCash, payback } from './construction';
 import { healthWordOf } from './health';
 import { ideaBudget } from './ideas';
+import { wantsWords } from './investorWords';
 import { openOrders, partStatus, pickPart } from './jobWatch';
 
 /** The most letters beside a face: with the face, about a quarter of a computer's row. */
@@ -73,7 +76,7 @@ export interface Suggestion {
 export const ALERT_SAYS: Readonly<Record<string, string>> = { cabinetFull: 'addSplitter:', coFull: 'addOltCard', internet: 'orderCircuit', offer: 'say:' };
 
 /** The row under the top bar, left to right. */
-export const SAY_ORDER: readonly CastId[] = ['engineer', 'care', 'crew', 'accountant', 'banker', 'rival'];
+export const SAY_ORDER: readonly CastId[] = ['engineer', 'care', 'crew', 'accountant', 'banker', 'investor', 'rival'];
 
 const go = (label: string, panel: Extract<AdviceAction, { kind: 'openPanel' }>['panel']): SuggestionButton => ({ label, does: { kind: 'go', action: { kind: 'openPanel', panel } } });
 const show = (action: AdviceAction): SuggestionButton => ({ label: 'Show me', does: { kind: 'go', action } });
@@ -239,8 +242,34 @@ function ofBelle(state: GameState, advised: Suggestion | undefined): Suggestion 
 const LOSING_MONTHS = 3;
 const LOSING_CASH_MONTHS = 36;
 
-/** Penny: the business losing money month after month. */
-function ofPenny(state: GameState): Suggestion | null {
+/** Preston: money for the next town; or a sale today that would leave the player making up for the investor's part. */
+function ofPreston(state: GameState): Suggestion | null {
+  const terms = raiseTerms(state);
+  if (terms.ok && fresh(state, 'say:raise')) {
+    return {
+      who: 'investor',
+      key: 'say:raise',
+      mood: 'explaining',
+      text: 'I’d pay for another town',
+      detail: `Don’t sell yet. I would put in up to ${formatMoney(terms.max)} for a ${terms.ownsBps > 0 ? 'bigger ' : ''}part of the company, and you open another town with it.`,
+      buttons: [go('See the terms', 'raise')],
+    };
+  }
+  if (investorShare(state) === 0 || buyoutChecks(state).some((c) => !c.ok) || !fresh(state, 'say:investorBehind')) return null;
+  const { topUp } = splitSale(state, companyValue(state).net);
+  if (topUp <= 0) return null;
+  return {
+    who: 'investor',
+    key: 'say:investorBehind',
+    mood: 'worried',
+    text: 'I expect a better return',
+    detail: `If you sold today, my part would fall short of what you promised me, and ${formatMoney(topUp)} of yours would make up for it. A better price fixes that.`,
+    buttons: [go('See the goal', 'buyout')],
+  };
+}
+
+/** Penny: money going out month after month, with the end in sight. */
+function losing(state: GameState): Suggestion | null {
   const recent = state.finance.reports.slice(-LOSING_MONTHS);
   if (recent.length < LOSING_MONTHS || !fresh(state, 'say:losing')) return null;
   const flow = (r: (typeof recent)[number]) => operatingCashFlow(r) - (r.debt ? r.debt.annualDebtService / 12 : 0);
@@ -393,7 +422,7 @@ export function* suggestionSteps(state: GameState): Generator<undefined, Map<Cas
   const gus = ofGus(state, yield* reliabilitySteps(state), said.get('crew'));
   if (gus) said.set('crew', gus);
   yield;
-  for (const own of [ofJuno, ofPenny, ofSterling, ofRex]) {
+  for (const own of [losing, ofJuno, ofSterling, ofPreston, ofRex]) {
     const suggestion = own(state);
     if (suggestion && !said.has(suggestion.who)) said.set(suggestion.who, suggestion);
   }
@@ -458,6 +487,19 @@ export function statusOf(state: GameState, who: CastId): Suggestion {
       const debt = totalDebt(state);
       if (debt === 0) return say('friendly', 'You owe nothing', customers === 0 ? 'The bank starts to lend once customers pay you.' : 'When there is a street worth building, come and see me.', go('Open the bank', 'bank'), go('See the goal', 'buyout'));
       return say('friendly', `Bank: ${healthWordOf(bankHealth(state))}`, `You owe the bank ${formatMoney(debt)}. I look at how that compares with what you earn, every month.`, go('Open the bank', 'bank'), go('See the goal', 'buyout'));
+    }
+    case 'investor': {
+      const goal = go('See the goal', 'buyout');
+      const terms = raiseTerms(state);
+      const next = terms.ok ? `I would put in up to ${formatMoney(terms.max)} for another town.` : `I would pay for another town, but not yet. ${terms.reason}.`;
+      if (investorShare(state) === 0) return say('friendly', 'It is all your money', `You started on your own savings, so nobody else owns a part. ${next}`, goal);
+      const { net, price } = companyValue(state);
+      const put = `I put in ${formatMoney(investedMoney(state))} and want ${wantsWords(state)} when you sell.`;
+      if (price <= 0) return say('friendly', 'My money is in', `${put} Nothing to pay until then.`, goal);
+      const { investor, topUp } = splitSale(state, net);
+      const rate = yearlyReturn(state, investor);
+      if (topUp > 0 || rate === null) return say('thinking', 'Grow it first', `${put} A sale today would not get me there yet.`, goal);
+      return say('delighted', `${formatPercent(rate)} a year so far`, `${put} A sale today would make me ${formatPercent(rate)} a year. ${next}`, goal);
     }
     case 'rival': {
       const passed = getService(state).passings;

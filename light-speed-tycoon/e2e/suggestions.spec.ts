@@ -1,4 +1,4 @@
-// The six faces under the top bar: each can always be asked how things are
+// The seven faces under the top bar: each can always be asked how things are
 // going; one with something new has a red dot, a few words and a card with a
 // button that does it; "Not now" puts it off; and on a phone the ones without
 // room stand behind "Your team".
@@ -117,7 +117,7 @@ test('on a phone the faces leave the map free, and the team is one tap away', as
   await page.getByTestId('team-button').click();
   await expect(card(page)).toBeVisible();
   const others = card(page).getByRole('group', { name: 'Ask someone else' }).getByRole('button');
-  await expect(others).toHaveCount(5);
+  await expect(others).toHaveCount(6);
   await card(page).getByRole('button', { name: /^Ask Penny/ }).click();
   await expect(card(page)).toHaveAccessibleName(/^Penny, /);
   expect((await visibleWords(card(page))).length).toBeLessThanOrEqual(60);

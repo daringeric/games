@@ -24,6 +24,7 @@ import { applyCommand, newGame, runDays, tick } from './game';
 import { getService } from './network';
 import { deserialize, fnv1a, hashState, SaveError, serialize } from './save';
 import { newBuyout } from './buyout';
+import { newInvestor } from './investor';
 import { newInternet } from './internet';
 import { CHANNEL_IDS, defaultMix, mixTotal, newMarketing } from './marketing';
 import { deriveSeed } from './rng';
@@ -36,6 +37,9 @@ import { newWeather } from './weather';
 
 // Parsed saves are untyped JSON; the corruption tests poke at them freely.
 type Save = any;
+
+/** The notice a game from before the investor gets. */
+const aboutInvestor = (notice: { message: string } | undefined): boolean => /came from an investor/.test(notice?.message ?? '');
 
 /** Every fourth lot is a 12-unit apartment building and every other fourth a business. */
 const MIXED_LOTS: GridCityOptions['parcelKinds'] = (p) =>
@@ -230,7 +234,7 @@ describe('serialize / deserialize', () => {
     save.nextNoticeId = at + 4;
     const loaded = deserialize(JSON.stringify(save));
     expect(loaded.sales.installsPaused).toBe(true);
-    expect(loaded.notices.slice(-4).map((n) => n.kind)).toEqual(['installsPaused', 'installsResumed', 'installsPaused', 'insolvencyWarning']);
+    expect(loaded.notices.filter((n) => !aboutInvestor(n)).slice(-4).map((n) => n.kind)).toEqual(['installsPaused', 'installsResumed', 'installsPaused', 'insolvencyWarning']);
     // Same key order as a game that never had the old shape.
     expect(Object.keys(loaded.sales)).toEqual(Object.keys(state.sales));
     expect(serialize(deserialize(serialize(loaded)))).toBe(serialize(loaded));
@@ -934,8 +938,9 @@ describe('schemaVersion 1 saves', () => {
     expect(state.finance.negativeMonths).toBe(0);
     expect(state.sales).toEqual(newSales());
     expect(state.milestones).toEqual([]);
-    expect(state.notices).toEqual([]);
-    expect(state.nextNoticeId).toBe(1);
+    // Nothing to tell but whose money it started with.
+    expect(state.notices.map(aboutInvestor)).toEqual([true]);
+    expect(state.nextNoticeId).toBe(2);
     expect(state.gameOver).toBeNull();
     // ...and on through v2 to v3: nothing borrowed; and to v4: no storms yet.
     expect(state.debt).toEqual(newDebt());
@@ -985,7 +990,7 @@ describe('schemaVersion 1 saves under the round-2 cabinet reach', () => {
 
   it('explains, once, the passings a migrated town loses to the new reach', () => {
     const state = deserialize(JSON.stringify(v1TownFullyCabled()));
-    const lost = state.notices.filter((n) => n.kind === 'rulesUpdated');
+    const lost = state.notices.filter((n) => n.kind === 'rulesUpdated' && !aboutInvestor(n));
     expect(lost).toHaveLength(1);
     expect(lost[0]?.message).toMatch(/Cabinets changed in this version: each now lights streets within [\d,]+ ft/);
     const [, out, of] = /so ([\d,]+) of your ([\d,]+) passings are out of reach/.exec(lost[0]?.message ?? '') ?? [];
@@ -995,11 +1000,11 @@ describe('schemaVersion 1 saves under the round-2 cabinet reach', () => {
 
     // Saving and loading the migrated game doesn't repeat it.
     const again = deserialize(serialize(state));
-    expect(again.notices.filter((n) => n.kind === 'rulesUpdated')).toHaveLength(1);
+    expect(again.notices).toEqual(state.notices);
   });
 
   it.each(['v1-grid', 'v1-town'] as const)('says nothing when the frozen %s save keeps all its passings', (name) => {
-    expect(deserialize(v1Fixture(name)).notices).toEqual([]);
+    expect(deserialize(v1Fixture(name)).notices.filter((n) => !aboutInvestor(n))).toEqual([]);
   });
 });
 
@@ -1021,6 +1026,11 @@ function v2Fixture(name: 'v2-grid' | 'v2-town'): string {
  * that day, and told so in one notice (internet.seedCircuits).
  */
 function withoutCircuits(copy: Save): void {
+  // Nor an investor behind the starting money: the last thing the player is told.
+  expect(copy.investor).toEqual(newInvestor(copy.company?.difficulty ?? DEFAULT_DIFFICULTY));
+  delete copy.investor;
+  expect(aboutInvestor(copy.notices.pop())).toBe(true);
+  copy.nextNoticeId--;
   const [given] = copy.internet.circuits;
   if (given !== undefined) {
     expect(copy.internet.circuits).toEqual([{ id: copy.nextId - 1, offer: 'gig1', liveDay: copy.day }]);
@@ -1258,7 +1268,7 @@ describe('schemaVersion 3 saves', () => {
     expect(grid.debt.covenant.stage).toBe('frozen');
     expect(grid.debt.frozenCloses).toBe(2);
     expect(closesUntilAcceleration(grid)).toBe(FROZEN_ACCELERATION_CLOSES - 2);
-    const note = grid.notices.at(-1)!;
+    const note = grid.notices.filter((n) => /credit line is frozen/.test(n.message)).at(-1)!;
     expect(note.kind).toBe('rulesUpdated');
     expect(note.message).toMatch(/while your credit line is frozen, the bank takes \d+% of each month's operating cash flow/);
     expect(note.message).toContain(`after ${FROZEN_ACCELERATION_CLOSES} frozen month closes in a row it calls the loans`);

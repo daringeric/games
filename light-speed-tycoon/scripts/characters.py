@@ -21,7 +21,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
-IDS = ("engineer", "accountant", "banker", "crew", "care", "rival")
+IDS = ("engineer", "accountant", "banker", "crew", "care", "rival", "investor")
 MOODS = ("friendly", "explaining", "delighted", "thinking", "worried", "alarmed")
 BUTTONS = ("tag", "customers", "megaphone", "trophy", "bank", "bulb")
 COLUMNS, ROWS = 3, 2
