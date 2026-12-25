@@ -2,11 +2,13 @@
 // and how an offer comes, lapses, is turned down and is taken.
 
 import { describe, expect, it } from 'vitest';
-import { BUYOUT_AGAIN_DAYS, BUYOUT_BONUS_YEARS, BUYOUT_FLOW_MONTHS, BUYOUT_LIT_SHARE, BUYOUT_MARKET_RANGE, BUYOUT_MARKET_TENTHS, BUYOUT_OPEN_DAYS } from './balance';
-import { buyoutChecks, companyValue, marketTrend, newBuyout, reviewBuyout, stepMarket, townHomes } from './buyout';
+import { BUYOUT_AGAIN_DAYS, BUYOUT_BONUS_YEARS, BUYOUT_FLOW_MONTHS, BUYOUT_LIT_SHARE, BUYOUT_MARKET_RANGE, BUYOUT_MARKET_TENTHS, BUYOUT_OPEN_DAYS, OLT_CARD_COST, TOWN_OPEN_COST } from './balance';
+import { buyoutChecks, companyValue, marketTrend, newBuyout, offerWords, reviewBuyout, stepMarket, townHomes } from './buyout';
 import { totalDebt } from './debt';
+import { formatMoney } from './finance';
 import { applyCommand, newGame, tick } from './game';
 import { getService } from './network';
+import { inTown, townName } from './region';
 import { Rng } from './rng';
 import { deserialize, serialize } from './save';
 import type { GameState, MonthlyReport } from './types';
@@ -32,6 +34,19 @@ function litTown(share: number, reports: MonthlyReport[]): GameState {
   const state = newGame(1);
   state.finance.reports = reports;
   return on(state, 400, share);
+}
+
+/** To the nearest $1,000, as a price is. */
+const near = (dollars: number): number => Math.round(dollars / 1_000) * 1_000;
+
+/** Order the streets around the CO of the town in view; what they cost. */
+function buildSome(state: GameState): number {
+  const { coNode, segments } = state.city;
+  const before = state.finance.cash;
+  const near = segments.filter((s) => s.a === coNode || s.b === coNode).map((s) => s.id);
+  expect(applyCommand(state, { type: 'layCable', segments: near, method: 'underground' }).ok).toBe(true);
+  expect(applyCommand(state, { type: 'placeCabinet', node: coNode }).ok).toBe(true);
+  return before - state.finance.cash;
 }
 
 const NORMAL = BUYOUT_MARKET_TENTHS.steady / 10;
@@ -93,6 +108,113 @@ describe('what it pays', () => {
     expect(companyValue(litTown(1, [month(1_000, 30_000)])).price).toBe(0);
     expect(companyValue(newGame(1)).price).toBe(0);
   });
+
+  it('counts what is built until the town earns more than that', () => {
+    const state = newGame(1);
+    state.finance.cash = 5_000_000;
+    const cost = buildSome(state);
+    expect(cost).toBeGreaterThan(1_000);
+    // No customer yet, and the same day.
+    const first = companyValue(state);
+    expect(first).toMatchObject({ price: near(cost), built: near(cost), earnings: 0, paidEarnings: 0 });
+    expect(first.towns).toEqual([{ town: 0, name: state.city.name, earnings: 0, built: cost, value: near(cost), by: 'built' }]);
+    // Building turned cash into fiber: worth the same, but for the rounding.
+    expect(Math.abs(first.net - 5_000_000)).toBeLessThanOrEqual(500);
+    state.finance.reports = good();
+    const later = companyValue(state);
+    expect(later).toMatchObject({ price: near(240_000 * later.years), built: 0, paidEarnings: 240_000 });
+    expect(later.towns[0]).toMatchObject({ by: 'earnings', earnings: 240_000 });
+  });
+
+  it('counts the cards bought for the central office, not the one it came with', () => {
+    const state = newGame(1);
+    expect(applyCommand(state, { type: 'addOltCard' }).ok).toBe(true);
+    expect(companyValue(state).towns[0]!.built).toBe(OLT_CARD_COST);
+  });
+});
+
+describe('what several towns are worth', () => {
+  /** A company with its second town just opened: twelve closes of the first alone. */
+  function opened(): GameState {
+    const state = litTown(1, good());
+    state.finance.cash = 5_000_000;
+    expect(applyCommand(state, { type: 'openTown', town: 1 }).ok).toBe(true);
+    return state;
+  }
+  /** A close with both towns' books: what the towns leave, and `office` for what belongs to neither. */
+  const both = (home: number, second: number, office = 0): MonthlyReport =>
+    ({ ...month(home + second, office), towns: [{ town: 0, homes: 0, customers: 0, flow: home }, { town: 1, homes: 0, customers: 0, flow: second }] }) as unknown as MonthlyReport;
+
+  it('is all of them together, whichever is in view', () => {
+    const state = opened();
+    const value = companyValue(state);
+    expect(value.towns.map((t) => [t.town, t.name, t.by, t.value])).toEqual([[0, townName(state, 0), 'earnings', near(240_000 * value.years)], [1, townName(state, 1), 'built', TOWN_OPEN_COST]]);
+    expect(value.price).toBe(value.towns[0]!.value + value.towns[1]!.value);
+    expect(value.net).toBe(value.price + state.finance.cash - totalDebt(state));
+    expect(state.town).toBe(1);
+    expect(inTown(state, 0, () => companyValue(state))).toEqual(value);
+  });
+
+  it('counts every street built in the new town, though nobody pays there yet', () => {
+    const state = opened();
+    const before = companyValue(state);
+    const cost = buildSome(state);
+    const after = companyValue(state);
+    expect(after.towns[1]).toMatchObject({ by: 'built', built: TOWN_OPEN_COST + cost, earnings: 0 });
+    expect(after.towns[0]).toEqual(before.towns[0]);
+    // The cash went into the ground there, and the owners are no poorer.
+    expect(after.cash).toBe(before.cash - cost);
+    expect(Math.abs(after.net - before.net)).toBeLessThanOrEqual(1_000);
+  });
+
+  it('does not take a starting town’s losses off the others', () => {
+    const state = opened();
+    // The office pays $1,500 a month for the second town's site.
+    state.finance.reports = Array.from({ length: 12 }, () => both(20_000, -8_000, 1_500));
+    const { towns, earnings, paidEarnings, built } = companyValue(state);
+    expect([earnings, paidEarnings, built]).toEqual([240_000, 240_000, TOWN_OPEN_COST]);
+    expect(towns.map((t) => t.earnings)).toEqual([240_000, 0]);
+  });
+
+  it('shares the office out by what each brings in, and pays for the years of both once both earn', () => {
+    const state = opened();
+    // $30,000 and $11,500 a month, less $1,500 for the second town's site: 3 to 1. The company keeps $32,000.
+    state.finance.reports = Array.from({ length: 12 }, () => both(30_000, 11_500, 9_500));
+    const { towns, earnings, paidEarnings, built, years, price } = companyValue(state);
+    expect(earnings).toBe(32_000 * 12);
+    expect(towns.map((t) => [t.earnings, t.by])).toEqual([[288_000, 'earnings'], [96_000, 'earnings']]);
+    expect([paidEarnings, built, price]).toEqual([earnings, 0, near(288_000 * years) + near(96_000 * years)]);
+  });
+
+  it('is worth no years while no town earns', () => {
+    const state = opened();
+    state.finance.reports = Array.from({ length: 12 }, () => both(-1_000, -8_000));
+    expect(companyValue(state)).toMatchObject({ earnings: 0, paidEarnings: 0, built: TOWN_OPEN_COST, price: TOWN_OPEN_COST });
+  });
+
+  it('is what an offer pays, and the offer says so', () => {
+    const state = opened();
+    buildSome(state);
+    for (const id of [0, 1]) inTown(state, id, () => on(state, 400, 1));
+    reviewBuyout(state);
+    const { price, paidEarnings, built, years } = companyValue(state);
+    expect(state.buyout.offer).toMatchObject({ price, earnings: paidEarnings, years, built });
+    expect(built).toBeGreaterThan(TOWN_OPEN_COST);
+    expect(state.notices.at(-1)!.message).toContain(`${years} times what it earns in a year ($240,000), and ${formatMoney(built)} for what you have built where that is worth more.`);
+    // It is saved with that part; an offer from before builds counted has none.
+    state.finance.reports = [];
+    const saved = JSON.parse(serialize(state)) as { buyout: { offer: Record<string, unknown> } };
+    expect(deserialize(JSON.stringify(saved)).buyout.offer).toEqual(state.buyout.offer);
+    delete saved.buyout.offer.built;
+    expect(deserialize(JSON.stringify(saved)).buyout.offer).toEqual({ ...state.buyout.offer, built: 0 });
+    saved.buyout.offer.built = price + 1;
+    expect(() => deserialize(JSON.stringify(saved))).toThrow(/built/);
+  });
+
+  it('says how a price came about', () => {
+    expect(offerWords({ earnings: 90_000, years: 10, built: 0 })).toBe('10 times what it earns in a year ($90,000)');
+    expect(offerWords({ earnings: 0, years: 10, built: 400_000 })).toBe('what you have built, which is worth more than what it earns so far');
+  });
 });
 
 describe('an offer', () => {
@@ -100,7 +222,7 @@ describe('an offer', () => {
     const state = litTown(1, good());
     reviewBuyout(state);
     const { price, earnings, years } = companyValue(state);
-    expect(state.buyout.offer).toEqual({ day: 400, untilDay: 400 + BUYOUT_OPEN_DAYS, price, earnings, years });
+    expect(state.buyout.offer).toEqual({ day: 400, untilDay: 400 + BUYOUT_OPEN_DAYS, price, earnings, years, built: 0 });
     expect(state.notices.filter((n) => n.kind === 'buyoutOffer')).toHaveLength(1);
     reviewBuyout(state);
     expect(state.notices.filter((n) => n.kind === 'buyoutOffer')).toHaveLength(1);
@@ -259,7 +381,7 @@ describe('saves', () => {
   const offered = () => {
     const state = newGame(1);
     state.day = 40;
-    state.buyout = { offer: { day: 31, untilDay: 123, price: 900_000, earnings: 90_000, years: 10 }, declined: 2, nextDay: 0, market: { mood: 'cold', tenths: 73, closesLeft: 4 } };
+    state.buyout = { offer: { day: 31, untilDay: 123, price: 900_000, earnings: 90_000, years: 10, built: 0 }, declined: 2, nextDay: 0, market: { mood: 'cold', tenths: 73, closesLeft: 4 } };
     return state;
   };
 

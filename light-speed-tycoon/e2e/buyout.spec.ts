@@ -20,7 +20,7 @@ const offer = (page: Page) =>
   page.evaluate(() => {
     const lst = window.__lst!;
     const state = lst.getState();
-    state.buyout.offer = { day: state.day, untilDay: state.day + 92, price: 900_000, earnings: 90_000, years: 10 };
+    state.buyout.offer = { day: state.day, untilDay: state.day + 92, price: 900_000, earnings: 90_000, years: 10, built: 0 };
     // Any command makes the page look again.
     lst.dispatch({ type: 'cancelCircuit', circuit: 0 });
   });
@@ -35,6 +35,8 @@ test('the goal is at the top of Milestones, with its three steps', async ({ page
   // And who owns it: the money it started with is an investor's.
   await expect(goal.getByTestId('owners')).toContainText('Investor 50%');
   await expect(goal.getByTestId('owners')).toContainText('Preston put in $750,000 and wants 8% a year when you sell.');
+  // Nothing built or earned yet: nothing to count.
+  await expect(goal.getByTestId('worth')).toHaveCount(0);
   // Raising more waits until the company is worth something.
   await expect(goal.getByTestId('owners')).not.toContainText('Raise money');
 });

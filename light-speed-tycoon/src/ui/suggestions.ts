@@ -493,9 +493,10 @@ export function statusOf(state: GameState, who: CastId): Suggestion {
       const terms = raiseTerms(state);
       const next = terms.ok ? `I would put in up to ${formatMoney(terms.max)} for another town.` : `I would pay for another town, but not yet. ${terms.reason}.`;
       if (investorShare(state) === 0) return say('friendly', 'It is all your money', `You started on your own savings, so nobody else owns a part. ${next}`, goal);
-      const { net, price } = companyValue(state);
-      const put = `I put in ${formatMoney(investedMoney(state))} and want ${wantsWords(state)} when you sell.`;
-      if (price <= 0) return say('friendly', 'My money is in', `${put} Nothing to pay until then.`, goal);
+      const { net, price, earnings } = companyValue(state);
+      const towns = state.towns.length + 1;
+      const put = towns > 1 ? `I have ${formatMoney(investedMoney(state))} in the whole company and want ${wantsWords(state)}. Your ${towns} towns are worth ${formatMoney(price)} today.` : `I put in ${formatMoney(investedMoney(state))} and want ${wantsWords(state)} when you sell.`;
+      if (earnings <= 0) return say('friendly', 'My money is in', `${put} Nothing to pay until ${towns > 1 ? 'you sell' : 'then'}.`, goal);
       const { investor, topUp } = splitSale(state, net);
       const rate = yearlyReturn(state, investor);
       if (topUp > 0 || rate === null) return say('thinking', 'Grow it first', `${put} A sale today would not get me there yet.`, goal);

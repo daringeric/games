@@ -252,6 +252,7 @@ export function deserialize(json: string): GameState {
  *   investor = { rounds: [] }, gameOver.sale.investor = 0.
  * - Before the investor wanted more on bigger amounts: every round's
  *   returnBps = INVESTOR_RETURN_BPS, what it was promised.
+ * - Before what is built counted in the price: buyout.offer.built = 0.
  * - Before a company could run several towns: town = 0, towns = [] right
  *   after `weather`.
  */
@@ -299,6 +300,7 @@ function upgradeEarlyV4(save: Json): void {
   if (!('internet' in save)) insertAfter(save, 'marketing', 'internet', newInternet());
   if (!('buyout' in save)) insertAfter(save, 'internet', 'buyout', newBuyout());
   if (isRecord(save.buyout) && !('market' in save.buyout)) save.buyout.market = newBuyout().market;
+  if (isRecord(save.buyout) && isRecord(save.buyout.offer) && !('built' in save.buyout.offer)) save.buyout.offer.built = 0;
   if (!('investor' in save)) {
     const over = save.gameOver;
     const sale = isRecord(over) && isRecord(over.sale) ? over.sale : null;
@@ -1318,9 +1320,10 @@ function checkBuyout(buyout: Json, ctx: Context): void {
     const offer = obj(buyout.offer, 'buyout.offer');
     const day = int(offer.day, 'buyout.offer.day', 0, ctx.day);
     int(offer.untilDay, 'buyout.offer.untilDay', day);
-    int(offer.price, 'buyout.offer.price', 1);
+    const price = int(offer.price, 'buyout.offer.price', 1);
     int(offer.earnings, 'buyout.offer.earnings', 0);
     num(offer.years, 'buyout.offer.years', 1, SANE_CLOSES_MAX);
+    int(offer.built, 'buyout.offer.built', 0, price);
   }
   int(buyout.declined, 'buyout.declined', 0);
   int(buyout.nextDay, 'buyout.nextDay', 0);

@@ -4,6 +4,10 @@
 // saying no keeps it going, and the next offer is for what the company is
 // worth by then: more if it earns more, less if buyers have cooled.
 //
+// The company is worth what its towns are worth together. A town is worth
+// years of what it earns, or what has been built there while that is more: a
+// new town counts from its first street, long before its customers pay for it.
+//
 // Pure functions of the state, but for stepMarket and reviewBuyout (the month
 // close) and the two commands. Only stepMarket draws random numbers.
 
@@ -23,6 +27,10 @@ import {
   BUYOUT_REBOUND_CHANCE,
   BUYOUT_REGION_GOAL,
   BUYOUT_TAKE_GOAL,
+  OLT_CARD_COST,
+  OLT_START_CARDS,
+  TOWN_OPEN_COST,
+  TOWN_SITE_PER_MONTH,
 } from './balance';
 import { formatDate } from './calendar';
 import { totalDebt } from './debt';
@@ -31,10 +39,10 @@ import { splitSale } from './investor';
 import { operatingCashFlow } from './metrics';
 import { getService } from './network';
 import { postNotice } from './notices';
-import { mapTowns, sumTowns } from './region';
+import { HOME_TOWN, mapTowns, sumTowns } from './region';
 import type { Rng } from './rng';
 import { subscriberUnits } from './sales';
-import type { BuyoutMood, BuyoutState, CommandResult, GameState } from './types';
+import type { BuyoutMood, BuyoutOffer, BuyoutState, CommandResult, GameState, MonthlyReport } from './types';
 
 /** The company that buys. */
 export const BUYER_NAME = 'Summit Fiber';
@@ -156,14 +164,33 @@ export interface BuyoutExtra {
   goal: number;
 }
 
+/** What one town adds to the price. */
+export interface TownWorth {
+  town: number;
+  name: string;
+  /** Its part of the company's earnings in a year, after its share of the office and the circuits, >= 0. */
+  earnings: number;
+  /** What has been paid for what stands there: cable, cabinets and the central office. */
+  built: number;
+  /** Years of its earnings, or what is built there when that is more; to the nearest $1,000. */
+  value: number;
+  by: 'earnings' | 'built';
+}
+
 /** What the company would sell for today. */
 export interface CompanyValue {
-  /** Operating cash flow over the last twelve closes (scaled up to a year from fewer), >= 0. */
+  /** Every town that adds to the price or may one day, in id order. */
+  towns: TownWorth[];
+  /** What the towns earn in a year together: operating cash flow over the last twelve closes (scaled up to a year from fewer), without the losses of towns that do not pay for themselves yet; >= 0. */
   earnings: number;
+  /** The part of it that is paid for in years: that of the towns worth more for what they earn. */
+  paidEarnings: number;
+  /** What the other towns add: what is built there. */
+  built: number;
   /** Years of earnings a buyer pays, to a tenth: what the market pays and a bonus per extra met. */
   years: number;
   extras: BuyoutExtra[];
-  /** earnings x years, to the nearest $1,000. */
+  /** What the towns are worth together: about paidEarnings x years + built. */
   price: number;
   /** What the company owes: paid off out of the price. */
   debt: number;
@@ -175,11 +202,57 @@ export interface CompanyValue {
   takeHome: number;
 }
 
+/** What has been paid for the network that stands in the town in view, or is on its way there. Not what it cost to connect customers: they count for what they pay. */
+function builtHere(state: GameState): number {
+  const { spans, cabinets, olt } = state.network;
+  let sum = state.town === HOME_TOWN ? 0 : TOWN_OPEN_COST;
+  sum += Math.max(0, olt.cards - OLT_START_CARDS) * OLT_CARD_COST;
+  for (const span of spans) sum += span.cost;
+  for (const cabinet of cabinets) sum += cabinet.cost;
+  return sum;
+}
+
+/**
+ * What each town earns in a year, in the order of `towns`: its own books over
+ * the closes of `year`, less a share of what belongs to no town (the office,
+ * the circuits) by how much it brings in. A town that loses money earns 0,
+ * and its losses are not taken off the others: it is starting up, and counts
+ * for what is built there.
+ */
+function yearlyEarnings(year: readonly MonthlyReport[], towns: readonly number[]): number[] {
+  if (year.length === 0) return towns.map(() => 0);
+  const own = new Map(towns.map((town) => [town, 0]));
+  let company = 0;
+  for (const report of year) {
+    const flow = operatingCashFlow(report);
+    company += flow;
+    // While it was the only town, the books were its own.
+    for (const t of report.towns ?? [{ town: HOME_TOWN, flow }]) own.set(t.town, (own.get(t.town) ?? 0) + t.flow - (t.town === HOME_TOWN ? 0 : TOWN_SITE_PER_MONTH));
+  }
+  let gains = 0;
+  let losses = 0;
+  for (const flow of own.values()) {
+    if (flow > 0) gains += flow;
+    else losses += flow;
+  }
+  const perYear = Math.max(0, Math.round(((company - losses) * 12) / year.length));
+  // With one town the losses are the company's.
+  if (gains <= 0) return towns.map(() => 0);
+  let left = perYear;
+  let weight = gains;
+  return towns.map((town) => {
+    const flow = Math.max(0, own.get(town) ?? 0);
+    const part = weight > 0 ? Math.round((left * flow) / weight) : 0;
+    left -= part;
+    weight -= flow;
+    return part;
+  });
+}
+
+const toThousand = (dollars: number): number => Math.round(dollars / 1_000) * 1_000;
+
 export function companyValue(state: GameState): CompanyValue {
   const year = state.finance.reports.slice(-12);
-  let sum = 0;
-  for (const report of year) sum += operatingCashFlow(report);
-  const earnings = year.length > 0 ? Math.max(0, Math.round((sum * 12) / year.length)) : 0;
   let lit = 0;
   let total = 0;
   for (const homes of mapTowns(state, () => townHomes(state))) {
@@ -204,12 +277,33 @@ export function companyValue(state: GameState): CompanyValue {
   ];
   const tenths = state.buyout.market.tenths + 10 * BUYOUT_BONUS_YEARS * extras.filter((e) => e.ok).length;
   const years = tenths / 10;
-  const price = Math.round((earnings * tenths) / 10_000) * 1_000;
+  const standing = mapTowns(state, (town) => ({ town, name: state.city.name, built: builtHere(state) }));
+  const earned = yearlyEarnings(year, standing.map((t) => t.town));
+  const towns = standing.map((t, i): TownWorth => {
+    const own = earned[i] ?? 0;
+    const [byEarnings, byBuilt] = [toThousand((own * tenths) / 10), toThousand(t.built)];
+    return { ...t, earnings: own, value: Math.max(byEarnings, byBuilt), by: byEarnings >= byBuilt ? 'earnings' : 'built' };
+  });
+  const sum = { earnings: 0, paidEarnings: 0, built: 0, price: 0 };
+  for (const t of towns) {
+    sum.earnings += t.earnings;
+    sum.price += t.value;
+    if (t.by === 'earnings') sum.paidEarnings += t.earnings;
+    else sum.built += t.value;
+  }
+  const { price } = sum;
   const debt = totalDebt(state);
   const { cash } = state.finance;
   const net = price + cash - debt;
   const { investor, owner } = splitSale(state, net);
-  return { earnings, years, extras, price, debt, cash, net, investor, takeHome: owner };
+  return { towns, ...sum, years, extras, debt, cash, net, investor, takeHome: owner };
+}
+
+/** How the price of an offer comes about: "10.1 times what it earns in a year ($325,288)". */
+export function offerWords({ earnings, years, built }: Pick<BuyoutOffer, 'earnings' | 'years' | 'built'>): string {
+  const paid = `${years} times what it earns in a year (${formatMoney(earnings)})`;
+  if (built === 0) return paid;
+  return earnings > 0 ? `${paid}, and ${formatMoney(built)} for what you have built where that is worth more` : 'what you have built, which is worth more than what it earns so far';
 }
 
 /**
@@ -228,10 +322,10 @@ export function reviewBuyout(state: GameState): void {
     postNotice(state, 'buyoutLapsed', `${BUYER_NAME} has taken its offer back. It may look again after ${formatDate(buyout.nextDay)}.`);
   }
   if (buyout.offer || state.day < buyout.nextDay || !buyoutChecks(state).every((c) => c.ok)) return;
-  const { price, earnings, years } = companyValue(state);
-  if (price <= 0) return;
-  buyout.offer = { day: state.day, untilDay: state.day + BUYOUT_OPEN_DAYS, price, earnings, years };
-  postNotice(state, 'buyoutOffer', `${BUYER_NAME} offers ${formatMoney(price)} for ${state.company.name}: ${years} times what it earns in a year. The offer stands until ${formatDate(buyout.offer.untilDay)}.`);
+  const { price, earnings, paidEarnings, built, years } = companyValue(state);
+  if (price <= 0 || earnings <= 0) return;
+  buyout.offer = { day: state.day, untilDay: state.day + BUYOUT_OPEN_DAYS, price, earnings: paidEarnings, years, built };
+  postNotice(state, 'buyoutOffer', `${BUYER_NAME} offers ${formatMoney(price)} for ${state.company.name}: ${offerWords(buyout.offer)}. The offer stands until ${formatDate(buyout.offer.untilDay)}.`);
 }
 
 /** Take the open offer: the company is sold and the game ends, won. No cash moves; GameOver.sale has the figures. */

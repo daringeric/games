@@ -1182,9 +1182,11 @@ export interface BuyoutOffer {
   untilDay: number;
   /** Whole dollars. */
   price: number;
-  /** The year's earnings it is worked out on, and how many years of them it pays (to a tenth). */
+  /** The year's earnings it pays for, and how many years of them (to a tenth). */
   earnings: number;
   years: number;
+  /** What it pays for towns worth more for what is built there than for what they earn, whole dollars. */
+  built: number;
 }
 
 /** How keen buyers are: 'hot' pays the most, 'cold' the least. */

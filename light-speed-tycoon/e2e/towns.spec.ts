@@ -75,6 +75,17 @@ test('opens a second town, runs both, and goes back and forth', async ({ page })
   await expect(page.getByRole('dialog', { name: `Central office in ${second}` })).toBeVisible();
   await page.keyboard.press('Escape');
 
+  // The investor's money is in the company, and the company is worth both its towns: the new one counts for what is built there.
+  await page.getByRole('button', { name: /Milestones/ }).click();
+  const goal = page.getByRole('region', { name: 'The goal: sell your company' });
+  await expect(goal.getByTestId('owners')).toContainText('Preston put $750,000 into the whole company, both towns.');
+  const worth = goal.getByTestId('worth').locator('dl > div');
+  await expect(worth.nth(0)).toContainText(home);
+  await expect(worth.nth(0)).toContainText('a year, times');
+  await expect(worth.nth(1)).toHaveText(`${second}$100,000What you have built there`);
+  await expect(worth.last()).toContainText('Left for the owners');
+  await page.keyboard.press('Escape');
+
   // Something fills up in the first town: its face leads back there.
   await page.evaluate(() => {
     const lst = window.__lst!;

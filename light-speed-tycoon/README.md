@@ -45,7 +45,7 @@ src/
     incumbent.ts  the incumbent cable company's local promos
     advisor.ts    the month-end briefing and the advisor's ranked suggestions, snoozes and repeats
     company.ts    the player's company: name rules, suggested names, difficulty levels
-    buyout.ts     selling the company: what a buyer wants, what it pays, the market
+    buyout.ts     selling the company: what a buyer wants, what every town is worth, the market
     investor.ts, raising.ts  who else owns the company, how a sale is shared, and what they want for more money
     paying.ts     the three ways to pay for the next town: cash, a bank loan, an investor
     metrics.ts    cost-per-passing bands and report KPIs

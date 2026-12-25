@@ -21,7 +21,7 @@ import { el, setText } from './dom';
 import { formatMoney, formatNumber } from './format';
 import { pic } from './glance';
 import { ownersBar } from './investorSheet';
-import { keepWords, rateWords, wholePercent } from './investorWords';
+import { everyTown, keepWords, rateWords, wholePercent } from './investorWords';
 import type { Toasts } from './overlays';
 import type { PictureId } from './pictures';
 import type { GameSession } from './session';
@@ -265,7 +265,7 @@ function dealEl(state: GameState, way: PayWay, amount: number, name: string): HT
       el('div', { class: 'raise-owners' }, [
         owner('Now', before, terms.valuation),
         owner('After', after, terms.valuation + amount),
-        el('p', { text: `${CAST.investor.name} values ${state.company.name} at ${formatMoney(terms.valuation)}: what a buyer would pay today, plus your cash, less your loans.` }),
+        el('p', { text: `${CAST.investor.name} values ${state.company.name} at ${formatMoney(terms.valuation)}: ${state.towns.length > 0 ? `${everyTown(state)}, with what you have built there` : 'what a buyer would pay today'}, plus your cash, less your loans.` }),
       ]),
     );
     facts.push(factEl('cash', `Nothing to pay until you sell. Then the investor gets that part, and never less than the money back plus ${rateWords(quote.returnBps)}: ${formatMoney(promisedAfter(amount, quote.returnBps, 5))} after 5 years.`));

@@ -1,19 +1,70 @@
 // The investor (sim/investor.ts): who owns the company and what a sale today
-// would leave each of them, for the goal card in Milestones, with the words
-// about them that other windows share. Taking more of their money to open
-// another town is one of the ways to pay in growSheet.ts.
+// would leave each of them, for the goal card in Milestones, under what the
+// company is worth, town by town; with the words about them that other windows
+// share. Taking more of their money to open another town is one of the ways to
+// pay in growSheet.ts.
 
 import { companyValue } from '../sim/buyout';
 import { investorShare, splitSale, yearlyReturn } from '../sim/investor';
 import type { SaleSplit } from '../sim/investor';
 import { raiseTerms } from '../sim/raising';
+import type { BuyoutExtraId, TownWorth } from '../sim/buyout';
 import type { GameState } from '../sim/types';
 import { CAST, faceEl } from './cast';
 import { el } from './dom';
-import { formatMoney, formatPercent } from './format';
+import { formatMoney, formatPercent, formatSignedMoney } from './format';
 import { pic } from './glance';
-import { byRate, putIn, wantsWords, wholePercent } from './investorWords';
+import { byRate, putInWords, wantsWords, wholePercent } from './investorWords';
 import './investor.css';
+
+/** What each extra a buyer pays another year for is called once it is done. */
+const DONE: Record<BuyoutExtraId, string> = { everyHome: 'every home lit', popular: 'many customers', happy: 'happy customers', region: 'a second town' };
+
+export interface WorthRow {
+  name: string;
+  /** Where the figure comes from; '' when the name says it. */
+  why: string;
+  value: string;
+  total?: boolean;
+}
+
+function whyWorth({ by, earnings, built }: TownWorth, years: number): string {
+  if (by === 'earnings' && earnings > 0) return `Earns ${formatMoney(earnings)} a year, times ${years}`;
+  return built > 0 ? 'What you have built there' : 'Nothing built yet';
+}
+
+/** What the company is worth today: every town, then the cash and the loans, down to what its owners share. Nothing until there is something built or earned. Pure. */
+export function worthRows(state: GameState): WorthRow[] {
+  const { towns, years, price, cash, debt, net } = companyValue(state);
+  if (price <= 0) return [];
+  return [
+    ...towns.map((t) => ({ name: t.name, why: whyWorth(t, years), value: formatMoney(t.value) })),
+    { name: 'Cash', why: '', value: formatSignedMoney(cash) },
+    ...(debt > 0 ? [{ name: 'Loans', why: '', value: formatSignedMoney(-debt) }] : []),
+    { name: 'Left for the owners', why: '', value: formatMoney(net), total: true },
+  ];
+}
+
+/** Why buyers pay more years than the market alone would: a year for each extra done. '' when they do not. Pure. */
+export function yearsWords(state: GameState): string {
+  const { extras, paidEarnings, years } = companyValue(state);
+  const done = extras.filter((e) => e.ok).map((e) => DONE[e.id]);
+  if (done.length === 0 || paidEarnings <= 0) return '';
+  const list = done.length === 1 ? done[0]! : `${done.slice(0, -1).join(', ')} and ${done.at(-1)!}`;
+  return `${years} is the ${state.buyout.market.tenths / 10} buyers pay today, plus ${done.length === 1 ? 'one' : 'one each'} for ${list}.`;
+}
+
+/** The same as a sum, for the goal card. */
+export function worthEl(state: GameState): HTMLElement | null {
+  const rows = worthRows(state);
+  if (rows.length === 0) return null;
+  const years = yearsWords(state);
+  return el('section', { class: 'worth', attrs: { 'aria-label': 'What the company is worth', 'data-testid': 'worth' } }, [
+    el('h4', { text: 'What the company is worth' }),
+    el('dl', {}, rows.map((row) => el('div', { class: row.total ? 'is-total' : '' }, [el('dt', { text: row.name }), el('dd', { class: 'num', text: row.value }), row.why ? el('dd', { class: 'worth-why', text: row.why }) : null]))),
+    years ? el('p', { text: years }) : null,
+  ]);
+}
 
 export interface OwnersView {
   /** The investor's part, 0..1. */
@@ -30,13 +81,13 @@ export interface OwnersView {
 export function ownersView(state: GameState): OwnersView {
   const share = investorShare(state);
   const value = companyValue(state);
-  const sale = value.price > 0 ? { owner: formatMoney(value.takeHome), investor: formatMoney(value.investor) } : null;
+  const sale = value.earnings > 0 ? { owner: formatMoney(value.takeHome), investor: formatMoney(value.investor) } : null;
   if (share === 0) return { share, words: 'You started with your own savings. All of it is yours.', sale, verdict: null };
   return {
     share,
     words: sale
-      ? `${CAST.investor.name} put in ${putIn(state)}. When you sell, the investor gets that part, and never less than the money back plus ${byRate(state).length > 1 ? 'that' : wantsWords(state)}.`
-      : `${CAST.investor.name} put in ${putIn(state)} and wants ${wantsWords(state)} when you sell.`,
+      ? `${CAST.investor.name} ${putInWords(state)}. When you sell, the investor gets that part, and never less than the money back plus ${byRate(state).length > 1 ? 'that' : wantsWords(state)}.`
+      : `${CAST.investor.name} ${putInWords(state)}${state.towns.length > 0 ? ',' : ''} and wants ${wantsWords(state)} when you sell.`,
     sale,
     verdict: sale ? saleVerdict(state, splitSale(state, value.net)) : null,
   };
@@ -72,7 +123,7 @@ export function ownersEl(state: GameState, raise: () => void): HTMLElement {
   const terms = raiseTerms(state);
   const amount = (who: string, value: string) => el('div', {}, [el('small', { text: who }), el('b', { class: 'num', text: value })]);
   return el('section', { class: 'owners', attrs: { 'aria-label': 'Who owns the company', 'data-testid': 'owners' } }, [
-    el('h4', { text: 'Who owns it' }),
+    el('h4', { text: 'Who owns the company' }),
     ownersBar(view.share),
     el('div', { class: 'owners-who' }, [view.share > 0 ? faceEl('investor', view.verdict?.tone === 'good' ? 'delighted' : view.verdict ? 'thinking' : 'friendly') : null, el('p', { text: view.words })]),
     view.sale && view.share > 0 ? el('div', { class: 'owners-sale' }, [el('span', { text: 'If you sold today' }), amount('You keep', view.sale.owner), amount('Investor gets', view.sale.investor)]) : null,

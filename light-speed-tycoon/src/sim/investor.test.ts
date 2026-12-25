@@ -67,7 +67,7 @@ describe('a sale', () => {
     const value = companyValue(state);
     expect(value.investor + value.takeHome).toBe(value.net);
     expect(value.net).toBe(value.price + value.cash - value.debt);
-    state.buyout.offer = { day: 400, untilDay: 492, price: 3_333_333, earnings: 300_000, years: 11 };
+    state.buyout.offer = { day: 400, untilDay: 492, price: 3_333_333, earnings: 300_000, years: 11, built: 0 };
     expect(applyCommand(state, { type: 'acceptBuyout' }).ok).toBe(true);
     const sale = state.gameOver!.sale!;
     expect(sale.investor).toBe(Math.round((sale.price + sale.cash - sale.debt) / 2));
@@ -188,7 +188,7 @@ describe('raising money to grow', () => {
 
   it('turns down an open offer, and comes again only once the money has opened a town', () => {
     const state = near(0.9);
-    state.buyout.offer = { day: 400, untilDay: 492, price: 3_000_000, earnings: 240_000, years: 11 };
+    state.buyout.offer = { day: 400, untilDay: 492, price: 3_000_000, earnings: 240_000, years: 11, built: 0 };
     expect(applyCommand(state, { type: 'raiseMoney', amount: RAISE_MIN }).ok).toBe(true);
     expect(state.buyout).toMatchObject({ offer: null, declined: 1 });
     expect(raiseTerms(state).reason).toBe('Open the next town with the money you raised first');
@@ -246,7 +246,7 @@ describe('saves', () => {
 
   it('of a company already sold stay as they were', () => {
     const state = newGame(1);
-    state.buyout.offer = { day: 0, untilDay: 92, price: 900_000, earnings: 90_000, years: 10 };
+    state.buyout.offer = { day: 0, untilDay: 92, price: 900_000, earnings: 90_000, years: 10, built: 0 };
     applyCommand(state, { type: 'acceptBuyout' });
     expect(deserialize(serialize(state)).gameOver!.sale).toEqual({ price: 900_000, debt: 0, cash: 750_000, investor: 825_000, takeHome: 825_000 });
     const old = raw(state);

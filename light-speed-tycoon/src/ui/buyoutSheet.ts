@@ -5,7 +5,7 @@
 // grow instead, and the two answers. The game waits while an offer is open.
 
 import { BUYOUT_AGAIN_DAYS, BUYOUT_FLOW_MONTHS, BUYOUT_MARKET_RANGE, BUYOUT_MARKET_TENTHS } from '../sim/balance';
-import { BUYER_NAME, buyoutChecks, companyValue, marketTrend, townHomes } from '../sim/buyout';
+import { BUYER_NAME, buyoutChecks, companyValue, marketTrend, offerWords, townHomes } from '../sim/buyout';
 import { inTown, townName } from '../sim/region';
 import type { BuyoutCheckId, BuyoutExtraId } from '../sim/buyout';
 import { formatDate } from '../sim/calendar';
@@ -18,7 +18,7 @@ import type { Sheet } from './confirm';
 import { el } from './dom';
 import { formatMoney, formatNumber, formatPercent, formatSignedMoney } from './format';
 import { pic } from './glance';
-import { investorLine, ownersEl } from './investorSheet';
+import { investorLine, ownersEl, worthEl } from './investorSheet';
 import type { Toasts } from './overlays';
 import type { PictureId } from './pictures';
 import type { GameSession } from './session';
@@ -158,7 +158,7 @@ export function goalRowEl(row: GoalRow): HTMLElement {
 /** The goal of the game, for the top of Milestones; `seeOffer` opens the offer when there is one, `raise` an investor's terms. */
 export function goalCard(state: GameState, seeOffer: () => void, raise: () => void): HTMLElement {
   const { offer, nextDay } = state.buyout;
-  const { price } = companyValue(state);
+  const { price, earnings } = companyValue(state);
   const waiting = !offer && state.day < nextDay;
   const words = offer
     ? `${BUYER_NAME} is offering ${formatMoney(offer.price)}.`
@@ -175,8 +175,9 @@ export function goalCard(state: GameState, seeOffer: () => void, raise: () => vo
     ]),
     el('ol', { class: 'goal-rows' }, buyoutSteps(state).map(goalRowEl)),
     // Nothing to sell yet: nothing to say about what it would fetch.
-    price > 0 ? marketEl(state) : null,
+    earnings > 0 ? marketEl(state) : null,
     offer ? el('button', { class: 'btn sheet-primary goal-offer', text: 'See the offer', attrs: { type: 'button' }, on: { click: seeOffer } }) : null,
+    worthEl(state),
     ownersEl(state, raise),
   ]);
 }
@@ -225,7 +226,7 @@ export class BuyoutSheet {
         el('div', {}, [
           el('p', { class: 'buyout-who', text: `${BUYER_NAME} wants to buy ${state.company.name} for` }),
           el('b', { class: 'buyout-price num', text: formatMoney(offer.price) }),
-          el('p', { class: 'buyout-why', text: `That is ${offer.years} times what the business earns in a year (${formatMoney(offer.earnings)}).` }),
+          el('p', { class: 'buyout-why', text: `That is ${offerWords(offer)}.` }),
         ]),
       ]),
       saleSumEl(saleSum(state, { price: offer.price, cash: value.cash, debt: value.debt, investor, takeHome: owner })),
@@ -253,7 +254,7 @@ export class BuyoutSheet {
         el('h3', { text: 'Or hold out for more' }),
         el('p', { text: 'The next offer could be higher or lower. It depends on what you earn, and on the market:' }),
         marketEl(state),
-        el('p', { text: `Each of these adds a year of earnings (${formatMoney(value.earnings)}):` }),
+        el('p', { text: value.paidEarnings > 0 ? `Each of these adds a year of earnings (${formatMoney(value.paidEarnings)}):` : 'Each of these makes a year’s earnings worth more:' }),
         el('ul', { class: 'goal-rows' }, buyoutExtras(state).map(goalRowEl)),
       ]),
       el('p', { class: 'buyout-until' }, [pic('calendar', 'pic-small'), `Good until ${formatDate(offer.untilDay)}. Say no and they may be back in ${Math.round(BUYOUT_AGAIN_DAYS / 30)} months.`]),
