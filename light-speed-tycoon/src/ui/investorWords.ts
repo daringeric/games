@@ -37,3 +37,12 @@ export function putIn(state: Pick<GameState, 'investor'>): string {
   const parts = rates.map((r) => `${formatMoney(r.amount)} at ${rateWords(r.bps)}`);
   return `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)!}`;
 }
+
+/** Every town of a company with several: "both towns", "all 3 towns". */
+export function everyTown(state: Pick<GameState, 'towns'>): string {
+  const towns = state.towns.length + 1;
+  return towns === 2 ? 'both towns' : `all ${towns} towns`;
+}
+
+/** That they put it in; with several towns, that it is in all of them, not only in the one in view: "put $750,000 into the whole company, both towns,". */
+export const putInWords = (state: Pick<GameState, 'investor' | 'towns'>): string => (state.towns.length > 0 ? `put ${putIn(state)} into the whole company, ${everyTown(state)}` : `put in ${putIn(state)}`);

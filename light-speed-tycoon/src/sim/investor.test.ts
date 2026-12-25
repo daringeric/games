@@ -67,7 +67,7 @@ describe('a sale', () => {
     const value = companyValue(state);
     expect(value.investor + value.takeHome).toBe(value.net);
     expect(value.net).toBe(value.price + value.cash - value.debt);
-    state.buyout.offer = { day: 400, untilDay: 492, price: 3_333_333, earnings: 300_000, years: 11 };
+    state.buyout.offer = { day: 400, untilDay: 492, price: 3_333_333, earnings: 300_000, years: 11, built: 0 };
     expect(applyCommand(state, { type: 'acceptBuyout' }).ok).toBe(true);
     const sale = state.gameOver!.sale!;
     expect(sale.investor).toBe(Math.round((sale.price + sale.cash - sale.debt) / 2));
@@ -132,7 +132,7 @@ describe('raising money to grow', () => {
     expect(after.net).toBe(net + terms.max);
     // To the hundredth of a percent the parts are kept in.
     expect(Math.abs(after.takeHome - takeHome)).toBeLessThanOrEqual(after.net / WHOLE_BPS);
-    expect(state.investor.rounds.at(-1)).toEqual({ day: 400, amount: terms.max, valuation: net, ownsBps: quoteRaise(terms, terms.max).afterBps, returnBps: returnFor(terms.max) });
+    expect(state.investor.rounds.at(-1)).toEqual({ day: 400, amount: terms.max, valuation: net, ownsBps: quoteRaise(terms, terms.max).afterBps, returnBps: 1_000 });
   });
 
   it('gives the new money its share of the whole, and shrinks the old parts alike', () => {
@@ -140,12 +140,34 @@ describe('raising money to grow', () => {
     expect(ownsAfter(5_000, 300_000, 100_000)).toBe(6_250);
   });
 
-  it('costs a higher yearly return for a bigger amount, and never under what the first money was promised', () => {
-    expect([RAISE_MIN, 500_000, 550_000, 1_000_000, 1_050_000, 9_000_000].map(returnFor)).toEqual([800, 800, 1_000, 1_000, 1_200, 1_200]);
-    for (const { bps } of RAISE_RATES) expect(bps).toBeGreaterThanOrEqual(INVESTOR_RETURN_BPS);
+  it('costs a higher yearly return for a bigger share of what the company is worth, and never under what the first money was promised', () => {
     const state = near();
+    const terms = raiseTerms(state);
+    expect(terms.rates.map((r) => r.bps)).toEqual(RAISE_RATES.map((r) => r.bps));
+    terms.rates.forEach(({ bps, upTo }, i) => {
+      expect(bps).toBeGreaterThanOrEqual(INVESTOR_RETURN_BPS);
+      expect(upTo % RAISE_STEP).toBe(0);
+      expect(upTo).toBeLessThanOrEqual(terms.valuation * RAISE_RATES[i]!.share);
+      expect(upTo + RAISE_STEP).toBeGreaterThan(terms.valuation * RAISE_RATES[i]!.share);
+      expect([returnFor(terms, upTo), returnFor(terms, upTo + RAISE_STEP)]).toEqual([bps, RAISE_RATES[i + 1]?.bps ?? bps]);
+    });
+    expect(terms.rates.at(-1)!.upTo).toBe(terms.max);
+    // The same million is dear for a small company and cheap for a big one.
+    const big = near();
+    big.finance.cash = 9_000_000;
+    expect(quoteRaise(raiseTerms(big), terms.max).returnBps).toBe(INVESTOR_RETURN_BPS);
     applyCommand(state, { type: 'raiseMoney', amount: RAISE_MIN });
     expect(state.investor.rounds.map((r) => r.returnBps)).toEqual([800, 800]);
+  });
+
+  it('has no rate for less than the least they put in, or for more than they may own', () => {
+    const small = near();
+    small.finance.cash += 500_000 - companyValue(small).net;
+    expect(raiseTerms(small)).toMatchObject({ valuation: 500_000, max: 250_000, rates: [{ bps: 900, upTo: 200_000 }, { bps: 1_000, upTo: 250_000 }] });
+    const nearlyTheirs = near();
+    nearlyTheirs.investor.rounds[0]!.ownsBps = 7_000;
+    const terms = raiseTerms(nearlyTheirs);
+    expect(terms.rates).toEqual([{ bps: 800, upTo: terms.max }]);
   });
 
   it('always leaves the player a quarter of the company', () => {
@@ -188,7 +210,7 @@ describe('raising money to grow', () => {
 
   it('turns down an open offer, and comes again only once the money has opened a town', () => {
     const state = near(0.9);
-    state.buyout.offer = { day: 400, untilDay: 492, price: 3_000_000, earnings: 240_000, years: 11 };
+    state.buyout.offer = { day: 400, untilDay: 492, price: 3_000_000, earnings: 240_000, years: 11, built: 0 };
     expect(applyCommand(state, { type: 'raiseMoney', amount: RAISE_MIN }).ok).toBe(true);
     expect(state.buyout).toMatchObject({ offer: null, declined: 1 });
     expect(raiseTerms(state).reason).toBe('Open the next town with the money you raised first');
@@ -246,7 +268,7 @@ describe('saves', () => {
 
   it('of a company already sold stay as they were', () => {
     const state = newGame(1);
-    state.buyout.offer = { day: 0, untilDay: 92, price: 900_000, earnings: 90_000, years: 10 };
+    state.buyout.offer = { day: 0, untilDay: 92, price: 900_000, earnings: 90_000, years: 10, built: 0 };
     applyCommand(state, { type: 'acceptBuyout' });
     expect(deserialize(serialize(state)).gameOver!.sale).toEqual({ price: 900_000, debt: 0, cash: 750_000, investor: 825_000, takeHome: 825_000 });
     const old = raw(state);

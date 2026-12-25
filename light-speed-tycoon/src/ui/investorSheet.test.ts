@@ -4,12 +4,13 @@
 
 import { describe, expect, it } from 'vitest';
 import { snoozeAdvice } from '../sim/advisor';
-import { townHomes } from '../sim/buyout';
-import { newGame } from '../sim/game';
+import { companyValue, townHomes } from '../sim/buyout';
+import { applyCommand, newGame } from '../sim/game';
 import { getService } from '../sim/network';
+import { townName } from '../sim/region';
 import type { GameState, MonthlyReport } from '../sim/types';
 import { gameOverFacts } from './gameOverDialog';
-import { investorLine, ownersView } from './investorSheet';
+import { investorLine, ownersView, worthRows, yearsWords } from './investorSheet';
 import { SAY_WORDS_MAX, statusOf, suggestionsOf } from './suggestions';
 
 const report = (revenue: number, costs: number) => ({ totals: { revenue, overhead: -costs }, net: revenue - costs, debt: null }) as unknown as MonthlyReport;
@@ -57,6 +58,50 @@ describe('who owns it', () => {
     const view = ownersView(company(40_000, 2_000, 0.7, 'bootstrapped'));
     expect(view).toMatchObject({ share: 0, sale: { investor: '$0' }, verdict: null });
     expect(view.words).toContain('All of it is yours');
+  });
+});
+
+describe('what the company is worth', () => {
+  /** The same company with a second town just opened, and that one in view. */
+  function twoTowns(net = 40_000): GameState {
+    const state = company(net);
+    expect(applyCommand(state, { type: 'openTown', town: 1 }).ok).toBe(true);
+    return state;
+  }
+
+  it('says nothing before there is something to count', () => {
+    expect(worthRows(newGame(1))).toEqual([]);
+  });
+
+  it('adds up every town, whichever is in view, then the cash and the loans', () => {
+    const state = twoTowns();
+    const { years, towns, net } = companyValue(state);
+    const rows = worthRows(state);
+    expect(rows).toEqual([
+      { name: townName(state, 0), why: `Earns $480,000 a year, times ${years}`, value: `$${towns[0]!.value.toLocaleString('en-US')}` },
+      { name: townName(state, 1), why: 'What you have built there', value: '$100,000' },
+      { name: 'Cash', why: '', value: '+$650,000' },
+      { name: 'Left for the owners', why: '', value: `$${net.toLocaleString('en-US')}`, total: true },
+    ]);
+  });
+
+  it('says why the years are more than the market pays', () => {
+    expect(yearsWords(company(40_000))).toBe('');
+    expect(yearsWords(twoTowns())).toBe('11 is the 10 buyers pay today, plus one for a second town.');
+    const state = twoTowns();
+    for (const r of state.finance.reports) r.customers = { happy: 95, okay: 5, unhappy: 0 } as MonthlyReport['customers'];
+    expect(yearsWords(state)).toBe('12 is the 10 buyers pay today, plus one each for happy customers and a second town.');
+  });
+
+  it('says the investor’s money is in all of the company, not in the town in view', () => {
+    const state = twoTowns();
+    expect(ownersView(state).words).toBe('Preston put $750,000 into the whole company, both towns. When you sell, the investor gets that part, and never less than the money back plus 8% a year.');
+    const said = statusOf(state, 'investor');
+    expect(said.detail).toContain('I have $750,000 in the whole company and want 8% a year. Your 2 towns are worth $5,380,000 today.');
+    expect(said.detail.length).toBeLessThanOrEqual(230);
+    state.finance.reports = [];
+    expect(ownersView(state).words).toBe('Preston put $750,000 into the whole company, both towns, and wants 8% a year when you sell.');
+    expect(statusOf(state, 'investor').detail).toContain('Nothing to pay until you sell.');
   });
 });
 

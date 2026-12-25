@@ -56,10 +56,11 @@ function loanTerms(state: GameState): PayTerms {
   return { way: 'loan', ok: true, reason: '', min, max, step: TOWN_LOAN_STEP, start: Math.min(max, Math.max(min, roomy)) };
 }
 
+/** Starting at the most they put in at their lowest rate. */
 function investorTerms(state: GameState): PayTerms {
-  const { ok, reason, min, max } = raiseTerms(state);
+  const { ok, reason, min, max, rates } = raiseTerms(state);
   if (!ok) return no('investor', reason);
-  return { way: 'investor', ok, reason, min, max, step: RAISE_STEP, start: Math.round((min + max) / 2 / RAISE_STEP) * RAISE_STEP };
+  return { way: 'investor', ok, reason, min, max, step: RAISE_STEP, start: rates[0]?.upTo ?? min };
 }
 
 /** The three ways, always in the same order. */

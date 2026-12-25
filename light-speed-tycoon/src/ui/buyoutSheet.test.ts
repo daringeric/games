@@ -67,7 +67,7 @@ describe('the offer', () => {
 
   it('stands under the top bar until it is answered', () => {
     const state = newGame(1);
-    state.buyout.offer = { day: 0, untilDay: 92, price: 900_000, earnings: 90_000, years: 10 };
+    state.buyout.offer = { day: 0, untilDay: 92, price: 900_000, earnings: 90_000, years: 10, built: 0 };
     expect(alertsOf(state)[0]).toMatchObject({ key: 'offer', tone: 'good', text: 'Offer: $900,000', go: [{ kind: 'openPanel', panel: 'buyout' }] });
     applyCommand(state, { type: 'declineBuyout' });
     expect(alertsOf(state)).toEqual([]);
@@ -91,7 +91,7 @@ describe('what buyers pay', () => {
 describe('selling', () => {
   it('stops the clock and tells the page at once, though no day passed', () => {
     const state = newGame(1);
-    state.buyout.offer = { day: 0, untilDay: 92, price: 900_000, earnings: 90_000, years: 10 };
+    state.buyout.offer = { day: 0, untilDay: 92, price: 900_000, earnings: 90_000, years: 10, built: 0 };
     const session = new GameSession(state);
     const ends: string[] = [];
     session.onGameOver((over) => ends.push(over.reason));
