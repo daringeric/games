@@ -251,7 +251,7 @@ function ofPreston(state: GameState): Suggestion | null {
       key: 'say:raise',
       mood: 'explaining',
       text: 'I’d pay for another town',
-      detail: `Don’t sell yet. I would put in up to ${formatMoney(terms.max)} for a ${terms.ownsBps > 0 ? 'bigger ' : ''}part of the company, and you open another town with it.`,
+      detail: `Don’t sell yet, and don’t go to the bank. I would put in up to ${formatMoney(terms.max)} for a ${terms.ownsBps > 0 ? 'bigger ' : ''}part of the company, with nothing to pay each month. You open another town with it.`,
       buttons: [go('See the terms', 'raise')],
     };
   }

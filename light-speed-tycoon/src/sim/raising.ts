@@ -6,7 +6,8 @@
 // and cash, less the loans), so nobody loses by the deal itself: the player
 // owns less of a company that is worth more by the money that came in. What
 // it costs shows at the sale: the smaller part, and the yearly return they
-// want on it, which is higher for a bigger amount. Pure but for the command.
+// want on it, which is higher for a bigger share of what the company is worth.
+// Pure but for the command.
 
 import { BUYOUT_FLOW_MONTHS, INVESTOR_RETURN_BPS, RAISE_LIT_SHARE, RAISE_MIN, RAISE_OWNER_KEEPS_BPS, RAISE_RATES, RAISE_STEP, RAISE_VALUE_SHARE } from './balance';
 import { buyoutChecks, companyValue, declineBuyout } from './buyout';
@@ -15,6 +16,14 @@ import { WHOLE_BPS } from './investor';
 import { townName } from './region';
 import { openTownIds } from './towns';
 import type { CommandResult, GameState } from './types';
+
+/** The rate for amounts up to `upTo` (and over the step before). */
+export interface RaiseRate {
+  /** The yearly return they want, hundredths of a percent. */
+  bps: number;
+  /** Whole dollars, a whole RAISE_STEP. */
+  upTo: number;
+}
 
 /** What an investor would do today. */
 export interface RaiseTerms {
@@ -26,6 +35,8 @@ export interface RaiseTerms {
   /** The least and the most they put in, whole RAISE_STEPs (0 and 0 when not ok). */
   min: number;
   max: number;
+  /** What they want for how much, cheapest first; the last one goes up to `max` (empty when not ok). */
+  rates: RaiseRate[];
   /** What they own now, hundredths of a percent. */
   ownsBps: number;
 }
@@ -50,7 +61,7 @@ export function ownsAfter(ownsBps: number, valuation: number, amount: number): n
 export function raiseTerms(state: GameState): RaiseTerms {
   const ownsBps = state.investor.rounds.at(-1)?.ownsBps ?? 0;
   const { net: valuation } = companyValue(state);
-  const no = (reason: string): RaiseTerms => ({ ok: false, reason, valuation, min: 0, max: 0, ownsBps });
+  const no = (reason: string): RaiseTerms => ({ ok: false, reason, valuation, min: 0, max: 0, rates: [], ownsBps });
   if (state.gameOver) return no('The game is over');
   if (openTownIds(state).length === 0) return no('There is no town left to open around here');
   if (growthRounds(state) > state.towns.length) return no('Open the next town with the money you raised first');
@@ -66,7 +77,17 @@ export function raiseTerms(state: GameState): RaiseTerms {
   const byOwner = (valuation * (WHOLE_BPS - ownsBps)) / RAISE_OWNER_KEEPS_BPS - valuation;
   const max = Math.floor(Math.min(byValue, byOwner) / RAISE_STEP) * RAISE_STEP;
   if (max < RAISE_MIN) return no('They already own as much as you can sell');
-  return { ok: true, reason: '', valuation, min: RAISE_MIN, max, ownsBps };
+  return { ok: true, reason: '', valuation, min: RAISE_MIN, max, rates: ratesFor(valuation, max), ownsBps };
+}
+
+/** RAISE_RATES in dollars for a company worth `valuation`, up to `max`; without the ones that would only be for less than the least they put in. */
+function ratesFor(valuation: number, max: number): RaiseRate[] {
+  const rates: RaiseRate[] = [];
+  for (const { share, bps } of RAISE_RATES) {
+    const upTo = Math.min(max, Math.floor((valuation * share) / RAISE_STEP) * RAISE_STEP);
+    if (upTo >= RAISE_MIN && upTo > (rates.at(-1)?.upTo ?? 0)) rates.push({ bps, upTo });
+  }
+  return rates;
 }
 
 /** One amount on the slider. */
@@ -80,12 +101,12 @@ export interface RaiseQuote {
 }
 
 /** The yearly return they want on a round of `amount`. */
-export function returnFor(amount: number): number {
-  return RAISE_RATES.find((r) => amount <= r.upTo)?.bps ?? INVESTOR_RETURN_BPS;
+export function returnFor(terms: Pick<RaiseTerms, 'rates'>, amount: number): number {
+  return (terms.rates.find((r) => amount <= r.upTo) ?? terms.rates.at(-1))?.bps ?? INVESTOR_RETURN_BPS;
 }
 
 export function quoteRaise(terms: RaiseTerms, amount: number): RaiseQuote {
-  return { amount, ownsBps: terms.ownsBps, afterBps: ownsAfter(terms.ownsBps, terms.valuation, amount), returnBps: returnFor(amount) };
+  return { amount, ownsBps: terms.ownsBps, afterBps: ownsAfter(terms.ownsBps, terms.valuation, amount), returnBps: returnFor(terms, amount) };
 }
 
 /** raiseMoney command: the money comes in at today's terms. An open offer to buy the company is turned down. */

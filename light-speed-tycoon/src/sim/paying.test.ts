@@ -2,13 +2,13 @@
 // today, and that taking it opens the town.
 
 import { describe, expect, it } from 'vitest';
-import { BANK_PREFILL_HEADROOM, RAISE_STEP, TERM_LOAN_MIN, TOWN_OPEN_COST } from './balance';
+import { BANK_PREFILL_HEADROOM, INVESTOR_RETURN_BPS, RAISE_STEP, TERM_LOAN_MIN, TOWN_OPEN_COST } from './balance';
 import { townHomes } from './buyout';
 import { covenantsWithin, quoteTermLoan } from './debt';
 import { applyCommand, newGame, runDays } from './game';
 import { getService } from './network';
 import { leftToBuild, payTerms, TOWN_LOAN_YEARS } from './paying';
-import { raiseTerms } from './raising';
+import { raiseTerms, returnFor } from './raising';
 import { quoteTown } from './towns';
 import type { Command, GameState, MonthlyReport } from './types';
 
@@ -77,14 +77,15 @@ describe('paying for the next town', () => {
     expect(reason((s) => (s.finance.cash = -3_000_000))).toMatch(/^The bank would lend \$[\d,]+, too little to open a town$/);
   });
 
-  it('starts an investor midway, on a whole step', () => {
+  it('starts an investor at the most their lowest rate is for', () => {
     const state = ready(300_000);
     const terms = raiseTerms(state);
     const [, , { min, max, start }] = payTerms(state);
     expect([min, max]).toEqual([terms.min, terms.max]);
     expect(start % RAISE_STEP).toBe(0);
-    expect(start).toBeGreaterThan(min);
-    expect(start).toBeLessThan(max);
+    expect(start).toBe(terms.rates[0]!.upTo);
+    expect(returnFor(terms, start)).toBe(INVESTOR_RETURN_BPS);
+    expect(returnFor(terms, start + RAISE_STEP)).toBeGreaterThan(INVESTOR_RETURN_BPS);
     expect(payTerms(ready(300_000, 20_000, 0.3))[2]).toMatchObject({ ok: false, reason: 'Light 60% of the town first', max: 0 });
   });
 

@@ -1389,14 +1389,17 @@ export const BUYOUT_AGAIN_DAYS = 180;
 /** The yearly return the investor is promised on the money the company starts with, and the least they ever want: hundredths of a percent. */
 export const INVESTOR_RETURN_BPS = 800;
 /**
- * What they want on money to open another town: more for a bigger amount, on
- * all of that round. An owner decision (different rates for different
- * amounts, never under 8%); the steps are ours to tune.
+ * What they want on money to open another town: more for a bigger share of
+ * what the company is worth, on all of that round. Owner decisions: different
+ * rates for different amounts, never under 8%, in line with the company's
+ * value, and good enough to compete with the bank (7-8%, paid back every
+ * month). The steps are ours to tune. Each `share` is the most that rate is
+ * for; the last is RAISE_VALUE_SHARE.
  */
 export const RAISE_RATES = [
-  { upTo: 500_000, bps: INVESTOR_RETURN_BPS },
-  { upTo: 1_000_000, bps: 1_000 },
-  { upTo: Infinity, bps: 1_200 },
+  { share: 0.25, bps: INVESTOR_RETURN_BPS },
+  { share: 0.4, bps: 900 },
+  { share: 0.5, bps: 1_000 },
 ] as const;
 /** They put more in once every town is lit this far: near a sale, before a buyer comes. */
 export const RAISE_LIT_SHARE = 0.6;

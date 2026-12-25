@@ -7,8 +7,9 @@ import { townHomes } from '../sim/buyout';
 import { newGame } from '../sim/game';
 import { getService } from '../sim/network';
 import { payTerms } from '../sim/paying';
+import { raiseTerms } from '../sim/raising';
 import type { GameState, MonthlyReport } from '../sim/types';
-import { buildsWords, growCommands, promisedAfter, rateSteps, wayView } from './growSheet';
+import { bankInstead, buildsWords, growCommands, promisedAfter, rateSteps, wayView } from './growSheet';
 
 const report = (revenue: number, costs: number) => ({ totals: { revenue, overhead: -costs }, net: revenue - costs, passings: 0, debt: null }) as unknown as MonthlyReport;
 
@@ -25,11 +26,13 @@ describe('the three ways to pay', () => {
     const state = company(300_000);
     const [cash, loan, investor] = payTerms(state);
     expect(wayView(state, cash, 0)).toEqual({ way: 'cash', ok: true, name: 'Your own cash', figure: '$300,000', note: 'Nothing to pay back. You keep your 50%.' });
-    expect(wayView(state, loan, 100_000)).toMatchObject({ name: 'A bank loan', figure: '$100,000', note: expect.stringMatching(/^\$1,\d{3} a month for 7 years\. You keep your 50%\.$/) });
+    expect(wayView(state, loan, 100_000)).toMatchObject({ name: 'A bank loan', figure: '$100,000', note: expect.stringMatching(/^\$1,\d{3} a month for 7 years, \$1\d\d,\d{3} in all\. You keep your 50%\.$/) });
     // Worth 10 years of $240,000 and its cash: $900,000 more buys a quarter.
-    expect(wayView(state, investor, 900_000)).toMatchObject({ name: 'Preston, your investor', figure: '$900,000', note: '10% a year when you sell. You keep 38%, not 50%.' });
-    expect(wayView(state, investor, 500_000).note).toMatch(/^8% a year/);
-    expect(wayView(state, investor, 1_050_000).note).toMatch(/^12% a year/);
+    expect(wayView(state, investor, 900_000)).toMatchObject({ name: 'Preston, your investor', figure: '$900,000', note: 'Nothing to pay each month. 9% a year when you sell. You keep 38%, not 50%.' });
+    expect(wayView(state, investor, 650_000).note).toMatch(/ 8% a year/);
+    expect(wayView(state, investor, 1_100_000).note).toMatch(/ 10% a year/);
+    // It opens at the most the lowest rate is for.
+    expect(investor.start).toBe(650_000);
   });
 
   it('say why one cannot', () => {
@@ -40,12 +43,25 @@ describe('the three ways to pay', () => {
   it('leave a company without an investor all yours', () => {
     const state = company(300_000, 'bootstrapped');
     expect(wayView(state, payTerms(state)[0], 0).note).toBe('Nothing to pay back. It all stays yours.');
-    expect(wayView(state, payTerms(state)[2], 300_000)).toMatchObject({ name: 'Preston, an investor', note: '8% a year when you sell. You keep 90%, not 100%.' });
+    expect(wayView(state, payTerms(state)[2], 300_000)).toMatchObject({ name: 'Preston, an investor', note: 'Nothing to pay each month. 8% a year when you sell. You keep 90%, not 100%.' });
   });
 
   it('list what each amount costs', () => {
     expect(promisedAfter(100_000, 1_000, 2)).toBe(121_000);
-    expect(rateSteps().map((r) => r.words)).toEqual(['Up to $500,000', 'Up to $1,000,000', 'Over $1,000,000']);
+    expect(rateSteps(raiseTerms(company(300_000)))).toEqual([
+      { bps: 800, part: 'Up to 24%', amount: '$650,000' },
+      { bps: 900, part: 'Up to 39%', amount: '$1,050,000' },
+      { bps: 1_000, part: 'Up to 50%', amount: '$1,350,000' },
+    ]);
+  });
+
+  it('say what the bank would want for the same money', () => {
+    const state = company(300_000);
+    const { max } = payTerms(state)[1];
+    expect(bankInstead(state, 200_000)).toMatch(/^The bank would want \$[23],\d{3} a month for the same money\.$/);
+    expect(bankInstead(state, max + 50_000)).toBe(`The bank would lend you $${max.toLocaleString('en-US')} at most.`);
+    state.debt.covenant.stage = 'frozen';
+    expect(bankInstead(state, 200_000)).toBe('The bank would not lend you anything for it today.');
   });
 
   it('say how far the money goes there', () => {

@@ -123,6 +123,10 @@ test('an investor can put in more instead: a bigger part of the company, and mon
   await page.keyboard.press('Home');
   await expect(terms.getByTestId('grow-amount')).toHaveText('$200,000');
   await expect(terms.getByTestId('grow-rates').locator('[aria-current]')).toContainText('8% a year');
+  // The top rate is for half of what the company is worth.
+  await page.keyboard.press('End');
+  await expect(terms.getByTestId('grow-rates').locator('[aria-current]')).toHaveText(/^10% a yearUp to (49|50)%\$[\d,]+$/);
+  await page.keyboard.press('Home');
   await terms.getByRole('button', { name: 'Take more' }).click();
   // The other ways cost no part of the company.
   await terms.getByRole('radio', { name: /^Your own cash/ }).check();
