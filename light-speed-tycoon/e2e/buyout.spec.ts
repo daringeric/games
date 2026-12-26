@@ -34,7 +34,7 @@ test('the goal is at the top of Milestones, with its three steps', async ({ page
   await expect(goal.getByRole('button', { name: 'See the offer' })).toHaveCount(0);
   // And who owns it: the money it started with is an investor's.
   await expect(goal.getByTestId('owners')).toContainText('Investor 50%');
-  await expect(goal.getByTestId('owners')).toContainText('Preston put in $750,000 and wants 8% a year when you sell.');
+  await expect(goal.getByTestId('owners')).toContainText('Preston put in $750,000—expecting 8% a year at the exit.');
   // Nothing built or earned yet: nothing to count.
   await expect(goal.getByTestId('worth')).toHaveCount(0);
   // Raising more waits until the company is worth something.
@@ -154,14 +154,14 @@ test('an investor can put in more instead: a bigger part of the company, and mon
   await offer(page);
   // Preston says so too, and the card hangs from Preston's own face, also once it has been read.
   const preston = page.locator('.tray [data-say=investor]');
-  await expect(preston).toContainText('I’d pay for another town');
+  await expect(preston).toContainText('Ready to double down?');
   await preston.click();
   const said = page.getByRole('dialog', { name: /^Preston, / });
-  await expect(said).toContainText('I would put in up to');
+  await expect(said).toContainText('I’ll put up to');
   const [face, card] = [(await preston.boundingBox())!, (await said.boundingBox())!];
   expect(face.x).toBeGreaterThanOrEqual(card.x - 30);
   expect(face.x).toBeLessThan(card.x + card.width);
-  await expect(preston).toContainText('I’d pay for another town');
+  await expect(preston).toContainText('Ready to double down?');
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: /^Offer: \$900,000/ }).click();
   await page.getByTestId('offer-raise').click();

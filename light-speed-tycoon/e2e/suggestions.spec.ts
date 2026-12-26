@@ -73,10 +73,10 @@ test('Belle says when marketing money has few homes left to win, and one press s
   const errors = watchErrors(page);
   await smallTown(page);
   const belle = face(page, 'care');
-  await expect(belle).toHaveAccessibleName('Belle, marketing: Few homes left: spend less?');
+  await expect(belle).toHaveAccessibleName('Belle, marketing: Full house—dial back ads?');
   await expect(belle.locator('.bubble-new')).toBeVisible();
   await belle.click();
-  await expect(card(page)).toContainText('We spend $4,000 a month on marketing');
+  await expect(card(page)).toContainText('We’re spending $4,000 a month');
   // Read: no dot any more, but the words stay.
   await expect(belle.locator('.bubble-new')).toHaveCount(0);
   const less = card(page).getByRole('button', { name: /^Spend \$[\d,]+ a month$/ });
@@ -93,15 +93,15 @@ test('"Not now" puts a suggestion off', async ({ page }) => {
   test.setTimeout(120_000);
   await smallTown(page);
   const belle = face(page, 'care');
-  await expect(belle).toHaveAccessibleName(/Few homes left/);
+  await expect(belle).toHaveAccessibleName(/Full house/);
   await belle.click();
   await card(page).getByRole('button', { name: 'Not now' }).click();
   await expect(card(page)).toBeHidden();
-  await expect(belle).not.toHaveAccessibleName(/Few homes left/);
+  await expect(belle).not.toHaveAccessibleName(/Full house/);
   // It stays put off over a few days.
   await page.evaluate(() => window.__lst!.tick(3));
   await page.waitForTimeout(800);
-  await expect(belle).not.toHaveAccessibleName(/Few homes left/);
+  await expect(belle).not.toHaveAccessibleName(/Full house/);
 });
 
 test('on a phone the faces leave the map free, and the team is one tap away', async ({ page }) => {

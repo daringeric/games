@@ -85,7 +85,7 @@ test('Belle proposes an area push, takes no for an answer, and starts them herse
   await page.getByTestId('ideas-build').click();
   await page.evaluate(() => window.__lst!.tick(85));
   // Belle says so under the top bar as well.
-  await expect(page.locator('.tray [data-say="care"]')).toHaveAccessibleName('Belle, marketing: An area worth a push');
+  await expect(page.locator('.tray [data-say="care"]')).toHaveAccessibleName('Belle, marketing: Time to ring some doorbells!');
   const dialog = await openMarketing(page);
   const modes = dialog.getByRole('radiogroup', { name: 'Area pushes' });
   await expect(modes.getByRole('radio', { name: 'Ask me first' })).toHaveAttribute('aria-checked', 'true');

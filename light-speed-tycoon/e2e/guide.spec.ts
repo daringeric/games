@@ -78,7 +78,7 @@ test('the next step moves on as the player does it, and stays away once closed',
   await page.evaluate((node) => window.__lst!.dispatch({ type: 'placeCabinet', node }), nodes[2]!);
   await expect(step(page)).toContainText('Press 1x to start the clock');
   await page.locator('.speed[data-speed="1"]').click();
-  await expect(step(page)).toContainText('Your crews are on it');
+  await expect(step(page)).toContainText('Gus’s crews are on it');
   await step(page).getByRole('button', { name: 'Got it' }).click();
   await expect(step(page)).toBeHidden();
   await page.reload();
