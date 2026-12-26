@@ -9,6 +9,7 @@ import type { CastId } from './cast';
 import { el } from './dom';
 import { formatNumber } from './format';
 import './glossary.css';
+import { screenH, screenW } from './screen';
 
 export type TelecomTermId =
   | 'co'
@@ -195,9 +196,9 @@ function showTermPopover(trigger: HTMLButtonElement, entry: TelecomTerm): void {
     const w = root.offsetWidth;
     const h = root.offsetHeight;
     const margin = 10;
-    const left = Math.max(margin, Math.min(window.innerWidth - w - margin, r.left + r.width / 2 - w / 2));
+    const left = Math.max(margin, Math.min(screenW() - w - margin, r.left + r.width / 2 - w / 2));
     const above = r.top - h - 8 >= margin;
-    const top = above ? r.top - h - 8 : Math.min(window.innerHeight - h - margin, r.bottom + 8);
+    const top = above ? r.top - h - 8 : Math.min(screenH() - h - margin, r.bottom + 8);
     root.style.left = `${Math.round(left - origin.left)}px`;
     root.style.top = `${Math.round(Math.max(margin, top) - origin.top)}px`;
   };

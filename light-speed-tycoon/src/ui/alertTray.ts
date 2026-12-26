@@ -12,6 +12,7 @@
 import { book } from './book';
 import { CAST, faceEl } from './cast';
 import type { CastId } from './cast';
+import { screenH, screenW } from './screen';
 import { toy } from './toys';
 import { el } from './dom';
 import { alertsOf } from './events';
@@ -130,7 +131,7 @@ export class AlertTray {
 
   update(session: GameSession): void {
     this.think(session);
-    const size = `${window.innerWidth}x${window.innerHeight}`;
+    const size = `${screenW()}x${screenH()}`;
     if (session.revision === this.seen.revision && session.state === this.seen.state && size === this.seen.size) return;
     this.seen = { revision: session.revision, state: session.state, size };
     this.state = session.state;
@@ -216,8 +217,8 @@ export class AlertTray {
     const over = this.state?.gameOver !== null;
     const busy = new Set(this.alerts.map((a) => a.who));
     // On an open folding screen the faces share the bottom edge: Juno's words, and the alerts'.
-    let room = book.hold ? 0 : wordsAt(window.innerWidth, window.innerHeight) - this.alerts.length;
-    const phoneRoom = newsAt(window.innerHeight, this.alerts.length);
+    let room = book.hold ? 0 : wordsAt(screenW(), screenH()) - this.alerts.length;
+    const phoneRoom = newsAt(screenH(), this.alerts.length);
     // Preston's money for another town is about the whole company: it goes before the others' news.
     const deal = !busy.has('investor') && this.said.get('investor')?.key === 'say:raise';
     let news = deal && phoneRoom > 0 ? 1 : 0;

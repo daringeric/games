@@ -29,6 +29,7 @@ import { FloatingCard } from './floatingCard';
 import { formatPerFt } from './format';
 import { ICONS } from './icons';
 import { Input } from './input';
+import { screenH, screenW } from './screen';
 import { SpanPanel } from './spanPanel';
 import type { Toasts } from './overlays';
 import { providerKey, providerRows } from './providers';
@@ -367,14 +368,14 @@ export class MapControls {
       return;
     }
     const bar = this.toolbar.root.getBoundingClientRect();
-    const phone = bar.height > 0 && bar.top > window.innerHeight / 2;
+    const phone = bar.height > 0 && bar.top > screenH() / 2;
     const report = phone ? document.querySelector('.panel')?.getBoundingClientRect() : undefined;
     const buttons = phone ? undefined : document.querySelector('.view-controls')?.getBoundingClientRect();
     for (const legend of shown) {
       const beside = legend === this.providerLegend && buttons && buttons.width > 0;
       // A phone on its side has the report on the left only.
-      const over = report && report.height > 0 && report.right > window.innerWidth - legend.offsetWidth - 16 ? Math.min(report.top, bar.top) : bar.top;
-      const bottom = phone ? `${Math.round(window.innerHeight - over + 8)}px` : beside ? '12px' : '';
+      const over = report && report.height > 0 && report.right > screenW() - legend.offsetWidth - 16 ? Math.min(report.top, bar.top) : bar.top;
+      const bottom = phone ? `${Math.round(screenH() - over + 8)}px` : beside ? '12px' : '';
       const left = beside ? `${Math.round(buttons.right + 10)}px` : '';
       if (legend.style.bottom !== bottom) legend.style.bottom = bottom;
       if (legend.style.left !== left) legend.style.left = left;
@@ -387,7 +388,7 @@ export class MapControls {
       const { top, bottom } = openMap();
       return { top: top + 8, bottom: bottom - 8 };
     }
-    const viewH = window.innerHeight;
+    const viewH = screenH();
     const hud = document.querySelector('.hud')?.getBoundingClientRect();
     const bar = this.toolbar.root.getBoundingClientRect();
     const top = hud && hud.height > 0 ? hud.bottom + 8 : 0;
@@ -409,7 +410,7 @@ export class MapControls {
     this.deps.scene.setOverlay(this.plan && this.tools.tool === 'inspect' ? this.plan : view.overlay);
     const { pointer } = this;
     // Clear of the page or the window buttons down the right side of an open folding screen.
-    this.card.render(pointer.onMap ? view.card : null, pointer.x, pointer.y, book.hold ? openMap().right : window.innerWidth, window.innerHeight, this.cardSafeArea());
+    this.card.render(pointer.onMap ? view.card : null, pointer.x, pointer.y, book.hold ? openMap().right : screenW(), screenH(), this.cardSafeArea());
     this.span.update(state);
     if (this.providerView) this.countProviders();
     this.placeLegend();

@@ -1,10 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
-import { Book, holdAt } from './book';
+import { Book, holdAt, pageSize } from './book';
 
 describe('holdAt', () => {
   it('knows the open iPhone Duo, with and without the browser bars', () => {
     for (const [width, height] of [[951, 585], [951, 620], [951, 669]] as const) expect(holdAt(width, height)).toBe('side');
     for (const [width, height] of [[669, 867], [669, 902], [669, 951]] as const) expect(holdAt(width, height)).toBe('upright');
+  });
+
+  it("knows it beside Safari's strip of tabs, and with a taller bar", () => {
+    for (const [width, height] of [[867, 585], [867, 543], [951, 543]] as const) expect(holdAt(width, height)).toBe('side');
+    for (const [width, height] of [[585, 867], [669, 825]] as const) expect(holdAt(width, height)).toBe('upright');
   });
 
   it('leaves every other screen as it is', () => {
@@ -17,6 +22,14 @@ describe('holdAt', () => {
       [744, 1133], [768, 1024], [820, 1180], [1024, 768], [1024, 690], [1180, 820], [721, 800], [1100, 480], [1280, 640], [1440, 900],
     ] as const;
     for (const [width, height] of others) expect(holdAt(width, height)).toBeNull();
+  });
+});
+
+describe('pageSize', () => {
+  it('is half of the screen, also where the browser takes some of the other half', () => {
+    expect(pageSize(951)).toBe(476);
+    expect(pageSize(867)).toBe(476);
+    expect(pageSize(1000)).toBe(500);
   });
 });
 

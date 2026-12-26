@@ -145,6 +145,7 @@ const LAYOUTS = [
   { name: 'desktop', width: 1280, height: 720, touch: false },
   // An iPhone Duo held open (src/ui/book.ts): the views and the report are a tap away there.
   { name: 'open folding phone, sideways', width: 951, height: 585, touch: true },
+  { name: 'open folding phone, sideways beside a strip of tabs', width: 867, height: 585, touch: true },
   { name: 'open folding phone, upright', width: 669, height: 867, touch: true },
 ];
 

@@ -16,10 +16,42 @@ const DOORS = [
   ['Towns', 'towns'],
 ] as const;
 
+// Safari with its bars on top, with a strip of tabs on the left as well, and
+// the game opened from the Home Screen, where it has the whole screen.
 const HOLDS = [
-  { name: 'sideways', width: 951, height: 585 },
-  { name: 'upright', width: 669, height: 867 },
+  { name: 'sideways', width: 951, height: 585, side: true, full: false },
+  { name: 'sideways beside a strip of tabs', width: 867, height: 585, side: true, full: false },
+  { name: 'sideways, full screen', width: 951, height: 669, side: true, full: true },
+  { name: 'upright', width: 669, height: 867, side: false, full: false },
 ] as const;
+
+/** The fold: half a screen in from the edge the browser leaves alone. */
+const foldAt = (length: number) => length - Math.max(951 / 2, length / 2);
+
+/** Opened from the Home Screen, an unfolded iPhone Duo goes on telling the size it has folded, and no resize comes. */
+const fromHomeScreen = (page: Page) =>
+  page.addInitScript(() => {
+    Object.defineProperty(navigator, 'standalone', { value: true });
+    Object.defineProperty(window, 'innerWidth', { get: () => 466 });
+    Object.defineProperty(window, 'innerHeight', { get: () => 678 });
+    window.addEventListener('resize', (e) => e.stopImmediatePropagation(), true);
+  });
+
+/** What is to be read or hit where the phone draws its clock, battery and running timers over a full-screen page. */
+const underTheClock = (page: Page) =>
+  page.evaluate(() => {
+    const corner = { left: 874, top: 0, right: 951, bottom: 211 };
+    const found: string[] = [];
+    for (const e of document.querySelectorAll<HTMLElement>('button, input, h2, h3, p, b, span, img, svg')) {
+      const r = e.getBoundingClientRect();
+      if (r.width === 0 || r.right <= corner.left || r.top >= corner.bottom || r.bottom <= corner.top) continue;
+      const x = Math.max(r.left, corner.left) + 1;
+      const y = Math.max(r.top, corner.top) + 1;
+      const hit = document.elementFromPoint(x, y);
+      if (hit && (hit === e || e.contains(hit))) found.push(`${e.tagName}.${e.className}: ${e.textContent?.slice(0, 30)}`);
+    }
+    return found;
+  });
 
 const door = (page: Page, id: string) => page.locator(`.hud-action-${id === 'office' ? 'co' : id}`);
 const sheet = (page: Page) => page.locator('dialog.sheet[open]');
@@ -30,8 +62,8 @@ const mapShare = (page: Page) =>
   page.evaluate(() => {
     let map = 0;
     let all = 0;
-    for (let x = 5; x < window.innerWidth; x += 10) {
-      for (let y = 5; y < window.innerHeight; y += 10) {
+    for (let x = 5; x < document.documentElement.clientWidth; x += 10) {
+      for (let y = 5; y < document.documentElement.clientHeight; y += 10) {
         all += 1;
         if (document.elementFromPoint(x, y)?.tagName === 'CANVAS') map += 1;
       }
@@ -42,7 +74,9 @@ const mapShare = (page: Page) =>
 for (const hold of HOLDS) {
   test.describe(`open folding screen, ${hold.name} (${hold.width}x${hold.height})`, () => {
     test.use({ viewport: { width: hold.width, height: hold.height }, hasTouch: true });
-    const side = hold.name === 'sideways';
+    const { side } = hold;
+    const fold = foldAt(side ? hold.width : hold.height);
+    test.beforeEach(({ page }) => (hold.full ? fromHomeScreen(page) : undefined));
 
     test('the map takes most of it, in one bar and round the edge', async ({ page }) => {
       const errors = watchErrors(page);
@@ -72,8 +106,13 @@ for (const hold of HOLDS) {
         await expect(sheet(page)).toHaveAccessibleName(new RegExp(id === 'customers' ? 'customers' : id === 'bank' ? 'bank' : name, 'i'));
         expect(await openPage(page)).toBe(id);
         const box = (await sheet(page).boundingBox())!;
-        if (side) expect(box.x).toBeGreaterThanOrEqual(hold.width / 2 - 1);
-        else expect(box.y).toBeGreaterThanOrEqual(hold.height / 2 - 1);
+        if (side) expect(box.x).toBeGreaterThanOrEqual(fold - 1);
+        else expect(box.y).toBeGreaterThanOrEqual(fold - 1);
+        if (hold.full) expect(await underTheClock(page)).toEqual([]);
+        // The faces keep to one row, on their own half.
+        const faces = await page.locator('.bubble:visible').evaluateAll((all) => all.map((e) => e.getBoundingClientRect()).map((r) => [r.top, r.right] as const));
+        expect(new Set(faces.map(([top]) => Math.round(top))).size).toBeLessThanOrEqual(1);
+        if (side) for (const [, right] of faces) expect(right).toBeLessThanOrEqual(fold);
         // Nothing in it is wider than it is, and the other windows stay one tap away.
         expect(await sheet(page).locator('.sheet-body').evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
         for (const [, other] of DOORS) {
@@ -114,8 +153,8 @@ for (const hold of HOLDS) {
       await expect(page.locator('.panel')).toBeVisible();
       await expect(page.locator('.panel')).toContainText('cash left');
       const box = (await page.locator('.panel').boundingBox())!;
-      if (side) expect(box.x).toBeGreaterThanOrEqual(hold.width / 2 - 1);
-      else expect(box.y).toBeGreaterThanOrEqual(hold.height / 2 - 1);
+      if (side) expect(box.x).toBeGreaterThanOrEqual(fold - 1);
+      else expect(box.y).toBeGreaterThanOrEqual(fold - 1);
       await page.locator('.panel-close').click();
       await expect(page.locator('.panel')).toBeHidden();
     });
@@ -206,6 +245,44 @@ test.describe('unfolding, folding and turning', () => {
     expect(co.y).toBeGreaterThan(60);
     expect(co.y).toBeLessThan(520);
     expect(errors).toEqual([]);
+  });
+});
+
+test.describe('opened from the Home Screen', () => {
+  test.use({ viewport: { width: 466, height: 678 }, hasTouch: true });
+
+  test('fits the open screen although the phone tells the folded size', async ({ page }) => {
+    const errors = watchErrors(page);
+    await fromHomeScreen(page);
+    await open(page, '/?seed=12345');
+    expect(await page.evaluate(() => document.documentElement.dataset['book'] ?? null)).toBeNull();
+    await page.setViewportSize({ width: 951, height: 669 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.dataset['book'])).toBe('side');
+    const map = page.locator('#app canvas').first();
+    await expect.poll(async () => { const box = (await map.boundingBox())!; return [box.width, box.height]; }).toEqual([951, 669]);
+    // The town is shown afresh, with its CO in the middle of the open map.
+    const co = await page.evaluate(() => {
+      const { city } = window.__lst!.getState();
+      const at = city.nodes[city.coNode]!;
+      return window.__lst!.worldToScreen(at.x, at.y);
+    });
+    expect(co.x).toBeGreaterThan(300);
+    expect(co.x).toBeLessThan(650);
+    expect(await underTheClock(page)).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
+  test('the first screen and the guide keep clear of the clock', async ({ page }) => {
+    await page.setViewportSize({ width: 951, height: 669 });
+    await fromHomeScreen(page);
+    await openWithStart(page, '/');
+    await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeVisible();
+    expect(await underTheClock(page)).toEqual([]);
+    await open(page, '/?seed=12345');
+    await page.getByRole('button', { name: /^Menu/ }).click();
+    await page.getByRole('menuitem', { name: 'How to play' }).click();
+    await expect(page.locator('.sheet.guide')).toBeVisible();
+    expect(await underTheClock(page)).toEqual([]);
   });
 });
 

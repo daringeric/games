@@ -1,7 +1,7 @@
 /* The open folding screen (book.ts): the map takes all of it, with one bar on
    top, the tools and the window buttons round the edge, and the faces along
    the bottom. A window opens as a page on one half: the right one held
-   sideways, the bottom one upright. The fold runs down (or across) the middle.
+   sideways, the bottom one upright. The fold is --half in from that edge.
 
    Imported last. data-book is on <html> only at those sizes, so nothing here
    touches phones, tablets or desktops. */
@@ -20,6 +20,11 @@
 .tool-views-list { display: contents; }
 
 [data-book] {
+  /* The page as measured (screen.ts): vw and dvh may still go by the folded screen. */
+  --page-w: 100vw;
+  --page-h: 100dvh;
+  /* Half an open iPhone Duo (951 across), whatever Safari's bars take on the other side (pageSize in book.ts). */
+  --half: max(476px, var(--page-w) / 2);
   --rail: 80px;
   --bar: 54px;
 
@@ -193,6 +198,9 @@
   .bubble.is-danger { box-shadow: 0 0 0 2px var(--danger), 0 4px 0 1px var(--shadow); }
   .bubble.is-good { box-shadow: 0 0 0 2px var(--success), 0 4px 0 1px var(--shadow); }
 
+  /* On a phone Juno's plan takes their place; here it is a page beside them. */
+  :has(> .ideas-card:not([hidden])) > .tray { display: flex; max-width: calc(var(--page-w) - 24px); }
+
   /* What one of them says hangs over the face. */
   .say-card { top: auto; right: auto; bottom: var(--say-bottom, 70px); left: var(--say-left, 116px); width: 352px; padding: 12px 14px 14px; transform-origin: var(--say-notch, 23px) 100%; }
   .say-card::before { top: auto; bottom: -8px; display: block; border-radius: 0 0 4px; }
@@ -283,7 +291,7 @@
   .tool-views-list { bottom: 0; left: calc(100% + 8px); flex-direction: column; }
 
   .tray,
-  :has(> .span-panel) > .tray { bottom: calc(12px + var(--in-bottom)); max-width: calc(100vw - 420px); }
+  :has(> .span-panel) > .tray { bottom: calc(12px + var(--in-bottom)); max-width: calc(var(--page-w) - 420px); }
   .view-controls { right: calc(98px + var(--in-right)); bottom: calc(9px + var(--in-bottom)); left: auto; }
 
   /* The next step: one low strip under the bar. */
@@ -291,44 +299,102 @@
   .hint-card .hint-words { flex: 1; }
 
   .watch-card,
-  .located-card.watch-card { right: auto; left: calc(108px + var(--in-left)); width: calc(50vw - 118px - var(--in-left)); max-width: none; }
-  .span-panel { top: calc(var(--hud-bottom, 62px) + 8px); right: calc(98px + var(--in-right)); bottom: auto; left: auto; max-height: calc(100vh - var(--hud-bottom, 62px) - 80px); }
+  .located-card.watch-card { right: auto; left: calc(108px + var(--in-left)); width: calc(var(--page-w) - var(--half) - 118px - var(--in-left)); max-width: none; }
+  .span-panel { top: calc(var(--hud-bottom, 62px) + 8px); right: calc(98px + var(--in-right)); bottom: auto; left: auto; max-height: calc(var(--page-h) - var(--hud-bottom, 62px) - 80px); }
 
   .sheet.is-page,
   .panel,
-  .ideas-card { inset: 0 calc(var(--rail) + var(--in-right)) 0 50%; border-left: 2px solid var(--card-border); }
+  .ideas-card { inset: 0 calc(var(--rail) + var(--in-right)) 0 auto; width: calc(var(--half) - var(--rail) - var(--in-right)); border-left: 2px solid var(--card-border); }
   .is-page .sheet-head,
   .panel,
   .ideas-card { margin-top: var(--in-top); }
 
   &[data-book-page] {
-    .hud, .hud.alerting { right: calc(50vw + 8px); grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'speeds when cash'; }
+    .hud, .hud.alerting { right: calc(var(--half) + 8px); grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'speeds when cash'; }
     .hud-report { grid-column: cash; }
     .hud .hud-stats { display: none; }
     .hud .hud-money { padding: 0 14px; }
     .hud .hud-actions { top: 0; right: 0; bottom: 0; width: calc(var(--rail) + var(--in-right)); padding: calc(6px + var(--in-top)) calc(4px + var(--in-right)) calc(6px + var(--in-bottom)) 4px; border-radius: 0; background: var(--chip); box-shadow: none; }
     .view-controls { display: none; }
-    .tray { max-width: calc(50vw - 114px); }
-    :has(> .span-panel) > .tray { max-width: calc(50vw - 114px); }
+    :has(> .ideas-card:not([hidden])) > .toolbar { display: flex; }
+    .tray,
+    :has(> .ideas-card:not([hidden])) > .tray,
+    :has(> .span-panel) > .tray { max-width: calc(var(--page-w) - var(--half) - 114px); }
     .bubble, .bubble.is-quiet { width: 46px; padding: 0; }
     .bubble-words { display: none; }
-    .span-panel { right: calc(50vw + 8px); }
+    .span-panel { right: calc(var(--half) + 8px); }
   }
+}
+
+/* Beside Safari's strip of tabs there is less across: the faces stand closer, in one row still. */
+@media (max-width: 920px) {
+  [data-book='side'] {
+    .tray { gap: 1px; }
+    &:not([data-book-page]) :has(> .span-panel) > .tray { max-width: calc(var(--page-w) - 386px); }
+    .bubble:not(.is-quiet) { padding-right: 10px; }
+    .bubble-words b { font-size: 15px; }
+    .btn.view-stop { padding: 0 8px; }
+
+    /* With a page open the date stands over the cash, and the faces are smaller. */
+    &[data-book-page] {
+      .hud, .hud.alerting { grid-template: 'speeds when' 18px 'speeds cash' 24px / auto minmax(0, 1fr); align-content: center; }
+      .hud-report { grid-area: 1 / 2 / 3 / 3; }
+      .hud .hud-when { z-index: 1; max-width: none; padding: 0 0 0 14px; pointer-events: none; }
+      .hud .hud-when :is(.hud-company, .hud-town) { display: none; }
+      .hud .hud-date { color: var(--text-2); font: 700 13px / 1.2 var(--font-ui); }
+      .hud .hud-money { grid-area: cash; }
+      .hud .hud-money .cap { display: none; }
+
+      .tray { gap: 0; }
+      .bubble, .bubble.is-quiet, .bubble-face, .bubble .face { width: 39px; height: 39px; }
+    }
+  }
+}
+
+/* Opened from the Home Screen the page is the whole screen, and the clock, the battery and what is running stand over
+   its right corner, one above the other: the bar ends before them and the window buttons start under them. */
+[data-full-screen][data-book='side'] {
+  --in-right: 0px;
+  --corner: 84px;
+  --under-corner: 214px;
+
+  .hud, .hud.alerting { right: calc(8px + var(--corner)); }
+  .hud .hud-actions { top: var(--under-corner); }
+
+  &[data-book-page] {
+    .hud, .hud.alerting { right: calc(var(--half) + 8px); }
+    .hud .hud-actions { top: 0; padding-top: var(--under-corner); }
+  }
+
+  dialog.sheet:not(.is-page, .guide),
+  dialog.confirm { width: calc(var(--half) - 20px - var(--corner)); margin-right: calc(8px + var(--corner)); }
+  .sheet.guide { width: calc(var(--page-w) - 16px - var(--corner)); margin-right: calc(8px + var(--corner)); margin-left: 8px; }
+  /* Its cards and the town start under the corner; the lines above them end before it. */
+  .start-head,
+  .start-name-row,
+  .start-label-row { padding-right: var(--corner); }
+  .start-body { align-content: start; }
+  .start-cards { margin-top: 42px; }
+}
+
+/* Upright the same clock is taken to stand along the top (not measured). A page shorter than the screen starts below it. */
+@media (min-height: 940px) {
+  [data-full-screen][data-book='upright'] { --in-top: max(env(safe-area-inset-top, 0px), 60px); }
 }
 
 /* What stops the game to ask or tell: on the right half too, or across both like an open book. */
 [data-book='side'] {
   dialog.sheet:not(.is-page, .guide),
-  dialog.confirm { width: calc(50vw - 20px - var(--in-right)); max-width: none; margin-right: calc(8px + var(--in-right)); }
+  dialog.confirm { width: calc(var(--half) - 20px - var(--in-right)); max-width: none; margin-right: calc(8px + var(--in-right)); }
 
   /* The steps on the left page, the step itself on the right one. */
-  .sheet.guide { width: calc(100vw - 16px); height: calc(100dvh - 16px); max-height: none; }
-  .guide .sheet-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 34px; }
+  .sheet.guide { width: calc(var(--page-w) - 16px); height: calc(var(--page-h) - 16px); max-height: none; }
+  .guide .sheet-body { grid-template-columns: calc(var(--page-w) - var(--half) - 41px) minmax(0, 1fr); gap: 34px; }
   .guide .guide-stop { min-height: 44px; }
 
   /* The name of the game on the left page, the new company on the right one. */
-  .start-screen { width: calc(100vw - 16px); height: calc(100dvh - 16px); max-height: none; }
-  .start-screen[open] { display: grid; grid-template: 'logo head' auto 'logo body' minmax(0, 1fr) 'logo actions' auto / 1fr 1fr; }
+  .start-screen { width: calc(var(--page-w) - 16px); height: calc(var(--page-h) - 16px); max-height: none; }
+  .start-screen[open] { display: grid; grid-template: 'logo head' auto 'logo body' minmax(0, 1fr) 'logo actions' auto / calc(var(--page-w) - var(--half) - 8px) minmax(0, 1fr); }
   .start-banner { grid-area: logo; align-items: center; padding: 0 18px; }
   .start-logo { width: 100%; }
   .start-head { grid-area: head; }
@@ -342,6 +408,8 @@
 /* Upright: everything in rows, pages on the bottom half ---------------------------------- */
 
 [data-book='upright'] {
+  --half: max(476px, var(--page-h) / 2);
+
   /* A short question stays under the fold, by the thumbs. */
   dialog.sheet:not(.is-page, .guide),
   dialog.confirm { margin-bottom: calc(10px + var(--in-bottom)); }
@@ -354,23 +422,23 @@
   .toolbar { top: auto; right: calc(8px + var(--in-right)); bottom: calc(8px + var(--in-bottom)); left: calc(8px + var(--in-left)); flex-direction: row; width: auto; height: 64px; }
   .tool-views-list { right: 0; bottom: calc(100% + 8px); }
 
-  .tray { bottom: calc(152px + var(--in-bottom)); left: calc(12px + var(--in-left)); max-width: calc(100vw - 24px); }
+  .tray { bottom: calc(152px + var(--in-bottom)); left: calc(12px + var(--in-left)); max-width: calc(var(--page-w) - 24px); }
   .view-controls { top: calc(var(--hint-bottom, 62px) + 8px); right: 8px; bottom: auto; left: auto; }
   .cost-legend { bottom: calc(208px + var(--in-bottom)); left: 12px; }
   .span-panel { bottom: calc(152px + var(--in-bottom)); }
 
   .sheet.is-page,
   .panel,
-  .ideas-card { inset: 50% 0 calc(68px + var(--in-bottom)) 0; border-top: 2px solid var(--card-border); }
+  .ideas-card { inset: auto 0 calc(68px + var(--in-bottom)) 0; height: calc(var(--half) - 68px - var(--in-bottom)); border-top: 2px solid var(--card-border); }
 
   &[data-book-page] {
     .menu-button { display: inline-flex; }
-    .menu { max-height: calc(50vh - var(--hud-bottom, 62px) - 18px); }
+    .menu { max-height: calc(var(--page-h) - var(--half) - var(--hud-bottom, 62px) - 18px); }
     .hud .hud-actions { right: 0; bottom: 0; left: 0; height: calc(68px + var(--in-bottom)); padding: 4px 6px calc(4px + var(--in-bottom)); border-radius: 0; background: var(--chip); box-shadow: none; }
     .toolbar { display: none; }
-    .tray { bottom: calc(50vh + 10px); }
-    .cost-legend { bottom: calc(50vh + 66px); }
-    .span-panel { top: calc(var(--hud-bottom, 62px) + 8px); bottom: auto; max-height: calc(50vh - var(--hud-bottom, 62px) - 16px); }
+    .tray { bottom: calc(var(--half) + 10px); }
+    .cost-legend { bottom: calc(var(--half) + 66px); }
+    .span-panel { top: calc(var(--hud-bottom, 62px) + 8px); bottom: auto; max-height: calc(var(--page-h) - var(--half) - var(--hud-bottom, 62px) - 16px); }
   }
 }
 

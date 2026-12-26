@@ -4,6 +4,7 @@
 // Owner: ui-economy workstream.
 
 import type { Notice } from '../sim/types';
+import { foldAt } from './book';
 import { faceEl } from './cast';
 import { el, icon } from './dom';
 import type { News } from './events';
@@ -171,7 +172,7 @@ export class Toasts {
 
   /** Open folding screens: over the bottom of the map's left (or only) page, off the fold. */
   keepWithin(free: Box, viewW: number, viewH: number): void {
-    const right = Math.min(free.right, free.left > 0 ? viewW / 2 : viewW);
+    const right = Math.min(free.right, free.left > 0 ? foldAt() : viewW);
     const { style } = this.root;
     style.left = `${Math.round((free.left + right) / 2)}px`;
     style.maxWidth = `${Math.round(Math.min(TOAST_COLUMN_MAX, right - free.left - TOAST_EDGE))}px`;

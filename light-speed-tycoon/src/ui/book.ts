@@ -5,8 +5,13 @@
 // read lies across it.
 //
 // Only the size of the window decides: Safari does not say yet whether a
-// screen folds. The rest of the interface asks `book`, and the stylesheet
+// screen folds, or where. Its bars are along the top, and held sideways there
+// may be a strip of tabs down the left, so the page is always at the right and
+// bottom edges of the screen: the fold is half a screen in from there, not in
+// the middle of the page. The rest of the interface asks `book`, and the stylesheet
 // (book.css) goes by the data-book and data-book-page attributes on <html>.
+
+import { screenH, screenW } from './screen';
 
 /** How the open screen is held. */
 export type Hold = 'side' | 'upright';
@@ -14,11 +19,29 @@ export type Hold = 'side' | 'upright';
 /** Everything that opens as a page: the eight windows of the top bar, the competition, the monthly report and Juno's plan. */
 export type PageId = 'pricing' | 'customers' | 'marketing' | 'office' | 'crews' | 'milestones' | 'bank' | 'towns' | 'rivals' | 'report' | 'plan';
 
-/** How a window of this size is held, or null when it is not an open folding screen (a tablet held sideways is 1024 wide or more). */
+/**
+ * How a window of this size is held, or null when it is not an open folding screen (a tablet held sideways is 1024 wide
+ * or more). An iPhone Duo gives a page 951 by 543 to 669 sideways, and 84 less across beside the strip of tabs; upright
+ * 669 by 825 to 951.
+ */
 export function holdAt(width: number, height: number): Hold | null {
-  if (width > 880 && width <= 1000 && height > 500 && height <= 760) return 'side';
-  if (width > 600 && width <= 720 && height > 800 && height <= 1000) return 'upright';
+  if (width > 800 && width <= 1000 && height > 500 && height <= 760) return 'side';
+  if (width > 560 && width <= 720 && height > 780 && height <= 1000) return 'upright';
   return null;
+}
+
+/** Half of an open iPhone Duo, across the fold. */
+const HALF_SCREEN = 951 / 2;
+
+/** The size of the page past the fold, right or bottom, in a window this long across the fold. */
+export function pageSize(length: number): number {
+  return Math.round(Math.max(HALF_SCREEN, length / 2));
+}
+
+/** Where the fold runs now: from the left edge held sideways, from the top upright. */
+export function foldAt(): number {
+  const length = book.hold === 'upright' ? screenH() : screenW();
+  return length - pageSize(length);
 }
 
 interface Page {
@@ -107,13 +130,13 @@ export function openMap(): { left: number; top: number; right: number; bottom: n
     const box = document.querySelector(selector)?.getBoundingClientRect();
     return box && box.width > 0 && box.height > 0 ? box : null;
   };
-  const width = window.innerWidth;
-  const height = window.innerHeight;
+  const width = screenW();
+  const height = screenH();
   const doors = boxOf('.hud-actions');
   const faces = boxOf('.tray');
   const top = boxOf('.hud')?.bottom ?? 0;
   if (book.hold === 'side') {
-    return { left: boxOf('.toolbar')?.right ?? 0, top, right: book.page ? width / 2 : (doors?.left ?? width), bottom: faces?.top ?? height };
+    return { left: boxOf('.toolbar')?.right ?? 0, top, right: book.page ? foldAt() : (doors?.left ?? width), bottom: faces?.top ?? height };
   }
-  return { left: 0, top, right: width, bottom: Math.min(book.page ? height / 2 : (doors?.top ?? height), faces?.top ?? height) };
+  return { left: 0, top, right: width, bottom: Math.min(book.page ? foldAt() : (doors?.top ?? height), faces?.top ?? height) };
 }

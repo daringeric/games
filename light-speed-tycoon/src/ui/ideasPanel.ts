@@ -22,13 +22,14 @@ import { ICONS } from './icons';
 import { buildIdeas, cashToKeep, ideaBudget, percentOf, trackAreas } from './ideas';
 import type { AreaProgress, Idea, IdeaArea, IdeaStep, TrackedArea } from './ideas';
 import type { Toasts } from './overlays';
+import { screenH, screenW } from './screen';
 import type { GameSession } from './session';
 import { SpendSlider } from './spendSlider';
 
 /** Streets listed before "+N more": fewer on a phone, where the map above needs the room, and on a low window. */
-const stepsShown = () => (window.innerWidth <= 880 || window.innerHeight <= 860 ? 3 : 5);
+const stepsShown = () => (screenW() <= 880 || screenH() <= 860 ? 3 : 5);
 /** Areas listed before "+N areas", those of the plan first. */
-const areasShown = () => (window.innerWidth <= 880 || window.innerHeight <= 860 ? 3 : 4);
+const areasShown = () => (screenW() <= 880 || screenH() <= 860 ? 3 : 4);
 
 /** While the slider moves, a new plan at most this often. */
 const RETHINK_MS = 140;
