@@ -8,19 +8,24 @@
 // amber passed, coral subscribed; an apartment building lights windows for
 // the units that subscribe. Every building faces the one street that serves
 // it. A home about to join the town shows as a building site.
+//
+// Homes that went to a newcomer (rivals.ts) show it: a hint of its color on
+// the grey roofs, or, in the view of who chose whom, every roof that is not
+// yours in its company's color.
 
 import * as THREE from 'three';
-import type { City, Parcel, ParcelId, SegmentId } from '../sim/types';
+import type { City, Parcel, ParcelId, RivalId, SegmentId } from '../sim/types';
 import { LEVEL } from './cityLayer';
 import { buildingPlans } from './buildings';
 import type { BuildingId, BuildingPlan } from './buildings';
 import { hashInt, lotFrame } from './geometry';
 import { kitGeometry } from './kit';
 import { solid } from './materials';
+import { repaint } from './paint';
 import { PX_PER_M } from './plant';
 import { InstancePool, placement } from './pool';
 import { Soup } from './soup';
-import { buildingStandin } from './standins';
+import { SERVICE_TONE, buildingStandin } from './standins';
 import type { Fill, Tone } from './standins';
 import type { Theme } from './theme';
 
@@ -35,6 +40,13 @@ const FOUNDATION_DAYS = 100;
  * 0), else 'passed' when lit, else 'unserved'.
  */
 export type ParcelLook = Tone;
+
+/** Who the homes that are not yours chose. */
+export interface Rivals {
+  of(parcel: Parcel): RivalId;
+  /** Show every one of them (the view of who chose whom), not only a hint on the grey ones. */
+  all: boolean;
+}
 
 /** Which things the camera is near enough to show at all, and in full. */
 export interface View {
@@ -64,16 +76,27 @@ const TINTS: readonly (readonly [number, number, number])[] = [
 /** Buildings an outage leaves without light: their colours, with the lights out. */
 const LIGHTS_OUT: readonly [number, number, number] = [0.5, 0.5, 0.62];
 
+const PAINTS: readonly Paint[] = ['', 'cable', 'wireless', 'satellite', 'cable?', 'wireless?', 'satellite?'];
+
 const NO_SEGMENTS: ReadonlySet<SegmentId> = new Set();
 const NO_SUBSCRIBERS: ReadonlyMap<ParcelId, number> = new Map();
 
-/** The pool's key for a building: detail, model, look and lit windows. */
-function modelKey(detail: 'full' | 'standin', id: BuildingId, look: ParcelLook, fill: Fill): string {
-  return `${detail}|${id}|${look}|${APARTMENTS.has(id) ? fill : 'none'}`;
+/** A company's color on a roof: a RivalId, or one with a ? for the hint of it. */
+type Paint = '' | RivalId | `${RivalId}?`;
+
+/** The pool's key for a building: detail, model, look, lit windows and whose color the roof has. */
+function modelKey(detail: 'full' | 'standin', id: BuildingId, look: ParcelLook, fill: Fill, paint: Paint = ''): string {
+  return `${detail}|${id}|${look}|${APARTMENTS.has(id) ? fill : 'none'}${paint ? `|${paint}` : ''}`;
 }
 
-function modelGeometry(key: string): THREE.BufferGeometry {
-  const [detail, id, look, fill] = key.split('|') as [string, string, Tone, Fill];
+function modelGeometry(key: string, theme: Theme): THREE.BufferGeometry {
+  const [detail, id, look, fill, paint] = key.split('|') as [string, string, Tone, Fill, Paint?];
+  if (paint) {
+    const { roof, hint } = theme.house.rivals[paint.replace('?', '') as RivalId];
+    const colors = paint.endsWith('?') ? (hint ?? roof) : roof;
+    const own = SERVICE_TONE[look];
+    return repaint(modelGeometry(key.slice(0, key.lastIndexOf('|')), theme), { [own.main]: colors.roof, [own.dark]: colors.ridge });
+  }
   if (detail === 'site') return kitGeometry('house-frame', id);
   if (detail === 'standin') return buildingStandin(id as BuildingId, look, fill);
   const state = APARTMENTS.has(id as BuildingId) && look === 'subscribed' ? FILL_STATE[fill] : KIT_STATE[look];
@@ -83,7 +106,7 @@ function modelGeometry(key: string): THREE.BufferGeometry {
 export class ParcelLayer {
   readonly group = new THREE.Group();
   private readonly ground = new THREE.Group();
-  private readonly pool = new InstancePool(modelGeometry, solid, undefined, true);
+  private readonly pool: InstancePool;
   private chunks: Chunk[] = [];
   private city: City | null = null;
   private plans: readonly (BuildingPlan | null)[] = [];
@@ -91,6 +114,7 @@ export class ParcelLayer {
   /** What each parcel shows now; null before it appears. */
   private looks: (ParcelLook | null)[] = [];
   private fills: Fill[] = [];
+  private paints: Paint[] = [];
   /** Streets an outage has darkened: their passed and subscribed buildings show with the lights out. */
   private dark: ReadonlySet<SegmentId> = NO_SEGMENTS;
   private sites = new Map<ParcelId, 'Framing' | 'Foundation'>();
@@ -102,6 +126,7 @@ export class ParcelLayer {
   subscribedLots = 0;
 
   constructor(private readonly theme: Theme) {
+    this.pool = new InstancePool((key) => modelGeometry(key, theme), solid, undefined, true);
     this.group.add(this.ground, this.pool.group);
   }
 
@@ -114,6 +139,7 @@ export class ParcelLayer {
     this.matrices = this.plans.map((p) => (p ? placement(p.x, p.y, p.turn, p.scale) : null));
     this.looks = city.parcels.map(() => null);
     this.fills = city.parcels.map(() => 'none');
+    this.paints = city.parcels.map(() => '');
     this.sites.clear();
     this.lookKey = '';
     const cols = Math.ceil(city.width / CHUNK);
@@ -129,10 +155,10 @@ export class ParcelLayer {
   /**
    * Bring every lot's look up to date; true if any changed. `subscribers` maps
    * a parcel to its subscribed units (parcels without an account are absent);
-   * `dark` holds the streets with no light today.
+   * `dark` holds the streets with no light today; `rivals` who the others chose.
    * The buildings themselves refresh on the next show().
    */
-  sync(day: number, passed: ReadonlySet<ParcelId>, subscribers: ReadonlyMap<ParcelId, number> = NO_SUBSCRIBERS, dark: ReadonlySet<SegmentId> = NO_SEGMENTS): boolean {
+  sync(day: number, passed: ReadonlySet<ParcelId>, subscribers: ReadonlyMap<ParcelId, number> = NO_SUBSCRIBERS, dark: ReadonlySet<SegmentId> = NO_SEGMENTS, rivals: Rivals | null = null): boolean {
     const { city } = this;
     if (!city) return false;
     let hash = 0;
@@ -155,11 +181,18 @@ export class ParcelLayer {
       const units = subscribers.get(p.id) ?? 0;
       const look: ParcelLook = units > 0 ? 'subscribed' : passed.has(p.id) ? 'passed' : 'unserved';
       const fill: Fill = units <= 0 ? 'none' : units >= p.units * 0.9 ? 'all' : 'some';
+      let paint: Paint = '';
+      if (rivals && look !== 'subscribed') {
+        const who = rivals.of(p);
+        if (rivals.all) paint = who;
+        else if (look === 'unserved' && this.theme.house.rivals[who].hint) paint = `${who}?`;
+      }
       this.looks[p.id] = look;
       this.fills[p.id] = fill;
+      this.paints[p.id] = paint;
       if (look !== 'unserved') this.passedLots++;
       if (look === 'subscribed') this.subscribedLots++;
-      hash = (hash + hashInt(p.id * 4099 + (look === 'unserved' ? 1 : look === 'passed' ? 2 : 3) + (fill === 'all' ? 8 : 0) + (dark.has(p.segment) ? 16 : 0))) >>> 0;
+      hash = (hash + hashInt(p.id * 4099 + (look === 'unserved' ? 1 : look === 'passed' ? 2 : 3) + (fill === 'all' ? 8 : 0) + (dark.has(p.segment) ? 16 : 0) + PAINTS.indexOf(paint) * 32)) >>> 0;
     }
     for (const chunk of this.chunks) {
       const appeared = chunk.parcels.reduce((n, p) => n + (p.appearsDay <= day ? 1 : 0), 0);
@@ -176,6 +209,11 @@ export class ParcelLayer {
   /** What a parcel shows now; null when it isn't there yet (or has no room to show). */
   lookOf(parcel: ParcelId): ParcelLook | null {
     return this.looks[parcel] ?? null;
+  }
+
+  /** The company whose color a parcel's roof has (with a ? where it is only a hint); empty for its own. */
+  paintOf(parcel: ParcelId): string {
+    return this.paints[parcel] ?? '';
   }
 
   /** The buildings standing now. */
@@ -197,7 +235,10 @@ export class ParcelLayer {
       if (!detail) continue;
       const segment = this.city?.parcels[i]?.segment;
       const out = segment !== undefined && this.dark.has(segment);
-      if (look) pool.add(modelKey(detail, plan.id, look, this.fills[i] ?? 'none'), matrix, look === 'unserved' ? TINTS[hashInt(i * 13 + 3) % TINTS.length] : out ? LIGHTS_OUT : undefined);
+      const paint = this.paints[i] ?? '';
+      // In a company's color a building stands as one that could be yours: white walls, a bright roof.
+      const shown = paint && !paint.endsWith('?') ? 'passed' : look;
+      if (look && shown) pool.add(modelKey(detail, plan.id, shown, this.fills[i] ?? 'none', paint), matrix, shown === 'unserved' ? TINTS[hashInt(i * 13 + 3) % TINTS.length] : out ? LIGHTS_OUT : undefined);
       else if (site) pool.add(`site|${site}|unserved|none`, matrix);
     }
     pool.end();

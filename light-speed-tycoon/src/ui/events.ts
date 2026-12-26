@@ -14,6 +14,7 @@ import { MILESTONES } from '../sim/milestones';
 import { getService, ponPortsUsed } from '../sim/network';
 import { noticeFrom } from '../sim/notices';
 import { inTown } from '../sim/region';
+import { cablePrice, rivalEventBehind } from '../sim/rivals';
 import { troubleElsewhere } from '../sim/towns';
 import type { AdviceAction, GameState, Notice } from '../sim/types';
 import type { CastId, Mood } from './cast';
@@ -42,6 +43,15 @@ export function newsOf(notice: Notice, state: GameState): News {
 export function noticeWords(notice: Notice, state: GameState): string {
   const from = noticeFrom(state, notice);
   return from === null ? notice.message : `${from}: ${notice.message}`;
+}
+
+/** A rival's news: the cable company boasts itself, Belle tells about the newcomers. */
+function rivalNews(state: GameState, notice: Notice): News {
+  const event = rivalEventBehind(state, notice);
+  if (!event) return { who: 'rival', mood: 'delighted', pic: 'megaphone', text: 'News from the cable company' };
+  if (event.who === 'cable') return { who: 'rival', mood: 'delighted', pic: 'megaphone', text: event.kind === 'bundles' ? 'Cable sells 2-year bundles' : 'Cable is faster now' };
+  const name = event.who === 'wireless' ? 'Wireless' : 'Satellite';
+  return { who: 'care', mood: 'worried', pic: 'megaphone', text: event.kind === 'arrives' ? `${name} came to town` : `${name} is faster now` };
 }
 
 function newsHere(notice: Notice, state: GameState): News {
@@ -98,6 +108,12 @@ function newsHere(notice: Notice, state: GameState): News {
     }
     case 'incumbentPromoEnded':
       return say('rival', 'worried', 'megaphone', 'Cable deal over');
+    case 'cablePrice':
+      return say('rival', 'friendly', 'tag', `Cable now ${formatMoney(cablePrice(state))}/mo`);
+    case 'rivalNews':
+      return rivalNews(state, notice);
+    case 'cableDown':
+      return say('rival', 'alarmed', 'warn', 'Cable is down here');
     case 'storm': {
       const out = isOut(state).length;
       return say('crew', 'alarmed', 'storm', out > 0 ? `Storm: ${plural(out, 'street')} down` : 'Storm passed');

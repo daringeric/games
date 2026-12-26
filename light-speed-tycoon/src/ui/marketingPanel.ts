@@ -169,6 +169,7 @@ export class MarketingPanel {
     const sheet = openSheet({
       title: titleIn(this.session.state, 'Marketing'),
       className: 'marketing',
+      page: 'marketing',
       onClose: () => {
         if (this.sheet === sheet) {
           this.sheet = null;
@@ -374,7 +375,7 @@ export class MarketingPanel {
   }
 
   private show(action: AdviceAction): void {
-    this.close();
+    this.sheet?.aside();
     this.deps.showMe(action);
   }
 

@@ -10,7 +10,7 @@ import { isFirstOfMonth } from './calendar';
 import { generateCity } from './citygen';
 import type { CityGenOptions } from './citygen';
 import { defaultCompanyName, difficultyLevel, isDifficultyId, normalizeCompanyName } from './company';
-import { newCustomers, runCampaign, setReferrals, setSupport, stepCustomers } from './customers';
+import { newCustomers, runCampaign, setPayoffs, setReferrals, setSupport, stepCustomers } from './customers';
 import { drawCredit, endDebtDay, newDebt, prepayLoan, repayCredit, takeTermLoan } from './debt';
 import { closeMonth } from './finance';
 import { answerIncumbent, setIntroPromo } from './incumbent';
@@ -28,6 +28,7 @@ import {
   removeCabinet,
   removeSpan,
 } from './network';
+import { newRivals, stepRivals } from './rivals';
 import { HOME_TOWN, mapTowns } from './region';
 import { deriveSeed, withRng } from './rng';
 import { accrueDay, newSales, setPricing, stepSales } from './sales';
@@ -114,6 +115,7 @@ export function newGame(seed: number, opts: NewGameOptions = {}): GameState {
     internet: newInternet(),
     buyout: newBuyout(),
     investor: newInvestor(difficulty),
+    rivals: newRivals(),
     weather: newWeather(),
     town: HOME_TOWN,
     towns: [],
@@ -286,6 +288,9 @@ export function applyCommand(state: GameState, cmd: Command): CommandResult {
     case 'setReferrals':
       if (typeof fields.on !== 'boolean') return reject('setReferrals needs on: true or false');
       return setReferrals(state, fields.on);
+    case 'setPayoffs':
+      if (typeof fields.on !== 'boolean') return reject('setPayoffs needs on: true or false');
+      return setPayoffs(state, fields.on);
     default:
       return reject(`Unknown command: ${describeType(fields.type)}`);
   }
@@ -321,6 +326,7 @@ function describeType(type: unknown): string {
  *   day += 1
  *   if closing: closeMonth (sales stream for churn), which may end the game;
  *     if it did, stop here: no network progress, no sales
+ *   if closing: rivals.stepRivals: the news about the other companies
  *   advanceNetwork
  *   weather.stepWeather for the new day (weather stream; round 4): repairs,
  *     storms, dig-ins and the month's outage accruals. It sees today's
@@ -349,6 +355,7 @@ export function tick(state: GameState): void {
   if (closing) withRng(state, 'market', (rng) => stepMarket(state, rng));
   if (closing) withRng(state, 'sales', (rng) => closeMonth(state, passings.get(state.town) ?? 0, rng, passings));
   if (state.gameOver) return;
+  if (closing) stepRivals(state);
   mapTowns(state, () => {
     advanceNetwork(state);
     withRng(state, 'weather', (rng) => stepWeather(state, rng));

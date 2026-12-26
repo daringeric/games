@@ -129,7 +129,7 @@
   line-height: 1.35;
 }
 
-@media (max-width: 480px) {
+@container sheet (max-width: 456px) {
   .trophies { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 }
 

@@ -43,6 +43,8 @@ src/
     reliability.ts  how each street and area holds up, and which overhead cable is worth burying
     terrain.ts    the grove field the map's trees are drawn from (wooded streets are storm-exposed)
     incumbent.ts  the incumbent cable company's local promos
+    rivals.ts     the competition over ten years: cable's prices, speeds, bundles and outages, wireless and satellite,
+                  and who every home chose
     advisor.ts    the month-end briefing and the advisor's ranked suggestions, snoozes and repeats
     company.ts    the player's company: name rules, suggested names, difficulty levels
     buyout.ts     selling the company: what a buyer wants, what every town is worth, the market
@@ -71,7 +73,9 @@ src/
     theme.ts      colors and sizes
   ui/           HTML/CSS HUD, tools, input, zoom stops (viewControls), watching a crew (jobWatch), storage, sharing a sale (shareSale);
                 suggestions.ts is what the seven characters say, alertTray.ts their faces under the top bar;
-                construction.ts and constructionPanel.ts are the Construction window: jobs, repairs, what to bury
+                construction.ts and constructionPanel.ts are the Construction window: jobs, repairs, what to bury;
+                competition.ts and competitionPanel.ts are the Competition window, providers.ts the map of who homes chose;
+                book.ts and book.css are the layout for an open folding phone (map on one half, a window on the other)
   assets/       the logo banner (start screen, menu), imported so it gets a hashed /assets URL
   main.ts       bootstrap
 assets3d/       the Toy Town models (code, no files to load); see its README

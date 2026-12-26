@@ -39,12 +39,14 @@ import type { CppBand, GameState, MonthlyReport } from '../sim/types';
 // briefing.ts imports this module's row builders too: both use each other's exports only inside functions.
 import { CPP_BAND_TEXT, cashHeadline, moneyBars, wordsText } from './briefing';
 import type { MoneyBar, Words } from './briefing';
-import { el, setText } from './dom';
+import { book } from './book';
+import { el, icon, setText } from './dom';
 import { costMeterEl, factEl, pic, ringEl, stackEl } from './glance';
 import type { PictureId } from './pictures';
 import { formatMaybeMoney, formatMoney, formatMonthLong, formatNumber, formatPercent, formatRatio, formatSignedMoney, plural } from './format';
 import { HEALTH_TONE, healthSentence, healthWordOf } from './health';
 import type { HealthTone } from './health';
+import { ICONS } from './icons';
 
 // ---------------------------------------------------------------------------
 // The full books' "More figures" (briefing.ts booksView lists these rows)
@@ -680,8 +682,22 @@ export class ReportPanel {
       this.parts.set(part, elements[part]);
     }
     const body = el('div', { class: 'panel-body', attrs: { id: 'report-body' } }, [this.empty, cash, money, customers, building, bank, mtd, books]);
-    this.root = el('section', { class: 'panel pill-card', attrs: { 'aria-label': 'Monthly report' } }, [el('h2', { class: 'panel-title' }, [this.toggle]), body]);
+    this.root = el('section', { class: 'panel pill-card', attrs: { 'aria-label': 'Monthly report' } }, [
+      el('h2', { class: 'panel-title' }, [this.toggle]),
+      // As a page of an open folding screen it closes like one.
+      el('button', { class: 'btn icon-btn sheet-close panel-close', attrs: { type: 'button', 'aria-label': 'Close' }, on: { click: () => book.close('report') } }, [icon(ICONS.close)]),
+      body,
+    ]);
+    this.fold();
+    book.watch(() => this.fold());
+  }
 
+  /** Whole as a page; otherwise open where there is room for it. */
+  private fold(): void {
+    if (book.hold !== null) {
+      this.setExpanded(true);
+      return;
+    }
     let compact = false;
     try {
       compact = window.matchMedia(COMPACT_QUERY).matches;
@@ -689,6 +705,11 @@ export class ReportPanel {
       // No matchMedia: show everything.
     }
     this.setExpanded(!compact);
+  }
+
+  /** Open folding screens: the report as a page beside the map. */
+  openPage(): void {
+    book.turnTo('report', () => book.leave('report'));
   }
 
   /** One bar: its heading and total, the track (role img, its words as the label), the legend, and the words said instead of an empty bar. */

@@ -798,14 +798,14 @@ describe('levers', () => {
   it('posts the referral credits on the month\'s last day with a plain memo, then starts a fresh month, and nothing without referrals', () => {
     const { state } = litTown();
     state.day = closeDayAfter(40, 1);
-    state.customers.month = { referralMilli: 9_400, campaignSpend: 1_200 };
+    state.customers.month = { referralMilli: 9_400, campaignSpend: 1_200, payoffMilli: 0 };
     const stats = closeCustomersMonth(state, state.day - 1);
     expect(stats).toMatchObject({ referralSignups: 9, referralCredits: 9 * 2 * REFERRAL_CREDIT, campaignSpend: 1_200 });
     const ended = dateOf(state.day - 1);
     expect(state.finance.monthToDate).toEqual([
       { day: state.day - 1, category: 'marketing', amount: -9 * 2 * REFERRAL_CREDIT, memo: `Referral credits for ${formatMonth(ended.year, ended.month)}: 9 referrals` },
     ]);
-    expect(state.customers.month).toEqual({ referralMilli: 0, campaignSpend: 0 });
+    expect(state.customers.month).toEqual({ referralMilli: 0, campaignSpend: 0, payoffMilli: 0 });
     // Under half a referral: nothing to credit.
     state.customers.month.referralMilli = 499;
     expect(closeCustomersMonth(state, state.day - 1)).toMatchObject({ referralSignups: 0, referralCredits: 0 });

@@ -217,6 +217,7 @@ describe('newGame', () => {
       internet: { circuits: [], strain: 0, slowSince: null, month: { rentDollarDays: 0 } },
       buyout: { offer: null, declined: 0, nextDay: 0, market: { mood: 'steady', tenths: 100, closesLeft: 12 } },
       investor: newInvestor(DEFAULT_DIFFICULTY),
+      rivals: { since: 0 },
       weather: newWeather(),
       town: 0,
       towns: [],

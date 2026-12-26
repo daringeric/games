@@ -155,6 +155,7 @@ export class MilestonesPanel {
     const sheet = openSheet({
       title: 'Milestones',
       className: 'milestones',
+      page: 'milestones',
       onClose: () => {
         if (this.sheet === sheet) this.sheet = null;
       },

@@ -11,6 +11,7 @@
 import type { OverlaySpec } from '../render/overlay';
 import { cornerName } from '../sim/streets';
 import type { NodeId, SegmentId } from '../sim/types';
+import { book } from './book';
 import { METHOD_PIC } from './cardGlance';
 import { faceEl } from './cast';
 import { el, icon } from './dom';
@@ -21,13 +22,14 @@ import { ICONS } from './icons';
 import { buildIdeas, cashToKeep, ideaBudget, percentOf, trackAreas } from './ideas';
 import type { AreaProgress, Idea, IdeaArea, IdeaStep, TrackedArea } from './ideas';
 import type { Toasts } from './overlays';
+import { screenH, screenW } from './screen';
 import type { GameSession } from './session';
 import { SpendSlider } from './spendSlider';
 
 /** Streets listed before "+N more": fewer on a phone, where the map above needs the room, and on a low window. */
-const stepsShown = () => (window.innerWidth <= 880 || window.innerHeight <= 860 ? 3 : 5);
+const stepsShown = () => (screenW() <= 880 || screenH() <= 860 ? 3 : 5);
 /** Areas listed before "+N areas", those of the plan first. */
-const areasShown = () => (window.innerWidth <= 880 || window.innerHeight <= 860 ? 3 : 4);
+const areasShown = () => (screenW() <= 880 || screenH() <= 860 ? 3 : 4);
 
 /** While the slider moves, a new plan at most this often. */
 const RETHINK_MS = 140;
@@ -69,6 +71,14 @@ export class IdeasPanel {
       el('div', { class: 'ideas-body' }, [this.head, this.spend.root, this.plan]),
       el('button', { class: 'btn ideas-close', html: ICONS.close, attrs: { type: 'button', 'aria-label': 'Close' }, on: { click: () => this.close() } }),
     ]);
+    // Unfolding the screen turns an open card into a page.
+    book.watch(() => {
+      if (this.isOpen && book.page === null) this.turn();
+    });
+  }
+
+  private turn(): void {
+    book.turnTo('plan', () => this.close());
   }
 
   get isOpen(): boolean {
@@ -83,6 +93,7 @@ export class IdeasPanel {
   open(): void {
     this.deps.onOpen();
     this.root.hidden = false;
+    this.turn();
     this.at = 0;
     this.only = null;
     this.allAreas = this.allSteps = false;
@@ -93,6 +104,7 @@ export class IdeasPanel {
   close(): boolean {
     if (this.root.hidden) return false;
     this.root.hidden = true;
+    book.leave('plan');
     this.deps.show(null);
     return true;
   }

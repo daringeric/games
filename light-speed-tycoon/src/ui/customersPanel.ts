@@ -32,6 +32,7 @@ import {
   whyNotSwitched,
 } from '../sim/customers';
 import { roughMoney, subscriberUnits } from '../sim/sales';
+import { homesByProvider } from '../sim/rivals';
 import { cornerName } from '../sim/streets';
 import { townHistory } from '../sim/towns';
 import type { TownHistoryPoint } from '../sim/towns';
@@ -55,6 +56,7 @@ import { addExplain, capEl as captionEl, factEl, pic, ringEl } from './glance';
 import type { MarketingFocus } from './marketingPanel';
 import type { Toasts } from './overlays';
 import type { PictureId } from './pictures';
+import { providerBar } from './providers';
 import type { GameSession } from './session';
 
 export interface CustomersPanelDeps {
@@ -62,11 +64,13 @@ export interface CustomersPanelDeps {
   showMe(action: AdviceAction): void;
   /** The Marketing panel, at a part of it when one is given. The sheet closes first. */
   marketing(focus?: MarketingFocus): void;
+  /** Color every home on the map by the company it chose. The sheet closes first. */
+  providers(): void;
 }
 
 /** The section the panel should open at. */
 export interface CustomersFocus {
-  section?: 'growth' | 'happiness' | 'support' | 'reasons';
+  section?: 'growth' | 'happiness' | 'support' | 'providers' | 'reasons';
 }
 
 // ---------------------------------------------------------------------------
@@ -344,12 +348,13 @@ export function happinessView(state: GameState, report: HappinessReport): Happin
 // Why homes haven't switched
 // ---------------------------------------------------------------------------
 
-export type SwitchReasonKey = 'unaware' | 'deciding' | 'notWorth' | 'tooExpensive' | 'waiting' | 'notLit';
+export type SwitchReasonKey = 'unaware' | 'deciding' | 'tied' | 'notWorth' | 'tooExpensive' | 'waiting' | 'notLit';
 
 /** What a reason row's lever button does. */
 export type LeverLink =
   | { kind: 'marketing'; section?: 'referrals'; label: string }
   | { kind: 'pricing'; label: string }
+  | { kind: 'competition'; label: string }
   | { kind: 'showMe'; cabinet: CabinetId; label: string; place: string };
 
 /** One "Why homes haven't switched" row: a reason, its count and bar, and the lever that addresses it. */
@@ -372,6 +377,7 @@ export const SWITCH_WORDS: Readonly<Record<SwitchReasonKey, { label: string; lev
   unaware: { label: "Don't know you yet", lever: 'Marketing or an area push' },
   deciding: { label: "Know you, haven't switched yet", lever: 'Time and word of mouth; referral credits, an area push or lower prices speed it up' },
   notWorth: { label: 'Not worth switching at your price', lever: 'Lower prices or an intro promo' },
+  tied: { label: 'Tied to a cable bundle', lever: 'Pay off their bundle, or wait for it to run out' },
   tooExpensive: { label: 'Too expensive for them', lever: 'A cheaper plan' },
   waiting: { label: 'Waiting for install', lever: 'Add a splitter where a cabinet is full, or keep cash for installs' },
   notLit: { label: 'Not lit yet', lever: 'Finish building, or add a cabinet that reaches them' },
@@ -382,6 +388,7 @@ export const SWITCH_SHORT: Readonly<Record<SwitchReasonKey, { pic: PictureId; te
   unaware: { pic: 'megaphone', text: "Don't know you" },
   deciding: { pic: 'clock', text: 'Thinking it over' },
   notWorth: { pic: 'tv', text: 'Happy with cable' },
+  tied: { pic: 'tv', text: 'Tied to a cable bundle' },
   tooExpensive: { pic: 'coin', text: 'Too pricey' },
   waiting: { pic: 'crew', text: 'Waiting for install' },
   notLit: { pic: 'houseNone', text: 'No fiber yet' },
@@ -389,13 +396,14 @@ export const SWITCH_SHORT: Readonly<Record<SwitchReasonKey, { pic: PictureId; te
 
 /**
  * Why homes you can sell to haven't signed up (whyNotSwitched), one row per
- * reason with its count and the lever that addresses it; 'Not lit yet' only
- * when non-zero. Bars are shares of every home counted. Waiting links to the
+ * reason with its count and the lever that addresses it; 'Not lit yet' and
+ * 'Tied to a cable bundle' only when non-zero. Bars are shares of every home counted. Waiting links to the
  * area with the most homes waiting. Pure.
  */
 export function switchRows(state: GameState, reasons: SwitchReasons): SwitchRow[] {
   const o = reasons.overall;
   const keys: SwitchReasonKey[] = ['unaware', 'deciding', 'notWorth', 'tooExpensive', 'waiting'];
+  if (o.tied > 0) keys.splice(2, 0, 'tied');
   if (o.notLit > 0) keys.push('notLit');
   const total = o.unsigned + o.notLit;
   let waitingArea: { cabinet: CabinetId; waiting: number } | null = null;
@@ -406,6 +414,7 @@ export function switchRows(state: GameState, reasons: SwitchReasons): SwitchRow[
     if (key === 'unaware') links.push({ kind: 'marketing', label: 'Marketing' });
     if (key === 'deciding') links.push({ kind: 'marketing', section: 'referrals', label: 'Referrals' });
     if (key === 'notWorth' || key === 'tooExpensive') links.push({ kind: 'pricing', label: 'Pricing' });
+    if (key === 'tied') links.push({ kind: 'competition', label: 'Competition' });
     if (key === 'waiting' && waitingArea) {
       const place = placeOf(state, waitingArea.cabinet);
       if (place !== null) links.push({ kind: 'showMe', cabinet: waitingArea.cabinet, label: 'Show me', place });
@@ -582,6 +591,7 @@ export class CustomersPanel {
       title: titleIn(state, 'Customers'),
       subtitle: plural(subscriberUnits(state), 'customer'),
       className: 'customers',
+      page: 'customers',
       onClose: () => {
         if (this.sheet === sheet) {
           this.sheet = null;
@@ -674,6 +684,16 @@ export class CustomersPanel {
     const switchList = el('ul', { class: 'customers-switch-list' });
     const reasons = section('reasons', "Why homes haven't switched", [switchIntroEl, switchList]);
 
+    // Who every home in town chose.
+    const providersEl = el('div');
+    const providers = section('providers', 'Rivals', [
+      providersEl,
+      el('div', { class: 'customers-providers-go' }, [
+        el('button', { class: 'btn', attrs: { type: 'button', 'data-testid': 'customers-map', 'aria-label': 'Show who homes chose on the map' }, on: { click: () => { this.sheet?.aside(); this.deps.providers(); } } }, [pic('house'), 'Map']),
+        el('button', { class: 'btn', attrs: { type: 'button', 'aria-label': 'See the competition' }, on: { click: () => this.show({ kind: 'openPanel', panel: 'competition' }) } }, [pic('tv'), 'Competition']),
+      ]),
+    ]);
+
     // Support.
     const supportDom = new Map<SupportLevel, SupportDom>();
     const supportChoices = el('div', { class: 'customers-support-choices', attrs: { role: 'group', 'aria-label': 'Support level' } });
@@ -702,7 +722,7 @@ export class CustomersPanel {
     // It is what keeps them happy: right under how happy they are.
     support.querySelector('h3')!.prepend(pic('headset'));
 
-    sheet.body.append(summary, growth, happiness, support, reasons);
+    sheet.body.append(summary, growth, happiness, support, providers, reasons);
     supportError.hidden = true;
 
     this.dom = {
@@ -730,6 +750,8 @@ export class CustomersPanel {
       happyReasonsHead,
       happyReasons,
       happyKey: '(not drawn)',
+      providers: providersEl,
+      providersKey: '(not drawn)',
       switchIntro: switchIntroEl,
       switchList,
       switchRows: new Map(),
@@ -775,6 +797,12 @@ export class CustomersPanel {
     this.refreshGrowth(state);
     this.refreshHappiness(state);
     this.refreshReasons(state, reasons);
+    const homes = homesByProvider(state);
+    const providersKey = Object.values(homes).join('|');
+    if (providersKey !== dom.providersKey) {
+      dom.providersKey = providersKey;
+      dom.providers.replaceChildren(providerBar(state));
+    }
     const doQuotes = quotes || this.seen.quotesRevision < 0;
     if (doQuotes) {
       this.refreshSupport(state);
@@ -944,6 +972,9 @@ export class CustomersPanel {
     } else if (link.kind === 'pricing') {
       button.setAttribute('aria-label', 'Open Pricing');
       button.addEventListener('click', () => this.show({ kind: 'openPanel', panel: 'pricing' }));
+    } else if (link.kind === 'competition') {
+      button.setAttribute('aria-label', 'See the competition');
+      button.addEventListener('click', () => this.show({ kind: 'openPanel', panel: 'competition' }));
     } else {
       button.setAttribute('aria-label', `Show me ${link.place}, where homes wait for install`);
       button.addEventListener('click', () => this.show({ kind: 'focusCabinet', cabinet: link.cabinet }));
@@ -987,9 +1018,9 @@ export class CustomersPanel {
     this.deps.marketing(focus);
   }
 
-  /** Close the sheet (the map is under it), then Show me / Open Pricing through main.ts. */
+  /** Out of the way (the map is under the sheet), then Show me / Open Pricing through main.ts. */
   private show(action: AdviceAction): void {
-    this.close();
+    this.sheet?.aside();
     this.deps.showMe(action);
   }
 
@@ -1041,6 +1072,8 @@ interface PanelDom {
   happyReasonsHead: HTMLElement;
   happyReasons: HTMLElement;
   happyKey: string;
+  providers: HTMLElement;
+  providersKey: string;
   switchIntro: HTMLElement;
   switchList: HTMLElement;
   switchRows: Map<SwitchReasonKey, ReasonDom>;

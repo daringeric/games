@@ -40,6 +40,8 @@ type Save = any;
 
 /** The notice a game from before the investor gets. */
 const aboutInvestor = (notice: { message: string } | undefined): boolean => /came from an investor/.test(notice?.message ?? '');
+/** The notice a game from before rivals changed with the years gets. */
+const aboutRivals = (notice: { message: string } | undefined): boolean => /companies you compete with change with the years/.test(notice?.message ?? '');
 
 /** Every fourth lot is a 12-unit apartment building and every other fourth a business. */
 const MIXED_LOTS: GridCityOptions['parcelKinds'] = (p) =>
@@ -234,7 +236,7 @@ describe('serialize / deserialize', () => {
     save.nextNoticeId = at + 4;
     const loaded = deserialize(JSON.stringify(save));
     expect(loaded.sales.installsPaused).toBe(true);
-    expect(loaded.notices.filter((n) => !aboutInvestor(n)).slice(-4).map((n) => n.kind)).toEqual(['installsPaused', 'installsResumed', 'installsPaused', 'insolvencyWarning']);
+    expect(loaded.notices.filter((n) => !aboutInvestor(n) && !aboutRivals(n)).slice(-4).map((n) => n.kind)).toEqual(['installsPaused', 'installsResumed', 'installsPaused', 'insolvencyWarning']);
     // Same key order as a game that never had the old shape.
     expect(Object.keys(loaded.sales)).toEqual(Object.keys(state.sales));
     expect(serialize(deserialize(serialize(loaded)))).toBe(serialize(loaded));
@@ -938,9 +940,10 @@ describe('schemaVersion 1 saves', () => {
     expect(state.finance.negativeMonths).toBe(0);
     expect(state.sales).toEqual(newSales());
     expect(state.milestones).toEqual([]);
-    // Nothing to tell but whose money it started with.
-    expect(state.notices.map(aboutInvestor)).toEqual([true]);
-    expect(state.nextNoticeId).toBe(2);
+    // Nothing to tell but whose money it started with, and that rivals change with the years.
+    expect(state.notices.map(aboutInvestor)).toEqual([true, false]);
+    expect(state.notices.map(aboutRivals)).toEqual([false, true]);
+    expect(state.nextNoticeId).toBe(3);
     expect(state.gameOver).toBeNull();
     // ...and on through v2 to v3: nothing borrowed; and to v4: no storms yet.
     expect(state.debt).toEqual(newDebt());
@@ -990,7 +993,7 @@ describe('schemaVersion 1 saves under the round-2 cabinet reach', () => {
 
   it('explains, once, the passings a migrated town loses to the new reach', () => {
     const state = deserialize(JSON.stringify(v1TownFullyCabled()));
-    const lost = state.notices.filter((n) => n.kind === 'rulesUpdated' && !aboutInvestor(n));
+    const lost = state.notices.filter((n) => n.kind === 'rulesUpdated' && !aboutInvestor(n) && !aboutRivals(n));
     expect(lost).toHaveLength(1);
     expect(lost[0]?.message).toMatch(/Cabinets changed in this version: each now lights streets within [\d,]+ ft/);
     const [, out, of] = /so ([\d,]+) of your ([\d,]+) passings are out of reach/.exec(lost[0]?.message ?? '') ?? [];
@@ -1004,7 +1007,7 @@ describe('schemaVersion 1 saves under the round-2 cabinet reach', () => {
   });
 
   it.each(['v1-grid', 'v1-town'] as const)('says nothing when the frozen %s save keeps all its passings', (name) => {
-    expect(deserialize(v1Fixture(name)).notices.filter((n) => !aboutInvestor(n))).toEqual([]);
+    expect(deserialize(v1Fixture(name)).notices.filter((n) => !aboutInvestor(n) && !aboutRivals(n))).toEqual([]);
   });
 });
 
@@ -1026,7 +1029,12 @@ function v2Fixture(name: 'v2-grid' | 'v2-town'): string {
  * that day, and told so in one notice (internet.seedCircuits).
  */
 function withoutCircuits(copy: Save): void {
-  // Nor an investor behind the starting money: the last thing the player is told.
+  // Nor rivals that change with the years: theirs start on the day of the save, the last thing the player is told.
+  expect(copy.rivals).toEqual({ since: copy.day });
+  delete copy.rivals;
+  expect(aboutRivals(copy.notices.pop())).toBe(true);
+  copy.nextNoticeId--;
+  // Nor an investor behind the starting money: the last thing but one.
   expect(copy.investor).toEqual(newInvestor(copy.company?.difficulty ?? DEFAULT_DIFFICULTY));
   delete copy.investor;
   expect(aboutInvestor(copy.notices.pop())).toBe(true);
@@ -1600,6 +1608,9 @@ describe('v4 saves from before the marketing mix', () => {
     // Nor were repairs kept apart from the storms that caused them.
     expect(copy.weather.repairs.every((r: Save) => copy.weather.storms.some((storm: Save) => storm.day === r.day))).toBe(true);
     delete copy.weather.repairs;
+    expect([copy.customers.payoffs, copy.customers.month.payoffMilli]).toEqual([false, 0]);
+    delete copy.customers.payoffs;
+    delete copy.customers.month.payoffMilli;
     for (const street of copy.customers.streets) {
       expect(street.organic).toBe(street.awareness);
       delete street.organic;

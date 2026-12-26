@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { applyCommand, newGame, runDays } from '../sim/game';
 import { getService } from '../sim/network';
 import { makeGridCity } from '../sim/testing/fixtures';
-import type { GameState, ParcelId } from '../sim/types';
+import type { GameState, ParcelId, RivalId } from '../sim/types';
 import { generateCity } from '../sim/citygen';
 import { cityExposure, exposureBand } from '../sim/weather';
 import { Camera } from './camera';
@@ -472,6 +472,44 @@ describe('ParcelLayer', () => {
     expect(layer.passedLots).toBe(2);
     // The ground under them never had to be redone.
     expect(layer.chunkRedraws).toBe(base);
+  });
+
+  it('shows who the homes that are not yours chose: a hint on the grey ones, all of them in the view for it', () => {
+    const layer = new ParcelLayer(toyTown);
+    layer.setCity(city);
+    const passed = new Set<ParcelId>([westHome]);
+    const yours = new Map([[eastMdu, 12]]);
+    const chose = (id: ParcelId): RivalId => (id === westHome || id === eastHome || id === eastMdu ? 'wireless' : 'cable');
+    const hinted = { of: (p: { id: ParcelId }) => chose(p.id), all: false };
+    expect(layer.sync(0, passed, yours, undefined, hinted)).toBe(true);
+    const cableHome = city.parcels.find((p) => chose(p.id) === 'cable')!.id;
+    // Your own colors stay as they are; cable is the grey that every home starts as.
+    expect(layer.paintOf(eastHome)).toBe('wireless?');
+    for (const id of [westHome, eastMdu, cableHome]) expect(layer.paintOf(id)).toBe('');
+    expect(layer.sync(0, passed, yours, undefined, hinted)).toBe(false);
+
+    expect(layer.sync(0, passed, yours, undefined, { ...hinted, all: true })).toBe(true);
+    expect([westHome, eastHome, cableHome].map((id) => layer.paintOf(id))).toEqual(['wireless', 'wireless', 'cable']);
+    expect(layer.paintOf(eastMdu)).toBe('');
+    // The figures of who is reached and who is a customer do not change with the paint.
+    expect([layer.passedLots, layer.subscribedLots]).toEqual([2, 1]);
+    // A building that goes over to another company repaints alone.
+    expect(layer.sync(0, passed, yours, undefined, { of: (p) => (p.id === eastHome ? 'satellite' : chose(p.id)), all: true })).toBe(true);
+    expect(layer.paintOf(eastHome)).toBe('satellite');
+  });
+
+  it('draws every roof in a company\'s color without a crash, near and far', () => {
+    for (const all of [false, true]) {
+      const s = scene();
+      const state = litGame();
+      s.setProviderView(all);
+      for (const day of [0, 365 * 5, 365 * 9]) {
+        state.day = day;
+        s.sync(state);
+        for (const scale of [0.4, 4]) overlook(s, state, scale);
+      }
+      expect(s.stats().providerView).toBe(all);
+    }
   });
 });
 

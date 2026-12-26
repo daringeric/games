@@ -1063,7 +1063,7 @@
 }
 
 /* Phones: one column, the footer stays in view. */
-@media (max-width: 560px) {
+@container sheet (max-width: 536px) {
   .briefing .sheet-head {
     padding: 14px 10px 4px 16px;
   }

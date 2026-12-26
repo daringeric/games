@@ -21,6 +21,8 @@ import {
   GRANDFATHER_MONTHS_DEFAULT,
   GRANDFATHER_MONTHS_MAX,
   GRANDFATHER_STEP_SHARE,
+  BUNDLE_MONTHS,
+  BUNDLE_PAYOFF_COST,
   INCUMBENT_PROMO_CHURN,
   INCUMBENT_PROMO_DISCOUNT,
   INCUMBENT_PROMO_MIN_PASSINGS,
@@ -404,6 +406,16 @@ export function pricingSection(): RateSection {
         label: 'Incumbent promo churn',
         value: `+${formatPercentFine(INCUMBENT_PROMO_CHURN)} a month`,
         note: 'For your subscribers in that area while the promo runs',
+      },
+      {
+        label: 'Cable bundle',
+        value: plural(BUNDLE_MONTHS, 'month'),
+        note: 'Homes that signed one before you lit their street cannot switch until it ends',
+      },
+      {
+        label: 'Paying off a cable bundle',
+        value: `${formatMoney(BUNDLE_PAYOFF_COST)} a home`,
+        note: 'So it can switch now (Competition, once cable sells bundles)',
       },
     ],
   };

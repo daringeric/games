@@ -71,6 +71,8 @@ import type { RunResult } from './harness';
 const MONTHS = 60;
 /** Seeds of five a "most seeds" target must hold on. */
 const MOST_SEEDS = 4;
+/** Competition: a promo that moves a year's operating cash flow by no more than this breaks even. (10% off for a year came out $442 and $538 up in two towns with wireless in them, and thousands down with the installs counted.) */
+const PROMO_BREAK_EVEN = 1_000;
 /** SMART's mix is worth at least this share of burying everything on any one seed. */
 const MIX_BEHIND_MAX = 0.85;
 
@@ -343,7 +345,7 @@ describe("pricing: the incumbent's promos", () => {
         const label = `${offer.percentOff}% for ${offer.months} months`;
         const ocfLosses = TUNING_SEEDS.filter((seed) => {
           const e = mature(seed)[i]!;
-          return (e.withPromo[0] as number) < (e.without[0] as number);
+          return (e.withPromo[0] as number) < (e.without[0] as number) + PROMO_BREAK_EVEN;
         });
         const cashLosses = TUNING_SEEDS.filter((seed) => {
           const e = mature(seed)[i]!;

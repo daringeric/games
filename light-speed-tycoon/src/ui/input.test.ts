@@ -68,6 +68,7 @@ function rig(tool: ToolId, drawFromCorner = true): Rig {
     dragCancel: vi.fn(),
     toggleOverlay: vi.fn(),
     toggleExposureOverlay: vi.fn(),
+    toggleProviderView: vi.fn(),
     toggleDetails: vi.fn(),
     aim: vi.fn((): { x: number; y: number } | null => null),
   };

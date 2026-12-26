@@ -1,9 +1,10 @@
 // Everything the player does on the map: the tool palette, pointer and
 // keyboard input routed to tools (clicks, taps and drag-to-draw), the tool
 // overlay and the floating quote card, the $/ft cost overlay and its legend,
-// the storm-exposure overlay and its legend (round 4b), and the span panel. The two street overlays are mutually exclusive: both recolor
-// every street, so switching one on (button or key: O for cost, E for
-// exposure) switches the other off, legend included. main.ts builds one MapControls, appends
+// the storm-exposure overlay and its legend (round 4b), the view of who every
+// home chose and its legend, and the span panel. One of the three shows at a
+// time: switching one on (button or key: O for cost, E for exposure, R for
+// rivals) switches the others off, legend included. main.ts builds one MapControls, appends
 // its toolbar and card, and calls update() every frame; it never reaches into
 // the tools itself. Panels of our own (the span panel, the legend) are mounted
 // here, next to the map canvas; a click on the CO or a cabinet is passed on
@@ -20,13 +21,18 @@ import type { OverlaySpec } from '../render/overlay';
 import type { Pin } from '../render/pins';
 import type { Scene } from '../render/scene';
 import type { Theme } from '../render/theme';
+import { homesByProvider } from '../sim/rivals';
 import type { CabinetId, Command, ExposureBand, GameState } from '../sim/types';
-import { el } from './dom';
+import { book, openMap } from './book';
+import { el, icon } from './dom';
 import { FloatingCard } from './floatingCard';
 import { formatPerFt } from './format';
+import { ICONS } from './icons';
 import { Input } from './input';
+import { screenH, screenW } from './screen';
 import { SpanPanel } from './spanPanel';
 import type { Toasts } from './overlays';
+import { providerKey, providerRows } from './providers';
 import type { GameSession } from './session';
 import { Toolbar } from './toolbar';
 import { ToolController, problemNews } from './tools';
@@ -79,6 +85,8 @@ export class MapControls {
   readonly legend: HTMLElement;
   /** Round 4b: legend of the storm-exposure overlay (sheltered / moderate / exposed); mounted next to the map. */
   readonly exposureLegend: HTMLElement;
+  /** Legend of the view of who every home chose, with how many; mounted next to the map. */
+  readonly providerLegend: HTMLElement;
   private readonly legendMode: HTMLElement;
   private readonly legendNone: HTMLElement;
   private readonly tools = new ToolController();
@@ -93,6 +101,9 @@ export class MapControls {
   private input: Input | null = null;
   private costOverlay = false;
   private exposureOverlay = false;
+  private providerView = false;
+  /** The day and customers the providers' legend counts. */
+  private providerKey = '';
 
   /** Shown on the map while no tool is in use: the engineer's idea (ideasPanel.ts). */
   plan: OverlaySpec | null = null;
@@ -102,6 +113,7 @@ export class MapControls {
       (tool) => this.pickTool(tool),
       () => this.toggleCostOverlay(),
       () => this.toggleExposureOverlay(),
+      () => this.toggleProviderView(),
     );
     this.span = new SpanPanel({
       getState: () => deps.session.state,
@@ -112,6 +124,7 @@ export class MapControls {
     this.legendNone = legendItem(deps.theme.costOverlay.none, 'no poles');
     this.legend = buildLegend(deps.theme, this.legendMode, this.legendNone);
     this.exposureLegend = buildExposureLegend(deps.theme);
+    this.providerLegend = buildProviderLegend(() => this.toggleProviderView(false));
     this.mount();
   }
 
@@ -119,7 +132,14 @@ export class MapControls {
   private mount(): void {
     if (this.span.root.isConnected) return;
     const host = this.deps.canvas.parentElement ?? document.getElementById('app');
-    if (host) host.append(this.legend, this.exposureLegend, this.span.root);
+    if (host) host.append(this.legend, this.exposureLegend, this.providerLegend, this.span.root);
+  }
+
+  /** A window opened beside the map: the card about what was pointed at goes. A quote stays, as its order is still to come. */
+  lookAway(): void {
+    if (this.tools.tool !== 'inspect') return;
+    this.tools.clearHover();
+    this.pointer.onMap = false;
   }
 
   /** Start routing pointer and keyboard input to the map (once, after the menu exists). */
@@ -214,6 +234,7 @@ export class MapControls {
       togglePause: () => session.togglePause(),
       toggleOverlay: () => this.toggleCostOverlay(),
       toggleExposureOverlay: () => this.toggleExposureOverlay(),
+      toggleProviderView: () => this.toggleProviderView(),
       toggleDetails: () => this.card.toggleDetails(),
     });
   }
@@ -256,20 +277,58 @@ export class MapControls {
     return this.exposureOverlay;
   }
 
-  /** Show or hide the $/ft cost overlay (toolbar switch, or the O key). Showing it hides the exposure overlay. */
+  /** Show or hide the $/ft cost overlay (toolbar switch, or the O key). Showing it hides the others. */
   toggleCostOverlay(on = !this.costOverlay): void {
-    if (on && this.exposureOverlay) this.setExposure(false);
+    if (on) {
+      if (this.exposureOverlay) this.setExposure(false);
+      if (this.providerView) this.setProviders(false);
+    }
+    this.setCost(on);
+  }
+
+  private setCost(on: boolean): void {
     this.costOverlay = on;
     this.toolbar.setOverlay(on);
     this.syncCostOverlay();
   }
 
-  /** Show or hide the storm-exposure overlay (toolbar switch, or the E key). Showing it hides the cost overlay. */
+  /** Whether the map shows who every home chose. */
+  get providerViewOn(): boolean {
+    return this.providerView;
+  }
+
+  /** Show or hide who every home chose (toolbar switch, the R key, Customers). Showing it hides the street overlays. */
+  toggleProviderView(on = !this.providerView): void {
+    if (on) {
+      if (this.costOverlay) this.setCost(false);
+      if (this.exposureOverlay) this.setExposure(false);
+    }
+    this.setProviders(on);
+  }
+
+  private setProviders(on: boolean): void {
+    this.providerView = on;
+    this.toolbar.setProviderView(on);
+    this.deps.scene.setProviderView(on);
+    this.providerLegend.hidden = !on;
+    if (on) this.countProviders();
+    this.placeLegend();
+  }
+
+  /** The legend's counts, new each day. */
+  private countProviders(): void {
+    const { state } = this.deps.session;
+    const key = `${state.seed}:${state.town}:${state.day}:${state.sales.connectsTotal}`;
+    if (key === this.providerKey) return;
+    this.providerKey = key;
+    this.providerLegend.querySelector('.providers-key')?.replaceWith(providerKey(providerRows(homesByProvider(state))));
+  }
+
+  /** Show or hide the storm-exposure overlay (toolbar switch, or the E key). Showing it hides the others. */
   toggleExposureOverlay(on = !this.exposureOverlay): void {
-    if (on && this.costOverlay) {
-      this.costOverlay = false;
-      this.toolbar.setOverlay(false);
-      this.syncCostOverlay();
+    if (on) {
+      if (this.costOverlay) this.setCost(false);
+      if (this.providerView) this.setProviders(false);
     }
     this.setExposure(on);
   }
@@ -295,25 +354,41 @@ export class MapControls {
   }
 
   /**
-   * Desktop: the legend sits by the toolbar (CSS). Phones, where the toolbar
-   * runs along the bottom: just under the HUD, whatever height it has grown to.
+   * Desktop: the legend sits between the toolbar and the zoom buttons (CSS),
+   * and who homes chose, which grows a line with every company, beside those
+   * buttons. Phones, where the toolbar runs along the bottom and the faces down
+   * the left side: on the right, over the toolbar and the month's report.
    */
   private placeLegend(): void {
-    const shown = [this.legend, this.exposureLegend].filter((legend) => !legend.hidden);
+    const shown = [this.legend, this.exposureLegend, this.providerLegend].filter((legend) => !legend.hidden);
     if (shown.length === 0) return;
-    const bar = this.toolbar.root.getBoundingClientRect();
-    let top = '';
-    if (bar.height > 0 && bar.top > window.innerHeight / 2) {
-      const hud = document.querySelector('.hud')?.getBoundingClientRect();
-      const watch = document.querySelector('.watch-card')?.getBoundingClientRect();
-      if (hud && hud.height > 0) top = `${Math.round(Math.max(hud.bottom, watch?.bottom ?? 0) + 8)}px`;
+    if (book.hold) {
+      // Over the faces, at the left edge of the map (book.css).
+      for (const { style } of shown) if (style.bottom || style.left) style.bottom = style.left = '';
+      return;
     }
-    for (const legend of shown) if (legend.style.top !== top) legend.style.top = top;
+    const bar = this.toolbar.root.getBoundingClientRect();
+    const phone = bar.height > 0 && bar.top > screenH() / 2;
+    const report = phone ? document.querySelector('.panel')?.getBoundingClientRect() : undefined;
+    const buttons = phone ? undefined : document.querySelector('.view-controls')?.getBoundingClientRect();
+    for (const legend of shown) {
+      const beside = legend === this.providerLegend && buttons && buttons.width > 0;
+      // A phone on its side has the report on the left only.
+      const over = report && report.height > 0 && report.right > screenW() - legend.offsetWidth - 16 ? Math.min(report.top, bar.top) : bar.top;
+      const bottom = phone ? `${Math.round(screenH() - over + 8)}px` : beside ? '12px' : '';
+      const left = beside ? `${Math.round(buttons.right + 10)}px` : '';
+      if (legend.style.bottom !== bottom) legend.style.bottom = bottom;
+      if (legend.style.left !== left) legend.style.left = left;
+    }
   }
 
   /** The band the floating card may use: under the HUD, and above the toolbar when it runs along the bottom (phones). */
   private cardSafeArea(): { top: number; bottom: number } {
-    const viewH = window.innerHeight;
+    if (book.hold) {
+      const { top, bottom } = openMap();
+      return { top: top + 8, bottom: bottom - 8 };
+    }
+    const viewH = screenH();
     const hud = document.querySelector('.hud')?.getBoundingClientRect();
     const bar = this.toolbar.root.getBoundingClientRect();
     const top = hud && hud.height > 0 ? hud.bottom + 8 : 0;
@@ -334,8 +409,10 @@ export class MapControls {
     const view = this.tools.view(state);
     this.deps.scene.setOverlay(this.plan && this.tools.tool === 'inspect' ? this.plan : view.overlay);
     const { pointer } = this;
-    this.card.render(pointer.onMap ? view.card : null, pointer.x, pointer.y, window.innerWidth, window.innerHeight, this.cardSafeArea());
+    // Clear of the page or the window buttons down the right side of an open folding screen.
+    this.card.render(pointer.onMap ? view.card : null, pointer.x, pointer.y, book.hold ? openMap().right : screenW(), screenH(), this.cardSafeArea());
     this.span.update(state);
+    if (this.providerView) this.countProviders();
     this.placeLegend();
   }
 }
@@ -387,4 +464,15 @@ function buildExposureLegend(theme: Theme): HTMLElement {
       ),
     ],
   );
+}
+
+/** Who every home chose: a color for each company, with its homes (filled in when it is shown), and a way back. */
+function buildProviderLegend(close: () => void): HTMLElement {
+  return el('aside', { class: 'cost-legend provider-legend pill-card', attrs: { 'aria-label': 'Who homes chose', 'data-testid': 'provider-legend', hidden: '' } }, [
+    el('p', { class: 'cost-legend-title' }, [
+      'Who homes chose',
+      el('button', { class: 'btn provider-legend-close', attrs: { type: 'button', 'aria-label': 'Back to the usual map' }, on: { click: close } }, [icon(ICONS.close)]),
+    ]),
+    providerKey([]),
+  ]);
 }

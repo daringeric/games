@@ -6,6 +6,8 @@ import { guidePages, showsFirstGuide } from './guide';
 
 const desk = guidePages({ touch: false, narrow: false });
 const phone = guidePages({ touch: true, narrow: true });
+const bookSide = guidePages({ touch: true, narrow: false, hold: 'side' });
+const bookUp = guidePages({ touch: true, narrow: true, hold: 'upright' });
 const words = (page: (typeof desk)[number]) => [page.title, page.first ?? '', page.text, page.note ?? '', page.speaker?.says ?? '', ...page.items.flatMap((i) => [i.name, i.text]), ...(page.picture?.spots ?? []).map((s) => s.text)].join(' ');
 
 describe('how to play', () => {
@@ -44,6 +46,16 @@ describe('how to play', () => {
   it('points the way the player does', () => {
     expect(phone.map(words).join(' ')).not.toMatch(/\bclick\b|on the left of the screen|under the top bar/i);
     expect(desk.map(words).join(' ')).not.toMatch(/\btap\b|at the bottom of the screen/i);
+  });
+
+  it('says where the buttons are on an open folding screen', () => {
+    for (const pages of [bookSide, bookUp]) {
+      const text = pages.map(words).join(' ');
+      expect(text).not.toMatch(/top bar/i);
+      expect(text).toContain('at the bottom of the map');
+    }
+    expect(bookSide.map(words).join(' ')).toMatch(/Open CO on the right/);
+    expect(bookUp.map(words).join(' ')).toMatch(/Open CO at the bottom/);
   });
 
   it('opens by itself once, and on a debug page only when asked', () => {

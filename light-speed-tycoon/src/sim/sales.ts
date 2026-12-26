@@ -98,6 +98,7 @@ import {
   INCUMBENT_DOWN_MBPS,
   INCUMBENT_PRICE,
   INCUMBENT_UP_MBPS,
+  RIVAL_FAST_WORTH,
   INSTALL_COST_HOME,
   INSTALL_COST_MDU_UNIT,
   INSTALL_COST_SMB,
@@ -158,6 +159,7 @@ import {
 } from './customers';
 import { formatMoney, groupThousands, postEntry, postEntryOn } from './finance';
 import { activePromos, incumbentPriceFor } from './incumbent';
+import { cablePrice, marketAt, marketReader, plainMarket } from './rivals';
 import { accrueMarketing, creditSignups, currentMix, marketingTargetFactor, scaleMix } from './marketing';
 import { getService, outageService } from './network';
 import type { OutageService } from './network';
@@ -183,6 +185,8 @@ import type {
   Pricing,
   PricingQuote,
   PromoQuote,
+  RivalMarket,
+  RivalPlan,
   Sales,
   SegmentDemand,
   ServiceSnapshot,
@@ -294,18 +298,38 @@ function clamp(value: number, min: number, max: number): number {
   return value < min ? min : value > max ? max : value;
 }
 
+/** The market a function was given: a price alone means cable's first plan at that price, and nobody else. */
+function marketOf(against: number | RivalMarket): RivalMarket {
+  return typeof against === 'number' ? plainMarket(against) : against;
+}
+
 /**
- * The incumbent's offer to a demand segment at `incumbentPrice` a month (its
- * promo price where it runs one), by the same value formula as a tier: speed
- * up to the segment's maxUsefulMbps, upload, and the price term weighted by
- * its priceWeight.
+ * A rival's plan to a demand segment, by the same value formula as a tier:
+ * speed up to the segment's maxUsefulMbps, upload, and the price term
+ * weighted by its priceWeight. What is faster than cable's first plan counts
+ * only in part (RIVAL_FAST_WORTH): it is not fiber.
  */
-function incumbentValueFor(segment: DemandSegment, incumbentPrice: number): number {
+function rivalValueFor(segment: DemandSegment, plan: RivalPlan): number {
+  const worth = (mbps: number, usual: number) => (mbps > usual ? usual + RIVAL_FAST_WORTH * (mbps - usual) : mbps);
+  const down = worth(plan.downMbps, INCUMBENT_DOWN_MBPS);
+  const up = worth(plan.upMbps, INCUMBENT_UP_MBPS);
   return (
-    TAKE_SPEED_WEIGHT * Math.min(Math.min(INCUMBENT_DOWN_MBPS, segment.maxUsefulMbps) / INCUMBENT_DOWN_MBPS, TAKE_SPEED_RATIO_CAP) +
-    TAKE_UPLOAD_WEIGHT * Math.min(1, TAKE_UPLOAD_RATIO_CAP) -
-    (TAKE_PRICE_WEIGHT * segment.priceWeight * incumbentPrice) / INCUMBENT_PRICE
+    TAKE_SPEED_WEIGHT * Math.min(Math.min(down, segment.maxUsefulMbps) / INCUMBENT_DOWN_MBPS, TAKE_SPEED_RATIO_CAP) +
+    TAKE_UPLOAD_WEIGHT * Math.min(up / INCUMBENT_UP_MBPS, TAKE_UPLOAD_RATIO_CAP) -
+    (TAKE_PRICE_WEIGHT * segment.priceWeight * plan.price) / INCUMBENT_PRICE
   );
+}
+
+/**
+ * The best a demand segment can get without you: cable's plan there, raised
+ * toward a newcomer's by the share of homes that know it, where that suits
+ * the segment better (the price seekers and the wireless company).
+ */
+function marketValueFor(segment: DemandSegment, market: RivalMarket): number {
+  const cable = rivalValueFor(segment, market);
+  let best = cable;
+  for (const other of market.others) best = Math.max(best, cable + other.known * (rivalValueFor(segment, other) - cable));
+  return best;
 }
 
 /**
@@ -325,13 +349,14 @@ function tierValueFor(tier: Tier, segment: DemandSegment, factor: number, discou
 
 /**
  * Round 4b: the most a demand segment pays for a plan where the incumbent
- * charges `incumbentPrice`: its maxPriceRatio x incumbentPrice (a household
+ * charges `incumbentPrice`: its maxPriceRatio x incumbentPrice, but never
+ * more than at INCUMBENT_PRICE: cable raising its price makes nobody richer (a household
  * price; a business compares its price / its multiplier x
  * SMB_MULTIPLIER_DEFAULT). The pricing panel's "no plan at or under" line.
  */
 export function reservationPrice(segment: DemandSegmentId, incumbentPrice: number = INCUMBENT_PRICE): number {
   const found = DEMAND_SEGMENTS.find((s) => s.id === segment);
-  return found ? found.maxPriceRatio * incumbentPrice : 0;
+  return found ? found.maxPriceRatio * Math.min(incumbentPrice, INCUMBENT_PRICE) : 0;
 }
 
 /**
@@ -363,11 +388,11 @@ interface SegmentView {
 /**
  * The demand-segment model (balance.ts DEMAND_SEGMENTS), per segment in that
  * order, for a building kind (its price factor: priceFactor) against the
- * incumbent at `incumbentPrice` with the intro promo `promo` valued:
+ * market `against` (a price: cable's first plan at it) with the intro promo `promo` valued:
  * - a tier suits the segment by reservationSuit of its price (list less the
  *   promo's discount share, times the kind's price factor) against
- *   maxPriceRatio x incumbentPrice; one that does not suit at all is ignored;
- * - advantage = tierValueFor - incumbentValueFor (the segment's own
+ *   the segment's reservationPrice; one that does not suit at all is ignored;
+ * - advantage = tierValueFor - marketValueFor (the segment's own
  *   maxUsefulMbps and priceWeight on both sides);
  * - take = max over suiting tiers of suit x clamp(TAKE_RATE_BASE +
  *   TAKE_RATE_PER_ADVANTAGE x advantage, TAKE_RATE_MIN, TAKE_RATE_MAX), which
@@ -377,12 +402,13 @@ interface SegmentView {
  * - mix weight per suiting tier = popularity x max(0, advantage) x suit,
  *   normalized; when every weight is 0, the suiting tiers split by suit.
  */
-function demandOf(pricing: Pricing, kind: ParcelKind, incumbentPrice: number, promo: IntroPromo | null): SegmentView[] {
+function demandOf(pricing: Pricing, kind: ParcelKind, against: number | RivalMarket, promo: IntroPromo | null): SegmentView[] {
   const factor = priceFactor(pricing, kind);
   const discount = promoDiscountShare(promo);
+  const market = marketOf(against);
   return DEMAND_SEGMENTS.map((segment) => {
-    const incumbent = incumbentValueFor(segment, incumbentPrice);
-    const reservation = segment.maxPriceRatio * incumbentPrice;
+    const incumbent = marketValueFor(segment, market);
+    const reservation = reservationPrice(segment.id, market.price);
     const mix = zeroTiers();
     const suits = zeroTiers();
     let take = 0;
@@ -426,18 +452,18 @@ export interface SegmentDeal {
 
 /**
  * Round 4c/4d: the demand-segment model's per-segment view (demandOf, in
- * DEMAND_SEGMENTS order) for a building kind against the incumbent at
- * `incumbentPrice` with the intro promo valued. customers.dealAdvantage
+ * DEMAND_SEGMENTS order) for a building kind against the market `against`
+ * (rivals.marketAt, or cable's price alone) with the intro promo valued. customers.dealAdvantage
  * (switching speed) and customers.whyNotSwitched (too expensive) read it.
  * Pure.
  */
 export function segmentDeals(
   pricing: Pricing,
   kind: ParcelKind = 'home',
-  incumbentPrice: number = INCUMBENT_PRICE,
+  against: number | RivalMarket = INCUMBENT_PRICE,
   promo: IntroPromo | null = null,
 ): SegmentDeal[] {
-  return demandOf(pricing, kind, incumbentPrice, promo).map((view) => ({
+  return demandOf(pricing, kind, against, promo).map((view) => ({
     segment: view.segment.id,
     share: view.segment.share,
     take: view.take,
@@ -447,8 +473,8 @@ export function segmentDeals(
 }
 
 /** A building kind's target take rate and signup tier mix from its segments (targetTakeRate, tierMix). */
-function demandFor(pricing: Pricing, kind: ParcelKind, incumbentPrice: number, promo: IntroPromo | null): { take: number; mix: Record<TierId, number> } {
-  const views = demandOf(pricing, kind, incumbentPrice, promo);
+function demandFor(pricing: Pricing, kind: ParcelKind, against: number | RivalMarket, promo: IntroPromo | null): { take: number; mix: Record<TierId, number> } {
+  const views = demandOf(pricing, kind, against, promo);
   let take = 0;
   const mix = zeroTiers();
   for (const view of views) {
@@ -481,9 +507,10 @@ function demandFor(pricing: Pricing, kind: ParcelKind, incumbentPrice: number, p
  * priceFactor), so a higher smbMultiplier lowers their take rate. With no
  * tier offered (impossible via setPricing) returns 0.
  *
- * Round 4: `incumbentPrice` is the incumbent's price on the streets in
- * question (incumbent.incumbentPriceFor: lower where it runs a promo, which
- * lowers your target there, and the segments' reservation prices with it);
+ * Round 4: `against` is what homes on the streets in question weigh you
+ * against (rivals.marketAt with incumbent.incumbentPriceFor: cable's price is
+ * lower where it runs a promo, which lowers your target there, and the
+ * segments' reservation prices with it), or just cable's price;
  * `promo` is the intro offer new signups get (Sales.promo), valued as
  * promoDiscountShare off each tier's price. stateTakeRate applies the
  * game's own.
@@ -491,21 +518,21 @@ function demandFor(pricing: Pricing, kind: ParcelKind, incumbentPrice: number, p
 export function targetTakeRate(
   pricing: Pricing,
   kind: ParcelKind,
-  incumbentPrice: number = INCUMBENT_PRICE,
+  against: number | RivalMarket = INCUMBENT_PRICE,
   promo: IntroPromo | null = null,
 ): number {
-  return demandFor(pricing, kind, incumbentPrice, promo).take;
+  return demandFor(pricing, kind, against, promo).take;
 }
 
 /**
  * The target take rate the game uses today for a building kind on streets
  * served by `cabinet` (undefined: anywhere the incumbent runs no promo):
- * targetTakeRate at the game's pricing, the incumbent's price there and the
+ * targetTakeRate at the game's pricing, the rivals' plans there and the
  * intro promo. For the advisor and the pricing panel ("your target take rate
  * there vs elsewhere").
  */
 export function stateTakeRate(state: GameState, kind: ParcelKind, cabinet?: CabinetId): number {
-  return targetTakeRate(state.sales.pricing, kind, incumbentPriceFor(state, cabinet), state.sales.promo);
+  return targetTakeRate(state.sales.pricing, kind, marketAt(state, incumbentPriceFor(state, cabinet)), state.sales.promo);
 }
 
 function zeroTiers(): Record<TierId, number> {
@@ -520,16 +547,16 @@ function zeroTiers(): Record<TierId, number> {
  * segments' mixes (demandOf: popularity x max(0, advantage) x suit within
  * each) summed with weight share x the segment's take, so the tiers the
  * segments that sign up most favour lead; when nobody signs up, offered
- * tiers split evenly. Against the incumbent at `incumbentPrice`, with the
+ * tiers split evenly. Against the market `against`, with the
  * intro promo valued, exactly as targetTakeRate.
  */
 export function tierMix(
   pricing: Pricing,
   kind: ParcelKind = 'home',
-  incumbentPrice: number = INCUMBENT_PRICE,
+  against: number | RivalMarket = INCUMBENT_PRICE,
   promo: IntroPromo | null = null,
 ): Record<TierId, number> {
-  return demandFor(pricing, kind, incumbentPrice, promo).mix;
+  return demandFor(pricing, kind, against, promo).mix;
 }
 
 function tierOf(pricing: Pricing, id: TierId): Tier {
@@ -544,16 +571,16 @@ export function unitPrice(pricing: Pricing, tier: TierId, kind: ParcelKind): num
   return kind === 'smb' ? Math.round(price * pricing.smbMultiplier) : price;
 }
 
-/** Target take rates and signup tier mixes by building kind, for one incumbent price. */
+/** Target take rates and signup tier mixes by building kind, against one market. */
 interface Demand {
   take: Record<ParcelKind, number>;
   mixes: Record<ParcelKind, Record<TierId, number>>;
 }
 
-function demandModel(pricing: Pricing, incumbentPrice: number, promo: IntroPromo | null): Demand {
-  const home = demandFor(pricing, 'home', incumbentPrice, promo);
-  const mdu = demandFor(pricing, 'mdu', incumbentPrice, promo);
-  const smb = demandFor(pricing, 'smb', incumbentPrice, promo);
+function demandModel(pricing: Pricing, market: RivalMarket, promo: IntroPromo | null): Demand {
+  const home = demandFor(pricing, 'home', market, promo);
+  const mdu = demandFor(pricing, 'mdu', market, promo);
+  const smb = demandFor(pricing, 'smb', market, promo);
   return { take: { home: home.take, mdu: mdu.take, smb: smb.take }, mixes: { home: home.mix, mdu: mdu.mix, smb: smb.mix } };
 }
 
@@ -1152,8 +1179,10 @@ export function stepSales(state: GameState, rng: Rng): void {
   const cutOff = service.cutOffCabinets;
   // While a span is out: who has no service, and the ports lent to the others it cut off (network.outageService).
   const outage = cutOff.size > 0 ? outageService(state, service) : null;
-  // Take rates and tier mixes per incumbent price: INCUMBENT_PRICE everywhere
-  // but the cabinet areas where it runs a promo today.
+  // Take rates and tier mixes by cable's price: the same everywhere but the
+  // cabinet areas where it runs a promo today.
+  const market = marketReader(state);
+  const usualPrice = cablePrice(state);
   const localPrice = new Map<CabinetId, number>();
   for (const running of activePromos(state)) localPrice.set(running.cabinet, running.price);
   // Round 4c/4d fix (spec C): the intro promo is valued (in the target, the
@@ -1165,7 +1194,7 @@ export function stepSales(state: GameState, rng: Rng): void {
     const key = incumbentPrice * 2 + (valued ? 1 : 0);
     let model = models.get(key);
     if (!model) {
-      model = demandModel(pricing, incumbentPrice, valued ? promo : null);
+      model = demandModel(pricing, market(incumbentPrice), valued ? promo : null);
       models.set(key, model);
     }
     return model;
@@ -1178,7 +1207,7 @@ export function stepSales(state: GameState, rng: Rng): void {
     const key = incumbentPrice * 2 + (valued ? 1 : 0);
     let deal = deals.get(key);
     if (!deal) {
-      deal = dealFactors(pricing, incumbentPrice, valued ? promo : null);
+      deal = dealFactors(pricing, market(incumbentPrice), valued ? promo : null);
       deals.set(key, deal);
     }
     return deal;
@@ -1188,6 +1217,7 @@ export function stepSales(state: GameState, rng: Rng): void {
   const waited = waitedOn(state);
   const waitedParcels: ParcelId[] = [];
   let referralMilli = 0;
+  let payoffMilli = 0;
 
   const accounts = sales.accounts;
   // Index into `accounts` per parcel (-1: no account).
@@ -1237,7 +1267,7 @@ export function stepSales(state: GameState, rng: Rng): void {
       server = working;
       rerouted = true;
     }
-    const incumbentPrice = localPrice.get(nearest) ?? INCUMBENT_PRICE;
+    const incumbentPrice = localPrice.get(nearest) ?? usualPrice;
     const street = switching(seg, nearest, localPrice.has(nearest));
     const { take, mixes } = demandAt(incumbentPrice, street.promoApplies);
     const deal = dealAt(incumbentPrice, street.promoApplies);
@@ -1272,8 +1302,12 @@ export function stepSales(state: GameState, rng: Rng): void {
     // one-home street settles near the take rate instead of always signing up.
     // Months of marketing lift it a little (marketing.marketingTargetFactor).
     const target = Math.max(0, Math.ceil(rawTarget * lift - segmentOffset(state.seed, seg)));
-    const gap = target - subscribed;
+    // Homes tied to a cable bundle wait until it is up, unless you pay it off.
+    const wanted = target - subscribed;
+    const tied = street.tied > 0 && wanted > 0 ? Math.min(wanted, Math.floor(target * street.tied)) : 0;
+    const gap = state.customers.payoffs ? wanted : wanted - tied;
     if (gap <= 0 || open <= 0) continue;
+    const payoffMilliPerUnit = state.customers.payoffs ? Math.round((1000 * tied) / gap) : 0;
     let connectedHere = 0;
     let portsTakenHere = 0;
 
@@ -1354,13 +1388,14 @@ export function stepSales(state: GameState, rng: Rng): void {
       sales.month.grossAdds += 1;
       // Round 4c/4d: referral credits (the part word of mouth brought) and an install wait.
       referralMilli += referralMilliPerUnit;
+      payoffMilli += payoffMilliPerUnit;
       if (waited(server)) waitedParcels.push(chosen);
     }
 
     // Marketing's credit: what these signups exceed the same day without it (organic awareness, no speed-up, no
     // lift), less the homes that would have joined on their own later within a quote's months.
     if (connectedHere > 0 && sales.marketingPerMonth > 0) {
-      const plainGap = Math.max(0, Math.ceil(rawTarget - segmentOffset(state.seed, seg)) - subscribed);
+      const plainGap = Math.max(0, Math.ceil(rawTarget - segmentOffset(state.seed, seg)) - subscribed - (wanted - gap));
       const brought = 1 - street.organic * Math.min(1, plainGap / gap);
       creditSignups(state, 1000 * connectedHere * brought * (1 - joinAnyway(ramp * street.organic)), street.shares());
     }
@@ -1377,6 +1412,7 @@ export function stepSales(state: GameState, rng: Rng): void {
   if (addedRouter) sales.routerParcels = [...routers].sort((a, b) => a - b);
   if (spend > 0) postEntry(state, 'install', -spend, installMemo(tally));
   if (referralMilli > 0) state.customers.month.referralMilli += referralMilli;
+  if (payoffMilli > 0) state.customers.month.payoffMilli += payoffMilli;
   if (waitedParcels.length > 0) noteInstallWaits(state, waitedParcels);
 
   if (cashBlockedCost !== null) {
@@ -2096,18 +2132,18 @@ export function quotePricing(
  * order): each segment's share, its target take rate (a household's: before
  * TAKE_RATE_KIND_FACTOR; `kind` sets the price factor as targetTakeRate
  * does) and the tier it mostly takes (null when no offered tier suits it:
- * it does not sign up), against the incumbent at `incumbentPrice` with the
+ * it does not sign up), against the market `against` with the
  * intro promo valued (demandOf). Sum over segments of share x takeRate x
  * TAKE_RATE_KIND_FACTOR[kind] = targetTakeRate(pricing, kind,
- * incumbentPrice, promo). Pure.
+ * against, promo). Pure.
  */
 export function segmentDemand(
   pricing: Pricing,
   kind: ParcelKind = 'home',
-  incumbentPrice: number = INCUMBENT_PRICE,
+  against: number | RivalMarket = INCUMBENT_PRICE,
   promo: IntroPromo | null = null,
 ): SegmentDemand[] {
-  return demandOf(pricing, kind, incumbentPrice, promo).map((view) => {
+  return demandOf(pricing, kind, against, promo).map((view) => {
     let tier: TierId | null = null;
     if (view.take > 0) for (const id of TIER_IDS) if (view.mix[id] > 0 && (tier === null || view.mix[id] > view.mix[tier])) tier = id;
     return { segment: view.segment.id, share: view.segment.share, takeRate: view.take, tier };

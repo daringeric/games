@@ -112,7 +112,6 @@ import {
   FROZEN_SWEEP_SHARE,
   GROWTH_PAYBACK_MONTHS,
   GROWTH_TRIM_FACTOR,
-  INCUMBENT_PRICE,
   INCUMBENT_PROMO_CHURN,
   LOAN_ROUNDING,
   MARKETING_MAX_PER_MONTH,
@@ -184,6 +183,7 @@ import { channelSpec, currentMix, expectedPulls, marketingReport, marketingSwitc
 import { costPerPassing, cppBand, operatingCashFlow, passingsWeightedRate, REPAIR_TRAILING_MONTHS, reportKpis, trailingRepairs } from './metrics';
 import { getService, orderFees, outageImpact, outageService, plannedService, ponPortsUsed, quoteConvert, quoteOltCard, quoteSplitter } from './network';
 import { elsewhereMargin, fixedCostsPerMonth, fixedOverheadLines, perCustomerCost } from './overhead';
+import { cablePrice, marketAt } from './rivals';
 import {
   monthlyRecurringRevenue,
   accountUnits,
@@ -983,7 +983,7 @@ function costs(amount: number): string {
   return `Costs ${money(amount)}.`;
 }
 
-const PANEL_LABEL: Record<AdvicePanel, string> = { pricing: 'Open Pricing', bank: 'Open Bank', olt: 'Open the CO', customers: 'Open Customers', marketing: 'Open Marketing', buyout: 'See the offer', raise: 'See the terms', towns: 'See the towns', construction: 'Open Construction' };
+const PANEL_LABEL: Record<AdvicePanel, string> = { pricing: 'Open Pricing', bank: 'Open Bank', olt: 'Open the CO', customers: 'Open Customers', marketing: 'Open Marketing', buyout: 'See the offer', raise: 'See the terms', towns: 'See the towns', construction: 'Open Construction', competition: 'See the competition' };
 
 /** The severity of a priority's band. */
 export function severityOf(priority: number): AdviceSeverity {
@@ -1945,7 +1945,7 @@ function monthsUntil(day: number, until: number): number {
  * card per cabinet (its key), a snoozed one giving way to the next. The lead
  * says its price, how long it runs, and your target take rate there
  * (sales.stateTakeRate at its promo price, weighted by the area's passings
- * per building kind) against elsewhere (at INCUMBENT_PRICE). Then exactly
+ * per building kind) against elsewhere (at cable's everyday price). Then exactly
  * what incumbent.bestIncumbentAnswer says:
  * - a remedy that pays (kind 'retention' or 'introPromo'): important, its
  *   `text` verbatim (round 4c/4d: in the detail, the card naming the
@@ -1989,7 +1989,7 @@ function incumbentPlan(state: GameState, r: Readings, promo: IncumbentPromo, sub
   const elsewhere = passingsWeightedRate(KINDS.map((k) => ({ units: kinds[k], rate: stateTakeRate(state, k) }))) ?? stateTakeRate(state, 'home');
   const months = monthsUntil(state.day, promo.endDay);
   const lead =
-    `The cable company charges ${money(promo.price)}/mo (instead of ${money(INCUMBENT_PRICE)}) around ${place} until ${formatDate(promo.endDay)}, ` +
+    `The cable company charges ${money(promo.price)}/mo (instead of ${money(cablePrice(state))}) around ${place} until ${formatDate(promo.endDay)}, ` +
     `${count(months, 'month', 'months')} more: your target take rate there is ${pct(there)} instead of ${pct(elsewhere)}, ` +
     `and its ${count(subscribed, 'subscriber', 'subscribers')} cancel more.`;
   const until = closeLabel(promo.endDay);
@@ -2038,7 +2038,7 @@ function incumbentPlan(state: GameState, r: Readings, promo: IncumbentPromo, sub
  */
 function takeRateRule(state: GameState, r: Readings): AdvicePlan | null {
   if (state.sales.installsPaused || r.claims.cashShort) return null;
-  const deal = dealFactor(state.sales.pricing, 'home', INCUMBENT_PRICE, state.sales.promo);
+  const deal = dealFactor(state.sales.pricing, 'home', marketAt(state), state.sales.promo);
   if (deal >= TAKE_RATE_SLOW_DEAL) return null;
   const service = r.service();
   if (service.passings <= 0) return null;
@@ -2048,7 +2048,7 @@ function takeRateRule(state: GameState, r: Readings): AdvicePlan | null {
   if (actual >= TAKE_RATE_LAG_SHARE * target) return null;
   const detail =
     `In areas lit ${TAKE_RATE_MATURE_MONTHS} months or more your take rate is ${pct(actual)} against a ${pct(target)} target. ` +
-    `At your prices, households there switch at about ${pct(deal)} of the speed the default prices bring (your deal against cable's ${money(INCUMBENT_PRICE)}): ` +
+    `At your prices, households there switch at about ${pct(deal)} of the speed the default prices bring (your deal against cable's ${money(cablePrice(state))}): ` +
     'prices nearer the market speed switching up. The Customers panel shows why the rest have not switched.';
   const why: Wording = [
     `Areas lit ${TAKE_RATE_MATURE_MONTHS}+ months are ${pct(actual)} signed (target ${pct(target)}): your prices slow switching.`,
@@ -2133,8 +2133,8 @@ function pricingPlan(state: GameState, best: { id: string; name: string; price: 
   if (best.gap > 0) {
     const churn = churnProbability(tier);
     const churnAtRef = churnProbability({ ...tier, price: best.ref });
-    const target = targetTakeRate(pricing, 'home', INCUMBENT_PRICE, state.sales.promo);
-    const targetAtRef = targetTakeRate(withPrice(pricing, best.id, best.ref), 'home', INCUMBENT_PRICE, state.sales.promo);
+    const target = targetTakeRate(pricing, 'home', marketAt(state), state.sales.promo);
+    const targetAtRef = targetTakeRate(withPrice(pricing, best.id, best.ref), 'home', marketAt(state), state.sales.promo);
     const lower = Math.round(target * 100) < Math.round(targetAtRef * 100) ? `, and your target take rate is ${pct(target)} instead of ${pct(targetAtRef)}` : '';
     detail =
       `${best.name} at ${money(best.price)} is ${pct(best.gap)} above the ${money(best.ref)} the market bears: ` +
@@ -2190,11 +2190,11 @@ function lineupRule(state: GameState, r: Readings): AdvicePlan | null {
   const back = new Set(dropped.map((t) => t.id));
   const tiers = pricing.tiers.map((t) => ({ id: t.id, price: back.has(t.id) ? marketPrice(t.id) : t.price, offered: t.offered || back.has(t.id) }));
   const next: Pricing = { ...pricing, tiers: pricing.tiers.map((t) => ({ ...t, price: back.has(t.id) ? marketPrice(t.id) : t.price, offered: t.offered || back.has(t.id) })) };
-  const before = segmentDemand(pricing, 'home', INCUMBENT_PRICE, promo);
-  const after = segmentDemand(next, 'home', INCUMBENT_PRICE, promo);
+  const before = segmentDemand(pricing, 'home', marketAt(state), promo);
+  const after = segmentDemand(next, 'home', marketAt(state), promo);
   const fixed = before.filter((d) => !(d.takeRate > 0) && (after.find((a) => a.segment === d.segment)?.takeRate ?? 0) > 0);
-  const takeNow = targetTakeRate(pricing, 'home', INCUMBENT_PRICE, promo);
-  const takeNext = targetTakeRate(next, 'home', INCUMBENT_PRICE, promo);
+  const takeNow = targetTakeRate(pricing, 'home', marketAt(state), promo);
+  const takeNext = targetTakeRate(next, 'home', marketAt(state), promo);
   const gain = takeNext - takeNow;
   if (fixed.length === 0 && gain < LINEUP_MIN_GAIN) return null;
   let share = 0;
@@ -2555,7 +2555,7 @@ function monthShare(awareness: number, deal: number, pull: number): number {
 export function plannedInstallPace(state: GameState, subscribed: ReadonlyMap<ParcelId, number>): number {
   const planned = plannedService(state);
   const lit = getService(state).litSegments;
-  const deals = dealFactors(state.sales.pricing, INCUMBENT_PRICE, state.sales.promo);
+  const deals = dealFactors(state.sales.pricing, marketAt(state), state.sales.promo);
   const lift = marketingTargetFactor(state);
   // The channels' plain pull (no street fit): an estimate over streets of every age.
   const pull = mixTotal(expectedPulls(state));
@@ -2608,7 +2608,7 @@ function rampShares(state: GameState, passings: number, months: number): number[
   const days = Math.max(0, Math.round(months * DAYS_PER_MONTH));
   const promo = state.sales.promo;
   const pulls = expectedPulls(state, undefined, passings);
-  const deal = dealFactor(state.sales.pricing, 'home', INCUMBENT_PRICE, promo);
+  const deal = dealFactor(state.sales.pricing, 'home', marketAt(state), promo);
   const boost = promoSignupFactor(promo);
   let awareness = AWARENESS_ON_LIT;
   let open = 1;

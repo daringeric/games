@@ -960,7 +960,7 @@
 
 /* Phones ---------------------------------------------------------------------- */
 
-@media (max-width: 480px) {
+@container sheet (max-width: 456px) {
   .bank .sheet-head { padding: 8px 10px 0 18px; }
 
   .bank-done { margin-bottom: -58px; }

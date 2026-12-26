@@ -71,7 +71,7 @@
 .btn.towns-circuits { flex: none; min-height: var(--touch); padding: 0 14px; border-radius: 14px; background: var(--card); font: 700 14px / 1 var(--font-ui); }
 .towns-words { margin: 0; color: var(--text-2); font-size: 13.5px; font-weight: 700; line-height: 1.4; }
 
-@media (max-width: 760px) {
+@container sheet (max-width: 736px) {
   .towns-needs, .towns-cards { grid-template-columns: minmax(0, 1fr); }
   .towns-card { grid-template-columns: 104px minmax(0, 1fr); gap: 8px 12px; padding: 10px; }
   .towns-map { grid-row: auto; padding: 4px; }

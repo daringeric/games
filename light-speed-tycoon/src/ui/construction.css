@@ -11,7 +11,7 @@
 
 /* Nothing going on: a line for that, and the repairs across the whole width. */
 .works-top.is-quiet { grid-template-columns: minmax(0, 1fr); }
-@media (min-width: 861px) {
+@container sheet (min-width: 835px) {
   .is-quiet > .works-year { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 24px; }
   .is-quiet > .works-year > h3 { grid-column: 1 / -1; }
   .is-quiet > .works-now { grid-template-columns: auto minmax(0, 1fr); gap: 10px 20px; align-items: center; }
@@ -116,13 +116,13 @@
 .works-area .works-verdict { color: var(--text); }
 .btn.works-focus { grid-area: 1 / 3 / span 4; min-height: var(--touch); padding: 0 16px; border-radius: 16px; background: var(--chip); font: 700 14px / 1 var(--font-ui); white-space: nowrap; }
 
-@media (max-width: 860px) {
+@container sheet (max-width: 836px) {
   .works-top, .works-split { grid-template-columns: minmax(0, 1fr); }
   .works-map.office-plan { position: static; order: -1; }
   .works-map.office-plan svg { max-height: min(300px, 38vh); }
 }
 
-@media (max-width: 560px) {
+@container sheet (max-width: 536px) {
   .works-box { padding: 12px; }
   .works-job { grid-template-columns: 30px minmax(0, 1fr) auto; }
   .works-job-far { grid-column: 2; }

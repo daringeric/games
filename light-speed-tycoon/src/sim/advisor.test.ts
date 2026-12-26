@@ -128,6 +128,7 @@ import * as incumbent from './incumbent';
 import { incumbentPromoPrice } from './incumbent';
 import { cppBand, REPAIR_TRAILING_MONTHS } from './metrics';
 import { getService, outageImpact, outageService, ponPortsUsed, quoteConvert } from './network';
+import { marketAt } from './rivals';
 import { churnProbability, closeDayAfter, segmentDemand, stateTakeRate, subscriberUnits, unitsByTier } from './sales';
 import { dealFactor, forecastCustomers, happinessReport, MARKETING_STEP, quoteCampaign, quoteMarketingMix, quoteSupport } from './customers';
 import { currentMix, marketingReport, mixTotal } from './marketing';
@@ -313,7 +314,7 @@ function expectWellFormed(advice: Advice): void {
   expect(advice.priority).toBeGreaterThanOrEqual(lo);
   expect(advice.priority).toBeLessThanOrEqual(hi);
   const label =
-    advice.action.kind === 'openPanel' ? { pricing: 'Open Pricing', bank: 'Open Bank', olt: 'Open the CO', customers: 'Open Customers', marketing: 'Open Marketing', buyout: 'See the offer', raise: 'See the terms', towns: 'See the towns', construction: 'Open Construction' }[advice.action.panel] : 'Show me';
+    advice.action.kind === 'openPanel' ? { pricing: 'Open Pricing', bank: 'Open Bank', olt: 'Open the CO', customers: 'Open Customers', marketing: 'Open Marketing', buyout: 'See the offer', raise: 'See the terms', towns: 'See the towns', construction: 'Open Construction', competition: 'See the competition' }[advice.action.panel] : 'Show me';
   expect(advice.actionLabel).toBe(label);
   expect(advice.title.length).toBeGreaterThan(0);
   expect(advice.why.length).toBeGreaterThan(0);
@@ -1316,7 +1317,7 @@ describe('takeRate', () => {
 
   it('fires when mature areas lag their target because the prices slow switching (round 4c/4d: prices only)', () => {
     const state = pricedGame(MATURE, 1.35);
-    const deal = dealFactor(state.sales.pricing, 'home', INCUMBENT_PRICE, state.sales.promo);
+    const deal = dealFactor(state.sales.pricing, 'home', marketAt(state), state.sales.promo);
     expect(deal).toBeLessThan(TAKE_RATE_SLOW_DEAL);
     const passings = getService(state).passings;
     expect(passings).toBeGreaterThanOrEqual(50);
@@ -1333,7 +1334,7 @@ describe('takeRate', () => {
 
   it('leaves marketing to growCustomers: quiet at the default prices however thin the marketing, and before areas are mature', () => {
     const thin = centerGame(MATURE, 0);
-    expect(dealFactor(thin.sales.pricing, 'home', INCUMBENT_PRICE, thin.sales.promo)).toBeGreaterThanOrEqual(TAKE_RATE_SLOW_DEAL);
+    expect(dealFactor(thin.sales.pricing, 'home', marketAt(thin), thin.sales.promo)).toBeGreaterThanOrEqual(TAKE_RATE_SLOW_DEAL);
     expect(planFor(thin, 'takeRate')).toBeNull();
     // Still ramping: lit for less than TAKE_RATE_MATURE_MONTHS (6 months is well short of it).
     expect(TAKE_RATE_MATURE_MONTHS).toBeGreaterThan(6);

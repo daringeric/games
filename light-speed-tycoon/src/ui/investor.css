@@ -115,7 +115,7 @@
 .raise-hint p { flex: 1 1 0; min-width: 0; margin: 0; color: var(--text-2); font: 700 14px / 1.35 var(--font-ui); }
 .raise-hint .btn { flex: none; min-height: 42px; }
 
-@media (max-width: 480px) {
+@container sheet (max-width: 456px) {
   .owners-sale { grid-template-columns: 1fr 1fr; }
   .owners-sale > span { grid-column: 1 / -1; }
   .owners-sale > div { text-align: left; }
@@ -172,7 +172,7 @@
 .grow-rates small { font: 700 12.5px / 1.25 var(--font-ui); }
 .grow-rates .is-on { background: #24549c; color: #fff; }
 
-@media (max-width: 480px) {
+@container sheet (max-width: 456px) {
   .grow-towns { grid-template-columns: 1fr; }
   .grow-towns .grow-pick { display: flex; align-items: center; justify-content: space-between; }
   .grow .sheet-actions .btn { flex: 1 1 auto; justify-content: center; }
