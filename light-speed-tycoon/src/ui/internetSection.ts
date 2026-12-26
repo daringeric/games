@@ -182,7 +182,7 @@ export class InternetSection {
       title: live ? `Give up this ${formatGbps(offer.mbps)} circuit?` : `Cancel this ${formatGbps(offer.mbps)} order?`,
       detail:
         quote.shareAfter > 1
-          ? `Heads up—dropping this puts peak evenings at ${after}%, so streams will stutter! You’d save ${formatMoney(quote.saves)}/mo (setup fee isn’t refunded), with ${formatGbps(quote.capacityAfter)} left.`
+          ? `Heads up: dropping this puts peak evenings at ${after}%, so streams will stutter! You’d save ${formatMoney(quote.saves)}/mo (setup fee isn’t refunded), with ${formatGbps(quote.capacityAfter)} left.`
           : `Lightening the load saves ${formatMoney(quote.saves)}/mo (setup fee isn’t refunded). Your remaining ${formatGbps(quote.capacityAfter)} would run at ${after}% during peak hours.`,
       facts: [
         { pic: 'coin', value: `${formatMoney(quote.saves)}/mo`, cap: 'saved', label: 'saved', tone: 'good' },

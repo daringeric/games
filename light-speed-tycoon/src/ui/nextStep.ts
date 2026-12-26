@@ -49,7 +49,7 @@ export function nextStep(state: GameState, paused: boolean, by: Pointing): NextS
   const customers = subscriberUnits(state);
   if (customers >= STEPS_DONE_CUSTOMERS) return null;
   if (customers > 0) {
-    return { id: 'grow', n: 5, mood: 'delighted', title: 'First customers! Ready for the next block?', how: `${Click} me—I’ve mapped the brightest streets for your budget.`, page: 'grow' };
+    return { id: 'grow', n: 5, mood: 'delighted', title: 'First customers! Ready for the next block?', how: `${Click} me. I’ve mapped the brightest streets for your budget.`, page: 'grow' };
   }
   if (getService(state).passings > 0) {
     return {
@@ -65,7 +65,7 @@ export function nextStep(state: GameState, paused: boolean, by: Pointing): NextS
     return { id: 'cable', n: 1, mood: 'explaining', title: 'Run cable out from the CO', how: `Pick Aerial or Underground ${where}. Then ${click} the CO, and ${click} the corner where the cable should end.`, page: 'cable' };
   }
   if (cabinets.length === 0) {
-    return { id: 'cabinet', n: 2, mood: 'explaining', title: 'Put a cabinet on your cable', how: `Fiber alone stays dark—it needs a splitter! Pick Cabinet ${where}, then ${click} a corner your cable reaches.`, page: 'cabinet' };
+    return { id: 'cabinet', n: 2, mood: 'explaining', title: 'Put a cabinet on your cable', how: `Fiber alone stays dark. It needs a splitter! Pick Cabinet ${where}, then ${click} a corner your cable reaches.`, page: 'cabinet' };
   }
   const building = [...spans, ...cabinets].some((x) => x.stage !== 'live');
   if (building) {
@@ -73,7 +73,7 @@ export function nextStep(state: GameState, paused: boolean, by: Pointing): NextS
       ? { id: 'play', n: 3, mood: 'explaining', title: 'Press 1x to start the clock', how: 'Nothing gets built while the game is paused.', page: 'play' }
       : { id: 'build', n: 3, mood: 'friendly', title: 'Gus’s crews are on it', how: 'The city gives a permit first, then a crew builds. Homes light up once the cable and cabinet are both done.', page: 'play' };
   }
-  return { id: 'join', n: 3, mood: 'thinking', title: 'Plug that cabinet into the CO', how: 'It’s standing in the dark—run fiber back to the CO to shed some light.', page: 'cabinet' };
+  return { id: 'join', n: 3, mood: 'thinking', title: 'Plug that cabinet into the CO', how: 'It’s standing in the dark. Run fiber back to the CO to shed some light.', page: 'cabinet' };
 }
 
 export interface NextStepDeps {

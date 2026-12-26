@@ -171,7 +171,7 @@ export function alertsOf(state: GameState): Alert[] {
     add({ key: 'offer', who: 'banker', mood: 'delighted', pic: 'cash', tone: 'good', count: 1, text: `Offer: ${formatMoney(offer.price)}`, detail: `${BUYER_NAME} wants to buy your company. The offer stands until ${formatDate(offer.untilDay)}.`, go: [{ kind: 'openPanel', panel: 'buyout' }] });
   }
   if (state.finance.cash < 0) {
-    add({ key: 'cash', who: 'accountant', mood: 'alarmed', pic: 'cash', tone: 'danger', count: 1, text: 'Cash is below $0', detail: 'We’re in the red—close too many months below $0 and we have to close the books.', go: [{ kind: 'openPanel', panel: 'bank' }] });
+    add({ key: 'cash', who: 'accountant', mood: 'alarmed', pic: 'cash', tone: 'danger', count: 1, text: 'Cash is below $0', detail: 'We’re in the red. End too many months below $0 and we have to close the books.', go: [{ kind: 'openPanel', panel: 'bank' }] });
   }
   const elsewhere = troubleElsewhere(state);
   if (elsewhere.length > 0) {
@@ -217,7 +217,7 @@ export function alertsOf(state: GameState): Alert[] {
       tone: 'warn',
       count: unjoined.length,
       text: unjoined.length === 1 ? 'Cabinet in the dark' : 'Cabinets in the dark',
-      detail: `${plural(unjoined.length, 'cabinet')} got no light yet—run fiber back to the CO to plug it in.`,
+      detail: `${plural(unjoined.length, 'cabinet')} got no light yet. Run fiber back to the CO to plug it in.`,
       go: unjoined.map((c) => ({ kind: 'focusCabinet', cabinet: c.id })),
     });
   }
@@ -245,7 +245,7 @@ export function alertsOf(state: GameState): Alert[] {
     add({ key: 'internet', who: 'care', mood: 'worried', pic: 'globe', tone: 'danger', count: 1, text: 'Slow evenings: phones ringing', detail: `Evening traffic maxed out our circuits, and my headset won’t stop buzzing. ${help}`, go: [{ kind: 'openPanel', panel: 'olt' }] });
   }
   if (state.sales.installsPaused && state.finance.cash >= 0) {
-    add({ key: 'installs', who: 'accountant', mood: 'worried', pic: 'join', tone: 'warn', count: 1, text: 'No cash for installs', detail: 'New sign-ups are waiting—our balance won’t cover their installs yet.', go: [{ kind: 'openPanel', panel: 'bank' }] });
+    add({ key: 'installs', who: 'accountant', mood: 'worried', pic: 'join', tone: 'warn', count: 1, text: 'No cash for installs', detail: 'New sign-ups are waiting, but our balance won’t cover their installs yet.', go: [{ kind: 'openPanel', panel: 'bank' }] });
   }
   const health = bankHealth(state);
   const tone = health.called ? 'danger' : HEALTH_TONE[health.level];

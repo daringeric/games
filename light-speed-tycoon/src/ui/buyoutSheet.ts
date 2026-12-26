@@ -235,7 +235,7 @@ export class BuyoutSheet {
             el('h3', { text: 'Or keep it and grow' }),
             el('div', { class: 'raise-hint' }, [
               faceEl('investor', 'explaining'),
-              el('p', { text: `“Why exit early? I’ll put up to ${formatMoney(terms.max)} behind you for a ${terms.ownsBps > 0 ? 'bigger ' : ''}stake—let’s add another town to the portfolio.”` }),
+              el('p', { text: `“Why exit early? I’ll put up to ${formatMoney(terms.max)} behind you for a ${terms.ownsBps > 0 ? 'bigger ' : ''}stake. Let’s add another town to the portfolio.”` }),
               el('button', {
                 class: 'btn sheet-secondary',
                 text: 'See the terms',

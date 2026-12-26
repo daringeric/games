@@ -73,7 +73,7 @@ test('Belle says when marketing money has few homes left to win, and one press s
   const errors = watchErrors(page);
   await smallTown(page);
   const belle = face(page, 'care');
-  await expect(belle).toHaveAccessibleName('Belle, marketing: Full house—dial back ads?');
+  await expect(belle).toHaveAccessibleName('Belle, marketing: Full house. Dial back ads?');
   await expect(belle.locator('.bubble-new')).toBeVisible();
   await belle.click();
   await expect(card(page)).toContainText('We’re spending $4,000 a month');

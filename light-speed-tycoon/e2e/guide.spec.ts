@@ -77,7 +77,7 @@ test('at the first customers, a click on Juno opens her build ideas', async ({ p
     lst.dispatch({ type: 'placeCabinet', node });
     for (let day = 0; day < 900 && lst.getState().sales.accounts.length === 0; day++) lst.tick(1);
   }, { segments, node: nodes[2]! });
-  await expect(step(page)).toContainText('Click me—');
+  await expect(step(page)).toContainText('Click me. ');
   await step(page).getByRole('button', { name: 'Juno’s build ideas' }).click();
   await expect(page.getByTestId('ideas-build')).toBeVisible();
 });

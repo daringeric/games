@@ -184,10 +184,10 @@ export function rexSays(state: GameState): { mood: Mood; text: string } {
   const newcomers = rows.slice(2).reduce((n, r) => n + r.homes, 0);
   if (you.homes === 0) return { mood: 'delighted', text: `${formatNumber(cable.homes)} homes in ${state.city.name}, all tuned to me. Copper is king, kid.` };
   if (you.homes > cable.homes) return { mood: 'alarmed', text: 'You’re outselling me in my own town?! We’ve got crossed wires here!' };
-  if (state.network.cabinets.some((c) => c.stage === 'live' && cableDownAt(state, c.id))) return { mood: 'worried', text: 'Outage? Please—just a routine 9-to-5 service window!' };
+  if (state.network.cabinets.some((c) => c.stage === 'live' && cableDownAt(state, c.id))) return { mood: 'worried', text: 'Outage? Please, just a routine 9-to-5 service window!' };
   if (state.customers.payoffs && whyNotSwitched(state).overall.tied > 0) return { mood: 'worried', text: 'Buying out my bundles?! Who respects fine print anymore?!' };
   if (state.sales.incumbentPromos.some((p) => state.day < p.endDay && !p.answered)) return { mood: 'delighted', text: 'Like my neighborhood special? Wait till the intro rate expires!' };
-  if (newcomers > you.homes) return { mood: 'worried', text: 'Fiber, wireless, satellites—who invited all this static to my town?' };
-  if (cable.share < 0.6) return { mood: 'thinking', text: `Down to ${formatPercent(cable.share)} of town? Relax—my best fine print is still warming up.` };
+  if (newcomers > you.homes) return { mood: 'worried', text: 'Fiber, wireless, satellites: who invited all this static to my town?' };
+  if (cable.share < 0.6) return { mood: 'thinking', text: `Down to ${formatPercent(cable.share)} of town? Relax, my best fine print is still warming up.` };
   return { mood: 'delighted', text: `${formatPercent(cable.share)} of town still pays my fees. Don’t touch that dial!` };
 }

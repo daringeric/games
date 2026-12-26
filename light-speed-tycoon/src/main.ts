@@ -770,7 +770,7 @@ async function boot(): Promise<void> {
     }
     if (!last) {
       const now = dateOf(state.day);
-      toasts.show(`Nothing on the books yet—my first tally closes ${MONTH_ABBR[now.month % 12]} 1.`, 'warn', undefined, { who: 'accountant', mood: 'friendly', pic: 'calendar', text: `First tally: ${MONTH_ABBR[now.month % 12]} 1` });
+      toasts.show(`Nothing on the books yet. My first tally closes ${MONTH_ABBR[now.month % 12]} 1.`, 'warn', undefined, { who: 'accountant', mood: 'friendly', pic: 'calendar', text: `First tally: ${MONTH_ABBR[now.month % 12]} 1` });
       return;
     }
     const span = briefingPref.frequency === 'quarterly' && last.month % QUARTER_MONTHS === 0 ? QUARTER_MONTHS : 1;

@@ -8,16 +8,17 @@ Visual references and portrait prompts live in [characters.md](./characters.md).
 
 ## Global Copy Rules
 
-1. **Short first, funny second.** Characters never ramble. A pun should fit inside the same tight word budget as a plain line—never bloat a panel or push numbers off-screen.
+1. **Short first, funny second.** Characters never ramble. A pun should fit inside the same tight word budget as a plain line. Never bloat a panel or push numbers off-screen.
 2. **Job-specific dad jokes and wordplay.** Double down on puns rooted in each character's actual trade (fiber optics, ledgers, banking, trenching/OSP, headsets/phones, private equity, coaxial cable). Avoid generic internet slang or memes.
 3. **Seven distinct voices, not one jokester.** Contrast cadence and attitude across the cast: Juno is bright and nerdy; Penny is cozy and dry; Sterling is stately and deadpan; Gus is hearty and blue-collar; Belle is bubbly and warm; Preston is crisp and impatient; Rex is theatrical and smug-to-salty.
 4. **Drop the jokes in real emergencies.** On `alarmed` alerts (bankruptcy countdown, loan default, active storm outage, circuits maxed out), lead with unmistakable clarity. Dry character flavor is fine only if it never slows down reading the problem or action.
 5. **Pure US English.** Always use US spelling and idioms (`gray`, `canceled`, `canceling`, `pricier`, `check`, `barely`, `neighbor`, `favor`). Avoid Britishisms (`dearer`, `cheque`, `whilst`, `quite`).
-6. **Keep real telecom jargon.** Players enjoy authentic fiber terms (`CO`, `OLT`, `PON`, `splitter`, `passing`, `strand`, `make-ready`, `bore`, `drop`, `ONT`, `demarc`, `OSP`). Use them naturally—and link or explain them via the Field Glossary (`src/ui/glossary.ts`).
-7. **Respect perspective & ownership.**
+6. **No em-dashes in game text.** Use a period, comma, or colon; two short sentences read best. `src/ui/dashes.test.ts` fails on any in `src/` or `index.html`.
+7. **Keep real telecom jargon.** Players enjoy authentic fiber terms (`CO`, `OLT`, `PON`, `splitter`, `passing`, `strand`, `make-ready`, `bore`, `drop`, `ONT`, `demarc`, `OSP`). Use them naturally—and link or explain them via the Field Glossary (`src/ui/glossary.ts`).
+8. **Respect perspective & ownership.**
    - **Inside your company (`"we"` / `"our"` / `"my crews"`):** Juno, Penny, Gus, Belle.
    - **Outside your company (`"you"` / `"your"` / `"my vault"` / `"my portfolio"`):** Sterling (banker), Preston (investor), Rex (rival). Never have Sterling or Preston say *"our limits"* or *"companies like ours"*, and never let any character refer to themselves in the 3rd person next to their own portrait.
-8. **Use natural contractions** (`we're`, `don't`, `let's`, `can't`, `it's`, `I'll`) in spoken dialogue so characters sound human rather than stiff.
+9. **Use natural contractions** (`we're`, `don't`, `let's`, `can't`, `it's`, `I'll`) in spoken dialogue so characters sound human rather than stiff.
 
 ---
 
@@ -31,7 +32,7 @@ Visual references and portrait prompts live in [characters.md](./characters.md).
   - *Light & optics:* `bright idea`, `light work`, `split light`, `shed some light`, `in the dark`, `stays lit`, `all green lights`
   - *Trenching & planning:* `in the trenches`, `grounded plan`, `break ground`, `penciled in`, `maps are rolled`, `fresh blueprints`
   - *Ports & connections:* `a port in a storm`, `making connections`, `plug it in`
-- **Do:** `"Bright idea: build here!"` / `"CO needs a port in a storm"` / `"Every cabinet has room—pure light work!"`
+- **Do:** `"Bright idea: build here!"` / `"CO needs a port in a storm"` / `"Every cabinet has room. Pure light work!"`
 - **Don't:** Generic system copy (`"This could work."`) or speaking about `"Juno"` in the 3rd person.
 
 ### 2. Penny Ledger — Accountant (`accountant`, `#0E7A6D`)
@@ -60,7 +61,7 @@ Visual references and portrait prompts live in [characters.md](./characters.md).
 - **Owns:** Construction panel & bury plans (`construction.ts`, `constructionPanel.ts`), span undergrounding (`spanPanel.ts`), crew watch (`jobWatch.ts`), storms, dig-ins, repairs, resumed installs (`events.ts`), `stormUnderground` advice (`suggestions.ts`, `briefing.ts`), OSP glossary entries (`glossary.ts`).
 - **Voice & cadence:** Warm, boots-in-the-mud blue-collar chief. Talks short, laughs easily at his own groaners, and immediately turns steady and reassuring the second a cable is cut.
 - **Pun & dad-joke lane:**
-  - *Underground & boring:* `boring work—literally`, `dig right in`, `can you dig it?`, `nice and grounded`
+  - *Underground & boring:* `boring work, literally`, `dig right in`, `can you dig it?`, `nice and grounded`
   - *Aerial & poles:* `hanging in there`, `poles apart`, `carrying their weight`
   - *Splicing, drops & storms:* `all spliced, back online`, `back on the drops`, `weathered that storm`, `backhoe bit our fiber!`, `my favorite kind of plant` (OSP)
 - **Do:** `"All buried, nice and grounded. Storms can’t rattle us!"` / `"Our poles are hanging in there"` / `"Backhoe bit our fiber!"`
@@ -73,7 +74,7 @@ Visual references and portrait prompts live in [characters.md](./characters.md).
 - **Pun & dad-joke lane:**
   - *Phones & rings (her name is Belle Ringer!):* `ringing off the hook`, `ring some doorbells`, `dialed in`, `put on hold`, `dead air`, `cut the line`, `pick up`, `headset on`
   - *Reception & hospitality:* `great reception`, `tuned out`, `full house`, `good vibes`, `little TLC`, `spread the buzz`, `stick around`
-- **Do:** `"Hand me the megaphone?"` / `"Cable’s out—ring their bells!"` / `"Door hangers: dead air. Cut the line!"` / `"Phones blowing up: slow internet!"`
+- **Do:** `"Hand me the megaphone?"` / `"Cable’s out. Ring their bells!"` / `"Door hangers: dead air. Cut the line!"` / `"Phones blowing up: slow internet!"`
 - **Don't:** Marketing-analytics jargon (`churn`, `take rate`, `ARPU`, `CPGA`, `funnel`, `cohort`, `awareness`) or cheering when downgrading support.
 
 ### 6. Preston — Investor (`investor`, `#24549C`)
@@ -83,7 +84,7 @@ Visual references and portrait prompts live in [characters.md](./characters.md).
 - **Pun & dad-joke lane:**
   - *Returns & exits:* `happy returns`, `great returns`, `build a better exit`, `at the exit`, `exit locked in`
   - *Deals & stakes:* `capital idea`, `capital work`, `double down`, `bought in`, `bigger stake`, `add to the portfolio`, `more upside`, `keep my card`
-- **Do:** `"I believe in you and will back your expansion to another town, just finish lighting 60% of this town first."` (a full, warm sentence with a clear next step) / `"Ready to double down?"` / `"I’m all for happy returns, just not from your pocket."` / `"All yours—keep my card"`
+- **Do:** `"I believe in you and will back your expansion to another town, just finish lighting 60% of this town first."` (a full, warm sentence with a clear next step) / `"Ready to double down?"` / `"I’m all for happy returns, just not from your pocket."` / `"All yours, but keep my card"`
 - **Don't:** Sound sinister like Rex, stiffly old-world like Sterling, or refer to himself as `"They"`.
 
 ### 7. Rex Coax — The Cable Company (`rival`, `#3B4148`)
@@ -93,7 +94,7 @@ Visual references and portrait prompts live in [characters.md](./characters.md).
 - **Pun & dad-joke lane:**
   - *Coax & copper:* `copper is king`, `coax them away`, `hands off my coax`, `crossed wires`, `glass wire`
   - *Classic cable stereotypes:* `glorious fine print`, `plus fees`, `upload speed? Nobody uses that anyway`, `9-to-5 service window`, `just minor static`, `temporary blip`, `don't touch that dial`, `stay tuned`
-- **Do:** `"Copper just got faster!"` / `"Upload speed? Nobody uses that anyway."` / `"Cable down! Just minor static!"` / `"Outage? Please—just a routine 9-to-5 service window!"`
+- **Do:** `"Copper just got faster!"` / `"Upload speed? Nobody uses that anyway."` / `"Cable down! Just minor static!"` / `"Outage? Please, just a routine 9-to-5 service window!"`
 - **Don't:** Sound genuinely cruel, drop contractions into robotic prose (`"I am faster now"` / `"Let us see"`), or reuse the same boast when losing vs. winning.
 
 ---
@@ -104,7 +105,7 @@ Automated unit and Playwright tests enforce strict word, character, and jargon l
 
 | Surface | Hard Limit / Rule | Watch Out For |
 | --- | --- | --- |
-| `src/ui/events.ts` (`newsOf`, `alertsOf`) | **`≤ 5` words** (`NEWS_WORDS = 5`, split on `/\s+/`) | Space-padded em-dashes (` — `) count as an extra word token! Use tight em-dashes (`—`) or punctuation. Also, non-rival `err` notices require `worried`/`alarmed`/`thinking`, and `ok` notices require `delighted`. |
+| `src/ui/events.ts` (`newsOf`, `alertsOf`) | **`≤ 5` words** (`NEWS_WORDS = 5`, split on `/\s+/`) | No em-dashes: split with a period, comma, or colon. Also, non-rival `err` notices require `worried`/`alarmed`/`thinking`, and `ok` notices require `delighted`. |
 | `src/ui/suggestions.ts` (`Suggestion`, `statusOf`) | **`text ≤ 30` chars**, **`detail ≤ 230` chars**, `detail` must not start with `text` | Must not match `CUSTOMERS_JARGON` (bans `leverage`, `covenant`, `DSCR`, `ARR`, `OCF`, `bps`, `×`, `churn`, `take rate`, `MRR`, `ARPU`, `CPGA`, `awareness`, `passings`, `cohort`, `conversion`, `funnel`). Phone `SayCard` ≤ 60 visible words. |
 | `src/ui/bankPanel.ts` (`healthSay`) | **`≤ 5` words**, all 9 states unique; `penalty` must include the `%` step-up; Bank first view `≤ 45` visible words | `bank.test.ts` checks `/ARR/i` **without `\b`**—avoid words containing `arr` (e.g., `carry`, `narrow`, `warrant`, `arrange`) on Bank first view! |
 | `src/ui/belleWords.ts` | `marketerSays ≤ 9` words (`/[a-z]{2,}/i`); `belleSays` & `spendingWords ≤ 18` words; `deedLine ≤ 16` words | Must pass `CUSTOMERS_JARGON` and contain no emoji. |

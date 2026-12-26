@@ -80,7 +80,7 @@ export function ponStatus(state: GameState): PonStatus {
   return {
     text: `PON ${formatNumber(used)}/${formatNumber(ports)}`,
     level,
-    tip: `OLT PON ports in use: ${formatNumber(used)} of ${formatNumber(ports)} (laser ports at your central office — every cabinet splitter uses one).${advice}`,
+    tip: `OLT PON ports in use: ${formatNumber(used)} of ${formatNumber(ports)} (laser ports at your central office; every cabinet splitter uses one).${advice}`,
   };
 }
 

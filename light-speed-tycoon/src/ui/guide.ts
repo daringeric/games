@@ -118,7 +118,7 @@ export function guidePages(by: GuideFor): GuidePage[] {
       id: 'cable',
       name: 'Run cable',
       title: 'Run cable out from the CO',
-      first: 'Nothing — your CO is already in town.',
+      first: 'Nothing. Your CO is already in town.',
       text: `Pick a cable tool ${where}. ${click} the CO, then the corner where the cable should end. You see the price before you pay.`,
       picture: { src: cablePicture, alt: 'Cable planned along a street from the central office', spots: [
         { x: 32, y: 45, text: `1. ${click} the CO` },
@@ -126,7 +126,7 @@ export function guidePages(by: GuideFor): GuidePage[] {
       ] },
       items: [
         { look: { tool: 'aerial' }, name: 'Aerial cable', text: `About ${formatMoney(AERIAL_COST_PER_FT)} a foot and quick to build. Needs poles (plus make-ready), and storms can bring it down.` },
-        { look: { tool: 'underground' }, name: 'Underground cable', text: `About ${formatMoney(UNDERGROUND_COST_PER_FT)} a foot via underground bore — more through rock, and slower, but safe from storms.` },
+        { look: { tool: 'underground' }, name: 'Underground cable', text: `About ${formatMoney(UNDERGROUND_COST_PER_FT)} a foot via underground bore. It’s slower and costs more through rock, but it’s safe from storms.` },
       ],
     },
     {
@@ -149,7 +149,7 @@ export function guidePages(by: GuideFor): GuidePage[] {
       name: 'Start the clock',
       title: 'Press 1x so it gets built',
       first: 'Cable and a cabinet, ordered.',
-      speaker: { face: 'crew', mood: 'delighted', says: 'Hit 1x and we’ll dig right in—boring work, literally!' },
+      speaker: { face: 'crew', mood: 'delighted', says: 'Hit 1x and we’ll dig right in. Boring work, literally!' },
       text: 'The game starts paused, and nothing gets built while it is. Once the clock runs, every job goes through three stages:',
       picture: { src: crewPicture, alt: 'Two crews digging cable into a street', spots: [
         { x: 36, y: 36, text: 'Crews at work' },
@@ -175,7 +175,7 @@ export function guidePages(by: GuideFor): GuidePage[] {
       ] },
       items: [
         { look: { pic: 'houseNone' }, name: 'Gray', text: 'No fiber here yet.' },
-        { look: { pic: 'house' }, name: 'Amber', text: 'Can buy from you — a passing on your network.' },
+        { look: { pic: 'house' }, name: 'Amber', text: 'Can buy from you: a passing on your network.' },
         { look: { pic: 'houseCustomer' }, name: 'Red', text: 'Your customer.' },
       ],
     },
@@ -184,7 +184,7 @@ export function guidePages(by: GuideFor): GuidePage[] {
       name: 'Mind the money',
       title: 'Customers pay you every month',
       first: 'Customers.',
-      speaker: { face: 'accountant', mood: 'explaining', says: 'Fill the streets you’ve lit before lighting more—empty cable makes zero cents!' },
+      speaker: { face: 'accountant', mood: 'explaining', says: 'Fill the streets you’ve lit before lighting more. Empty cable makes zero cents!' },
       text: 'Building costs a lot at once; customer bills come in slowly. Each month end you see where the money went, and your next step.',
       items: [
         { look: { pic: 'people' }, name: 'Money in', text: 'What your customers pay every month.' },
@@ -226,13 +226,13 @@ export function guidePages(by: GuideFor): GuidePage[] {
       name: 'Your team',
       title: 'Meet your team',
       first: null,
-      speaker: { face: 'engineer', mood: 'delighted', says: 'I’ve got the map, Gus has shovels, Penny watches cash—let’s shed light!' },
+      speaker: { face: 'engineer', mood: 'delighted', says: 'I’ve got the map, Gus has shovels, Penny watches cash. Let’s shed light!' },
       text: `They stand ${team}. ${click} a face to hear what it has to say. A red dot means something new.`,
       items: [
         { look: { face: 'engineer', mood: 'friendly' }, name: 'Juno', text: 'Bright routes, blueprints, and full cabinets.' },
         { look: { face: 'accountant', mood: 'friendly' }, name: 'Penny', text: 'Tracks every cent and monthly books.' },
         { look: { face: 'banker', mood: 'friendly' }, name: 'Sterling', text: 'Loans, limits, and hard-won approval.' },
-        { look: { face: 'crew', mood: 'friendly' }, name: 'Gus', text: 'Jobs, repairs, and boring work—literally.' },
+        { look: { face: 'crew', mood: 'friendly' }, name: 'Gus', text: 'Jobs, repairs, and boring work, literally.' },
         { look: { face: 'care', mood: 'friendly' }, name: 'Belle', text: 'Keeps folks smiling and phones ringing.' },
         { look: { face: 'investor', mood: 'friendly' }, name: 'Preston', text: 'Backs your growth and eyes the exit.' },
         { look: { face: 'rival', mood: 'friendly' }, name: 'Rex', text: 'The cable boss. Not on your side!' },

@@ -917,7 +917,7 @@ export function nextStep(b: Pick<Briefing, 'advice' | 'snoozed' | 'cash'> & Step
   let empty: string | null = null;
   let emptySays: string | null = null;
   if (cards.length === 0) {
-    emptySays = b.cash.change < 0 ? 'No tips this time.' : 'All green lights—keep building!';
+    emptySays = b.cash.change < 0 ? 'No tips this time.' : 'All green lights. Keep building!';
     empty = b.cash.change < 0 ? 'No suggestion right now. See the full books for where the money goes.' : 'Nothing pressing right now. Keep building and signing people up.';
   }
   return {

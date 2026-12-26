@@ -87,7 +87,7 @@ export function ownersView(state: GameState): OwnersView {
     share,
     words: sale
       ? `${CAST.investor.name} ${putInWords(state)}. When you sell, the investor gets that part, and never less than the money back plus ${byRate(state).length > 1 ? 'that' : wantsWords(state)}.`
-      : `${CAST.investor.name} ${putInWords(state)}—expecting ${wantsWords(state)} at the exit.`,
+      : `${CAST.investor.name} ${putInWords(state)}, expecting ${wantsWords(state)} at the exit.`,
     sale,
     verdict: sale ? saleVerdict(state, splitSale(state, value.net)) : null,
   };
@@ -97,7 +97,7 @@ function saleVerdict(state: GameState, split: SaleSplit): NonNullable<OwnersView
   if (split.investor < split.promised) return { text: 'That exit leaves you empty-handed. Build more upside first.', tone: 'warn' };
   if (split.topUp > 0) return { text: `The investor’s part alone is worth less than that today, so ${formatMoney(split.topUp)} of yours goes on top.`, tone: 'warn' };
   const rate = yearlyReturn(state, split.investor);
-  return { text: rate === null ? 'The part covers that today.' : `Selling today makes ${CAST.investor.name} ${formatPercent(rate)} a year—happy returns!`, tone: 'good' };
+  return { text: rate === null ? 'The part covers that today.' : `Selling today makes ${CAST.investor.name} ${formatPercent(rate)} a year. Happy returns!`, tone: 'good' };
 }
 
 /** The investor's line in a sale: their part and the yearly return it makes them, or what they are promised when that is more. */

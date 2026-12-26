@@ -46,8 +46,8 @@ describe('the next step', () => {
       seen.add(step());
     }
     expect([...seen]).toEqual(['build', 'homes', 'grow']);
-    expect(nextStep(state, false, mouse)!.how).toMatch(/^Click me—/);
-    expect(nextStep(state, false, finger)!.how).toMatch(/^Tap me—/);
+    expect(nextStep(state, false, mouse)!.how).toMatch(/^Click me\. /);
+    expect(nextStep(state, false, finger)!.how).toMatch(/^Tap me\. /);
   });
 
   it('is over once the company is on its feet', () => {

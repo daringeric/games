@@ -57,7 +57,7 @@ describe('Preston', () => {
     // No promise he can't keep.
     for (const why of ['limit', 'noTown', 'openFirst'] as const) expect(say(why)).not.toMatch(/will back/);
     // Room beside the longest words before it.
-    const before = 'I’ve got $12,750,000 riding on all 4 towns. Selling today makes me 13% a year—happy returns! ';
+    const before = 'I’ve got $12,750,000 riding on all 4 towns. Selling today makes me 13% a year. Happy returns! ';
     for (const why of ['light', 'customers', 'cashFlow', 'worth', 'limit', 'noTown', 'openFirst'] as const) {
       expect(say(why)).not.toMatch(/Preston|investor/);
       expect((before + say(why)).length, say(why)).toBeLessThanOrEqual(230);
@@ -70,7 +70,7 @@ describe('Belle', () => {
     const { state } = litTown(0.75);
     applyCommand(state, { type: 'setMarketing', perMonth: 5_000 });
     const said = says(state, 'care')!;
-    expect(said).toMatchObject({ key: 'say:fewHomes', job: 'marketing', text: 'Full house—dial back ads?' });
+    expect(said).toMatchObject({ key: 'say:fewHomes', job: 'marketing', text: 'Full house. Dial back ads?' });
     expect(said.detail).toContain('$5,000 a month');
     const [less] = said.buttons;
     expect(less?.does.kind).toBe('commands');
