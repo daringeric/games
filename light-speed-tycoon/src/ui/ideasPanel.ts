@@ -11,6 +11,7 @@
 import type { OverlaySpec } from '../render/overlay';
 import { cornerName } from '../sim/streets';
 import type { NodeId, SegmentId } from '../sim/types';
+import { book } from './book';
 import { METHOD_PIC } from './cardGlance';
 import { faceEl } from './cast';
 import { el, icon } from './dom';
@@ -69,6 +70,14 @@ export class IdeasPanel {
       el('div', { class: 'ideas-body' }, [this.head, this.spend.root, this.plan]),
       el('button', { class: 'btn ideas-close', html: ICONS.close, attrs: { type: 'button', 'aria-label': 'Close' }, on: { click: () => this.close() } }),
     ]);
+    // Unfolding the screen turns an open card into a page.
+    book.watch(() => {
+      if (this.isOpen && book.page === null) this.turn();
+    });
+  }
+
+  private turn(): void {
+    book.turnTo('plan', () => this.close());
   }
 
   get isOpen(): boolean {
@@ -83,6 +92,7 @@ export class IdeasPanel {
   open(): void {
     this.deps.onOpen();
     this.root.hidden = false;
+    this.turn();
     this.at = 0;
     this.only = null;
     this.allAreas = this.allSteps = false;
@@ -93,6 +103,7 @@ export class IdeasPanel {
   close(): boolean {
     if (this.root.hidden) return false;
     this.root.hidden = true;
+    book.leave('plan');
     this.deps.show(null);
     return true;
   }

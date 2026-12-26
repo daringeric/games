@@ -81,6 +81,7 @@ export class CompetitionPanel {
     const sheet = openSheet({
       title: titleIn(this.session.state, 'Competition'),
       className: 'rivals',
+      page: 'rivals',
       onClose: () => {
         if (this.sheet !== sheet) return;
         this.sheet = null;
@@ -97,7 +98,7 @@ export class CompetitionPanel {
     const face = el('span', { class: 'host-face' });
     const says = el('p', { class: 'host-says', attrs: { 'data-testid': 'rivals-says' } });
     const split = el('div');
-    const map = el('button', { class: 'btn rivals-map', attrs: { type: 'button', 'data-testid': 'rivals-map' }, on: { click: () => { this.close(); this.links.map(); } } }, [pic('house'), 'Show on the map']);
+    const map = el('button', { class: 'btn rivals-map', attrs: { type: 'button', 'data-testid': 'rivals-map' }, on: { click: () => { this.sheet?.aside(); this.links.map(); } } }, [pic('house'), 'Show on the map']);
     const offers = el('ul', { class: 'rivals-offers', attrs: { 'data-testid': 'rivals-offers' } });
     const news = el('ol', { class: 'rivals-news', attrs: { 'data-testid': 'rivals-news' } });
     const onOff = el('span');

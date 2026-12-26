@@ -1587,6 +1587,8 @@ body {
   overflow: hidden;
   overflow: clip;
   color: var(--text);
+  /* What is in it lays itself out for the panel's own width: on an open folding screen that is half of the window's. */
+  container: sheet / inline-size;
 }
 
 .sheet[open] {
@@ -1983,7 +1985,7 @@ body {
   height: 26px;
 }
 
-@media (max-width: 480px) {
+@container sheet (max-width: 456px) {
   .sheet-head {
     padding: 14px 10px 6px 16px;
   }
@@ -2468,7 +2470,7 @@ body {
   flex: 1 1 200px;
 }
 
-@media (max-width: 480px) {
+@container sheet (max-width: 456px) {
   .bank-form-label {
     min-width: 0;
     flex-basis: 100%;

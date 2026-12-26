@@ -6,6 +6,9 @@
 // the map's keyboard shortcuts stand aside: see isDialogOpen), Esc closes it,
 // and focus returns to where it was when it closes.
 //
+// On an open folding screen a sheet with a `page` is half of the screen
+// instead, beside the map, and nothing is inert: see book.ts.
+//
 // In the confirmation, focus starts on the safe choice, so a stray Space or
 // Enter (Space also pauses the game) can never confirm, and Esc or a click
 // outside cancels.
@@ -13,6 +16,8 @@
 // Owner: ui-economy workstream.
 
 import './dialogs.css';
+import { book } from './book';
+import type { PageId } from './book';
 import { faceEl } from './cast';
 import type { CastId, Mood } from './cast';
 import { el, icon } from './dom';
@@ -96,9 +101,9 @@ export function confirmDialog(opts: ConfirmOptions): Promise<boolean> {
   });
 }
 
-/** True while a modal dialog is open; global shortcuts stand aside for it. */
+/** True while a modal dialog is open; global shortcuts stand aside for it (not for a page beside the map). */
 export function isDialogOpen(): boolean {
-  return document.querySelector('dialog[open]') !== null;
+  return document.querySelector('dialog[open]:not(.is-page)') !== null;
 }
 
 function restoreFocus(target: Element | null): void {
@@ -116,6 +121,8 @@ export interface SheetOptions {
   dismissable?: boolean;
   /** A press on the backdrop closes it too (default: when dismissable). */
   backdropCloses?: boolean;
+  /** Which page of the book it is on an open folding screen; without one it always opens over the map. */
+  page?: PageId;
   /** Called once, after it closed and left the page. */
   onClose?: () => void;
 }
@@ -128,6 +135,8 @@ export interface Sheet {
   readonly actions: HTMLElement;
   readonly isOpen: boolean;
   close(): void;
+  /** Out of the way of the map: closes, unless it is a page beside the map. */
+  aside(): void;
 }
 
 let sheetCount = 0;
@@ -156,7 +165,9 @@ export function openSheet(opts: SheetOptions): Sheet {
 
   let open = true;
   const close = () => {
-    if (open) dialog.close();
+    if (!open) return;
+    dialog.close();
+    if (opts.page !== undefined) book.leave(opts.page);
   };
   if (dismissable) {
     header.append(
@@ -179,16 +190,48 @@ export function openSheet(opts: SheetOptions): Sheet {
     dialog.addEventListener('cancel', (e) => e.preventDefault());
   }
 
+  const isPage = () => dialog.classList.contains('is-page');
+  /** Over the map, or as a page of the book where the screen is one. */
+  const show = () => {
+    const page = opts.page !== undefined && book.hold !== null;
+    dialog.classList.toggle('is-page', page);
+    if (page) {
+      book.turnTo(opts.page!, close);
+      dialog.show();
+    } else dialog.showModal();
+  };
+  // Folding or unfolding the screen moves an open window along with it, as it stands.
+  const unwatch = book.watch(() => {
+    if (!open || !dialog.open || opts.page === undefined || isPage() === (book.hold !== null)) return;
+    const focused = document.activeElement;
+    const at = body.scrollTop;
+    dialog.close();
+    show();
+    body.scrollTop = at;
+    if (focused && dialog.contains(focused)) restoreFocus(focused);
+  });
+  // A page has no Esc of its own.
+  dialog.addEventListener('keydown', (e) => {
+    if (!isPage() || !dismissable || e.key !== 'Escape' || e.defaultPrevented) return;
+    e.preventDefault();
+    e.stopPropagation();
+    close();
+  });
+
   const returnTo = document.activeElement;
   dialog.addEventListener('close', () => {
+    // Reopened at once on the other kind of screen: it has not closed.
+    if (!open || dialog.open) return;
     open = false;
+    unwatch();
     dialog.remove();
-    restoreFocus(returnTo);
+    // Another window may have taken over by now.
+    if (document.activeElement === null || document.activeElement === document.body) restoreFocus(returnTo);
     opts.onClose?.();
   });
 
   document.body.append(dialog);
-  dialog.showModal();
+  show();
   return {
     dialog,
     body,
@@ -199,5 +242,8 @@ export function openSheet(opts: SheetOptions): Sheet {
       return open && dialog.open;
     },
     close,
+    aside() {
+      if (!isPage()) close();
+    },
   };
 }

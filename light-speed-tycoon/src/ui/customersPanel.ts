@@ -591,6 +591,7 @@ export class CustomersPanel {
       title: titleIn(state, 'Customers'),
       subtitle: plural(subscriberUnits(state), 'customer'),
       className: 'customers',
+      page: 'customers',
       onClose: () => {
         if (this.sheet === sheet) {
           this.sheet = null;
@@ -688,7 +689,7 @@ export class CustomersPanel {
     const providers = section('providers', 'Rivals', [
       providersEl,
       el('div', { class: 'customers-providers-go' }, [
-        el('button', { class: 'btn', attrs: { type: 'button', 'data-testid': 'customers-map', 'aria-label': 'Show who homes chose on the map' }, on: { click: () => { this.close(); this.deps.providers(); } } }, [pic('house'), 'Map']),
+        el('button', { class: 'btn', attrs: { type: 'button', 'data-testid': 'customers-map', 'aria-label': 'Show who homes chose on the map' }, on: { click: () => { this.sheet?.aside(); this.deps.providers(); } } }, [pic('house'), 'Map']),
         el('button', { class: 'btn', attrs: { type: 'button', 'aria-label': 'See the competition' }, on: { click: () => this.show({ kind: 'openPanel', panel: 'competition' }) } }, [pic('tv'), 'Competition']),
       ]),
     ]);
@@ -1017,9 +1018,9 @@ export class CustomersPanel {
     this.deps.marketing(focus);
   }
 
-  /** Close the sheet (the map is under it), then Show me / Open Pricing through main.ts. */
+  /** Out of the way (the map is under the sheet), then Show me / Open Pricing through main.ts. */
   private show(action: AdviceAction): void {
-    this.close();
+    this.sheet?.aside();
     this.deps.showMe(action);
   }
 

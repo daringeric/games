@@ -177,6 +177,7 @@ export class TownsPanel {
     const sheet = openSheet({
       title: 'Towns',
       className: 'towns',
+      page: 'towns',
       onClose: () => {
         if (this.sheet !== sheet) return;
         this.sheet = null;

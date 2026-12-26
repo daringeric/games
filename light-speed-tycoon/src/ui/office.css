@@ -154,14 +154,14 @@
 .plan-dot.is-marked { transform: scale(1.4); }
 .plan-dot.is-marked circle { stroke: var(--text); }
 
-@media (min-width: 940px) {
+@container sheet (min-width: 914px) {
   .office-main { grid-template-columns: minmax(0, 1fr) 350px; }
   .office-plan { position: sticky; top: 0; order: 0; }
   .office-plan svg { max-height: none; }
 }
 
 /* Narrow: a cabinet's buttons go under its figures, side by side. */
-@media (max-width: 760px) {
+@container sheet (max-width: 736px) {
   .office-co { grid-template-columns: minmax(0, 1fr); }
   .office-cabinet { grid-template-columns: 34px minmax(0, 1fr); padding: 10px; }
   .office-letter { grid-row: auto; width: 34px; height: 34px; font-size: 17px; }
@@ -214,7 +214,7 @@
 .net-price { display: grid; gap: 1px; justify-items: end; }
 .net-price small { font: 700 13.5px / 1.1 var(--font-ui); white-space: nowrap; }
 
-@media (max-width: 760px) {
+@container sheet (max-width: 736px) {
   .office-net .office-line { flex-wrap: wrap; gap: 6px 12px; }
   .office-net .office-line > .stack { flex: 1 1 calc(100% - 64px); }
   .net-circuits li { flex: 1 1 100%; }

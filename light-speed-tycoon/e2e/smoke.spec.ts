@@ -143,6 +143,9 @@ const LAYOUTS = [
   { name: 'large landscape phone', width: 932, height: 430, touch: true },
   { name: 'narrow window', width: 721, height: 800, touch: false },
   { name: 'desktop', width: 1280, height: 720, touch: false },
+  // An iPhone Duo held open (src/ui/book.ts): the views and the report are a tap away there.
+  { name: 'open folding phone, sideways', width: 951, height: 585, touch: true },
+  { name: 'open folding phone, upright', width: 669, height: 867, touch: true },
 ];
 
 for (const layout of LAYOUTS) {
@@ -173,7 +176,8 @@ for (const layout of LAYOUTS) {
           return out;
         }, selector);
       // Round 4c/4d: the company label is a button too (a tap shows the whole name).
-      const controls = '.speed, .menu-button, .hud-action, .hud-company, .tool, .hint-close, .panel-toggle';
+      const book = layout.name.startsWith('open folding phone');
+      const controls = `.speed, .menu-button, .hud-action, .hud-company, .hint-close, ${book ? '.toolbar > .tool' : '.tool:not(.tool-views), .panel-toggle'}`;
       expect(await problems(controls)).toEqual([]);
       // The busiest HUD: debt, the bank's health and an overdraft all showing (test-only state).
       await page.evaluate(() => {
@@ -184,8 +188,8 @@ for (const layout of LAYOUTS) {
         window.__lst!.tick(1);
       });
       // A phone has one row of chips: what you owe is in the Bank there.
-      const phone = layout.width <= 520;
-      await expect(page.getByTestId('hud-debt')).toBeVisible({ visible: !phone });
+      const phone = layout.width <= 520 || book;
+      if (!book) await expect(page.getByTestId('hud-debt')).toBeVisible({ visible: !phone });
       await expect(page.getByTestId('hud-covenant')).toBeVisible();
       await expect(page.getByTestId('hud-insolvency')).toBeVisible();
       // The bank chip says the Bank's own plain words, with a plain tooltip.

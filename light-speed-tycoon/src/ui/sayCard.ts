@@ -4,6 +4,7 @@
 // anywhere else, Esc or its cross puts it away. On a phone it takes the width
 // and has everybody's face along the bottom, as the row there has no room.
 
+import { book, openMap } from './book';
 import { CAST, faceEl } from './cast';
 import type { CastId } from './cast';
 import { el, icon } from './dom';
@@ -81,12 +82,17 @@ export class SayCard {
     return true;
   }
 
-  /** Under its face, inside the window; phones place it in CSS. */
+  /** Under its face, inside the window; phones place it in CSS. On an open folding screen over it, on its own side of the fold. */
   private place(): void {
     if (!this.from) return;
     const face = this.from.getBoundingClientRect();
     const { offsetWidth } = this.root;
-    const left = Math.max(EDGE, Math.min(face.left - 6, window.innerWidth - offsetWidth - EDGE));
+    const free = book.hold && openMap();
+    const fold = window.innerWidth / 2;
+    const over = book.hold === 'side' && !book.page && face.left >= fold;
+    const right = !free ? window.innerWidth : book.hold === 'side' && !over ? fold : free.right;
+    const left = Math.max(over ? fold + EDGE : EDGE, Math.min(face.left - 6, right - offsetWidth - EDGE));
+    this.root.style.setProperty('--say-bottom', `${Math.round(window.innerHeight - face.top + GAP)}px`);
     this.root.style.setProperty('--say-left', `${Math.round(left)}px`);
     this.root.style.setProperty('--say-top', `${Math.round(face.bottom + GAP)}px`);
     this.root.style.setProperty('--say-notch', `${Math.round(face.left + 23 - left)}px`);

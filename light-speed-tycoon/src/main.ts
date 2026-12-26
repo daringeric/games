@@ -31,6 +31,8 @@ import './ui/mapView.css';
 // The pictures, gauges and flags cards, bubbles and panels are made of.
 import './ui/glance.css';
 import './ui/marketing.css';
+// The open folding screen: the map everywhere, windows as pages. After all the others.
+import './ui/book.css';
 import { buildBriefing } from './sim/advisor';
 import { MONTH_ABBR, dateOf, formatDate } from './sim/calendar';
 import { newGame } from './sim/game';
@@ -46,6 +48,8 @@ import { AlertTray } from './ui/alertTray';
 import { startPush } from './ui/areaCampaigns';
 import { preloadCast } from './ui/cast';
 import { BankPanel } from './ui/bankPanel';
+import { book, openMap } from './ui/book';
+import type { PageId } from './ui/book';
 import {
   BriefingPreference,
   BriefingSheet,
@@ -105,6 +109,10 @@ import { ViewControls } from './ui/viewControls';
 
 /** How long "Show me" takes to glide the map to the place (instant with reduced motion). */
 const SHOW_ME_GLIDE_MS = 450;
+/** How long the map takes to make room for a page on an open folding screen. */
+const PAGE_GLIDE_MS = 320;
+/** The zoom a town opens at there. */
+const BOOK_START_SCALE = 0.62;
 
 function reducedMotion(): boolean {
   return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -192,6 +200,7 @@ async function waitForFonts(theme: Theme): Promise<void> {
 async function boot(): Promise<void> {
   const theme = toyTown;
   applyThemeCss(theme);
+  book.resize(window.innerWidth, window.innerHeight);
   const root = document.getElementById('app');
   if (!root) throw new Error('Missing #app element');
 
@@ -210,7 +219,7 @@ async function boot(): Promise<void> {
   const camera = new Camera();
   const toasts = new Toasts();
   // How to play: by itself the first time, then from the menu or the next step's "Show me how".
-  const pointing = () => ({ touch: window.matchMedia('(pointer: coarse)').matches, narrow: window.innerWidth <= 880 });
+  const pointing = () => ({ touch: window.matchMedia('(pointer: coarse)').matches, narrow: window.innerWidth <= 880, hold: book.hold });
   const guide = new Guide({ pointing, onOpen: () => session.interrupt(), onClose: () => session.resume() });
   const hint = new NextStepCard({ guide: (page) => guide.open(page) });
   // Pricing links to Marketing (openMarketing is set below; the link runs later).
@@ -235,19 +244,24 @@ async function boot(): Promise<void> {
     return picture;
   });
   const startScreen = new StartScreen();
+  /** A window's button. On an open folding screen it stays beside the page, and closes it again. */
+  const door = (page: PageId, open: () => void) => () => {
+    if (!book.close(page)) open();
+  };
   const hud = new Hud(session, {
-    pricing: () => pricing.open(),
-    milestones: () => milestones.open(),
-    bank: () => bank.open(),
-    customers: () => customers.open(),
-    marketing: () => marketing.open(),
-    office: () => office.open(),
-    construction: () => construction.open(),
-    towns: () => towns.open(),
+    pricing: door('pricing', () => pricing.open()),
+    milestones: door('milestones', () => milestones.open()),
+    bank: door('bank', () => bank.open()),
+    customers: door('customers', () => customers.open()),
+    marketing: door('marketing', () => marketing.open()),
+    office: door('office', () => office.open()),
+    construction: door('crews', () => construction.open()),
+    towns: door('towns', () => towns.open()),
     crews: () => {
       located.close();
       watch.watchNext();
     },
+    report: door('report', () => panel.openPage()),
   });
   // The report panel's links: the Customers dashboard, the Bank, and the full books for its month (customers and openBooks are set up below; the links run later).
   const panel = new ReportPanel({
@@ -269,7 +283,7 @@ async function boot(): Promise<void> {
     // The CO opens its window; a cabinet its card, right where it stands.
     office: (cabinet) => (cabinet === undefined ? office.open() : showCabinet(cabinet)),
     elsewhere: () => located.close(),
-    stopWatching: () => tray.card.close() || ideas.close() || located.close() || watch.stop(),
+    stopWatching: () => tray.card.close() || ideas.close() || located.close() || watch.stop() || book.close(),
   });
   // Getting around the map, and following a crew (mapFocus and fitInsets are set up below; both run later).
   const viewControls = new ViewControls({
@@ -368,7 +382,7 @@ async function boot(): Promise<void> {
     const narrow = window.innerWidth <= 880;
     const set = (name: string, px: number) => document.documentElement.style.setProperty(name, `${Math.round(px)}px`);
     set('--hud-bottom', hudBottom);
-    set('--tray-bottom', narrow ? hudBottom : Math.max(hudBottom, bottomOf(tray.root)));
+    set('--tray-bottom', narrow || book.hold ? hudBottom : Math.max(hudBottom, bottomOf(tray.root)));
     set('--hint-bottom', Math.max(hudBottom, bottomOf(hint.root), bottomOf(watch.root), bottomOf(located.root)));
   };
   hud.update(session);
@@ -390,7 +404,11 @@ async function boot(): Promise<void> {
     const r = e.getBoundingClientRect();
     return r.width > 0 && r.height > 0 ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null;
   };
-  const placeToasts = () =>
+  const placeToasts = () => {
+    if (book.hold) {
+      toasts.keepWithin(openMap(), window.innerWidth, window.innerHeight);
+      return;
+    }
     toasts.keepClear({
       viewW: window.innerWidth,
       viewH: window.innerHeight,
@@ -398,8 +416,8 @@ async function boot(): Promise<void> {
       panel: box(panel.root),
       toolbar: box(toolbar.root),
     });
+  };
   placeToasts();
-  window.addEventListener('resize', placeToasts);
   if (typeof ResizeObserver !== 'undefined') {
     const watch = new ResizeObserver(placeToasts);
     for (const el of [panel.root, toolbar.root, hud.root]) watch.observe(el);
@@ -583,12 +601,22 @@ async function boot(): Promise<void> {
   };
 
   const fitCamera = () => {
+    const { city } = session.state;
     camera.setViewport(window.innerWidth, window.innerHeight);
-    camera.setBounds(scene.bounds(session.state.city));
-    camera.fit(fitInsets(), scene.townBounds(session.state.city));
+    camera.setBounds(scene.bounds(city));
+    camera.fit(fitInsets(), scene.townBounds(city));
+    // A folding screen is small and held at arm's length: start among the homes around the CO, not over the whole town.
+    const co = city.nodes[city.coNode];
+    if (!book.hold || !co) return;
+    const { x, y } = mapFocus();
+    camera.glideTo(co.x * theme.cell, co.y * theme.cell, performance.now(), 0, x, y, { scale: Math.max(camera.scale, BOOK_START_SCALE) });
   };
   const fitInsets = (): Insets => {
     const vh = window.innerHeight;
+    if (book.hold) {
+      const free = openMap();
+      return { top: free.top + 8, right: window.innerWidth - free.right + 8, bottom: vh - free.bottom + 8, left: free.left + 8 };
+    }
     const hudBox = hud.root.getBoundingClientRect();
     const bar = toolbar.root.getBoundingClientRect();
     const report = panel.root.getBoundingClientRect();
@@ -606,10 +634,9 @@ async function boot(): Promise<void> {
   /** The middle of the map area the HUD, toolbar and report leave free, in canvas pixels. */
   const mapFocus = () => {
     const insets = fitInsets();
-    const r = view.canvas.getBoundingClientRect();
     return {
-      x: insets.left + Math.max(0, r.width - insets.left - insets.right) / 2,
-      y: insets.top + Math.max(0, r.height - insets.top - insets.bottom) / 2,
+      x: insets.left + Math.max(0, camera.viewW - insets.left - insets.right) / 2,
+      y: insets.top + Math.max(0, camera.viewH - insets.top - insets.bottom) / 2,
     };
   };
   /** An advice's "Show me": glide the map to the place and ring it, or open the panel. */
@@ -796,9 +823,33 @@ async function boot(): Promise<void> {
 
   controls.attachInput(menu);
 
+  // A page opens or closes, or the screen unfolds: the map slides over, so what was in the middle of it still is.
+  let focusAt = mapFocus();
+  let middle = { x: 0, y: 0 };
+  /** The window has another size than the camera drew for: the screen was turned, folded or unfolded. */
+  const resized = () => camera.viewW !== window.innerWidth || camera.viewH !== window.innerHeight;
+  book.before = () => {
+    if (!resized()) focusAt = mapFocus();
+    middle = camera.screenToWorld(focusAt.x, focusAt.y);
+  };
+  book.watch(() => {
+    const at = middle;
+    const glide = resized() || reducedMotion() ? 0 : PAGE_GLIDE_MS;
+    camera.setViewport(window.innerWidth, window.innerHeight);
+    toolbar.showViews(false);
+    publishHudBottom();
+    placeToasts();
+    focusAt = mapFocus();
+    // Following a crew, the map finds the new middle by itself.
+    if (!camera.following) camera.glideTo(at.x, at.y, performance.now(), glide, focusAt.x, focusAt.y);
+    if (book.page) controls.lookAway();
+  });
   window.addEventListener('resize', () => {
+    book.resize(window.innerWidth, window.innerHeight, document.activeElement?.matches('input:not([type="range"], [type="checkbox"]), textarea'));
     camera.setViewport(window.innerWidth, window.innerHeight);
     publishHudBottom();
+    placeToasts();
+    focusAt = mapFocus();
   });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') autosave();

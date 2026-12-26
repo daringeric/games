@@ -23,6 +23,7 @@ import type { Scene } from '../render/scene';
 import type { Theme } from '../render/theme';
 import { homesByProvider } from '../sim/rivals';
 import type { CabinetId, Command, ExposureBand, GameState } from '../sim/types';
+import { book, openMap } from './book';
 import { el, icon } from './dom';
 import { FloatingCard } from './floatingCard';
 import { formatPerFt } from './format';
@@ -131,6 +132,13 @@ export class MapControls {
     if (this.span.root.isConnected) return;
     const host = this.deps.canvas.parentElement ?? document.getElementById('app');
     if (host) host.append(this.legend, this.exposureLegend, this.providerLegend, this.span.root);
+  }
+
+  /** A window opened beside the map: the card about what was pointed at goes. A quote stays, as its order is still to come. */
+  lookAway(): void {
+    if (this.tools.tool !== 'inspect') return;
+    this.tools.clearHover();
+    this.pointer.onMap = false;
   }
 
   /** Start routing pointer and keyboard input to the map (once, after the menu exists). */
@@ -353,6 +361,11 @@ export class MapControls {
   private placeLegend(): void {
     const shown = [this.legend, this.exposureLegend, this.providerLegend].filter((legend) => !legend.hidden);
     if (shown.length === 0) return;
+    if (book.hold) {
+      // Over the faces, at the left edge of the map (book.css).
+      for (const { style } of shown) if (style.bottom || style.left) style.bottom = style.left = '';
+      return;
+    }
     const bar = this.toolbar.root.getBoundingClientRect();
     const phone = bar.height > 0 && bar.top > window.innerHeight / 2;
     const report = phone ? document.querySelector('.panel')?.getBoundingClientRect() : undefined;
@@ -370,6 +383,10 @@ export class MapControls {
 
   /** The band the floating card may use: under the HUD, and above the toolbar when it runs along the bottom (phones). */
   private cardSafeArea(): { top: number; bottom: number } {
+    if (book.hold) {
+      const { top, bottom } = openMap();
+      return { top: top + 8, bottom: bottom - 8 };
+    }
     const viewH = window.innerHeight;
     const hud = document.querySelector('.hud')?.getBoundingClientRect();
     const bar = this.toolbar.root.getBoundingClientRect();
@@ -391,7 +408,8 @@ export class MapControls {
     const view = this.tools.view(state);
     this.deps.scene.setOverlay(this.plan && this.tools.tool === 'inspect' ? this.plan : view.overlay);
     const { pointer } = this;
-    this.card.render(pointer.onMap ? view.card : null, pointer.x, pointer.y, window.innerWidth, window.innerHeight, this.cardSafeArea());
+    // Clear of the page or the window buttons down the right side of an open folding screen.
+    this.card.render(pointer.onMap ? view.card : null, pointer.x, pointer.y, book.hold ? openMap().right : window.innerWidth, window.innerHeight, this.cardSafeArea());
     this.span.update(state);
     if (this.providerView) this.countProviders();
     this.placeLegend();

@@ -467,7 +467,7 @@
 
 .retention-line { color: var(--text-2); }
 
-@media (max-width: 480px) {
+@container sheet (max-width: 456px) {
   .promo-row { padding-bottom: 6px; }
   .promo-row .promo-fields { flex: 0 0 100%; padding-left: 32px; }
   .pricing-impact { padding-left: 14px; }
@@ -489,7 +489,7 @@
 }
 
 /* Smaller phones: the price goes under the plan's name. */
-@media (max-width: 379px) {
+@container sheet (max-width: 355px) {
   .pricing .sheet-body { grid-template-columns: minmax(0, 1fr); }
   .rival-offer { min-width: 0; }
   .plan-head { flex-wrap: wrap; }

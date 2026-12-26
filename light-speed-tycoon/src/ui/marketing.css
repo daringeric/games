@@ -280,10 +280,13 @@
 
 @media (min-width: 900px) {
   .sheet.marketing { width: min(880px, calc(100vw - 48px)); }
+}
+
+@container sheet (min-width: 800px) {
   .marketing-channels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-@media (max-width: 760px) {
+@container sheet (max-width: 736px) {
   .marketing-cols { grid-template-columns: minmax(0, 1fr); }
   .marketing-proposal { grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1fr) auto; }
   .marketing-proposal > .marketing-name { grid-column: 2 / -1; }
@@ -293,7 +296,7 @@
   .marketing-referrals > .marketing-toggle { grid-column: 3; }
 }
 
-@media (max-width: 520px) {
+@container sheet (max-width: 496px) {
   .marketing-card { padding: 12px; }
   .marketing-modes { width: 100%; }
   .btn.marketing-mode { flex: 1; padding: 0 6px; }
@@ -309,7 +312,7 @@
   .marketing-amount { flex-basis: 56px; font-size: 16px; }
 }
 
-@media (max-width: 360px) {
+@container sheet (max-width: 336px) {
   .btn.marketing-mode { padding: 0 2px; font-size: 13px; }
   .marketing-channel { grid-template-columns: 36px minmax(0, 1fr); }
   .marketing-channel > .pic { width: 36px; height: 36px; }

@@ -55,7 +55,7 @@
 .share-status { margin: 0; color: var(--success); font: 800 14px / 1.35 var(--font-ui); }
 
 /* A phone: its own share menu first, all across. */
-@media (max-width: 480px) {
+@container sheet (max-width: 456px) {
   .share .sheet-actions .btn { flex: 1; justify-content: center; }
   .share .sheet-actions .sheet-primary { flex: 1 0 100%; order: -1; min-height: 48px; }
 }
@@ -63,6 +63,9 @@
 /* Side by side where there is room: all of it in view on a low window too. */
 @media (min-width: 760px) {
   .sheet.share { width: 760px; }
+}
+
+@container sheet (min-width: 700px) {
   .share .sheet-body { grid-template-columns: min(340px, 56vh) minmax(0, 1fr); gap: 20px; }
   .share-picture { width: 100%; }
 }

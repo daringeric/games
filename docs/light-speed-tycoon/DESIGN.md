@@ -626,6 +626,18 @@ Owner feedback: the cable company should have its own thing (its prices, faster 
 - Three targets moved. A 5% premium must keep 80% of the default lineup's value, not 85% (0.84 in one town). An intro promo in a mature town counts as not paying when it moves a year's cash flow by $1,000 or less (10% off for a year came out about $500 up in two towns, and thousands down with the installs counted). The forecast check counts signups on the streets the forecast covers; cable on order when it starts lit others and was counted too.
 - Two targets missed before the rivals came and still do: the cheaper lineup beating the default one in some town over five years, and Great support paying in most towns with many outages.
 
+## The open folding phone (settled)
+
+Owner decision: the game has to play well on an iPhone Duo held open; its small front screen does not matter. Of three layouts drawn for it, the owner chose "a big map that opens like a book".
+
+- **By the size of the page alone** (`holdAt` in `src/ui/book.ts`): 881–1000 by 501–760 is the open phone sideways, 601–720 by 801–1000 is it upright. Safari gives a page 951 by 585 and 669 by 867 there, a little more with its bars away. The browser's folding features are still switched off for most people, so nothing relies on them. Every other screen keeps the layout it had.
+- **The map gets the screen.** One slim bar on top: speeds, date and company, cash, customers, income a month, what you owe, the menu. Sideways, the tools are a rail on the left and the eight windows a rail on the right; upright, both are rows at the bottom, where thumbs are. Costs, Storms and Rivals share one button, Views. The faces stand along the bottom of the map. The map starts closer in, on the CO.
+- **A window is a page.** It takes the right half (sideways) or the lower half (upright), with the town on the other half and still in use: the clock runs, streets can be tapped, Locate and Map show the place beside the window that asked. The window buttons stay as tabs; a tap on the open one's own tab, the X or Esc closes it. Nothing to read lies across the fold.
+- **The monthly report** has no strip here. A tap on the figures in the bar opens it as a page.
+- **Folding, unfolding and turning** keep the window that is open and what is typed in it. On the closed screen it goes back to lying over the map.
+- **What still covers the map**: the month's summary, the guide, the start screen, the buyout and every "are you sure?". Sideways they keep to one side of the fold, or are laid out as two pages.
+- **Rules inside a window go by the window's width**, not the screen's (`@container sheet` in the stylesheets), since a page is half a screen wide.
+
 ## Open questions (for later milestones)
 
 - Core router/DWDM interaction depth in M2: abstract "wave slots" vs explicit add/drop channel planning.

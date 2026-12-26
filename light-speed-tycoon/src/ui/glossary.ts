@@ -189,14 +189,17 @@ function showTermPopover(trigger: HTMLButtonElement, entry: TelecomTerm): void {
 
   const place = () => {
     const r = trigger.getBoundingClientRect();
+    // Some browsers measure `fixed` from the panel it is in, not from the window.
+    root.style.left = root.style.top = '0px';
+    const origin = root.getBoundingClientRect();
     const w = root.offsetWidth;
     const h = root.offsetHeight;
     const margin = 10;
     const left = Math.max(margin, Math.min(window.innerWidth - w - margin, r.left + r.width / 2 - w / 2));
     const above = r.top - h - 8 >= margin;
     const top = above ? r.top - h - 8 : Math.min(window.innerHeight - h - margin, r.bottom + 8);
-    root.style.left = `${Math.round(left)}px`;
-    root.style.top = `${Math.round(Math.max(margin, top))}px`;
+    root.style.left = `${Math.round(left - origin.left)}px`;
+    root.style.top = `${Math.round(Math.max(margin, top) - origin.top)}px`;
   };
   place();
 

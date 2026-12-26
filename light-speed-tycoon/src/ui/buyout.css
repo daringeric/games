@@ -180,12 +180,12 @@
 
 .game-over.is-sold .sale-sum { margin-top: 14px; }
 
-@media (max-width: 360px) {
+@container sheet (max-width: 336px) {
   .goal-row { padding: 9px 10px; }
   .goal-figure { grid-column: 2; grid-row: 2; text-align: left; }
 }
 
-@media (max-width: 480px) {
+@container sheet (max-width: 456px) {
   .buyout-price { font-size: 32px; }
   .sold-team { gap: 6px; }
   .sold-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }

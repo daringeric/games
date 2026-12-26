@@ -2,7 +2,8 @@
 // tools come the view switches (not tools): the $/ft cost overlay, (round
 // 4b) the storm-exposure overlay and, where there is room, whose customer
 // each home is (Customers opens it too). MapControls shows one at a time:
-// switching one on switches the others off.
+// switching one on switches the others off. On an open folding screen
+// (book.ts) the three stand behind one button, Views.
 
 import { el, icon } from './dom';
 import { ICONS } from './icons';
@@ -49,6 +50,8 @@ export class Toolbar {
   readonly exposureButton: HTMLButtonElement;
   /** The switch for who every home chose. */
   readonly providersButton: HTMLButtonElement;
+  /** Open folding screens: the three switches behind one button. */
+  readonly viewsButton: HTMLButtonElement;
   private readonly buttons = new Map<ToolId, HTMLButtonElement>();
 
   constructor(onPick: (tool: ToolId) => void, onToggleOverlay: () => void = () => {}, onToggleExposure: () => void = () => {}, onToggleProviders: () => void = () => {}) {
@@ -121,7 +124,43 @@ export class Toolbar {
       },
       face(ICONS.home, 'Rivals', ' by home', PROVIDERS_KEY),
     );
-    this.root.append(this.overlayButton, this.exposureButton, this.providersButton);
+    // Everywhere else the list has no box of its own: its switches stand in the row with the tools.
+    const views = el('div', { class: 'tool-views-list', attrs: { id: 'tool-views-list' }, on: { click: () => this.showViews(false) } }, [this.overlayButton, this.exposureButton, this.providersButton]);
+    this.viewsButton = el(
+      'button',
+      {
+        class: 'btn tool tool-views',
+        attrs: {
+          type: 'button',
+          'aria-label': 'Views: costs, storms and rivals',
+          'aria-pressed': 'false',
+          'aria-expanded': 'false',
+          'aria-controls': 'tool-views-list',
+          'data-testid': 'views-toggle',
+        },
+        on: { click: () => this.showViews(!this.root.classList.contains('views-open')) },
+      },
+      face(ICONS.layers, 'Views', '', ''),
+    );
+    this.root.append(this.viewsButton, views);
+  }
+
+  /** Open or close the list of views (open folding screens). */
+  showViews(open: boolean): void {
+    this.root.classList.toggle('views-open', open);
+    this.viewsButton.setAttribute('aria-expanded', String(open));
+    if (open) document.addEventListener('pointerdown', this.pressElsewhere, true);
+    else document.removeEventListener('pointerdown', this.pressElsewhere, true);
+  }
+
+  private readonly pressElsewhere = (e: Event) => {
+    if (!(e.target instanceof Node && this.root.contains(e.target))) this.showViews(false);
+  };
+
+  private setView(button: HTMLButtonElement, on: boolean): void {
+    button.setAttribute('aria-pressed', String(on));
+    const any = [this.overlayButton, this.exposureButton, this.providersButton].some((b) => b.getAttribute('aria-pressed') === 'true');
+    this.viewsButton.setAttribute('aria-pressed', String(any));
   }
 
   select(tool: ToolId): void {
@@ -130,16 +169,16 @@ export class Toolbar {
 
   /** Show the cost overlay switch as on or off. */
   setOverlay(on: boolean): void {
-    this.overlayButton.setAttribute('aria-pressed', String(on));
+    this.setView(this.overlayButton, on);
   }
 
   /** Show the switch for who homes chose as on or off. */
   setProviderView(on: boolean): void {
-    this.providersButton.setAttribute('aria-pressed', String(on));
+    this.setView(this.providersButton, on);
   }
 
   /** Show the storm-exposure overlay switch as on or off. */
   setExposureOverlay(on: boolean): void {
-    this.exposureButton.setAttribute('aria-pressed', String(on));
+    this.setView(this.exposureButton, on);
   }
 }

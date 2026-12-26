@@ -1545,6 +1545,7 @@ export class BankPanel {
     const sheet = openSheet({
       title: 'Bank',
       className: 'bank',
+      page: 'bank',
       onClose: () => {
         if (this.sheet === sheet) {
           this.sheet = null;

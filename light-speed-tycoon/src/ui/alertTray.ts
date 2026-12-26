@@ -9,6 +9,7 @@
 // the first one or two with something new, and a face for the whole team, whose
 // card has everybody.
 
+import { book } from './book';
 import { CAST, faceEl } from './cast';
 import type { CastId } from './cast';
 import { toy } from './toys';
@@ -214,7 +215,8 @@ export class AlertTray {
   private draw(): void {
     const over = this.state?.gameOver !== null;
     const busy = new Set(this.alerts.map((a) => a.who));
-    let room = wordsAt(window.innerWidth, window.innerHeight) - this.alerts.length;
+    // On an open folding screen the faces share the bottom edge: Juno's words, and the alerts'.
+    let room = book.hold ? 0 : wordsAt(window.innerWidth, window.innerHeight) - this.alerts.length;
     const phoneRoom = newsAt(window.innerHeight, this.alerts.length);
     // Preston's money for another town is about the whole company: it goes before the others' news.
     const deal = !busy.has('investor') && this.said.get('investor')?.key === 'say:raise';

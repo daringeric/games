@@ -811,6 +811,7 @@ export class PricingPanel {
       title: titleIn(state, 'Pricing'),
       subtitle: incumbentOffer(cable),
       className: 'pricing',
+      page: 'pricing',
       onClose: () => {
         if (this.sheet === sheet) this.sheet = null;
       },

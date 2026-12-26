@@ -74,7 +74,8 @@ src/
   ui/           HTML/CSS HUD, tools, input, zoom stops (viewControls), watching a crew (jobWatch), storage, sharing a sale (shareSale);
                 suggestions.ts is what the seven characters say, alertTray.ts their faces under the top bar;
                 construction.ts and constructionPanel.ts are the Construction window: jobs, repairs, what to bury;
-                competition.ts and competitionPanel.ts are the Competition window, providers.ts the map of who homes chose
+                competition.ts and competitionPanel.ts are the Competition window, providers.ts the map of who homes chose;
+                book.ts and book.css are the layout for an open folding phone (map on one half, a window on the other)
   assets/       the logo banner (start screen, menu), imported so it gets a hashed /assets URL
   main.ts       bootstrap
 assets3d/       the Toy Town models (code, no files to load); see its README

@@ -1234,6 +1234,6 @@
   transform: translateY(-50%) rotate(45deg);
 }
 
-@media (max-width: 520px) {
+@container sheet (max-width: 496px) {
   .host { grid-template-columns: auto minmax(0, 1fr); }
 }

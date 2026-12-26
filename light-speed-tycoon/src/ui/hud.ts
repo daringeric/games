@@ -282,6 +282,8 @@ export interface HudActions {
   construction(): void;
   /** Watch the next job being built (the "in progress" chip). */
   crews(): void;
+  /** Open folding screens: a tap on the figures, for the monthly report. */
+  report(): void;
 }
 
 /** "What: how long" in two spans, so a narrow screen can show the half that matters (glance.css). */
@@ -328,6 +330,8 @@ export class Hud {
   private readonly passings: HTMLElement;
   private readonly subs: HTMLElement;
   private readonly mrr: HTMLElement;
+  /** Its amount; "/mo" follows, or the words under it say so (open folding screens). */
+  private readonly mrrValue = el('span');
   private readonly pon: HTMLElement;
   private readonly ponChip: HTMLElement;
   /** How full the circuits to the exchange are, shown once they are nearly so. */
@@ -415,7 +419,7 @@ export class Hud {
     const named = (figure: HTMLElement, name: string) => el('span', { class: 'stack' }, [figure, el('small', { class: 'cap chip-label', text: name })]);
     this.passings = el('span', { class: 'num', attrs: { 'data-testid': 'hud-passings' } });
     this.subs = el('span', { class: 'num', attrs: { 'data-testid': 'hud-subs' } });
-    this.mrr = el('span', { class: 'num', attrs: { 'data-testid': 'hud-mrr' } });
+    this.mrr = el('span', { class: 'num', attrs: { 'data-testid': 'hud-mrr' } }, [this.mrrValue, el('span', { class: 'per-month', text: '/mo' })]);
     this.pon = el('span', { class: 'num', attrs: { 'data-testid': 'hud-pon' } });
     this.building = el('span', { class: 'num', attrs: { 'data-testid': 'hud-building' } });
     this.cpp = el('span', { class: 'num', attrs: { 'data-testid': 'hud-cpp' } });
@@ -473,6 +477,8 @@ export class Hud {
     this.root = el('header', { class: 'hud pill-card', attrs: { 'aria-label': 'Game status' } }, [
       speeds,
       this.when,
+      // Behind the figures, on open folding screens only (book.css): the report has no strip of its own there.
+      el('button', { class: 'hud-report', attrs: { type: 'button', 'aria-label': 'Monthly report', 'aria-haspopup': 'dialog', 'data-testid': 'hud-report' }, on: { click: actions.report } }),
       el('span', { class: 'hud-money' }, [this.cash, el('small', { class: 'cap', text: 'cash', attrs: { 'aria-hidden': 'true' } })]),
       this.alert,
       el('div', { class: 'hud-actions' }, [this.pricingButton, this.customersButton, this.marketingButton, this.officeButton, this.crewsButton, this.milestonesButton, this.bankButton, this.townsButton]),
@@ -521,7 +527,7 @@ export class Hud {
     if (session.revision !== this.seen.revision || state !== this.seen.state) {
       this.seen = { revision: session.revision, state };
       setText(this.subs, formatNumber(subscriberUnits(state)));
-      setText(this.mrr, `${formatMoney(monthlyRecurringRevenue(state))}/mo`);
+      setText(this.mrrValue, formatMoney(monthlyRecurringRevenue(state)));
       const pon = ponStatus(state);
       setText(this.pon, pon.text.replace('PON ', ''));
       this.ponChip.classList.toggle('is-fine', pon.level === 'ok');

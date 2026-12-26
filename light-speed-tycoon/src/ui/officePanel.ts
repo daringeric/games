@@ -133,6 +133,7 @@ export class OfficePanel {
     const sheet = openSheet({
       title: titleIn(this.session.state, 'Central office'),
       className: 'office',
+      page: 'office',
       onClose: () => {
         if (this.sheet !== sheet) return;
         closeTermPopover();
@@ -322,7 +323,7 @@ export class OfficePanel {
   }
 
   private locate(id: CabinetId): void {
-    this.close();
+    this.sheet?.aside();
     this.links.locate(id);
   }
 

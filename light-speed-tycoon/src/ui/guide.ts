@@ -7,6 +7,7 @@
 //
 // GUIDE_PAGES is plain data and unit-tested; Guide draws it in a sheet.
 
+import type { Hold } from './book';
 import {
   AERIAL_COST_PER_FT,
   CABINET_COST,
@@ -83,9 +84,18 @@ export interface GuidePage {
 
 const weeks = (days: number) => Math.round(days / 7);
 
-export function guidePages(by: { touch: boolean; narrow: boolean }): GuidePage[] {
+/** How the player points, and where the tools and the window buttons are for this screen (`hold`: an open folding screen, book.ts). */
+export interface GuideFor {
+  touch: boolean;
+  narrow: boolean;
+  hold?: Hold | null;
+}
+
+export function guidePages(by: GuideFor): GuidePage[] {
   const click = by.touch ? 'Tap' : 'Click';
   const where = by.narrow ? 'at the bottom of the screen' : 'on the left of the screen';
+  const buttons = by.hold === 'side' ? 'on the right' : by.hold === 'upright' ? 'at the bottom' : 'in the top bar';
+  const team = by.hold ? 'at the bottom of the map' : by.narrow ? 'on the left' : 'under the top bar';
   return [
     {
       id: 'idea',
@@ -187,7 +197,7 @@ export function guidePages(by: { touch: boolean; narrow: boolean }): GuidePage[]
       title: 'Win homes from the cable company',
       first: 'Homes that can buy (amber roofs).',
       speaker: { face: 'rival', mood: 'delighted', says: 'Your new neighbors already pay me. Why would they ever leave?' },
-      text: `Most homes already pay the cable company ${formatMoney(INCUMBENT_PRICE)} a month for ${INCUMBENT_DOWN_MBPS} Mbps. Give them a reason to switch. These buttons are in the top bar:`,
+      text: `Most homes already pay the cable company ${formatMoney(INCUMBENT_PRICE)} a month for ${INCUMBENT_DOWN_MBPS} Mbps. Give them a reason to switch. These buttons are ${buttons}:`,
       items: [
         { look: { toy: 'tag' }, name: 'Pricing', text: 'Set plans and prices. Lower prices win more homes, earning less each.' },
         { look: { toy: 'customers' }, name: 'Customers', text: 'Who is happy, your support, and why others stay away.' },
@@ -205,7 +215,7 @@ export function guidePages(by: { touch: boolean; narrow: boolean }): GuidePage[]
       picture: { src: growPicture, alt: 'The next streets to build, drawn on the map', spots: [{ x: 50.5, y: 77, text: 'Juno’s next street', below: true }] },
       items: [
         { look: { face: 'engineer', mood: 'delighted' }, name: 'Ask Juno', text: 'Your engineer finds the best streets for the money you want to spend, and can order them for you.' },
-        { look: { pic: 'co' }, name: 'CO ports', text: `Every splitter uses one of your ${OLT_START_PON_PORTS} PON ports. Open CO in the top bar to add ${OLT_PORTS_PER_CARD} more for ${formatMoney(OLT_CARD_COST)}.` },
+        { look: { pic: 'co' }, name: 'CO ports', text: `Every splitter uses one of your ${OLT_START_PON_PORTS} PON ports. Open CO ${buttons} to add ${OLT_PORTS_PER_CARD} more for ${formatMoney(OLT_CARD_COST)}.` },
         { look: { pic: 'globe' }, name: 'Internet', text: `Your CO starts with ${formatGbps(INTERNET_INCLUDED_MBPS)}. Rent more there before it fills up, or evenings get slow.` },
       ],
     },
@@ -214,7 +224,7 @@ export function guidePages(by: { touch: boolean; narrow: boolean }): GuidePage[]
       name: 'Your team',
       title: 'Meet your team',
       first: null,
-      text: `They stand ${by.narrow ? 'on the left' : 'under the top bar'}. ${click} a face to hear what it has to say. A red dot means something new.`,
+      text: `They stand ${team}. ${click} a face to hear what it has to say. A red dot means something new.`,
       items: [
         { look: { face: 'engineer', mood: 'friendly' }, name: 'Juno', text: 'Where to build next, and full cabinets.' },
         { look: { face: 'accountant', mood: 'friendly' }, name: 'Penny', text: 'Your cash, and each month’s results.' },
@@ -263,7 +273,7 @@ function lookEl(look: GuideItem['look']): HTMLElement {
 }
 
 export interface GuideDeps {
-  pointing(): { touch: boolean; narrow: boolean };
+  pointing(): GuideFor;
   /** The clock stops while the guide is up. */
   onOpen(): void;
   onClose(): void;

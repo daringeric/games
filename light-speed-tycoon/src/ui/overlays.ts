@@ -169,6 +169,17 @@ export class Toasts {
     this.trim();
   }
 
+  /** Open folding screens: over the bottom of the map's left (or only) page, off the fold. */
+  keepWithin(free: Box, viewW: number, viewH: number): void {
+    const right = Math.min(free.right, free.left > 0 ? viewW / 2 : viewW);
+    const { style } = this.root;
+    style.left = `${Math.round((free.left + right) / 2)}px`;
+    style.maxWidth = `${Math.round(Math.min(TOAST_COLUMN_MAX, right - free.left - TOAST_EDGE))}px`;
+    style.bottom = `${Math.round(viewH - free.bottom + TOAST_GAP)}px`;
+    this.room = Math.max(0, free.bottom - free.top - 2 * TOAST_GAP);
+    this.trim();
+  }
+
   /** Drop the oldest toasts while the stack is taller than its room (the newest always stays). */
   private trim(): void {
     while (this.root.childElementCount > 1 && this.root.offsetHeight > this.room) this.root.firstElementChild?.remove();

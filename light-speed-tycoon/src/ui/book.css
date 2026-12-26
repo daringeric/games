@@ -1,0 +1,424 @@
+/* The open folding screen (book.ts): the map takes all of it, with one bar on
+   top, the tools and the window buttons round the edge, and the faces along
+   the bottom. A window opens as a page on one half: the right one held
+   sideways, the bottom one upright. The fold runs down (or across) the middle.
+
+   Imported last. data-book is on <html> only at those sizes, so nothing here
+   touches phones, tablets or desktops. */
+
+:root {
+  --in-top: env(safe-area-inset-top, 0px);
+  --in-right: env(safe-area-inset-right, 0px);
+  --in-bottom: env(safe-area-inset-bottom, 0px);
+  --in-left: env(safe-area-inset-left, 0px);
+}
+
+/* Only on open folding screens. */
+.hud-report,
+.panel-close,
+.tool.tool-views { display: none; }
+.tool-views-list { display: contents; }
+
+[data-book] {
+  --rail: 80px;
+  --bar: 54px;
+
+  /* One bar: the clock, the date, the figures, the menu -------------------------- */
+
+  .hud,
+  .hud.alerting {
+    top: calc(8px + var(--in-top));
+    right: calc(8px + var(--in-right));
+    left: calc(8px + var(--in-left));
+    display: grid;
+    grid-template: 'speeds when cash stats menu' var(--bar) / auto minmax(0, max-content) auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 12px;
+    width: auto;
+    max-width: none;
+    height: var(--bar);
+    padding: 0 6px;
+    border-radius: 20px;
+    transform: none;
+  }
+
+  .hud .speed-group { grid-area: speeds; }
+  .hud .speed { min-width: 42px; height: 44px; padding: 0; }
+
+  .hud .hud-when {
+    position: static;
+    grid-area: when;
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 1px;
+    min-width: 0;
+    max-width: 190px;
+    padding: 0;
+    text-align: left;
+  }
+
+  .hud .hud-when-line { display: flex; flex-flow: row nowrap; align-items: baseline; justify-content: flex-start; height: auto; max-width: 100%; }
+  .hud .hud-date { font-size: 18px; line-height: 1.1; white-space: nowrap; }
+  .hud button.hud-company { display: block; max-width: 100%; overflow: hidden; color: var(--text-2); font: 700 13px / 1.2 var(--font-ui); text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+  .hud button.hud-company::before { display: none; }
+  .hud .hud-town { display: none; }
+  /* With several towns, which one this is matters more than the company's name. */
+  .hud.several-towns .hud-company { display: none; }
+  .hud.several-towns .hud-when-line { flex-direction: column; align-items: flex-start; }
+  .hud.several-towns .hud-town { display: block; max-width: 100%; overflow: hidden; color: var(--text-2); font: 700 13px / 1.2 var(--font-ui); text-overflow: ellipsis; white-space: nowrap; }
+  .hud.several-towns .hud-town::before { content: none; }
+  .hud-company-full { top: calc(100% + 8px); right: auto; left: 180px; width: max-content; max-width: 280px; transform: none; }
+
+  /* The figures are one button: the monthly report. */
+  .hud-report {
+    grid-row: 1;
+    grid-column: cash-start / stats-end;
+    align-self: center;
+    display: block;
+    width: 100%;
+    height: 46px;
+    padding: 0;
+    border: 0;
+    border-radius: 16px;
+    background: var(--chip);
+    cursor: pointer;
+  }
+
+  .hud-report:hover { background: var(--hover); }
+  .hud-report:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+
+  .hud .hud-money,
+  .hud .hud-stats { z-index: 1; pointer-events: none; }
+
+  .hud .hud-money {
+    grid-row: 1;
+    grid-column: cash;
+    display: grid;
+    justify-items: start;
+    gap: 0;
+    padding: 0 0 0 14px;
+  }
+
+  .hud .hud-money .hud-cash { min-width: 0; padding: 0; font-size: 21px; line-height: 1.1; text-align: left; }
+  .hud .hud-money .cap,
+  .hud .hud-stats .cap { display: block; color: var(--text-2); font: 700 12.5px / 1.15 var(--font-ui); }
+
+  /* What does not fit goes to a second line, which is never seen: warnings first. */
+  .hud .hud-stats {
+    grid-row: 1;
+    grid-column: stats;
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    justify-content: space-evenly;
+    gap: 20px 12px;
+    height: 42px;
+    width: auto;
+    min-width: 0;
+    margin: 0 10px 0 0;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .hud .hud-stats .chip { flex: none; min-width: 0; height: 42px; padding: 0; background: none; box-shadow: none; }
+  .hud .hud-stats .chip .num { font-size: 17px; line-height: 1.15; }
+  .hud .hud-stats .chip > .pic { display: none; }
+  .hud .hud-stats :is(.chip-passings, .chip-cpp, .chip-building, .chip-pon.is-fine) { display: none; }
+  .hud .hud-stats .chip-subs { display: inline-flex; }
+  .hud .hud-stats .chip-debt:not([hidden]) { display: inline-flex; }
+
+  .hud .hud-stats .chip:is(.chip-warn, .chip-danger) { order: -1; height: 38px; margin: 2px 0; padding: 0 10px; border-radius: 13px; background: var(--card); pointer-events: auto; }
+  .hud .hud-stats .chip.chip-warn { box-shadow: inset 0 0 0 2px var(--cpp-amber); }
+  .hud .hud-stats .chip.chip-danger { background: var(--danger-bg); box-shadow: inset 0 0 0 2px var(--danger); }
+  .hud .hud-stats .chip:is(.chip-warn, .chip-danger) > .icon { display: inline-flex; width: 18px; height: 18px; }
+
+  /* Out of cash: said under the bar, over the map. */
+  .hud .hud-alert { position: absolute; top: calc(100% + 8px); left: 50%; height: 34px; margin: 0; padding: 0 14px; box-shadow: inset 0 0 0 2px var(--danger), 0 3px 0 2px var(--shadow); font-size: 14px; white-space: nowrap; transform: translateX(-50%); }
+
+  .hud .btn.icon-btn.menu-button { grid-area: menu; width: 48px; min-width: 48px; height: 44px; padding: 0; }
+  .menu-button .hud-name { display: none; }
+
+  /* The window buttons ------------------------------------------------------------ */
+
+  .hud .hud-stats .chip-mrr .per-month { display: none; }
+  .hud .hud-stats .chip-mrr .cap::after { content: ' a month'; }
+
+  .hud .hud-actions { position: fixed; z-index: 1; grid-area: auto; place-self: stretch; display: flex; gap: 2px; margin: 0; padding: 5px; border-radius: 22px; background: var(--card); box-shadow: 0 var(--shadow-offset) 0 var(--shadow); }
+
+  .hud .btn.icon-btn.hud-action { flex: 1 1 0; flex-direction: column; justify-content: center; gap: 2px; width: 100%; min-width: 0; height: auto; min-height: 44px; padding: 0; border-radius: 15px; background: none; }
+  .hud .hud-action .toy { width: 33px; height: 33px; }
+  .hud .hud-actions .hud-name { display: block; font: 700 13px / 1.05 var(--font-ui); letter-spacing: -0.01em; }
+
+  /* The tools ---------------------------------------------------------------------- */
+
+  .toolbar { display: flex; gap: 2px; padding: 5px; border-radius: 22px; transform: none; }
+  .toolbar .tool { flex: 1 1 0; flex-direction: column; justify-content: center; gap: 4px; width: 100%; min-width: 0; height: auto; min-height: 44px; margin: 0; padding: 0; border-radius: 16px; }
+  .toolbar .tool-name { font: 700 13px / 1.05 var(--font-ui); letter-spacing: -0.01em; }
+  .toolbar .tool kbd,
+  .toolbar .tool-more { display: none; }
+  .toolbar .tool.tool-views { display: flex; }
+
+  .tool-views-list { position: absolute; display: none; gap: 4px; padding: 6px; border-radius: 22px; background: var(--card); box-shadow: 0 var(--shadow-offset) 0 var(--shadow), 0 8px 24px rgb(35 48 58 / 18%); }
+  .views-open .tool-views-list { display: flex; }
+  /* Its list lies over the window buttons, which belong to the bar. */
+  .toolbar.views-open { z-index: 13; }
+  .tool-views-list .tool { flex: none; width: 92px; height: 62px; }
+  .toolbar .tool-overlay::before { content: none; }
+
+  /* The faces along the bottom ------------------------------------------------------ */
+
+  .tray {
+    top: auto;
+    left: calc(108px + var(--in-left));
+    display: flex;
+    flex-flow: row wrap-reverse;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 6px;
+    transform: none;
+  }
+
+  .bubble,
+  .bubble.is-quiet { flex-direction: row; gap: 8px; width: auto; height: 46px; padding: 0 16px 0 0; border-radius: 23px; background: var(--card); box-shadow: 0 3px 0 var(--shadow); }
+  .bubble.is-quiet { width: 46px; padding: 0; }
+  .bubble.is-extra:not([hidden]) { display: flex; }
+  .bubble.bubble-team:not([hidden]) { display: none; }
+  .bubble-words { display: grid; margin: 0; padding: 0; background: none; box-shadow: none; text-align: left; }
+  .bubble.is-quiet .bubble-words { display: none; }
+  .bubble-words b { font-size: 15.5px; line-height: 1.1; white-space: nowrap; }
+  .bubble-words small { display: none; }
+  .bubble.is-danger { box-shadow: 0 0 0 2px var(--danger), 0 4px 0 1px var(--shadow); }
+  .bubble.is-good { box-shadow: 0 0 0 2px var(--success), 0 4px 0 1px var(--shadow); }
+
+  /* What one of them says hangs over the face. */
+  .say-card { top: auto; right: auto; bottom: var(--say-bottom, 70px); left: var(--say-left, 116px); width: 352px; padding: 12px 14px 14px; transform-origin: var(--say-notch, 23px) 100%; }
+  .say-card::before { top: auto; bottom: -8px; display: block; border-radius: 0 0 4px; }
+  .say-others { display: none; }
+
+  /* Town, Street, Crew ---------------------------------------------------------------- */
+
+  .view-controls { top: auto; display: flex; flex-direction: row; gap: 2px; padding: 4px; border-radius: 23px; }
+  .view-stops { flex-direction: row; gap: 2px; }
+  .btn.view-stop { flex: none; width: auto; height: 44px; padding: 0 13px; border-radius: 19px; font-size: 14.5px; }
+  .view-zoom,
+  .view-turn,
+  .view-controls:not(.turned) .view-compass { display: none; }
+  .btn.view-compass { width: 44px; height: 44px; }
+
+  /* Cards over the map: the next step, a crew, a cabinet, a street --------------------- */
+
+  .hint-card,
+  .watch-card,
+  .located-card.watch-card { top: calc(var(--hud-bottom, 62px) + 8px); transform: none; }
+
+  /* The name and the way out on one line; how it stands and the buttons under it. */
+  .watch-card { display: grid; grid-template-columns: 1fr auto auto; gap: 0 8px; padding: 6px 8px 10px 14px; }
+  .watch-card .watch-words { display: contents; }
+  .watch-card .watch-title { grid-area: 1 / 1 / 2 / 3; }
+  .watch-card .watch-status { grid-area: 2 / 1; white-space: normal; }
+  .watch-card .watch-bar { grid-area: 3 / 1; }
+  .watch-card .watch-play { grid-area: 2 / 2 / 4 / 4; align-self: center; justify-self: end; }
+  .watch-card .btn.watch-stop { grid-area: 1 / 3; }
+
+  .located-card.watch-card { grid-template-columns: 34px 1fr auto; gap: 6px 10px; padding: 8px 8px 10px 10px; }
+  .located-card .located-pic { grid-area: 1 / 1; }
+  .located-card .watch-words { display: block; grid-area: 1 / 2 / 2 / 4; width: auto; padding-right: 48px; }
+  .located-card .btn.watch-stop { justify-self: end; }
+  .located-card .btn.office-upgrade { grid-area: 2 / 1 / 3 / 3; flex-direction: row; gap: 10px; min-height: 44px; }
+  .located-card .btn.located-all { grid-area: 2 / 3; }
+
+  /* The colors of a view, over the faces. */
+  .cost-legend { top: auto; right: auto; bottom: calc(68px + var(--in-bottom)); left: calc(108px + var(--in-left)); }
+
+  /* The monthly report: a page, or not there. */
+  .panel { display: none; }
+  &[data-book-page='report'] .panel { display: block; }
+  &[data-book-page] .menu-button { display: none; }
+  /* The next step waits until the page is closed: half a map has no room for it. */
+  &[data-book-page] .hint-card { display: none; }
+
+  /* Pages ------------------------------------------------------------------------------- */
+
+  .sheet.is-page,
+  .panel,
+  .ideas-card {
+    position: fixed;
+    z-index: 2;
+    width: auto;
+    max-width: none;
+    height: auto;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    /* Not quite square: behind perfectly square ones, some browsers stop drawing the map. */
+    border-radius: 1px;
+    box-shadow: none;
+    transform: none;
+  }
+
+  .is-page .sheet-head { align-items: center; min-height: 52px; padding: 8px 8px 4px 16px; }
+  .is-page .sheet-body { padding: 4px 14px 14px; }
+  .is-page .sheet-actions { gap: 8px; padding: 8px 12px calc(9px + var(--in-bottom)); }
+
+  .panel { padding: 8px 16px 14px; }
+  .panel .panel-title { display: flex; align-items: center; min-height: 48px; margin: 0; padding-right: 52px; }
+  .panel .panel-toggle { width: auto; padding: 0; font-size: 20px; pointer-events: none; }
+  .panel .panel-toggle-label { display: none; }
+  .panel .panel-close { position: absolute; top: 8px; right: 8px; display: inline-flex; }
+  .panel .panel-body { gap: 14px; }
+  .panel .panel-legend { font-size: 16px; }
+  .panel .cap { font-size: 13px; }
+
+  .ideas-card { padding: 10px 14px; }
+}
+
+/* Held sideways: tools down the left, window buttons down the right, pages on the right half -- */
+
+[data-book='side'] {
+  .hud .hud-actions { top: calc(16px + var(--bar) + var(--in-top)); right: calc(8px + var(--in-right)); bottom: calc(10px + var(--in-bottom)); flex-direction: column; width: var(--rail); }
+  .toolbar { top: calc(16px + var(--bar) + var(--in-top)); bottom: calc(10px + var(--in-bottom)); left: calc(8px + var(--in-left)); flex-direction: column; width: 92px; }
+  .tool-views-list { bottom: 0; left: calc(100% + 8px); flex-direction: column; }
+
+  .tray,
+  :has(> .span-panel) > .tray { bottom: calc(12px + var(--in-bottom)); max-width: calc(100vw - 420px); }
+  .view-controls { right: calc(98px + var(--in-right)); bottom: calc(9px + var(--in-bottom)); left: auto; }
+
+  /* The next step: one low strip under the bar. */
+  .hint-card { right: calc(98px + var(--in-right)); left: calc(108px + var(--in-left)); width: auto; max-width: none; padding: 6px 8px 6px 12px; }
+  .hint-card .hint-words { flex: 1; }
+
+  .watch-card,
+  .located-card.watch-card { right: auto; left: calc(108px + var(--in-left)); width: calc(50vw - 118px - var(--in-left)); max-width: none; }
+  .span-panel { top: calc(var(--hud-bottom, 62px) + 8px); right: calc(98px + var(--in-right)); bottom: auto; left: auto; max-height: calc(100vh - var(--hud-bottom, 62px) - 80px); }
+
+  .sheet.is-page,
+  .panel,
+  .ideas-card { inset: 0 calc(var(--rail) + var(--in-right)) 0 50%; border-left: 2px solid var(--card-border); }
+  .is-page .sheet-head,
+  .panel,
+  .ideas-card { margin-top: var(--in-top); }
+
+  &[data-book-page] {
+    .hud, .hud.alerting { right: calc(50vw + 8px); grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'speeds when cash'; }
+    .hud-report { grid-column: cash; }
+    .hud .hud-stats { display: none; }
+    .hud .hud-money { padding: 0 14px; }
+    .hud .hud-actions { top: 0; right: 0; bottom: 0; width: calc(var(--rail) + var(--in-right)); padding: calc(6px + var(--in-top)) calc(4px + var(--in-right)) calc(6px + var(--in-bottom)) 4px; border-radius: 0; background: var(--chip); box-shadow: none; }
+    .view-controls { display: none; }
+    .tray { max-width: calc(50vw - 114px); }
+    :has(> .span-panel) > .tray { max-width: calc(50vw - 114px); }
+    .bubble, .bubble.is-quiet { width: 46px; padding: 0; }
+    .bubble-words { display: none; }
+    .span-panel { right: calc(50vw + 8px); }
+  }
+}
+
+/* What stops the game to ask or tell: on the right half too, or across both like an open book. */
+[data-book='side'] {
+  dialog.sheet:not(.is-page, .guide),
+  dialog.confirm { width: calc(50vw - 20px - var(--in-right)); max-width: none; margin-right: calc(8px + var(--in-right)); }
+
+  /* The steps on the left page, the step itself on the right one. */
+  .sheet.guide { width: calc(100vw - 16px); height: calc(100dvh - 16px); max-height: none; }
+  .guide .sheet-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 34px; }
+  .guide .guide-stop { min-height: 44px; }
+
+  /* The name of the game on the left page, the new company on the right one. */
+  .start-screen { width: calc(100vw - 16px); height: calc(100dvh - 16px); max-height: none; }
+  .start-screen[open] { display: grid; grid-template: 'logo head' auto 'logo body' minmax(0, 1fr) 'logo actions' auto / 1fr 1fr; }
+  .start-banner { grid-area: logo; align-items: center; padding: 0 18px; }
+  .start-logo { width: 100%; }
+  .start-head { grid-area: head; }
+  .start-body { grid-area: body; }
+  .start-actions { grid-area: actions; }
+  .start-card { grid-template-columns: 38px minmax(0, 1fr); column-gap: 9px; padding: 9px 8px 9px 10px; }
+  .start-card-cash { font-size: 15px; }
+  .start-card-check { top: 7px; right: 7px; width: 22px; height: 22px; }
+}
+
+/* Upright: everything in rows, pages on the bottom half ---------------------------------- */
+
+[data-book='upright'] {
+  /* A short question stays under the fold, by the thumbs. */
+  dialog.sheet:not(.is-page, .guide),
+  dialog.confirm { margin-bottom: calc(10px + var(--in-bottom)); }
+
+  .hud, .hud.alerting { column-gap: 8px; }
+  .hud .hud-stats { column-gap: 8px; }
+  .hud .hud-stats .chip-mrr .cap::after { content: '/mo'; }
+  .hud .hud-when { max-width: 116px; }
+  .hud .hud-actions { right: calc(8px + var(--in-right)); bottom: calc(78px + var(--in-bottom)); left: calc(8px + var(--in-left)); height: 64px; }
+  .toolbar { top: auto; right: calc(8px + var(--in-right)); bottom: calc(8px + var(--in-bottom)); left: calc(8px + var(--in-left)); flex-direction: row; width: auto; height: 64px; }
+  .tool-views-list { right: 0; bottom: calc(100% + 8px); }
+
+  .tray { bottom: calc(152px + var(--in-bottom)); left: calc(12px + var(--in-left)); max-width: calc(100vw - 24px); }
+  .view-controls { top: calc(var(--hint-bottom, 62px) + 8px); right: 8px; bottom: auto; left: auto; }
+  .cost-legend { bottom: calc(208px + var(--in-bottom)); left: 12px; }
+  .span-panel { bottom: calc(152px + var(--in-bottom)); }
+
+  .sheet.is-page,
+  .panel,
+  .ideas-card { inset: 50% 0 calc(68px + var(--in-bottom)) 0; border-top: 2px solid var(--card-border); }
+
+  &[data-book-page] {
+    .menu-button { display: inline-flex; }
+    .menu { max-height: calc(50vh - var(--hud-bottom, 62px) - 18px); }
+    .hud .hud-actions { right: 0; bottom: 0; left: 0; height: calc(68px + var(--in-bottom)); padding: 4px 6px calc(4px + var(--in-bottom)); border-radius: 0; background: var(--chip); box-shadow: none; }
+    .toolbar { display: none; }
+    .tray { bottom: calc(50vh + 10px); }
+    .cost-legend { bottom: calc(50vh + 66px); }
+    .span-panel { top: calc(var(--hud-bottom, 62px) + 8px); bottom: auto; max-height: calc(50vh - var(--hud-bottom, 62px) - 16px); }
+  }
+}
+
+/* The page that is open has its button lit. */
+[data-book-page='pricing'] .hud-action-pricing,
+[data-book-page='customers'] .hud-action-customers,
+[data-book-page='marketing'] .hud-action-marketing,
+[data-book-page='office'] .hud-action-co,
+[data-book-page='crews'] .hud-action-crews,
+[data-book-page='milestones'] .hud-action-milestones,
+[data-book-page='bank'] .hud-action-bank,
+[data-book-page='towns'] .hud-action-towns { &.btn.icon-btn.hud-action.hud-action { background: var(--card); box-shadow: 0 2px 0 var(--shadow); } }
+
+/* Windows on half a screen: what matters fits without scrolling far ------------------------- */
+
+.is-page {
+  /* The way to the competition stands by the title (placed from the page, not from the card). */
+  .rival-card { position: static; }
+  &.pricing .rival-others { position: absolute; top: 9px; right: 60px; min-height: 42px; margin: 0; padding: 0 14px; background: var(--chip); color: var(--text); font-size: 14px; }
+
+  .rival-card { margin: 0; padding: 7px 14px 7px 9px; }
+  .rival-card::after { content: none; }
+  .rival-offer { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .rival-boss { margin: 0; transform: none; }
+  .rival-boss .face { width: 54px; height: 54px; }
+  .rival-sells { flex: 1; min-width: 0; }
+  .rival-plan { font-size: 18px; }
+  .rival-price b { font-size: 26px; }
+  .rival-offer .explain-button { margin: 0 -8px 0 0; }
+
+  .plan-shelf .part-head { display: none; }
+  .plans-key { margin: 0 0 6px; }
+  .plans { gap: 6px; }
+  .plan { padding: 6px 12px 7px; }
+  .plan-foot { min-height: 0; margin-top: 4px; }
+
+  .pricing-impact { padding: 6px 14px; }
+  .pricing-impact .effect-facts { display: flex; flex: 1; flex-wrap: nowrap; justify-content: space-between; gap: 8px; }
+  .pricing-impact .effect-facts .pic { display: none; }
+}
+
+/* Upright a page is wide and low: the figures and the buttons share a line. */
+[data-book='upright'] .is-page.pricing[open] {
+  display: grid;
+  grid-template: 'head head' auto 'body body' minmax(0, 1fr) 'impact actions' auto / minmax(0, 1fr) auto;
+
+  .sheet-head { grid-area: head; }
+  .sheet-body { grid-area: body; }
+  .pricing-impact { grid-area: impact; }
+  .sheet-actions { grid-area: actions; border-top: 1px dashed var(--card-border); background: var(--chip); }
+}

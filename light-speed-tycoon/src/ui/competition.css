@@ -80,7 +80,7 @@
 .rivals-answer .pic { width: 28px; height: 28px; }
 .rivals-answer .btn { min-width: 84px; min-height: 42px; padding: 0 12px; border-radius: 14px; background: var(--chip); font: 700 13.5px / 1 var(--font-ui); }
 
-@media (max-width: 860px) {
+@container sheet (max-width: 836px) {
   .rivals-cols { grid-template-columns: minmax(0, 1fr); }
 
   /* The name and what it is like, then its four figures two abreast. */
@@ -89,7 +89,7 @@
   .rivals-offer > .rivals-words { grid-column: 1 / -1; }
 }
 
-@media (max-width: 520px) {
+@container sheet (max-width: 496px) {
   .rivals-box { padding: 12px; }
   .rivals-offer { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rivals .rivals-split { grid-template-columns: minmax(0, 1fr); }

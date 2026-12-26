@@ -146,6 +146,7 @@ export class ConstructionPanel {
     const sheet = openSheet({
       title: titleIn(this.session.state, 'Construction'),
       className: 'works',
+      page: 'crews',
       onClose: () => {
         if (this.sheet !== sheet) return;
         closeTermPopover();
@@ -277,7 +278,7 @@ export class ConstructionPanel {
         click: () => {
           if (!row) return;
           const { show: to } = row;
-          this.close();
+          this.sheet?.aside();
           if ('part' in to) this.links.watch(to.part);
           else this.links.street(to.segment);
         },
