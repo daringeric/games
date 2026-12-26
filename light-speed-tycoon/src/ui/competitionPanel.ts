@@ -185,7 +185,7 @@ export class CompetitionPanel {
       this.toasts.show(`Bundles not changed: ${result.reason}`, false, 'payoffs', { who: 'care', mood: 'worried', pic: 'stop', text: 'Not changed' });
       return;
     }
-    this.toasts.show(on ? `You pay off cable bundles now: ${formatMoney(BUNDLE_PAYOFF_COST)} for each home that switches` : 'You no longer pay off cable bundles', true, 'payoffs', { who: 'care', mood: on ? 'delighted' : 'friendly', pic: 'tv', text: on ? 'Paying off bundles' : 'Bundles stay as they are' });
+    this.toasts.show(on ? `You pay off cable bundles now: ${formatMoney(BUNDLE_PAYOFF_COST)} for each home that switches` : 'You no longer pay off cable bundles', true, 'payoffs', { who: 'care', mood: on ? 'delighted' : 'friendly', pic: 'tv', text: on ? 'Cutting Rex’s cord!' : 'Bundle payoffs on hold' });
     this.refresh();
   }
 }

@@ -1040,7 +1040,13 @@ export class CustomersPanel {
     }
     dom.supportError.hidden = true;
     const spec = SUPPORT_LEVELS[level];
-    this.toasts.show(`Support set to ${spec.name}: ${formatMoney(spec.costPerSub)} a customer a month`, true, 'support', { who: 'care', mood: 'delighted', pic: 'headset', text: `${spec.name} support` });
+    const [mood, said] =
+      level === 'great'
+        ? (['delighted', 'VIP care—zero hold time!'] as const)
+        : level === 'good'
+          ? (['friendly', 'Good support, dialed in'] as const)
+          : (['worried', 'Basic? Hope lines stay quiet…'] as const);
+    this.toasts.show(`Support set to ${spec.name}: ${formatMoney(spec.costPerSub)} a customer a month`, true, 'support', { who: 'care', mood, pic: 'headset', text: said });
     this.refresh(true);
   }
 

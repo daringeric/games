@@ -76,7 +76,7 @@ export function raiseTerms(state: GameState): RaiseTerms {
   if (byValue < RAISE_MIN) return no('The company is worth too little yet');
   const byOwner = (valuation * (WHOLE_BPS - ownsBps)) / RAISE_OWNER_KEEPS_BPS - valuation;
   const max = Math.floor(Math.min(byValue, byOwner) / RAISE_STEP) * RAISE_STEP;
-  if (max < RAISE_MIN) return no('They already own as much as you can sell');
+  if (max < RAISE_MIN) return no('Preston’s stake is already at the limit');
   return { ok: true, reason: '', valuation, min: RAISE_MIN, max, rates: ratesFor(valuation, max), ownsBps };
 }
 

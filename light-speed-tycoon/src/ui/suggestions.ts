@@ -129,21 +129,21 @@ function placeFirst({ advice }: AdvicePlan, state: GameState): string {
  * (firstBuild, expand).
  */
 const VOICES: Partial<Record<AdviceId, Voice>> = {
-  addSplitter: { who: 'engineer', mood: 'thinking', text: 'A cabinet needs more ports', detail: placeFirst, buttons: (p) => withIdeas(...doIt(p, 'Upgrade it', 'Cabinet upgraded'), show(p.advice.action)) },
-  addOltCard: { who: 'engineer', mood: 'thinking', text: 'The CO is nearly full', detail: reasonOnly, buttons: (p) => withIdeas(...doIt(p, 'Add a card', 'Card added at the CO'), go('Open the CO', 'olt')) },
+  addSplitter: { who: 'engineer', mood: 'thinking', text: 'Cabinet’s tight: split light', detail: placeFirst, buttons: (p) => withIdeas(...doIt(p, 'Upgrade it', 'Cabinet upgraded'), show(p.advice.action)) },
+  addOltCard: { who: 'engineer', mood: 'thinking', text: 'CO needs a port in a storm', detail: reasonOnly, buttons: (p) => withIdeas(...doIt(p, 'Add a card', 'Card added at the CO'), go('Open the CO', 'olt')) },
   orderCircuit: { who: 'engineer', mood: 'thinking', text: 'Internet is filling up', buttons: () => withIdeas(go('Open the CO', 'olt')) },
-  openTown: { who: 'engineer', mood: 'delighted', text: 'Ready for a second town', detail: reasonOnly, buttons: () => withIdeas(go('See the towns', 'towns')) },
+  openTown: { who: 'engineer', mood: 'delighted', text: 'Let’s light another town!', detail: reasonOnly, buttons: () => withIdeas(go('See the towns', 'towns')) },
   stormUnderground: { who: 'crew', mood: 'worried', text: 'One street keeps breaking', detail: placeFirst, buttons: (p) => [...doIt(p, 'Bury it', 'Crews will bury that cable'), show(p.advice.action)] },
   support: { who: 'care', mood: 'explaining', text: 'Change our support?', detail: reasonOnly, buttons: (p) => [...doIt(p, 'Do it', 'Support changed'), go('See customers', 'customers')] },
   growCustomers: { who: 'care', job: MARKETING, mood: 'explaining', text: 'A way to more customers', detail: reasonOnly, buttons: (p) => [...doIt(p, 'Do it', 'Marketing changed'), go('See marketing', 'marketing')] },
-  cashRunway: { who: 'accountant', mood: 'worried', text: 'Cash is running low', detail: reasonOnly, buttons: () => [go('Open the bank', 'bank'), { label: 'See the books', does: { kind: 'books' } }] },
-  takeRate: { who: 'accountant', mood: 'thinking', text: 'Our prices slow sign-ups', detail: reasonOnly, buttons: () => [go('See prices', 'pricing')] },
-  pricing: { who: 'accountant', mood: 'thinking', text: 'One price looks off', buttons: () => [go('See prices', 'pricing')] },
-  lineup: { who: 'accountant', mood: 'explaining', text: 'Sell a cheaper plan too?', buttons: () => [go('See prices', 'pricing')] },
-  redCpp: { who: 'accountant', mood: 'thinking', text: 'Homes cost a lot to reach', detail: reasonOnly, buttons: () => [{ label: 'Cheaper streets', does: { kind: 'ideas' } }, go('Open the bank', 'bank')] },
-  paymentShort: { who: 'banker', mood: 'worried', text: 'A loan payment is coming', detail: reasonOnly, buttons: () => [go('Open the bank', 'bank')] },
-  covenantCure: { who: 'banker', mood: 'worried', text: 'Close to our limits', buttons: () => [go('Open the bank', 'bank')] },
-  frozenSweep: { who: 'banker', mood: 'thinking', text: 'How to borrow again', buttons: () => [go('Open the bank', 'bank')] },
+  cashRunway: { who: 'accountant', mood: 'worried', text: 'Bottom line: cash is low', detail: reasonOnly, buttons: () => [go('Open the bank', 'bank'), { label: 'See the books', does: { kind: 'books' } }] },
+  takeRate: { who: 'accountant', mood: 'thinking', text: 'High prices don’t make cents', detail: reasonOnly, buttons: () => [go('See prices', 'pricing')] },
+  pricing: { who: 'accountant', mood: 'thinking', text: 'One price doesn’t add up', buttons: () => [go('See prices', 'pricing')] },
+  lineup: { who: 'accountant', mood: 'explaining', text: 'Try a penny-wise plan too?', buttons: () => [go('See prices', 'pricing')] },
+  redCpp: { who: 'accountant', mood: 'thinking', text: 'Homes cost a pretty penny', detail: reasonOnly, buttons: () => [{ label: 'Cheaper streets', does: { kind: 'ideas' } }, go('Open the bank', 'bank')] },
+  paymentShort: { who: 'banker', mood: 'worried', text: 'A payment comes due soon', detail: reasonOnly, buttons: () => [go('Open the bank', 'bank')] },
+  covenantCure: { who: 'banker', mood: 'worried', text: 'You’re testing my limits', buttons: () => [go('Open the bank', 'bank')] },
+  frozenSweep: { who: 'banker', mood: 'thinking', text: 'Unlocking the vault again', buttons: () => [go('Open the bank', 'bank')] },
 };
 
 /** Words for the advice that covers more than one thing. */
@@ -153,9 +153,9 @@ function wordsFor(plan: AdvicePlan, voice: Voice): Pick<Suggestion, 'text' | 'mo
   if (advice.key === 'orderCircuit:spare') return { ...said, text: 'A circuit we can give up' };
   if (advice.id === 'support') {
     const [change] = commands;
-    if (change?.type === 'setSupport') return { ...said, text: change.level === 'great' ? 'Great support would pay' : 'Support costs too much' };
+    if (change?.type === 'setSupport') return { ...said, text: change.level === 'great' ? 'Great support pays in smiles' : 'Good support pays in smiles' };
   }
-  if (advice.key === 'growCustomers:referrals') return { ...said, text: 'Try referral credits?', buttons: [...doIt({ ...plan, advice: { ...advice, cost: null } }, 'Turn them on', 'Referral credits are on'), go('See marketing', 'marketing')] };
+  if (advice.key === 'growCustomers:referrals') return { ...said, text: 'Reward word of mouth?', buttons: [...doIt({ ...plan, advice: { ...advice, cost: null } }, 'Turn them on', 'Referral credits are on'), go('See marketing', 'marketing')] };
   if (advice.id === 'growCustomers') {
     const [change] = commands;
     if (change?.type === 'setMarketing') {
@@ -198,7 +198,15 @@ function ofBelle(state: GameState, advised: Suggestion | undefined): Suggestion 
       ...(orders.runs ? [] : [send('Belle runs it', 'Belle runs marketing', { type: 'setMarketingOrders', runs: true })]),
       BUILD,
     ];
-    return { who: 'care', job: MARKETING, key: 'say:fewHomes', mood: 'thinking', text: orders.runs ? 'Few homes left to win' : 'Few homes left: spend less?', detail: `We spend ${formatMoney(spending)} a month on marketing, but ${left}. New streets would bring more.`, buttons: buttons.slice(0, 2) };
+    return {
+      who: 'care',
+      job: MARKETING,
+      key: 'say:fewHomes',
+      mood: 'thinking',
+      text: orders.runs ? 'Nearly a full house here' : 'Full house—dial back ads?',
+      detail: `We’re spending ${formatMoney(spending)} a month to buzz streets where ${left}. Light new blocks so I have fresh doors to knock on!`,
+      buttons: buttons.slice(0, 2),
+    };
   }
   const push = orders.pushes === 'ask' ? bestPush(state) : null;
   if (push) {
@@ -207,8 +215,8 @@ function ofBelle(state: GameState, advised: Suggestion | undefined): Suggestion 
       job: MARKETING,
       key: pushKey(push.quote.cabinet),
       mood: 'explaining',
-      text: 'An area worth a push',
-      detail: `Let's go door to door around ${cornerName(state.city, push.node)}. ${pushWords(state, push)}`,
+      text: 'Time to ring some doorbells!',
+      detail: `Let’s knock on doors around ${cornerName(state.city, push.node)}—they’ll love the signal! ${pushWords(state, push)}`,
       buttons: [{ label: `Go for ${formatMoney(push.quote.cost)}`, does: { kind: 'push', cabinet: push.quote.cabinet } }, show({ kind: 'focusCabinet', cabinet: push.quote.cabinet })],
     };
   }
@@ -223,8 +231,8 @@ function ofBelle(state: GameState, advised: Suggestion | undefined): Suggestion 
         job: MARKETING,
         key: 'say:runIt',
         mood: 'friendly',
-        text: 'Let me run the marketing?',
-        detail: `${channelSpec(waste.channel).name}: ${formatMoney(waste.spend)} a month, and hardly anyone signs up for it. Give me the budget and I move it to what works here.`,
+        text: 'Hand me the megaphone?',
+        detail: `${channelSpec(waste.channel).name} is ${formatMoney(waste.spend)} a month of dead air. Hand me the budget and I’ll dial it into what’s actually ringing!`,
         buttons: [send('Belle runs it', 'Belle runs marketing', { type: 'setMarketingOrders', runs: true }), go('See marketing', 'marketing')],
       };
     }
@@ -238,7 +246,7 @@ function ofBelle(state: GameState, advised: Suggestion | undefined): Suggestion 
         key: 'say:moreBudget',
         mood: 'friendly',
         text: 'More budget would pay off',
-        detail: `All ${formatMoney(orders.budget)} a month is working, and there are about ${plural(homes.left, 'home')} left to win. I would only spend more while it pays for itself.`,
+        detail: `All ${formatMoney(orders.budget)} a month is ringing in sign-ups, with about ${plural(homes.left, 'home')} left to win. I’ll only spend more while it pays for itself.`,
         buttons: [send(`Up to ${formatMoney(raise)} a month`, 'Budget raised', { type: 'setMarketing', perMonth: raise }), go('See marketing', 'marketing')],
       };
     }
@@ -277,8 +285,8 @@ function whileCableIsDown(state: GameState): Suggestion | null {
     job: MARKETING,
     key: pushKey(best.cabinet),
     mood: 'delighted',
-    text: 'Cable is down. Go now?',
-    detail: `Cable is out this month around ${cornerName(state.city, best.node)}, and ${plural(best.homes, 'home')} there ${best.homes === 1 ? 'is' : 'are'} not yours yet. Going door to door now brings about ${plural(best.signups, 'customer')}.`,
+    text: 'Cable’s out—ring their bells!',
+    detail: `Rex’s cable is out around ${cornerName(state.city, best.node)}, and ${plural(best.homes, 'home')} still ${best.homes === 1 ? 'needs' : 'need'} a lifeline! A push now brings about ${plural(best.signups, 'customer')}.`,
     buttons: [{ label: `Go for ${formatMoney(best.cost)}`, does: { kind: 'push', cabinet: best.cabinet } }, show({ kind: 'focusCabinet', cabinet: best.cabinet })],
   };
 }
@@ -320,7 +328,7 @@ function buyOutBundles(state: GameState): Suggestion | null {
     key: 'say:payoffs',
     mood: 'explaining',
     text: 'Pay off their bundles?',
-    detail: `${plural(tied, 'home')} on our streets ${tied === 1 ? 'is' : 'are'} tied to a cable bundle. For ${formatMoney(BUNDLE_PAYOFF_COST)} each we pay it off, and they can switch now.`,
+    detail: `${plural(tied, 'home')} on our streets ${tied === 1 ? 'is' : 'are'} tied to Rex’s bundle. For ${formatMoney(BUNDLE_PAYOFF_COST)} each we cut their cord so they can switch now!`,
     buttons: [send('Pay off bundles', 'Paying off bundles', { type: 'setPayoffs', on: true }), COMPETITION],
   };
 }
@@ -337,8 +345,8 @@ function ofPreston(state: GameState): Suggestion | null {
       who: 'investor',
       key: 'say:raise',
       mood: 'explaining',
-      text: 'I’d pay for another town',
-      detail: `Don’t sell yet, and don’t go to the bank. I would put in up to ${formatMoney(terms.max)} for a ${terms.ownsBps > 0 ? 'bigger ' : ''}part of the company, with nothing to pay each month. You open another town with it.`,
+      text: terms.ownsBps > 0 ? 'Ready to double down?' : 'Care for a capital idea?',
+      detail: `Skip the bank and hold off on the exit. I’ll put up to ${formatMoney(terms.max)} into the company for a ${terms.ownsBps > 0 ? 'bigger ' : ''}stake—zero monthly payments. Let’s add another town to the portfolio.`,
       buttons: [go('See the terms', 'raise')],
     };
   }
@@ -349,8 +357,8 @@ function ofPreston(state: GameState): Suggestion | null {
     who: 'investor',
     key: 'say:investorBehind',
     mood: 'worried',
-    text: 'I expect a better return',
-    detail: `If you sold today, my part would fall short of what you promised me, and ${formatMoney(topUp)} of yours would make up for it. A better price fixes that.`,
+    text: 'Let’s build a better exit',
+    detail: `I’m all for happy returns, just not from your pocket. Selling today falls short, so ${formatMoney(topUp)} of your share would top up mine. Grow the price first.`,
     buttons: [go('See the goal', 'buyout')],
   };
 }
@@ -368,8 +376,8 @@ function losing(state: GameState): Suggestion | null {
     who: 'accountant',
     key: 'say:losing',
     mood: 'thinking',
-    text: 'We lose money each month',
-    detail: `About ${formatMoney(Math.round(loss / 100) * 100)} a month, before any building: the cash lasts ${left < 1 ? 'less than a month' : `about ${plural(left, 'month')}`}. More customers on the streets we have is the quickest fix.`,
+    text: 'Monthly books are in the red',
+    detail: `By my count, we’re down about ${formatMoney(Math.round(loss / 100) * 100)} a month before building—cash lasts ${left < 1 ? 'under a month' : `about ${plural(left, 'month')}`}. Filling lit streets gets us back in the black fastest.`,
     buttons: [{ label: 'See the books', does: { kind: 'books' } }, go('See marketing', 'marketing')],
   };
 }
@@ -386,7 +394,7 @@ function ofSterling(state: GameState): Suggestion | null {
   const missing = checks.filter((c) => !c.ok);
   const [last] = missing;
   if (state.buyout.offer === null && missing.length === 0 && state.buyout.market.mood === 'hot' && marketTrend(state) !== 'down' && fresh(state, 'say:hotMarket')) {
-    return { who: 'banker', key: 'say:hotMarket', mood: 'delighted', text: 'Buyers are paying more', detail: 'Companies like ours sell for more than usual right now. It will not last forever.', buttons: [go('See the goal', 'buyout')] };
+    return { who: 'banker', key: 'say:hotMarket', mood: 'delighted', text: 'A market of great interest', detail: 'Buyers are paying handsomely for fiber companies right now. Take that to the bank while it lasts.', buttons: [go('See the goal', 'buyout')] };
   }
   if (state.buyout.offer === null && missing.length === 1 && last && (last.id !== 'lit' || last.value >= LIT_NEARLY) && fresh(state, `say:oneStep:${last.id}`)) {
     const what =
@@ -395,7 +403,7 @@ function ofSterling(state: GameState): Suggestion | null {
         : last.id === 'cashFlow'
           ? 'Buyers want to see it make money, loan payments included, three months running.'
           : 'Buyers want to see customers paying.';
-    return { who: 'banker', key: `say:oneStep:${last.id}`, mood: 'explaining', text: 'One step from an offer', detail: `Somebody would buy this company, but for one thing. ${what}`, buttons: [go('See the goal', 'buyout'), ...(last.id === 'lit' ? [BUILD] : [])] };
+    return { who: 'banker', key: `say:oneStep:${last.id}`, mood: 'explaining', text: 'One box left to check', detail: `A buyer is nearly ready to sign the check, save for one detail. ${what}`, buttons: [go('See the goal', 'buyout'), ...(last.id === 'lit' ? [BUILD] : [])] };
   }
   const health = bankHealth(state);
   if (health.called || health.level !== 'good' || subscriberUnits(state) === 0 || discountUnseen(state) || !fresh(state, 'say:borrow')) return null;
@@ -406,8 +414,8 @@ function ofSterling(state: GameState): Suggestion | null {
     who: 'banker',
     key: 'say:borrow',
     mood: 'friendly',
-    text: 'You could borrow to build',
-    detail: `The bank would lend you ${formatMoney(safe)} over ${years} years and still rest easy. That builds sooner than saving up for it.`,
+    text: 'Credit where credit’s due',
+    detail: `You’ve earned solid footing. I’ll lend ${formatMoney(safe)} over ${years} years and sleep soundly. Faster than saving every dime.`,
     buttons: [go('See the loan', 'bank'), BUILD],
   };
 }
@@ -428,11 +436,11 @@ function cableBoasts(state: GameState): Suggestion | null {
   const years = `${BUNDLE_MONTHS / 12}-year`;
   const [text, detail] = done
     ? bundles
-      ? [`Try my ${years} bundles!`, `TV, phone and internet, and they are mine for ${plural(BUNDLE_MONTHS / 12, 'year')}. On streets you have not lit yet, more homes sign one every month.`]
-      : ['I am faster now!', `${speedWords(event.plan?.downMbps ?? 0)} for ${formatMoney(event.plan?.price ?? 0)} a month. Still want to switch for the speed?`]
+      ? [`Locked in: ${years} bundles!`, `TV, landline, internet—and ${plural(BUNDLE_MONTHS / 12, 'year')} of glorious fine print. Wait too long to light a street, and they’re all mine.`]
+      : ['Copper just got faster!', `${speedWords(event.plan?.downMbps ?? 0)} down for ${formatMoney(event.plan?.price ?? 0)} a month! Upload speed? Nobody uses that anyway.`]
     : bundles
-      ? ['I have a plan, kid', 'Bundles. TV, phone, internet, all on one long contract. Let us see how many homes you win once they sign.']
-      : ['Something fast is coming', 'My engineers are busy, and that is all I say. Enjoy being the fast one while it lasts.'];
+      ? ['Wait for my fine print, kid', 'TV, phone, internet—all coaxed onto one long contract. Good luck prying homes loose once they sign.']
+      : ['Stay tuned for faster coax', 'My crews are tuning up the copper—9 to 5, give or take a week. Enjoy being the fast one while it lasts.'];
   return { who: 'rival', key: rivalKey(event, !done), mood: done ? 'delighted' : 'friendly', text, detail, buttons: done && !bundles ? [COMPETITION, go('See prices', 'pricing')] : [COMPETITION, BUILD] };
 }
 
@@ -454,8 +462,8 @@ function cableNear(state: GameState): Suggestion | null {
     who: 'rival',
     key: 'say:cableNear',
     mood: 'worried',
-    text: 'You take my customers!',
-    detail: `${formatPercent(takeRate)} of the homes around ${cornerName(state.city, node)} buy from you now. A few more, and I cut my price there.`,
+    text: 'Hands off my coax, kid!',
+    detail: `${formatPercent(takeRate)} around ${cornerName(state.city, node)} ditched me for your glass wire! A few more, and I slash prices there.`,
     buttons: [show({ kind: 'focusCabinet', cabinet }), go('See prices', 'pricing')],
   };
 }
@@ -479,7 +487,7 @@ function ofGus(state: GameState, risk: Reliability, advised: Suggestion | undefi
     key: 'say:bury',
     mood: 'explaining',
     text: 'Bury our weakest cable?',
-    detail: `${broke > 0 ? `It broke ${broke === 1 ? 'once' : `${formatNumber(broke)} times`} in two years.` : 'It hangs on poles, right where storms hit.'} Burying ${plural(plan.streets.length, 'block')} costs ${formatMoney(plan.cost)} and pays for itself in ${payback(plan.years)}.`,
+    detail: `${broke > 0 ? `It broke ${broke === 1 ? 'once' : `${formatNumber(broke)} times`} in two years.` : 'Those aerial strands are hanging right in storm alley.'} Boring ${plural(plan.streets.length, 'block')} runs ${formatMoney(plan.cost)} and pays back in ${payback(plan.years)}—boring work, literally!`,
     buttons: [go('See the plan', 'construction')],
   };
 }
@@ -504,7 +512,7 @@ function ofJuno(state: GameState): Suggestion | null {
     key: `say:newHomes:${segment}`,
     mood: 'explaining',
     text: 'New homes are going up',
-    detail: `${formatNumber(homes)} new homes open on ${state.city.segments[segment]?.name ?? 'one street'} in the next few months, and nobody has cable there yet.`,
+    detail: `Spotted ${formatNumber(homes)} new homes framing up on ${state.city.segments[segment]?.name ?? 'one street'}—let’s get in the trenches before cable does!`,
     buttons: withIdeas(show({ kind: 'focusSegment', segment })),
   };
 }
@@ -556,7 +564,7 @@ export function statusOf(state: GameState, who: CastId): Suggestion {
   const last = state.finance.reports.at(-1);
   switch (who) {
     case 'engineer':
-      return say('friendly', 'Where to build next', 'I know the best streets to build next, and what each home there costs.', BUILD);
+      return say('friendly', 'Where to build next', 'Map’s rolled out and pencil’s sharp—let’s pick the brightest streets for your buck.', BUILD);
     case 'care': {
       const { orders } = state.marketing;
       const spending = state.sales.marketingPerMonth;
@@ -567,10 +575,16 @@ export function statusOf(state: GameState, who: CastId): Suggestion {
         : `You spend ${formatMoney(spending)} a month on marketing.`;
       const mood = last?.customers;
       const asked = mood ? mood.happy + mood.okay + mood.unhappy : 0;
-      if (customers === 0) return say('friendly', 'No customers yet', 'They sign up once a street is lit. Then I tell everyone about it.', go('See marketing', 'marketing'));
+      if (customers === 0) return say('friendly', 'Headset on, standing by!', 'Light a street and the phones will start ringing. I’ll handle the warm welcome!', go('See marketing', 'marketing'));
       if (!mood || asked === 0) return say('friendly', `${formatNumber(customers)} customers`, money, go('See customers', 'customers'), go('See marketing', 'marketing'));
       const happy = mood.happy / asked;
-      return say(happy >= 0.6 ? 'delighted' : happy >= 0.4 ? 'thinking' : 'worried', `${formatPercent(happy)} are happy`, `${mood.unhappy === 0 ? 'Nobody is unhappy.' : `${formatNumber(mood.unhappy)} of ${formatNumber(asked)} customers ${mood.unhappy === 1 ? 'is' : 'are'} unhappy.`} ${money}`, go('See customers', 'customers'), go('See marketing', 'marketing'));
+      return say(
+        happy >= 0.6 ? 'delighted' : happy >= 0.4 ? 'thinking' : 'worried',
+        happy >= 0.6 ? `${formatPercent(happy)} happy—good vibes!` : `${formatPercent(happy)} happy right now`,
+        `${mood.unhappy === 0 ? 'All smiles on the line—not a single complaint!' : `${formatNumber(mood.unhappy)} of ${formatNumber(asked)} ${mood.unhappy === 1 ? 'needs' : 'need'} a little TLC.`} ${money}`,
+        go('See customers', 'customers'),
+        go('See marketing', 'marketing'),
+      );
     }
     case 'crew': {
       const orders = openOrders(state);
@@ -578,43 +592,46 @@ export function statusOf(state: GameState, who: CastId): Suggestion {
       const repairs = trailingRepairs(state.finance.reports);
       const cost = repairs > 0 ? ` Repairs cost ${formatMoney(repairs)} over the last year.` : '';
       const [next] = parts.map((part) => { const { stage, daysLeft } = partStatus(state, part); return { part, stage, days: daysLeft }; }).sort((a, b) => a.days - b.days);
-      if (!next) return say('friendly', 'My crews are ready', `No jobs right now. Lay cable or place a cabinet, and we get going.${cost}`, WORKS, BUILD);
+      if (!next) return say('friendly', 'Hard hats on, ready to roll', `Boots laced and shovels sharp—lay cable or drop a cabinet and we’ll dig right in.${cost}`, WORKS, BUILD);
       const segment = next.part.kind === 'cabinet' ? null : state.network.spans.find((s) => s.id === next.part.id)?.segment;
       const place = next.part.kind === 'cabinet' ? show({ kind: 'focusCabinet', cabinet: next.part.id }) : segment === null || segment === undefined ? null : show({ kind: 'focusSegment', segment });
-      return say('friendly', `${plural(orders.length, 'job')} under way`, `The next one ${next.stage === 'permit' ? 'gets its permit' : 'is done'} ${next.days <= 1 ? 'tomorrow' : `in ${plural(next.days, 'day')}`}.${cost}`, ...(place ? [place] : []), WORKS);
+      return say('friendly', `${plural(orders.length, 'job')} under way`, `Crews are carrying their weight! Next ${next.stage === 'permit' ? 'permit clears' : 'job wraps'} ${next.days <= 1 ? 'tomorrow' : `in ${plural(next.days, 'day')}`}.${cost}`, ...(place ? [place] : []), WORKS);
     }
     case 'accountant': {
       const cash = `Cash is ${formatMoney(state.finance.cash)}.`;
-      if (!last) return say('friendly', 'The books are open', `${cash} My first report comes at the end of the month.`, go('Open the bank', 'bank'));
+      if (!last) return say('friendly', 'Fresh ledger, all balanced', `${cash} Calculator’s warmed up—my first tally arrives at month end, and every cent will check out.`, go('Open the bank', 'bank'));
       const month = MONTH_NAMES[last.month - 1] ?? '';
-      const how = last.net === 0 ? 'came out even' : `ended ${formatMoney(Math.abs(last.net))} ${last.net > 0 ? 'up' : 'down'}`;
-      return say(last.net >= 0 ? 'delighted' : 'friendly', `${month}: ${last.net > 0 ? 'up' : last.net < 0 ? 'down' : 'even'}`, `${month} ${how}, everything counted. ${cash}`, { label: 'See the books', does: { kind: 'books' } }, go('See prices', 'pricing'));
+      const how = last.net === 0 ? 'balanced to the cent' : `closed ${formatMoney(Math.abs(last.net))} ${last.net > 0 ? 'ahead' : 'down'}`;
+      return say(last.net >= 0 ? 'delighted' : 'friendly', `${month}: ${last.net > 0 ? 'in the black' : last.net < 0 ? 'in the red' : 'all even'}`, `By my count, ${month} ${how}. ${cash} Open the books if you want every line.`, { label: 'See the books', does: { kind: 'books' } }, go('See prices', 'pricing'));
     }
     case 'banker': {
       const debt = totalDebt(state);
-      if (debt === 0) return say('friendly', 'You owe nothing', customers === 0 ? 'The bank starts to lend once customers pay you.' : 'When there is a street worth building, come and see me.', go('Open the bank', 'bank'), go('See the goal', 'buyout'));
-      return say('friendly', `Bank: ${healthWordOf(bankHealth(state))}`, `You owe the bank ${formatMoney(debt)}. I look at how that compares with what you earn, every month.`, go('Open the bank', 'bank'), go('See the goal', 'buyout'));
+      if (debt === 0) return say('friendly', 'A spotless ledger', customers === 0 ? 'My vault opens once customers are paying you. Earn their business first, then we’ll talk terms.' : 'Not a dime owed. When a street merits capital, my vault door is open.', go('Open the bank', 'bank'), go('See the goal', 'buyout'));
+      return say('friendly', `Bank: ${healthWordOf(bankHealth(state))}`, `Your balance stands at ${formatMoney(debt)}. Every month close I weigh it against your earnings, purely on principle.`, go('Open the bank', 'bank'), go('See the goal', 'buyout'));
     }
     case 'investor': {
       const goal = go('See the goal', 'buyout');
       const terms = raiseTerms(state);
-      const next = terms.ok ? `I would put in up to ${formatMoney(terms.max)} for another town.` : `I would pay for another town, but not yet. ${terms.reason}.`;
-      if (investorShare(state) === 0) return say('friendly', 'It is all your money', `You started on your own savings, so nobody else owns a part. ${next}`, goal);
+      const next = terms.ok ? `I’d gladly put up to ${formatMoney(terms.max)} behind your next town.` : `I’ll back the next town soon. ${terms.reason}.`;
+      if (investorShare(state) === 0) return say('friendly', 'All yours—keep my card', `Self-funded—I respect the hustle, even if my portfolio misses out. ${next}`, goal);
       const { net, price, earnings } = companyValue(state);
       const towns = state.towns.length + 1;
-      const put = towns > 1 ? `I have ${formatMoney(investedMoney(state))} in the whole company and want ${wantsWords(state)}. Your ${towns} towns are worth ${formatMoney(price)} today.` : `I put in ${formatMoney(investedMoney(state))} and want ${wantsWords(state)} when you sell.`;
-      if (earnings <= 0) return say('friendly', 'My money is in', `${put} Nothing to pay until ${towns > 1 ? 'you sell' : 'then'}.`, goal);
+      const put = towns > 1 ? `I’ve got ${formatMoney(investedMoney(state))} riding on all ${towns} towns (${formatMoney(price)} worth today) and want ${wantsWords(state)}.` : `I put ${formatMoney(investedMoney(state))} into your company and expect ${wantsWords(state)} at the exit.`;
+      if (earnings <= 0) return say('friendly', 'I’m bought in—now build', `${put} Zero monthly bills—just bring me happy returns.`, goal);
       const { investor, topUp } = splitSale(state, net);
       const rate = yearlyReturn(state, investor);
-      if (topUp > 0 || rate === null) return say('thinking', 'Grow it first', `${put} A sale today would not get me there yet.`, goal);
-      return say('delighted', `${formatPercent(rate)} a year so far`, `${put} A sale today would make me ${formatPercent(rate)} a year. ${next}`, goal);
+      if (topUp > 0 || rate === null) return say('thinking', 'Needs more upside first', `${put} A sale today wouldn’t hit my number—keep building that upside.`, goal);
+      return say('delighted', `${formatPercent(rate)}/yr—capital work!`, `${put} Selling today makes me ${formatPercent(rate)}/yr—great returns! ${next}`, goal);
     }
     case 'rival': {
       const passed = getService(state).passings;
-      if (passed === 0) return say('delighted', 'They all pay me', `Every home in ${state.city.name} pays me ${formatMoney(cablePrice(state))} a month. Good luck, kid.`, COMPETITION, go('See prices', 'pricing'));
+      if (passed === 0) return say('delighted', 'Copper is still king', `Every home in ${state.city.name} pays me ${formatMoney(cablePrice(state))} a month—plus fees. Good luck coaxing them away.`, COMPETITION, go('See prices', 'pricing'));
       const homes = homesByProvider(state);
       const share = customers / passed;
-      return say(share >= 0.5 ? 'worried' : 'delighted', `${formatNumber(homes.cable)} homes stay with me`, `That is ${formatPercent(homes.cable / Math.max(1, homes.total))} of ${state.city.name}, and they pay me ${formatMoney(cablePrice(state))} a month.`, COMPETITION, go('See prices', 'pricing'));
+      const pct = formatPercent(homes.cable / Math.max(1, homes.total));
+      const price = formatMoney(cablePrice(state));
+      const detail = share >= 0.5 ? `Only ${pct} of ${state.city.name} left on my ${price} a month plan. Just a temporary blip!` : `That’s ${pct} of ${state.city.name} paying me ${price} a month. Who needs upload speed?`;
+      return say(share >= 0.5 ? 'worried' : 'delighted', `${formatNumber(homes.cable)} homes still on coax`, detail, COMPETITION, go('See prices', 'pricing'));
     }
   }
 }

@@ -143,18 +143,18 @@ describe('Rex and Belle on rivals', () => {
     const before = town(BUNDLE_START_MONTH - 2).state;
     const hint = suggestionsOf(before).get('rival')!;
     wellSaid(hint);
-    expect(hint).toMatchObject({ text: 'I have a plan, kid', mood: 'friendly' });
+    expect(hint).toMatchObject({ text: 'Wait for my fine print, kid', mood: 'friendly' });
     const after = town(BUNDLE_START_MONTH).state;
     const boast = suggestionsOf(after).get('rival')!;
     wellSaid(boast);
-    expect(boast.text).toBe('Try my 2-year bundles!');
+    expect(boast.text).toBe('Locked in: 2-year bundles!');
     expect(boast.buttons[0]?.does).toEqual({ kind: 'go', action: { kind: 'openPanel', panel: 'competition' } });
     expect(snoozeAdvice(after, boast.key!).ok).toBe(true);
     expect(suggestionsOf(after).get('rival')?.key).not.toBe(boast.key);
     for (const { month } of CABLE_UPGRADES) {
       const said = suggestionsOf(town(month).state).get('rival')!;
       wellSaid(said);
-      expect(said.text).toBe('I am faster now!');
+      expect(said.text).toBe('Copper just got faster!');
     }
   });
 
@@ -197,14 +197,14 @@ describe('Rex and Belle on rivals', () => {
     applyCommand(state, { type: 'setMarketingOrders', pushes: 'ask' });
     const said = suggestionsOf(state).get('care')!;
     wellSaid(said);
-    expect(said.text).toBe('Cable is down. Go now?');
+    expect(said.text).toBe('Cable’s out—ring their bells!');
     expect(said.buttons[0]?.does).toEqual({ kind: 'push', cabinet });
   });
 
   it('Rex always knows how much of the town still pays him', () => {
     const { state } = town(60, 0.4);
     const said = statusOf(state, 'rival');
-    expect(said.text).toBe(`${homesByProvider(state).cable} homes stay with me`);
+    expect(said.text).toBe(`${homesByProvider(state).cable} homes still on coax`);
     expect(said.detail).toContain(`$${cablePrice(state)} a month`);
   });
 });

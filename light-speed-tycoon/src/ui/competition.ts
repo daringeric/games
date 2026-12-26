@@ -9,7 +9,7 @@
 import { BUNDLE_MONTHS, BUNDLE_PAYOFF_COST, CABLE_PRICE_STEP, CABLE_PRICE_STEPS_MAX, INCUMBENT_PRICE, SUPPORT_LEVELS } from '../sim/balance';
 import { dateOf } from '../sim/calendar';
 import { whyNotSwitched } from '../sim/customers';
-import { cablePrice, homesByProvider, newcomerPlan, rivalEvents, rivalPlan } from '../sim/rivals';
+import { cableDownAt, cablePrice, homesByProvider, newcomerPlan, rivalEvents, rivalPlan } from '../sim/rivals';
 import type { RivalEvent } from '../sim/rivals';
 import type { GameState, PayoffQuote, RivalPlan } from '../sim/types';
 import { roughMoney } from '../sim/sales';
@@ -182,9 +182,12 @@ export function rexSays(state: GameState): { mood: Mood; text: string } {
   const rows = offerRows(state);
   const [you, cable] = rows as [OfferRow, OfferRow];
   const newcomers = rows.slice(2).reduce((n, r) => n + r.homes, 0);
-  if (you.homes === 0) return { mood: 'delighted', text: `${formatNumber(cable.homes)} homes in ${state.city.name}, and they all pay me. Good luck, kid.` };
-  if (you.homes > cable.homes) return { mood: 'alarmed', text: `You have more homes than I do. In my own town!` };
-  if (newcomers > you.homes) return { mood: 'worried', text: 'First you, now them. Everybody wants a piece of my town.' };
-  if (cable.share < 0.6) return { mood: 'thinking', text: `I used to have the whole town. Now it is ${formatPercent(cable.share)}.` };
-  return { mood: 'delighted', text: `${formatPercent(cable.share)} of the town is still mine. Take a good look.` };
+  if (you.homes === 0) return { mood: 'delighted', text: `${formatNumber(cable.homes)} homes in ${state.city.name}, all tuned to me. Copper is king, kid.` };
+  if (you.homes > cable.homes) return { mood: 'alarmed', text: 'You’re outselling me in my own town?! We’ve got crossed wires here!' };
+  if (state.network.cabinets.some((c) => c.stage === 'live' && cableDownAt(state, c.id))) return { mood: 'worried', text: 'Outage? Please—just a routine 9-to-5 service window!' };
+  if (state.customers.payoffs && whyNotSwitched(state).overall.tied > 0) return { mood: 'worried', text: 'Buying out my bundles?! Who respects fine print anymore?!' };
+  if (state.sales.incumbentPromos.some((p) => state.day < p.endDay && !p.answered)) return { mood: 'delighted', text: 'Like my neighborhood special? Wait till the intro rate expires!' };
+  if (newcomers > you.homes) return { mood: 'worried', text: 'Fiber, wireless, satellites—who invited all this static to my town?' };
+  if (cable.share < 0.6) return { mood: 'thinking', text: `Down to ${formatPercent(cable.share)} of town? Relax—my best fine print is still warming up.` };
+  return { mood: 'delighted', text: `${formatPercent(cable.share)} of town still pays my fees. Don’t touch that dial!` };
 }

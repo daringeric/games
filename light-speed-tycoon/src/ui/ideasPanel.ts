@@ -175,7 +175,7 @@ export class IdeasPanel {
     this.spend.root.hidden = !this.ideas.some((i) => i.cashAfter >= 0);
     this.spend.draw(this.budget);
     if (!idea) {
-      this.head.replaceChildren(faceEl('engineer', this.only === null ? 'thinking' : 'delighted', 'face-big'), el('p', { class: 'ideas-say', text: this.only === null ? 'Nothing good left nearby.' : 'This area is all done!' }));
+      this.head.replaceChildren(faceEl('engineer', this.only === null ? 'thinking' : 'delighted', 'face-big'), el('p', { class: 'ideas-say', text: this.only === null ? 'Out of bright spots here.' : 'This neighborhood is lit!' }));
       this.plan.replaceChildren(...this.areasEl(null));
       this.deps.show(null);
       return;
@@ -375,7 +375,7 @@ export class IdeasPanel {
       }
       spent += result.cost;
     }
-    this.toasts.show(`Ordered: ${formatNumber(idea.homes)} homes for ${formatMoney(spent)}`, true, 'order', { who: 'engineer', mood: 'delighted', pic: 'cone', text: `Ordered: ${formatMoney(spent)}` });
+    this.toasts.show(`Blueprints locked! Ordered ${formatNumber(idea.homes)} homes for ${formatMoney(spent)}—Gus’s crew is up.`, true, 'order', { who: 'engineer', mood: 'delighted', pic: 'cone', text: `Plan’s rolling: ${formatMoney(spent)}` });
     this.close();
   }
 }
@@ -394,9 +394,9 @@ function say(idea: Idea, alone: boolean): string {
   if (idea.over > 0) return alone ? 'The least we can build here.' : 'The smallest good build.';
   if (alone && idea.ok) return idea.areas[0]!.after.ordered >= idea.areas[0]!.after.homes ? 'This finishes the area!' : 'Next for this area!';
   if (idea.ok && idea.areas.length > 1) return `Build these ${idea.areas.length} areas!`;
-  if (idea.kind === 'streets') return idea.ok ? 'Fill in these streets!' : 'These streets, once we can.';
-  if (!idea.ok) return 'Save up for this one.';
-  return idea.band === 'green' ? 'Build here next!' : 'This could work.';
+  if (idea.kind === 'streets') return idea.ok ? 'Light work: finish these!' : 'These streets, once we can.';
+  if (!idea.ok) return 'Penciled in—save up!';
+  return idea.band === 'green' ? 'Bright idea: build here!' : 'A grounded backup plan.';
 }
 
 function overlayOf(idea: Idea): OverlaySpec {

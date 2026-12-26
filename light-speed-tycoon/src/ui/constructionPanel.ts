@@ -435,7 +435,7 @@ export class ConstructionPanel {
     const plan = this.risk && this.dom && buryPlan(state, this.risk, ideaBudget(state.finance.cash, this.dom.slider.share), this.only ?? undefined);
     if (!plan) return;
     const result = this.session.dispatch({ type: 'burySpans', spans: plan.streets.map((s) => s.span) });
-    if (result.ok) this.toasts.show(`Crews will bury ${plural(plan.streets.length, 'block')} for ${formatMoney(result.cost)}`, true, undefined, { who: 'crew', mood: 'delighted', pic: 'digger', text: 'We dig as soon as the permit is in' });
+    if (result.ok) this.toasts.show(`Crews will bury ${plural(plan.streets.length, 'block')} for ${formatMoney(result.cost)}`, true, undefined, { who: 'crew', mood: 'delighted', pic: 'digger', text: 'Permit first, then dig in!' });
     else this.toasts.show(result.reason, false, undefined, refusalNews(result.reason, 'crew'));
     this.refresh();
   }

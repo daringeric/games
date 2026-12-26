@@ -1134,16 +1134,16 @@ export function bankHeader(companyName: string): string {
 /** What Sterling says under the health word: at most five words, the sentence behind a tap is healthSentence's. */
 export function healthSay(health: BankHealth): string {
   if (health.called) return 'I need it all back.';
-  if (health.noDebt) return health.level === 'good' ? 'No loans yet.' : 'All clear next month.';
+  if (health.noDebt) return health.level === 'good' ? 'Debt-free. I admire restraint.' : 'All clear next month.';
   switch (health.level) {
     case 'good':
-      return 'Happy to lend more.';
+      return 'Your standing is sterling.';
     case 'watch':
-      return health.failingNow ? 'A warning is coming.' : 'Close to my limit.';
+      return health.failingNow ? 'A warning is coming.' : 'Drawing close to my line.';
     case 'warning':
-      return 'You went over my limit.';
+      return 'Over the line. First warning.';
     case 'penalty':
-      return `Loans cost ${formatPercentFine(health.penaltyBps / 10_000)} more.`;
+      return `${formatPercentFine(health.penaltyBps / 10_000)} extra. Compounding trouble.`;
     case 'frozen': {
       const left = health.closesUntilCalled;
       return left !== null && left <= 0 ? 'Last month to fix this.' : 'Time is running out.';

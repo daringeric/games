@@ -112,10 +112,10 @@ export function townsSay(state: GameState): { mood: Mood; text: string } {
   const wrong = cards.find((c) => c.trouble !== null && !c.here);
   if (wrong) return { mood: 'worried', text: `${wrong.name} needs you.` };
   const next = cards.filter((c) => !c.open);
-  if (next.length === 0) return { mood: 'delighted', text: 'We run every town around here!' };
-  if (next.some((c) => c.ok)) return { mood: 'delighted', text: state.towns.length > 0 ? 'We can open another town.' : 'We can open a second town!' };
+  if (next.length === 0) return { mood: 'delighted', text: 'Every town on the map is lit—talk about making connections!' };
+  if (next.some((c) => c.ok)) return { mood: 'delighted', text: state.towns.length > 0 ? 'Fresh blueprints—let’s light another town!' : 'Maps are rolled—let’s light a second town!' };
   const [flow] = openingRows(state);
-  return flow?.ok ? { mood: 'thinking', text: 'Save up, then we open the next town.' } : { mood: 'explaining', text: 'Make money here first. Then we grow.' };
+  return flow?.ok ? { mood: 'thinking', text: 'Save up cash, then we break ground next door.' } : { mood: 'explaining', text: 'Stay grounded here first—then we dig into new towns.' };
 }
 
 interface CardDom {

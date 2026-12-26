@@ -29,8 +29,8 @@ describe('the budget', () => {
 
   it('comes with a reason for whatever is held back', () => {
     const at = (why: SpendReason, spending = 1_000, budget = 3_000, more = false) => belleSays(spending, { budget }, why, more).text;
-    expect(at('pays')).toBe('I held back $2,000. It would not pay for itself.');
-    expect(at('few')).toBe('I held back $2,000. Few homes are left to win.');
+    expect(at('pays')).toBe('Put $2,000 on hold—extra spend wouldn’t pay for itself.');
+    expect(at('few')).toBe('Put $2,000 on hold—nearly a full house on our streets!');
     expect(at('cash')).toContain('Cash is short');
     expect(at('push')).toContain('area push');
     expect(at('dark')).toContain('Light a street first');

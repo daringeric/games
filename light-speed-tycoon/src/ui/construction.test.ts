@@ -160,17 +160,17 @@ describe('Gus', () => {
       const risk = reliabilityOf(state);
       return constructionSays(state, jobRows(state), townReliability(state, risk), buryPlan(state, risk, ALL)).text;
     };
-    expect(say()).toMatch(/^Bury these \d+ blocks, and they pay for themselves in .+\.$/);
+    expect(say()).toMatch(/^Bury these \d+ blocks—boring work, literally, and it pays back in .+\.$/);
     breakStreet(state, 2, 3);
-    expect(say()).toBe('1st St is broken. We are on it.');
+    expect(say()).toBe('1st St is down—crews are out splicing now.');
     breakStreet(state, 3, 3);
-    expect(say()).toBe('2 streets are broken. We are on it.');
+    expect(say()).toBe('2 streets are down—crews are out splicing now.');
     for (const span of state.network.spans) Object.assign(span, { outage: null, method: 'underground' });
     state.network.version++;
-    expect(say()).toBe('All our cable is buried. Storms hardly touch us.');
+    expect(say()).toBe('All buried, nice and grounded. Storms can’t rattle us!');
     expect(constructionSays(state, [], null, null).text).toBe('Let me check every street…');
     const empty = makeTestState();
-    expect(constructionSays(empty, [], null, null).text).toBe('No cable yet. Lay some, and my crews get going.');
+    expect(constructionSays(empty, [], null, null).text).toBe('No cable yet—lay a line and we’ll dig right in!');
   });
 
   it('keeps cash for the month in round hundreds', () => {

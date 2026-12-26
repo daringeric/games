@@ -50,7 +50,7 @@ describe('Belle', () => {
     const { state } = litTown(0.75);
     applyCommand(state, { type: 'setMarketing', perMonth: 5_000 });
     const said = says(state, 'care')!;
-    expect(said).toMatchObject({ key: 'say:fewHomes', job: 'marketing', text: 'Few homes left: spend less?' });
+    expect(said).toMatchObject({ key: 'say:fewHomes', job: 'marketing', text: 'Full house—dial back ads?' });
     expect(said.detail).toContain('$5,000 a month');
     const [less] = said.buttons;
     expect(less?.does.kind).toBe('commands');
@@ -65,7 +65,7 @@ describe('Belle', () => {
     expect(bestPush(state)).not.toBeNull();
     applyCommand(state, { type: 'setMarketingOrders', pushes: 'ask' });
     const said = says(state, 'care')!;
-    expect(said).toMatchObject({ key: pushKey(cabinet), text: 'An area worth a push' });
+    expect(said).toMatchObject({ key: pushKey(cabinet), text: 'Time to ring some doorbells!' });
     expect(said.buttons[0]?.does).toEqual({ kind: 'push', cabinet });
     applyCommand(state, { type: 'setMarketingOrders', pushes: 'off' });
     expect(says(state, 'care')?.key).not.toBe(pushKey(cabinet));
@@ -120,7 +120,7 @@ describe('the others', () => {
   it('Rex grumbles about an area just before cable would answer there', () => {
     const { state } = litTown(0.75);
     while (areaTakeRates(state)[0]!.takeRate >= INCUMBENT_PROMO_TAKE_RATE) state.sales.accounts.pop();
-    expect(says(state, 'rival')).toMatchObject({ key: 'say:cableNear', text: 'You take my customers!' });
+    expect(says(state, 'rival')).toMatchObject({ key: 'say:cableNear', text: 'Hands off my coax, kid!' });
     expect(says(litTown(0.05).state, 'rival')).toBeUndefined();
   });
 
