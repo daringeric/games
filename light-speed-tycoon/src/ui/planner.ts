@@ -488,7 +488,7 @@ export class Planner {
       }
       spent += result.cost;
     }
-    this.toasts.show(`${whole ? 'Blueprints locked!' : 'Breaking ground!'} Ordered ${formatNumber(homes)} homes for ${formatMoney(spent)}—Gus’s crew is up.`, true, 'order', {
+    this.toasts.show(`${whole ? 'Blueprints locked!' : 'Breaking ground!'} Ordered ${formatNumber(homes)} homes for ${formatMoney(spent)}. Gus’s crew is up!`, true, 'order', {
       who: 'engineer',
       mood: 'delighted',
       pic: 'cone',
