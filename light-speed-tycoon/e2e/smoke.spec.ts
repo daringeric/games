@@ -178,7 +178,9 @@ for (const layout of LAYOUTS) {
         }, selector);
       // Round 4c/4d: the company label is a button too (a tap shows the whole name).
       const book = layout.name.startsWith('open folding phone');
-      const controls = `.speed, .menu-button, .hud-action, .hud-company, .hint-close, ${book ? '.toolbar > .tool' : '.tool:not(.tool-views), .panel-toggle'}`;
+      // There, and on a narrow phone, the map views are behind one Views button.
+      const views = book || layout.width <= 720;
+      const controls = `.speed, .menu-button, .hud-action, .hud-company, .hint-close, ${views ? '.toolbar > .tool' : '.tool:not(.tool-views), .panel-toggle'}`;
       expect(await problems(controls)).toEqual([]);
       // The busiest HUD: debt, the bank's health and an overdraft all showing (test-only state).
       await page.evaluate(() => {

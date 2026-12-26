@@ -41,6 +41,8 @@ export interface IdeasPanelDeps {
   frame(segments: readonly SegmentId[]): void;
   /** Put the map in the hands of the inspect tool, so the plan shows. */
   onOpen(): void;
+  /** Put this plan on the planning table, to change by hand. */
+  edit(idea: Idea): void;
 }
 
 export class IdeasPanel {
@@ -215,6 +217,7 @@ export class IdeasPanel {
               'Next',
             ])
           : null,
+        el('button', { class: 'btn ideas-edit', attrs: { type: 'button', 'data-testid': 'ideas-edit', 'aria-label': 'Change this plan by hand' }, on: { click: () => this.deps.edit(idea) } }, [icon(ICONS.plan), 'Edit']),
         el('button', { class: 'btn btn-primary ideas-build', attrs: { type: 'button', 'data-testid': 'ideas-build', ...(idea.ok ? {} : { disabled: '' }) }, on: { click: () => this.build(idea) } }, [icon(ICONS.crew), 'Build this']),
       ]),
     );

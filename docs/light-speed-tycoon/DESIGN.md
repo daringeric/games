@@ -596,6 +596,19 @@ Owner decisions: far less text, but a few words beside every picture; an opening
 - **Area pushes start where you see the area.** Each area's row in Marketing ("Show all areas") has the share of its homes that buy, how that moved lately, and a button with the push's price beside the customers it should bring and what each would cost; the button is red where it pays for itself. One press starts it, the row says when it ends, and the panel stays open for the next area. Map shows where the area is.
 - **Lit means connected.** A street glows only while its fiber traces back to the CO, and the map draws that whole path, shared feeder included.
 
+## The planning table (first version)
+
+Eric asked for a shared drawing board with the engineer: draw a whole design, see what it passes and costs, hear Juno's ideas on it, and only then build it.
+
+- **Drawing.** The Plan button in the tools (P) opens it. The same tools then draw on a plan: nothing is ordered and no cash moves. Remove takes away only what is penciled in; drawing a street again with the other cable switches it. Undo goes back 60 steps. The clock waits while the table is open.
+- **The totals** come from the game's own prices (`src/ui/planDraft.ts`): total cost with line cards, homes passed, cost per home, days to build and cash left. A test checks that ordering a plan costs exactly what it said.
+- **As involved as you like.** "Let Juno start" pencils in Juno's own plan, "Edit" on Juno's build card brings that plan to the table, or start from an empty map.
+- **Juno's notes** (`src/ui/planNotes.ts`) come only when asked for: at most four, numbered on the map and on the card. Link to the CO, add or move a cabinet, add a cheap street, skip a dear one, hang or bury. Each says what it changes in homes and cost, found by pricing the plan again with it. Do it, Ignore, or Hide them all.
+- **Building.** Build all when the cash covers it and leaves enough to run on. Otherwise Build stage 1: the best working part the cash covers, with the rest left on the table.
+- **Kept.** Each town's plan is saved in the browser, not in the game's save file.
+- **Later:** cheap and dear areas tinted on the map, and several saved plans side by side.
+- On phones, the three map views now share one Views button, to make room for Plan.
+
 ## Construction and reliability (settled)
 
 Owner feedback: a lot of repairs and building went on that the player could not see, and nothing said what would make a neighborhood's internet more reliable, what that costs, and whether it beats paying for repairs.

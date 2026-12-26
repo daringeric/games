@@ -19,6 +19,15 @@
 .tool.tool-views { display: none; }
 .tool-views-list { display: contents; }
 
+/* Phones: the row has room for the tools and Plan; the three views stand behind one button there too. */
+@media (max-width: 720px) {
+  .toolbar .tool.tool-views { display: flex; }
+  .tool-views-list { position: absolute; right: 0; bottom: calc(100% + 8px); display: none; gap: 4px; padding: 6px; border-radius: 22px; background: var(--card); box-shadow: 0 var(--shadow-offset) 0 var(--shadow), 0 8px 24px rgb(35 48 58 / 18%); }
+  .views-open .tool-views-list { display: flex; }
+  .toolbar .tool-views-list .tool { flex: none; width: 88px; height: 56px; margin: 0; }
+  .toolbar .tool-views-list .tool::before { content: none; }
+}
+
 [data-book] {
   /* The page as measured (screen.ts): vw and dvh may still go by the folded screen. */
   --page-w: 100vw;
@@ -252,7 +261,8 @@
 
   .sheet.is-page,
   .panel,
-  .ideas-card {
+  .ideas-card,
+  .plan-card {
     position: fixed;
     z-index: 2;
     width: auto;
@@ -280,7 +290,8 @@
   .panel .panel-legend { font-size: 16px; }
   .panel .cap { font-size: 13px; }
 
-  .ideas-card { padding: 10px 14px; }
+  .ideas-card,
+  .plan-card { padding: 10px 14px; }
 }
 
 /* Held sideways: tools down the left, window buttons down the right, pages on the right half -- */
@@ -304,10 +315,12 @@
 
   .sheet.is-page,
   .panel,
-  .ideas-card { inset: 0 calc(var(--rail) + var(--in-right)) 0 auto; width: calc(var(--half) - var(--rail) - var(--in-right)); border-left: 2px solid var(--card-border); }
+  .ideas-card,
+  .plan-card { inset: 0 calc(var(--rail) + var(--in-right)) 0 auto; width: calc(var(--half) - var(--rail) - var(--in-right)); border-left: 2px solid var(--card-border); }
   .is-page .sheet-head,
   .panel,
-  .ideas-card { margin-top: var(--in-top); }
+  .ideas-card,
+  .plan-card { margin-top: var(--in-top); }
 
   &[data-book-page] {
     .hud, .hud.alerting { right: calc(var(--half) + 8px); grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'speeds when cash'; }
@@ -429,13 +442,17 @@
 
   .sheet.is-page,
   .panel,
-  .ideas-card { inset: auto 0 calc(68px + var(--in-bottom)) 0; height: calc(var(--half) - 68px - var(--in-bottom)); border-top: 2px solid var(--card-border); }
+  .ideas-card,
+  .plan-card { inset: auto 0 calc(68px + var(--in-bottom)) 0; height: calc(var(--half) - 68px - var(--in-bottom)); border-top: 2px solid var(--card-border); }
 
   &[data-book-page] {
     .menu-button { display: inline-flex; }
     .menu { max-height: calc(var(--page-h) - var(--half) - var(--hud-bottom, 62px) - 18px); }
     .hud .hud-actions { right: 0; bottom: 0; left: 0; height: calc(68px + var(--in-bottom)); padding: 4px 6px calc(4px + var(--in-bottom)); border-radius: 0; background: var(--chip); box-shadow: none; }
     .toolbar { display: none; }
+    /* The planning table draws with the tools: they stand at the foot of its page. */
+    &[data-book-page='draw'] .toolbar { bottom: calc(74px + var(--in-bottom)); display: flex; z-index: 3; background: var(--chip); box-shadow: none; }
+    &[data-book-page='draw'] .plan-card { padding-bottom: 78px; }
     .tray { bottom: calc(var(--half) + 10px); }
     .cost-legend { bottom: calc(var(--half) + 66px); }
     .span-panel { top: calc(var(--hud-bottom, 62px) + 8px); bottom: auto; max-height: calc(var(--page-h) - var(--half) - var(--hud-bottom, 62px) - 16px); }

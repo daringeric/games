@@ -77,6 +77,8 @@ export interface InputHandlers {
   /** Round 4b: the E key: toggle the storm-exposure overlay. */
   toggleExposureOverlay(): void;
   toggleProviderView?(): void;
+  /** The P key: open or close the planning table. */
+  togglePlan?(): void;
   toggleDetails?(): void;
 }
 
@@ -107,6 +109,7 @@ const TOOL_KEYS: Record<string, ToolId> = { i: 'inspect', a: 'aerial', u: 'under
 const OVERLAY_KEY = 'o';
 const EXPOSURE_KEY = 'e';
 const PROVIDERS_KEY = 'r';
+const PLAN_KEY = 'p';
 /** Glance or full figures on the map's cards. */
 const DETAILS_KEY = 'd';
 const SPEED_KEYS: Record<string, Speed> = { '1': 1, '2': 2, '3': 4 };
@@ -391,6 +394,7 @@ export class Input {
     else if (key === OVERLAY_KEY) this.handlers.toggleOverlay();
     else if (key === EXPOSURE_KEY) this.handlers.toggleExposureOverlay();
     else if (key === PROVIDERS_KEY) this.handlers.toggleProviderView?.();
+    else if (key === PLAN_KEY) this.handlers.togglePlan?.();
     else if (key === DETAILS_KEY) this.handlers.toggleDetails?.();
     else if (key === '+' || key === '=') this.zoomCenter(KEY_ZOOM);
     else if (key === '-' || key === '_') this.zoomCenter(1 / KEY_ZOOM);
