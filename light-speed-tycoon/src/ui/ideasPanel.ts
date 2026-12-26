@@ -6,7 +6,8 @@
 // "Spend up to" slider says how much of the cash they may plan with: the plan
 // grows and shrinks with it, on the card and on the map. Under it, every area
 // being built with how much of it is done now and after the plan; a tap on one
-// plans for that area alone.
+// plans for that area alone. "Plan", or picking a drawing tool, takes every
+// idea to the planning table (planner.ts), to change by hand.
 
 import type { OverlaySpec } from '../render/overlay';
 import { cornerName } from '../sim/streets';
@@ -25,6 +26,7 @@ import type { Toasts } from './overlays';
 import { screenH, screenW } from './screen';
 import type { GameSession } from './session';
 import { SpendSlider } from './spendSlider';
+import type { ToolId } from './tools';
 
 /** Streets listed before "+N more": fewer on a phone, where the map above needs the room, and on a low window. */
 const stepsShown = () => (screenW() <= 880 || screenH() <= 860 ? 3 : 5);
@@ -41,8 +43,8 @@ export interface IdeasPanelDeps {
   frame(segments: readonly SegmentId[]): void;
   /** Put the map in the hands of the inspect tool, so the plan shows. */
   onOpen(): void;
-  /** Put this plan on the planning table, to change by hand. */
-  edit(idea: Idea): void;
+  /** Put these plans on the planning table, `at` in front, to change by hand (with `tool` in hand). */
+  edit(ideas: readonly Idea[], at: number, tool?: ToolId): void;
 }
 
 export class IdeasPanel {
@@ -85,6 +87,18 @@ export class IdeasPanel {
 
   get isOpen(): boolean {
     return !this.root.hidden;
+  }
+
+  /** The share of the cash Juno may plan with. */
+  get share(): number {
+    return this.spend.share;
+  }
+
+  /** Draw on the plan shown, with `tool`; false when there is none. */
+  sketch(tool: ToolId): boolean {
+    if (!this.isOpen || !this.ideas[this.at]) return false;
+    this.deps.edit(this.ideas, this.at, tool);
+    return true;
   }
 
   toggle(): void {
@@ -217,7 +231,7 @@ export class IdeasPanel {
               'Next',
             ])
           : null,
-        el('button', { class: 'btn ideas-edit', attrs: { type: 'button', 'data-testid': 'ideas-edit', 'aria-label': 'Change this plan by hand' }, on: { click: () => this.deps.edit(idea) } }, [icon(ICONS.plan), 'Edit']),
+        el('button', { class: 'btn ideas-edit', attrs: { type: 'button', 'data-testid': 'ideas-edit', 'aria-label': 'Change this plan by hand' }, on: { click: () => this.deps.edit(this.ideas, this.at) } }, [icon(ICONS.plan), 'Plan']),
         el('button', { class: 'btn btn-primary ideas-build', attrs: { type: 'button', 'data-testid': 'ideas-build', ...(idea.ok ? {} : { disabled: '' }) }, on: { click: () => this.build(idea) } }, [icon(ICONS.crew), 'Build this']),
       ]),
     );

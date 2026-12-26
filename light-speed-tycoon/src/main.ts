@@ -85,7 +85,6 @@ import { TownsPanel } from './ui/townsPanel';
 import { MilestonesPanel } from './ui/milestonesPanel';
 import { Toasts, noticeTone } from './ui/overlays';
 import { NextStepCard } from './ui/nextStep';
-import { draftOf } from './ui/planDraft';
 import { Planner } from './ui/planner';
 import { ReportPanel, monthClosedMessage, monthClosedTone } from './ui/panel';
 import { PricingPanel } from './ui/pricingPanel';
@@ -315,6 +314,7 @@ async function boot(): Promise<void> {
     togglePlan: () => {
       if (!previewing) planner.toggle();
     },
+    sketch: (tool) => ideas.sketch(tool),
   });
   // Getting around the map, and following a crew (mapFocus and fitInsets are set up below; both run later).
   const viewControls = new ViewControls({
@@ -363,7 +363,7 @@ async function boot(): Promise<void> {
       located.close();
       watch.stop();
     },
-    edit: (idea) => planner.open(draftOf(idea)),
+    edit: (all, at, tool) => planner.openIdeas(all, at, tool),
   });
   // The planning table: the same tools, on a draft of the town.
   const planner: Planner = new Planner(session, toasts, {
@@ -381,6 +381,8 @@ async function boot(): Promise<void> {
       controls.reset();
       controls.pickTool('inspect');
     },
+    pick: (tool) => controls.pickTool(tool),
+    share: () => ideas.share,
     mark: (open, waiting) => controls.toolbar.setPlan(open, waiting),
     frame: (segments) => frameStreets(segments),
     project: (x, y) => worldToClient(x, y),

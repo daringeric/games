@@ -602,11 +602,13 @@ Eric asked for a shared drawing board with the engineer: draw a whole design, se
 
 - **Drawing.** The Plan button in the tools (P) opens it. The same tools then draw on a plan: nothing is ordered and no cash moves. Remove takes away only what is penciled in; drawing a street again with the other cable switches it. Undo goes back 60 steps. The clock waits while the table is open.
 - **The totals** come from the game's own prices (`src/ui/planDraft.ts`): total cost with line cards, homes passed, cost per home, days to build and cash left. A test checks that ordering a plan costs exactly what it said.
-- **As involved as you like.** "Let Juno start" pencils in Juno's own plan, "Edit" on Juno's build card brings that plan to the table, or start from an empty map.
-- **Juno's notes** (`src/ui/planNotes.ts`) come only when asked for: at most four, numbered on the map and on the card. Link to the CO, add or move a cabinet, add a cheap street, skip a dear one, hang or bury. Each says what it changes in homes and cost, found by pricing the plan again with it. Do it, Ignore, or Hide them all.
+- **Juno's suggestions and the plan are one thing.** (Eric: "you should be able to augment what Juno's suggesting and move between the different options".) "Plan" on Juno's build card, or picking a drawing tool while it is open, brings every suggestion to the table as plans A to D, each with its cost per home; "See Juno's ideas" does the same from the table. Switching keeps the changes on each (an orange dot). What the player drew alone is "Yours".
+- **Go here.** Press it and tap the map: Juno plans that place as one more plan.
+- **Who is left out.** When a change (or a Go here) leaves out homes the plan before it reached, Juno says so without being asked, marks the streets, and offers the cheapest way to have them back. After Ignore or Hide it stays quiet on that plan until the player asks.
+- **Juno's other notes** (`src/ui/planNotes.ts`) come only when asked for: at most four, numbered on the map and on the card. Link to the CO, add or move a cabinet, add a cheap street, skip a dear one, hang or bury. Each says what it changes in homes and cost, found by pricing the plan again with it. Do it, Ignore, or Hide them all.
 - **Building.** Build all when the cash covers it and leaves enough to run on. Otherwise Build stage 1: the best working part the cash covers, with the rest left on the table.
-- **Kept.** Each town's plan is saved in the browser, not in the game's save file.
-- **Later:** cheap and dear areas tinted on the map, and several saved plans side by side.
+- **Kept.** Each town's plans are saved in the browser, not in the game's save file.
+- **Later:** cheap and dear areas tinted on the map.
 - On phones, the three map views now share one Views button, to make room for Plan.
 
 ## Construction and reliability (settled)

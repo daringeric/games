@@ -1,14 +1,17 @@
-// The planning table: the player sketches cable and cabinets on the map for
-// free (the usual tools, but nothing is ordered), and this card keeps the
-// totals: cost, homes passed, cost per home, days and cash left. Undo takes
-// back the last stroke. Juno's notes (planNotes.ts) are numbered on the map
-// and on the card, each to accept or ignore. Build orders all of it, or, when
-// the cash is short, the first stage; the rest stays penciled in. Each town
-// keeps its draft on this device until it is built or cleared.
+// The planning table: Juno's suggestions and the player's own drawing on one
+// board. Every plan on it has a letter (Juno's), or is "Yours"; switching keeps
+// what was changed on each. The usual tools draw on the plan in front, for
+// free, and the card keeps the totals: cost, homes passed, cost per home, days
+// and cash left. "Go here" and a tap on the map: Juno plans that place. When a
+// change leaves out homes that Juno's plan reached, Juno says so, and has a way
+// to get them back; more notes (planNotes.ts) come when asked for, numbered on
+// the map and on the card, each to accept or ignore. Build orders all of the
+// plan in front, or, when the cash is short, the first stage. Each town keeps
+// its plans on this device until they are built or cleared.
 
 import type { OverlaySpec } from '../render/overlay';
 import { parcelsServedBy } from '../sim/streets';
-import type { Command, CommandResult, GameState, NodeId, ParcelId, SegmentId } from '../sim/types';
+import type { CableMethod, Command, CommandResult, GameState, NodeId, ParcelId, SegmentId } from '../sim/types';
 import { book } from './book';
 import { faceEl } from './cast';
 import type { Mood } from './cast';
@@ -18,10 +21,11 @@ import { bandTone, capEl, cashMeterEl, costMeterEl, factEl, flagEl, pic } from '
 import type { Flag } from './glance';
 import { ICONS } from './icons';
 import { buildIdeas, ideaBudget, unitsOn } from './ideas';
+import type { Idea } from './ideas';
 import type { Toasts } from './overlays';
-import { EMPTY_DRAFT, commandsOf, draftOf, edited, fromGhost, isEmpty, nextStage, penciledIn, pruned, totalsOf } from './planDraft';
-import type { Draft, Edit, PlanTotals, Stage } from './planDraft';
-import { junoNotes } from './planNotes';
+import { EMPTY_DRAFT, commandsOf, draftOf, edited, fromGhost, isEmpty, nextStage, penciledIn, pruned, totalsOf, worthOf } from './planDraft';
+import type { Draft, Edit, PlanTotals, Stage, Worth } from './planDraft';
+import { MAX_NOTES, junoNotes, missNote } from './planNotes';
 import type { PlanNote } from './planNotes';
 import type { GameSession } from './session';
 import type { CardModel, ToolId, ToolView } from './tools';
@@ -31,13 +35,17 @@ const STORE_KEY = 'lst:plans';
 const UNDO_MAX = 60;
 /** After a stroke, the notes and the first stage are worked out once the pencil rests. */
 const REST_MS = 160;
-/** What Juno plans with when asked to start, as on their own card at first. */
-const START_SHARE = 0.5;
+/** The player's own plan, among Juno's lettered ones. */
+const YOURS = 'Yours';
 
 export interface PlannerDeps {
   /** Clear the map for drawing: other cards go, and the tool is picked. */
   onOpen(tool: ToolId): void;
   onClose(): void;
+  /** Put this tool in the player's hand. */
+  pick(tool: ToolId): void;
+  /** The share of the cash Juno may plan with (the slider on Juno's card). */
+  share(): number;
   /** The Plan button: lit while the table is open, marked while a plan waits. */
   mark(open: boolean, waiting: boolean): void;
   frame(segments: readonly SegmentId[]): void;
@@ -45,27 +53,58 @@ export interface PlannerDeps {
   project(x: number, y: number): { x: number; y: number };
 }
 
-interface Table {
+/** One plan on the table. */
+interface Plan {
+  /** A letter for one of Juno's, or YOURS. */
+  name: string;
   draft: Draft;
-  undo: Draft[];
+  /** The plan it is held against: Juno's as first drawn, or the one the player turned away from. */
+  from: Draft | null;
+  fromName: string;
+  undo: Pick<Plan, 'draft' | 'from' | 'fromName'>[];
+  /** Notes not to bring up again. */
   ignored: Set<string>;
   /** Stages built so far. */
   built: number;
-  /** The network it was last checked against. */
-  version: number;
+  /** The player changed something: Juno never replaces it. */
+  touched: boolean;
 }
 
-/** What one town's draft looks like in storage. */
+interface Table {
+  plans: Plan[];
+  at: number;
+  /** The network they were last checked against. */
+  version: number;
+  /** When Juno last thought of the ones nobody touched. */
+  thought: string;
+}
+
+/** A draft in storage. */
+interface StoredDraft {
+  aerial: number[];
+  underground: number[];
+  cabinets: number[];
+}
+
+interface StoredPlan extends StoredDraft {
+  name: string;
+  from: StoredDraft | null;
+  fromName: string;
+  built: number;
+  touched: boolean;
+}
+
+/** What one town's plans look like in storage. */
 interface Stored {
   seed: number;
   town: number;
   company: string;
   day: number;
-  aerial: number[];
-  underground: number[];
-  cabinets: number[];
-  built: number;
+  at: number;
+  plans: StoredPlan[];
 }
+
+const newPlan = (name: string, draft: Draft = EMPTY_DRAFT, from: Draft | null = null, fromName = name): Plan => ({ name, draft, from, fromName, undo: [], ignored: new Set(), built: 0, touched: false });
 
 export class Planner {
   readonly root: HTMLElement;
@@ -84,6 +123,14 @@ export class Planner {
   private grounds: { state: GameState; draft: Draft; key: string; of: Map<ToolId, GameState> } | null = null;
   private lastView: { view: ToolView; tool: ToolId; look: OverlaySpec; out: ToolView } | null = null;
   private look: OverlaySpec = {};
+  /** "Go here" was pressed: the next tap on the map says where. */
+  private pointing = false;
+  /** Bring the plan into view once the card has its full height. */
+  private framing = false;
+  /** Said once, about what was just asked for. */
+  private remark: { text: string; mood: Mood } | null = null;
+  /** What each plan is worth, while the town stays the same. */
+  private worths = new WeakMap<Draft, Worth>();
 
   constructor(
     private readonly session: GameSession,
@@ -118,25 +165,35 @@ export class Planner {
     else this.open();
   }
 
-  /** Open the table, with `start` on it when given (Juno's plan, to change by hand). */
-  open(start?: Draft): void {
+  /** Open the table as it was left; `tool`: with this in hand. */
+  open(tool?: ToolId): void {
     if (this.session.isOver) return;
     // Time to think: the clock waits, and goes on as it was afterwards.
     this.session.interrupt();
     this.root.hidden = false;
-    this.asked = false;
+    this.asked = this.pointing = false;
+    this.remark = null;
     this.at = 0;
-    if (start) this.change(start);
-    this.deps.onOpen(isEmpty(this.table.draft) ? 'aerial' : 'inspect');
+    const { table } = this;
+    // Juno's plans from another day: thought through again, but for those the player changed.
+    if (table.plans.some((p) => !p.touched && p.from) && table.thought !== this.thoughtNow()) this.lay(this.think(), 0, !this.plan.touched);
+    this.deps.onOpen(tool ?? (isEmpty(this.plan.draft) ? 'aerial' : 'inspect'));
     this.turn();
     this.refresh();
-    const streets = [...this.table.draft.cable.keys()];
-    if (streets.length > 0) this.deps.frame(streets);
+    this.show();
+  }
+
+  /** Open it with Juno's suggestions on it, `at` in front. */
+  openIdeas(ideas: readonly Idea[], at: number, tool?: ToolId): void {
+    if (this.session.isOver) return;
+    this.lay(ideas, at);
+    this.open(tool);
   }
 
   close(): boolean {
     if (this.root.hidden) return false;
     this.root.hidden = true;
+    this.pointing = false;
     this.pins.replaceChildren();
     book.leave('draw');
     this.deps.onClose();
@@ -157,13 +214,21 @@ export class Planner {
     if (!table) this.tables.set(id, (table = this.load(state)));
     if (table.version === state.network.version) return table;
     table.version = state.network.version;
-    const draft = pruned(state, table.draft);
-    if (draft !== table.draft) {
+    for (const plan of table.plans) {
+      if (plan.from) plan.from = pruned(state, plan.from);
+      const draft = pruned(state, plan.draft);
+      if (draft === plan.draft) continue;
       // What was built since cannot be undone here either.
-      table.draft = draft;
-      table.undo = [];
+      plan.draft = draft;
+      plan.undo = [];
     }
     return table;
+  }
+
+  /** The plan in front. */
+  private get plan(): Plan {
+    const { table } = this;
+    return table.plans[table.at] ?? table.plans[0]!;
   }
 
   /** Another game: whatever this device remembers of it is read again. */
@@ -174,46 +239,90 @@ export class Planner {
   }
 
   private load(state: GameState): Table {
-    const table: Table = { draft: EMPTY_DRAFT, undo: [], ignored: new Set(), built: 0, version: -1 };
+    const table: Table = { plans: [newPlan(YOURS)], at: 0, version: -1, thought: '' };
     const kept = readPlans().find((p) => p.seed === state.seed && p.town === state.town && p.company === state.company.name);
     // Drawn later than today: another game of the same town.
-    if (!kept || kept.day > state.day) return table;
-    table.draft = edited(EMPTY_DRAFT, { lay: [...kept.aerial.map((id) => [id, 'aerial'] as const), ...kept.underground.map((id) => [id, 'underground'] as const)], place: kept.cabinets });
-    table.built = kept.built;
+    if (!kept || kept.day > state.day || kept.plans.length === 0) return table;
+    table.plans = kept.plans.map((p) => ({ ...newPlan(p.name, fromStored(p), p.from && fromStored(p.from), p.fromName), built: p.built, touched: p.touched }));
+    table.at = Math.min(Math.max(0, kept.at), table.plans.length - 1);
     return table;
   }
 
   private store(): void {
     const { state } = this.session;
-    const { draft, built } = this.table;
     const { seed, town } = state;
     const company = state.company.name;
     const others = readPlans().filter((p) => p.seed === seed && p.company === company && p.town !== town);
-    const by = (method: string) => [...draft.cable].filter(([, m]) => m === method).map(([id]) => id);
-    writePlans(isEmpty(draft) ? others : [...others, { seed, town, company, day: state.day, aerial: by('aerial'), underground: by('underground'), cabinets: [...draft.cabinets], built }]);
+    const { plans, at } = this.table;
+    const kept = plans.map((p): StoredPlan => ({ ...toStored(p.draft), name: p.name, from: p.from && toStored(p.from), fromName: p.fromName, built: p.built, touched: p.touched }));
+    writePlans(plans.every((p) => isEmpty(p.draft)) ? others : [...others, { seed, town, company, day: state.day, at, plans: kept }]);
   }
 
-  /** One stroke: the draft becomes `next`, and Undo brings back what was there. */
-  private change(next: Draft): void {
-    const { table } = this;
-    table.undo = [...table.undo.slice(1 - UNDO_MAX), table.draft];
-    table.draft = next;
-    if (isEmpty(next)) table.built = 0;
+  /** Juno's plans for the town as it stands. */
+  private think(): Idea[] {
+    const { state } = this.session;
+    return buildIdeas(state, { budget: ideaBudget(state.finance.cash, this.deps.share()) });
+  }
+
+  private thoughtNow(): string {
+    const { state } = this.session;
+    return `${state.network.version}|${state.day}`;
+  }
+
+  /** Put Juno's `ideas` on the table beside what the player changed, `at` (or, without `front`, the plan that was there) in front. */
+  private lay(ideas: readonly Idea[], at: number, front = true): void {
+    const { table, plan } = this;
+    const mine = table.plans.filter((p) => p.touched && !isEmpty(p.draft));
+    const taken = new Set(mine.map((p) => p.name));
+    const laid = ideas.map((idea) => {
+      const draft = draftOf(idea);
+      // The same suggestion again: as the player left it.
+      const had = mine.find((p) => p.from && p.fromName === p.name && sameDraft(p.from, draft));
+      if (had) return had;
+      const name = letterBeside(taken);
+      taken.add(name);
+      return newPlan(name, draft, draft);
+    });
+    const all = [...new Set([...mine, ...laid])].sort((a, b) => Number(b.name === YOURS) - Number(a.name === YOURS) || a.name.localeCompare(b.name));
+    if (all.length === 0) return;
+    const inFront = front || !all.includes(plan) ? (laid[at] ?? all[0]!) : plan;
+    table.plans = all;
+    table.at = all.indexOf(inFront);
+    table.thought = this.thoughtNow();
+    this.store();
+  }
+
+  /** One stroke: the plan becomes `next`, and Undo brings back what was there. */
+  private change(next: Draft, { from, fromName }: Pick<Plan, 'from' | 'fromName'> = this.plan): void {
+    const { plan } = this;
+    plan.undo = [...plan.undo.slice(1 - UNDO_MAX), { draft: plan.draft, from: plan.from, fromName: plan.fromName }];
+    Object.assign(plan, { draft: next, from, fromName, touched: true });
+    if (isEmpty(next)) plan.built = 0;
+    this.remark = null;
     this.store();
     this.refresh();
   }
 
   private edit(edit: Edit): void {
-    this.change(edited(this.table.draft, edit));
+    this.change(edited(this.plan.draft, edit));
   }
 
   private undo(): void {
-    const { table } = this;
-    const before = table.undo.pop();
+    const { plan } = this;
+    const before = plan.undo.pop();
     if (!before) return;
-    table.draft = before;
+    Object.assign(plan, before);
+    this.remark = null;
     this.store();
     this.refresh();
+  }
+
+  /** The map on the plan in front. */
+  private show(): void {
+    this.framing = this.resting !== 0;
+    if (this.framing) return;
+    const streets = [...this.plan.draft.cable.keys()];
+    if (streets.length > 0) this.deps.frame(streets);
   }
 
   // -------------------------------------------------------------------------
@@ -224,7 +333,7 @@ export class Planner {
   ground(tool: ToolId): GameState {
     const { state } = this.session;
     if (tool === 'inspect') return state;
-    const { draft } = this.table;
+    const { draft } = this.plan;
     const key = `${state.network.version}|${state.day}`;
     if (this.grounds?.state !== state || this.grounds.draft !== draft || this.grounds.key !== key) this.grounds = { state, draft, key, of: new Map() };
     let ground = this.grounds.of.get(tool);
@@ -240,7 +349,7 @@ export class Planner {
   /** A tool's order, penciled in instead. */
   readonly dispatch = (cmd: Command): CommandResult => {
     const { state } = this.session;
-    const { draft } = this.table;
+    const { draft } = this.plan;
     const done = (edit: Edit): CommandResult => {
       this.edit(edit);
       return { ok: true, cost: 0 };
@@ -267,8 +376,39 @@ export class Planner {
     }
   };
 
+  /** The place for "Go here", when it was asked for. */
+  tap(x: number, y: number): boolean {
+    if (!this.pointing) return false;
+    this.pointing = false;
+    const { state } = this.session;
+    const { plan } = this;
+    const far = (n: { x: number; y: number }) => (n.x - x) ** 2 + (n.y - y) ** 2;
+    const corner = state.city.nodes.reduce((a, b) => (far(b) < far(a) ? b : a));
+    const [idea] = buildIdeas(state, { budget: ideaBudget(state.finance.cash, this.deps.share()), count: 1, at: corner.id });
+    if (!idea) {
+      this.remark = { text: 'Nothing to light there.', mood: 'thinking' };
+      this.draw();
+      return true;
+    }
+    const { table } = this;
+    const draft = draftOf(idea);
+    const used = !isEmpty(plan.draft);
+    const next = newPlan(letterBeside(new Set(table.plans.map((p) => p.name))), draft, used ? plan.draft : draft);
+    // Held against the plan the player turned away from: Juno says who it leaves out.
+    if (used) next.fromName = plan.name;
+    next.touched = true;
+    table.plans = [...table.plans.filter((p) => !isEmpty(p.draft)), next];
+    this.bring(next);
+    return true;
+  }
+
   /** The tool's view with the draft under it, its card without what only an order has. */
   view(view: ToolView, tool: ToolId): ToolView {
+    // Another tool in hand: no longer pointing at a place.
+    if (this.pointing && tool !== 'inspect') {
+      this.pointing = false;
+      this.draw();
+    }
     const last = this.lastView;
     if (last && last.view === view && last.tool === tool && last.look === this.look) return last.out;
     const { overlay } = view;
@@ -283,7 +423,7 @@ export class Planner {
   // -------------------------------------------------------------------------
 
   private mark(): void {
-    this.deps.mark(this.isOpen, !isEmpty(this.table.draft));
+    this.deps.mark(this.isOpen, !isEmpty(this.plan.draft));
   }
 
   private keyNow(): string {
@@ -303,15 +443,16 @@ export class Planner {
     const { state } = this.session;
     this.mark();
     if (!this.isOpen) return;
+    if (this.key !== this.keyNow()) this.worths = new WeakMap();
     this.key = this.keyNow();
-    const { draft } = this.table;
+    const { draft } = this.plan;
     this.totals = isEmpty(draft) ? null : totalsOf(state, draft);
     this.notes = [];
     this.stage = null;
     window.clearTimeout(this.resting);
     this.resting = 0;
     const { totals } = this;
-    if (totals && (this.asked || totals.cashAfter < totals.keep || totals.full)) {
+    if (totals && (this.asked || this.changed || totals.cashAfter < totals.keep || totals.full)) {
       this.resting = window.setTimeout(() => {
         this.resting = 0;
         if (this.isOpen) this.rested();
@@ -322,23 +463,43 @@ export class Planner {
 
   private rested(): void {
     const { state } = this.session;
-    const { draft, ignored } = this.table;
+    const { draft, ignored, from, fromName } = this.plan;
     if (this.totals) this.stage = nextStage(state, draft, this.totals);
-    if (this.asked) this.notes = junoNotes(state, draft, ignored);
+    const miss = from && this.changed && !ignored.has('miss') ? missNote(state, draft, from, fromName === YOURS ? 'Your plan' : `Plan ${fromName}`) : null;
+    const asked = this.asked ? junoNotes(state, draft, ignored) : [];
+    // What it cannot work without comes first, then who is left out.
+    const first = asked.filter((n) => n.kind === 'link' || n.kind === 'cabinet');
+    const about = new Set(miss ? [...miss.segments, ...(miss.edit.lay ?? []).map(([id]) => id)] : []);
+    const rest = asked.filter((n) => !first.includes(n) && !n.segments.some((id) => about.has(id)));
+    this.notes = [...first, ...(miss ? [miss] : []), ...rest].slice(0, MAX_NOTES);
     this.at = Math.min(this.at, Math.max(0, this.notes.length - 1));
     this.draw();
+    if (this.framing) this.show();
+  }
+
+  /** Whether the plan in front is another one than the plan it is held against. */
+  private get changed(): boolean {
+    const { from, draft } = this.plan;
+    return from !== null && from !== draft && !sameDraft(from, draft);
+  }
+
+  private worth(draft: Draft): Worth {
+    let worth = this.worths.get(draft);
+    if (!worth) this.worths.set(draft, (worth = worthOf(this.session.state, draft)));
+    return worth;
   }
 
   private draw(): void {
     const { state } = this.session;
-    const { draft, undo } = this.table;
+    const { draft, undo } = this.plan;
     const { totals } = this;
     const note = this.notes[this.at];
     this.look = this.lookOf(state, draft, totals, note);
     const { text, mood } = this.says(totals);
     const flags = totals ? flagsOf(state, totals, this.stage, this.resting !== 0) : [];
     this.body.replaceChildren(
-      el('header', { class: 'ideas-head' }, [faceEl('engineer', mood, 'face-big'), el('p', { class: 'ideas-say', text, attrs: { 'aria-live': 'polite' } }), note ? this.tabsEl() : null]),
+      el('header', { class: 'ideas-head' }, [faceEl('engineer', mood, 'face-big'), el('p', { class: 'ideas-say', text, attrs: { 'aria-live': 'polite' } }), this.notes.length > 1 ? this.tabsEl() : null]),
+      ...(totals || this.table.plans.some((p) => !isEmpty(p.draft)) ? [this.plansEl()] : []),
       ...(totals ? this.totalsEl(state, totals, flags) : [stepsEl()]),
       ...(note ? [this.noteEl(note)] : []),
       this.actionsEl(totals, undo.length > 0),
@@ -347,7 +508,10 @@ export class Planner {
   }
 
   private says(totals: PlanTotals | null): { text: string; mood: Mood } {
+    if (this.pointing) return { text: 'Tap the map. I’ll plan there!', mood: 'explaining' };
+    if (this.remark) return this.remark;
     if (!totals) return { text: 'Maps are rolled out!', mood: 'delighted' };
+    if (this.notes.length === 1 && this.notes[0]!.kind === 'miss') return { text: 'But these homes stay dark!', mood: 'worried' };
     if (this.notes.length > 0) return { text: this.notes.length === 1 ? 'One bright idea:' : 'My notes:', mood: 'explaining' };
     if (this.asked && this.resting !== 0) return { text: 'Shedding some light…', mood: 'thinking' };
     if (this.asked && totals.homes > 0) return { text: 'All green lights!', mood: 'delighted' };
@@ -355,8 +519,33 @@ export class Planner {
       if (totals.loose.cabinets.length + totals.loose.segments.length > 0) return { text: 'Cable it to the CO.', mood: 'explaining' };
       return { text: 'Now add a cabinet.', mood: 'explaining' };
     }
+    const { plan } = this;
+    if (plan.from && plan.fromName === plan.name) {
+      if (!this.changed) return { text: `Plan ${plan.name}. Change anything!`, mood: 'friendly' };
+      const mine = this.worth(plan.from);
+      if (totals.homes >= mine.homes && totals.cost <= mine.cost) return { text: 'You beat my blueprint!', mood: 'delighted' };
+    }
     if (totals.band === 'green') return { text: 'Now that’s a bright idea!', mood: 'delighted' };
     return totals.band === 'amber' ? { text: 'A grounded plan. Notes?', mood: 'friendly' } : { text: 'Pricey. Want my notes?', mood: 'thinking' };
+  }
+
+  /** Every plan on the table, to move between, and a way to more of Juno's. */
+  private plansEl(): HTMLElement {
+    const { table, plan } = this;
+    const drawn = table.plans.filter((p) => !isEmpty(p.draft) || p === plan);
+    const tile = (p: Plan) => {
+      const { cost, homes } = this.worth(p.draft);
+      const each = homes > 0 ? formatMoney(cost / homes) : '–';
+      const changed = p.touched && p.fromName === p.name && p.name !== YOURS;
+      const label = `${p.name === YOURS ? 'Your own plan' : `Plan ${p.name}`}${changed ? ', changed by you' : ''}: ${formatNumber(homes)} homes, ${each} each`;
+      return el('button', { class: `btn plan-tile${changed ? ' is-changed' : ''}`, attrs: { type: 'button', 'aria-label': label, title: label, 'aria-pressed': String(p === plan), 'data-testid': 'plan-tile' }, on: { click: () => this.bring(p) } }, [el('b', { text: p.name }), el('small', { class: 'num', text: each })]);
+    };
+    const lettered = drawn.some((p) => p.name !== YOURS);
+    return el('div', { class: 'plan-tiles', attrs: { role: 'group', 'aria-label': 'Plans' } }, [
+      ...drawn.map(tile),
+      lettered ? null : el('button', { class: 'btn plan-tile', attrs: { type: 'button', 'aria-label': 'See Juno’s ideas beside yours', 'data-testid': 'plan-more' }, on: { click: () => this.letJunoStart() } }, [icon(ICONS.bulb), el('small', { text: 'Juno’s' })]),
+      el('button', { class: 'btn plan-tile plan-here', attrs: { type: 'button', 'aria-label': 'Go here: tap a place on the map for Juno to plan', 'aria-pressed': String(this.pointing), 'data-testid': 'plan-here' }, on: { click: () => this.point() } }, [pic('pin'), el('small', { text: 'Go here' })]),
+    ]);
   }
 
   private totalsEl(state: GameState, t: PlanTotals, flags: readonly Flag[]): HTMLElement[] {
@@ -404,12 +593,13 @@ export class Planner {
       el('button', { class: 'btn plan-small', attrs: { type: 'button', 'aria-label': label, 'data-testid': id, ...(enabled ? {} : { disabled: '' }) }, on: { click: press } }, [icon(svg), el('span', { text: name })]);
     const tools = [
       totals || canUndo ? small('Undo', ICONS.undo, canUndo, 'plan-undo', 'Undo the last change', () => this.undo()) : null,
-      totals && small('Clear', ICONS.remove, true, 'plan-clear', 'Clear the plan (Undo brings it back)', () => this.change(EMPTY_DRAFT)),
+      totals && small('Clear', ICONS.remove, true, 'plan-clear', 'Clear the plan (Undo brings it back)', () => this.change(EMPTY_DRAFT, { from: null, fromName: this.plan.name })),
       totals && this.notes.length > 0
         ? small('Hide', ICONS.bulb, true, 'plan-hide', 'Hide Juno’s notes', () => this.hush())
         : totals
           ? small('Ask Juno', ICONS.bulb, !this.asked || this.resting === 0, 'plan-ask', 'Ask Juno for notes', () => this.ask())
-          : small('Let Juno start', ICONS.bulb, true, 'plan-start', 'Let Juno start the plan', () => this.letJunoStart()),
+          : small('See Juno’s ideas', ICONS.bulb, true, 'plan-start', 'See Juno’s ideas on the table', () => this.letJunoStart()),
+      totals || this.table.plans.length > 1 ? null : small('Go here', ICONS.pin, true, 'plan-here', 'Go here: tap a place on the map for Juno to plan', () => this.point()),
     ];
     return el('div', { class: 'plan-actions' }, [el('div', { class: 'plan-tools' }, tools), ...(totals ? [el('div', { class: 'plan-builds' }, this.buildsEl(totals))] : [])]);
   }
@@ -425,9 +615,9 @@ export class Planner {
       );
     const covered = t.cashAfter >= 0 && !t.full;
     const works = t.homes > 0 && t.noPoles.length === 0;
-    const all = button('Build all', formatMoney(t.cost), !stage, covered && works, 'plan-build', this.table.draft);
+    const all = button('Build all', formatMoney(t.cost), !stage, covered && works, 'plan-build', this.plan.draft);
     if (!stage) return [all];
-    const first = button(`Build stage ${this.table.built + 1}`, `${formatMoney(stage.cost)}, ${formatNumber(stage.homes)} homes`, true, works, 'plan-stage', stage.draft);
+    const first = button(`Build stage ${this.plan.built + 1}`, `${formatMoney(stage.cost)}, ${formatNumber(stage.homes)} homes`, true, works, 'plan-stage', stage.draft);
     return covered ? [all, first] : [first];
   }
 
@@ -438,14 +628,36 @@ export class Planner {
   private ask(): void {
     this.asked = true;
     this.at = 0;
-    this.table.ignored = new Set();
+    this.remark = null;
+    this.plan.ignored = new Set();
     this.refresh();
   }
 
   /** The notes put away, all still there for the next ask: the Build button is back on a small screen. */
   private hush(): void {
     this.asked = false;
+    if (this.notes.some((n) => n.kind === 'miss')) this.plan.ignored.add('miss');
     this.refresh();
+  }
+
+  /** Another plan in front; this one stays as it is. */
+  private bring(plan: Plan): void {
+    const { table } = this;
+    table.at = Math.max(0, table.plans.indexOf(plan));
+    this.asked = this.pointing = false;
+    this.remark = null;
+    this.at = 0;
+    this.store();
+    this.refresh();
+    this.show();
+  }
+
+  /** Wait for a tap on the map (or, pressed again, not). */
+  private point(): void {
+    this.pointing = !this.pointing;
+    this.remark = null;
+    if (this.pointing) this.deps.pick('inspect');
+    this.draw();
   }
 
   private pick(at: number, look: boolean): void {
@@ -458,24 +670,25 @@ export class Planner {
   }
 
   private ignore(note: PlanNote): void {
-    this.table.ignored.add(note.key);
+    this.plan.ignored.add(note.key);
     this.rested();
   }
 
   private letJunoStart(): void {
-    const { state } = this.session;
-    const [idea] = buildIdeas(state, { budget: ideaBudget(state.finance.cash, START_SHARE), count: 1 });
-    if (!idea) {
-      this.toasts.show('Out of bright spots here.', false, 'say', { who: 'engineer', mood: 'thinking', pic: 'house', text: 'Out of bright spots here' });
+    const ideas = this.think();
+    if (ideas.length === 0) {
+      this.remark = { text: 'Out of bright spots here.', mood: 'thinking' };
+      this.draw();
       return;
     }
-    this.change(draftOf(idea));
-    this.deps.frame([...idea.aerial, ...idea.underground, ...idea.lit]);
+    this.lay(ideas, 0);
+    this.deps.pick('inspect');
+    this.bring(this.plan);
   }
 
   private build(part: Draft): void {
-    const { session, table } = this;
-    const whole = part === table.draft;
+    const { session, plan } = this;
+    const whole = part === plan.draft;
     const { homes } = totalsOf(session.state, part);
     let spent = 0;
     for (const command of commandsOf(session.state, part)) {
@@ -496,10 +709,17 @@ export class Planner {
     });
     // The table drops what now stands; whatever is left stays penciled in.
     this.asked = false;
-    const left = this.table;
-    left.built = isEmpty(left.draft) ? 0 : left.built + 1;
+    const { table } = this;
+    plan.built++;
+    // Partly built, it is the player's plan now.
+    plan.touched = true;
+    const over = isEmpty(plan.draft);
+    // Juno's other plans were for the town before this: only what the player changed stays.
+    table.plans = table.plans.filter((p) => (p === plan ? !over : p.touched && !isEmpty(p.draft)));
+    if (table.plans.length === 0) table.plans = [newPlan(YOURS)];
+    table.at = Math.max(0, table.plans.indexOf(plan));
     this.store();
-    if (isEmpty(left.draft)) this.close();
+    if (over) this.close();
     else this.refresh();
   }
 
@@ -514,7 +734,7 @@ export class Planner {
     return {
       build: { aerial: by('aerial'), underground: by('underground'), cabinets: draft.cabinets, ok: true },
       ...(served.length > 0 ? { served } : {}),
-      ...(note && note.segments.length > 0 ? { reach: note.segments.map((id) => ({ id, t: 0, lit: true, elsewhere: false })) } : {}),
+      ...(note && note.segments.length > 0 ? { reach: note.segments.map((id) => ({ id, t: 0, lit: true, elsewhere: note.kind === 'miss' })) } : {}),
       ...(note && note.node !== null ? { snap: note.node } : {}),
     };
   }
@@ -545,7 +765,7 @@ export class Planner {
 
 /** The way in, until something is drawn. */
 function stepsEl(): HTMLElement {
-  const steps = ['Draw cable out from the CO', 'Put a cabinet near homes', 'Ask Juno, then build'];
+  const steps = ['Draw cable, or start from my ideas', 'Change anything you like', 'Ask me for notes, then build'];
   return el('div', { class: 'plan-empty' }, [
     el('ol', { class: 'plan-steps' }, steps.map((text, i) => el('li', {}, [el('span', { class: 'num ideas-part-n', text: String(i + 1), attrs: { 'aria-hidden': 'true' } }), el('span', { text })]))),
     el('p', { class: 'plan-free' }, [pic('check'), 'Free until you build']),
@@ -588,11 +808,29 @@ function planningCard(card: CardModel | null, tool: ToolId): CardModel | null {
   };
 }
 
+const sameDraft = (a: Draft, b: Draft): boolean =>
+  a.cable.size === b.cable.size && a.cabinets.length === b.cabinets.length && [...a.cable].every(([id, method]) => b.cable.get(id) === method) && a.cabinets.every((n) => b.cabinets.includes(n));
+
+/** The first letter no plan has. */
+function letterBeside(taken: ReadonlySet<string>): string {
+  const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+  return letters.find((l) => !taken.has(l)) ?? `Z${taken.size}`;
+}
+
+function toStored(draft: Draft): StoredDraft {
+  const by = (method: CableMethod) => [...draft.cable].filter(([, m]) => m === method).map(([id]) => id);
+  return { aerial: by('aerial'), underground: by('underground'), cabinets: [...draft.cabinets] };
+}
+
+const fromStored = (kept: StoredDraft): Draft => draftOf(kept);
+
 function readPlans(): Stored[] {
   try {
     const found: unknown = JSON.parse(localStorage.getItem(STORE_KEY) ?? '[]');
     const ids = (v: unknown): v is number[] => Array.isArray(v) && v.every((n) => Number.isInteger(n) && n >= 0);
-    return Array.isArray(found) ? (found as Stored[]).filter((p) => typeof p === 'object' && p !== null && ids(p.aerial) && ids(p.underground) && ids(p.cabinets) && Number.isInteger(p.built) && typeof p.day === 'number') : [];
+    const draft = (d: StoredDraft | null) => typeof d === 'object' && d !== null && ids(d.aerial) && ids(d.underground) && ids(d.cabinets);
+    const plan = (p: StoredPlan) => draft(p) && typeof p.name === 'string' && typeof p.fromName === 'string' && Number.isInteger(p.built) && (p.from === null || draft(p.from));
+    return Array.isArray(found) ? (found as Stored[]).filter((t) => typeof t === 'object' && t !== null && Array.isArray(t.plans) && t.plans.every(plan) && Number.isInteger(t.at) && typeof t.day === 'number') : [];
   } catch {
     return [];
   }

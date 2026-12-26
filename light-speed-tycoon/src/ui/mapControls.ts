@@ -55,6 +55,8 @@ export interface MapControlsDeps {
   stopWatching?(): boolean;
   /** The Plan button or the P key. */
   togglePlan?(): void;
+  /** A drawing tool was picked: true when that starts drawing on the engineer's plan instead. */
+  sketch?(tool: ToolId): boolean;
 }
 
 /** The planning table (planner.ts) while it is open: the tools see its town and draw on it, and nothing is ordered. */
@@ -62,6 +64,8 @@ export interface DrawingBoard {
   ground(tool: ToolId): GameState;
   dispatch(cmd: Command): CommandResult;
   view(view: ToolView, tool: ToolId): ToolView;
+  /** The map was tapped with no tool in hand (grid units); true when the table was waiting for a place. */
+  tap(x: number, y: number): boolean;
 }
 
 /** The game menu as far as map input needs it: Esc and a map press close it first. */
@@ -127,7 +131,7 @@ export class MapControls {
 
   constructor(private readonly deps: MapControlsDeps) {
     this.toolbar = new Toolbar(
-      (tool) => this.pickTool(tool),
+      (tool) => this.choose(tool),
       () => this.toggleCostOverlay(),
       () => this.toggleExposureOverlay(),
       () => this.toggleProviderView(),
@@ -199,6 +203,14 @@ export class MapControls {
       },
       click: (grid, touch, screen) => {
         tools.touch = touch;
+        if (tools.tool === 'inspect' && this.board?.tap(grid.x, grid.y)) {
+          // That was a place to plan, not something to look at.
+          tools.clearHover();
+          pointer.onMap = false;
+          this.cardHold = 'next';
+          this.putAway = touch;
+          return;
+        }
         const work = tools.tool === 'inspect' ? scene.pinAt(screen.x, screen.y)?.work : undefined;
         if (work && this.deps.watch?.(work)) {
           this.span.close();
@@ -247,7 +259,7 @@ export class MapControls {
       escape: () => {
         if (tools.tool !== 'inspect') this.pickTool('inspect');
       },
-      pickTool: (tool) => this.pickTool(tool),
+      pickTool: (tool) => this.choose(tool),
       currentTool: () => tools.tool,
       setSpeed: (speed) => session.setSpeed(speed),
       togglePause: () => session.togglePause(),
@@ -284,6 +296,11 @@ export class MapControls {
   /** Whether the $/ft cost overlay is showing. */
   get costOverlayOn(): boolean {
     return this.costOverlay;
+  }
+
+  /** A tool picked by the player: with the engineer's plan on the map, that is what they mean to draw on. */
+  private choose(tool: ToolId): void {
+    if (tool === 'inspect' || this.board || !this.deps.sketch?.(tool)) this.pickTool(tool);
   }
 
   pickTool(tool: ToolId): void {

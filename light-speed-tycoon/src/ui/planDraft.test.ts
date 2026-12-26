@@ -8,7 +8,7 @@ import type { GameState } from '../sim/types';
 import { buildIdeas } from './ideas';
 import { EMPTY_DRAFT, commandsOf, draftOf, edited, isEmpty, nextStage, penciledIn, pruned, stageFor, totalsOf, worthOf } from './planDraft';
 import type { Draft } from './planDraft';
-import { MAX_NOTES, NOTE_WORDS, junoNotes } from './planNotes';
+import { MAX_NOTES, NOTE_WORDS, junoNotes, missNote } from './planNotes';
 
 const SEEDS = [42, 7, 1234];
 const grown = (): GameState => deserialize(readFileSync(new URL('../sim/testing/v3-town.save.json', import.meta.url), 'utf8'));
@@ -177,5 +177,25 @@ describe('Juno’s notes', () => {
     junoNotes(state, draft);
     stageFor(state, draft, 200_000);
     expect(performance.now() - t).toBeLessThan(1500);
+  });
+
+  it('misses the homes a changed plan leaves out, and gets them back for the price it says', () => {
+    const state = newGame(42);
+    const from = plan(state, 375_000);
+    expect(missNote(state, from, from, 'Plan A')).toBeNull();
+    expect(missNote(state, EMPTY_DRAFT, from, 'Plan A')).toBeNull();
+    const before = worthOf(state, from);
+    // Half of the lit streets gone; and a whole cabinet gone.
+    const lit = before.lit.filter((id) => from.cable.has(id));
+    for (const edit of [{ erase: lit.filter((_, i) => i % 2 === 0) }, { take: from.cabinets.slice(0, 1) }]) {
+      const draft = edited(from, edit);
+      const now = worthOf(state, draft);
+      const note = missNote(state, draft, from, 'Plan A')!;
+      expect(note.kind).toBe('miss');
+      expect(note.homes).toBeGreaterThan(0);
+      expect(note.segments.every((id) => before.lit.includes(id) && !now.lit.includes(id))).toBe(true);
+      const after = worthOf(state, edited(draft, note.edit));
+      expect([after.homes - now.homes, after.cost - now.cost]).toEqual([note.homes, note.cost]);
+    }
   });
 });

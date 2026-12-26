@@ -4,7 +4,8 @@
 // better: a street worth adding, one worth skipping, a better corner for a
 // cabinet, overhead or underground. Every note is checked by pricing the plan
 // with the change made, so its figures are the ones the totals will show. A
-// note is a change to accept or ignore; nothing happens by itself. Pure.
+// note is a change to accept or ignore; nothing happens by itself. One comes
+// unasked: homes that Juno's plan reached and the changed one leaves out. Pure.
 
 import { CABINET_REACH_FT, CPP_TARGET } from '../sim/balance';
 import { plannedService, spanCharges } from '../sim/network';
@@ -17,7 +18,7 @@ import type { PictureId } from './pictures';
 import { edited, isEmpty, penciledIn, totalsOf, worthOf } from './planDraft';
 import type { Draft, Edit, Worth } from './planDraft';
 
-export type NoteKind = 'link' | 'cabinet' | 'move' | 'add' | 'skip' | 'bury' | 'hang';
+export type NoteKind = 'miss' | 'link' | 'cabinet' | 'move' | 'add' | 'skip' | 'bury' | 'hang';
 
 export interface PlanNote {
   /** Names the note for as long as it is about the same thing: an ignored one stays away. */
@@ -53,7 +54,61 @@ const METHOD_SAVES = 1_500;
 /** Less than this saved is not worth a note. */
 const SKIP_SAVES = 2_500;
 
+/** Fewer homes than this left out go without a word. */
+const MISS_HOMES = 3;
+
 const MISSING = 1e6;
+
+/**
+ * What Juno says without being asked: the homes `from` reached (Juno's plan
+ * before it was changed, or the plan for the place before) that this draft
+ * leaves out, and the cheapest way to have most of them back. `name`: what
+ * that plan is called. Null when next to nobody is left out.
+ */
+export function missNote(state: GameState, draft: Draft, from: Draft, name: string): PlanNote | null {
+  if (isEmpty(draft)) return null;
+  const { city } = state;
+  const now = worthOf(state, draft);
+  const reached = new Set(now.lit);
+  const lost = worthOf(state, from).lit.filter((id) => !reached.has(id) && unitsOn(state, id) > 0);
+  const homes = lost.reduce((n, id) => n + unitsOn(state, id), 0);
+  if (homes < MISS_HOMES) return null;
+
+  // Only those streets, or all of that plan's cable, or its cabinets too.
+  const gone = [...from.cable].filter(([id]) => !draft.cable.has(id));
+  const cabinets = from.cabinets.filter((n) => !draft.cabinets.includes(n));
+  const tries = [{ lay: gone.filter(([id]) => lost.includes(id)) }, { lay: gone }, { lay: gone, place: cabinets }]
+    .map((edit) => ({ edit: edit as Edit, worth: worthOf(state, edited(draft, edit)) }))
+    .filter(({ worth }) => worth.homes > now.homes);
+  const most = Math.max(0, ...tries.map((t) => t.worth.homes));
+  const each = ({ worth }: { worth: Worth }) => (worth.cost - now.cost) / (worth.homes - now.homes);
+  const [best] = tries.filter((t) => t.worth.homes - now.homes >= (most - now.homes) / 2).sort((a, b) => each(a) - each(b));
+  if (!best) return null;
+  // Leave out the cable that is not needed for it any more.
+  let { edit, worth } = best;
+  for (const [id] of best.edit.lay ?? []) {
+    const less: Edit = { ...edit, lay: edit.lay!.filter(([other]) => other !== id) };
+    const without = worthOf(state, edited(draft, less));
+    if (without.homes >= worth.homes && without.cost < worth.cost) [edit, worth] = [less, without];
+  }
+
+  const streets = [...new Set(lost.map((id) => (city.segments[id] as StreetSegment).name))];
+  const named = streets.length <= 3 ? listed(streets) : `${streets.slice(0, 2).join(', ')} and ${streets.length - 2} more streets`;
+  return {
+    key: 'miss',
+    kind: 'miss',
+    pic: 'houseNone',
+    text: `Reach ${plural(worth.homes - now.homes, 'more home', 'more homes')}`,
+    why: `${name} reached ${named}. This one leaves those homes dark.`,
+    edit,
+    segments: lost,
+    node: null,
+    cost: worth.cost - now.cost,
+    homes: worth.homes - now.homes,
+  };
+}
+
+const listed = (words: readonly string[]) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`);
 
 /** Up to MAX_NOTES notes on `draft`, what it needs most first. `ignored`: keys not to bring up again. */
 export function junoNotes(state: GameState, draft: Draft, ignored: ReadonlySet<string> = new Set()): PlanNote[] {
