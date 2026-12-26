@@ -112,14 +112,14 @@ export function officeSays(state: GameState, rows: readonly CabinetRow[]): { moo
   const maxed = of('maxed');
   const net = internetStatus(state);
   const coming = nextCircuitDays(state);
-  if (rows.length === 0) return { mood: 'explaining', text: 'No cabinets yet. Put one on your cable.' };
+  if (rows.length === 0) return { mood: 'explaining', text: 'No cabinets yet—drop one on your fiber to split some light.' };
   if (net.level === 'slow') return { mood: 'worried', text: coming === null ? 'Evenings are slow. We need a bigger circuit!' : `Evenings are slow. More internet in ${plural(coming, 'day')}.` };
-  if (ponPortsUsed(state) >= state.network.olt.ponPorts) return { mood: 'worried', text: 'The CO is out of ports. Add a line card first.' };
+  if (ponPortsUsed(state) >= state.network.olt.ponPorts) return { mood: 'worried', text: 'The CO is out of ports—slot a line card to keep splitting light!' };
   if (full.length > 0) return { mood: 'worried', text: one(full, (n) => `${n} is full. Upgrade it!`, (n) => `${n} cabinets are full. Upgrade them!`) };
   if (net.level === 'nearly' && coming === null) return { mood: 'worried', text: 'The internet is nearly full. Order a circuit now!' };
   if (down.length > 0) return { mood: 'worried', text: one(down, (n) => `${n} is down. Crews are on it.`, (n) => `${n} cabinets are down. Crews are on it.`) };
   if (filling.length > 0) return { mood: 'thinking', text: one(filling, (n) => `${n} is filling up.`, (n) => `${n} cabinets are filling up.`) };
-  if (unjoined.length > 0) return { mood: 'thinking', text: one(unjoined, (n) => `${n} needs cable to the CO.`, (n) => `${n} cabinets need cable to the CO.`) };
+  if (unjoined.length > 0) return { mood: 'thinking', text: one(unjoined, (n) => `${n} is in the dark—run fiber back to the CO.`, (n) => `${n} cabinets are in the dark—run fiber back to the CO.`) };
   if (maxed.length > 0) return { mood: 'thinking', text: one(maxed, (n) => `${n} can’t grow. Put another cabinet nearby.`, (n) => `${n} cabinets can’t grow. Put more nearby.`) };
-  return { mood: 'delighted', text: 'Every cabinet has room. Nice!' };
+  return { mood: 'delighted', text: 'Every cabinet has room—pure light work!' };
 }

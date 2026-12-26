@@ -778,22 +778,22 @@ const STEP: Readonly<Record<AdviceId, { who: CastId; pic: PictureId; say: string
   loansCalled: { who: 'banker', pic: 'bank', say: 'Pay back what you owe' },
   covenantCure: { who: 'banker', pic: 'bank', say: "Pass the bank's checks again" },
   frozenSweep: { who: 'banker', pic: 'bank', say: 'Get your borrowing back' },
-  cashRunway: { who: 'accountant', pic: 'clock', say: 'Make your cash last' },
-  addSplitter: { who: 'engineer', pic: 'splitter', say: 'Add a splitter' },
-  addOltCard: { who: 'engineer', pic: 'dots', say: 'Add an OLT card' },
+  cashRunway: { who: 'accountant', pic: 'clock', say: 'Stretch every cent of cash' },
+  addSplitter: { who: 'engineer', pic: 'splitter', say: 'Time to split more light' },
+  addOltCard: { who: 'engineer', pic: 'dots', say: 'Slot a fresh OLT line card' },
   orderCircuit: { who: 'engineer', pic: 'globe', say: 'Order an internet circuit' },
   outages: { who: 'crew', pic: 'down', say: 'Cable is down' },
-  stormUnderground: { who: 'engineer', pic: 'ground', say: 'Put this cable underground' },
-  incumbentPromo: { who: 'rival', pic: 'megaphone', say: 'My cable is cheaper on your streets!' },
+  stormUnderground: { who: 'crew', pic: 'ground', say: 'Bury this storm-hit line' },
+  incumbentPromo: { who: 'rival', pic: 'megaphone', say: 'My cable promo is coaxing them back!' },
   takeRate: { who: 'care', pic: 'house', say: 'Sign up more homes' },
   pricing: { who: 'care', pic: 'tag', say: 'Change a plan price' },
   lineup: { who: 'care', pic: 'tag', say: 'Offer a cheaper plan' },
   support: { who: 'care', pic: 'happy', say: 'Change your support level' },
   growCustomers: { who: 'care', pic: 'join', say: 'Sign up more homes' },
   redCpp: { who: 'banker', pic: 'house', say: 'Build where homes cost less' },
-  firstBuild: { who: 'engineer', pic: 'cabinet', say: 'Light your first streets' },
+  firstBuild: { who: 'engineer', pic: 'cabinet', say: 'Let’s light your first blocks!' },
   expand: { who: 'engineer', pic: 'cabinet', say: 'Build your next cabinet' },
-  openTown: { who: 'engineer', pic: 'house', say: 'Open a second town' },
+  openTown: { who: 'engineer', pic: 'house', say: 'Ready to light another town!' },
 };
 
 /** An advice title in at most SAY_WORDS words (the rival boasts instead): whole, else its first street only ("Elm St & 3rd Ave" is on the map anyway), else the kind's own words. */
@@ -917,7 +917,7 @@ export function nextStep(b: Pick<Briefing, 'advice' | 'snoozed' | 'cash'> & Step
   let empty: string | null = null;
   let emptySays: string | null = null;
   if (cards.length === 0) {
-    emptySays = b.cash.change < 0 ? 'No tips this time.' : 'Nothing pressing. Keep going!';
+    emptySays = b.cash.change < 0 ? 'No tips this time.' : 'All green lights—keep building!';
     empty = b.cash.change < 0 ? 'No suggestion right now. See the full books for where the money goes.' : 'Nothing pressing right now. Keep building and signing people up.';
   }
   return {

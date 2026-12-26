@@ -36,7 +36,7 @@ describe('who owns it', () => {
     // 10 years of $480,000, and the $750,000 still in the bank.
     const view = ownersView(company(40_000));
     expect(view.sale).toEqual({ owner: '$2,775,000', investor: '$2,775,000' });
-    expect(view.verdict).toMatchObject({ tone: 'good', text: expect.stringMatching(/^A sale today would make Preston \d+% a year\.$/) });
+    expect(view.verdict).toMatchObject({ tone: 'good', text: expect.stringMatching(/^Selling today makes Preston \d+% a year—happy returns!$/) });
   });
 
   it('says when the promise eats into the player’s part, or takes it all', () => {
@@ -44,7 +44,7 @@ describe('who owns it', () => {
     expect(short.verdict).toMatchObject({ tone: 'warn', text: expect.stringMatching(/so \$[\d,]+ of yours goes on top/) });
     const all = ownersView(company(1_000));
     expect(all.sale!.owner).toBe('$0');
-    expect(all.verdict!.text).toContain('take all of it');
+    expect(all.verdict!.text).toContain('empty-handed');
   });
 
   it('names each rate once their rounds differ', () => {
@@ -97,11 +97,11 @@ describe('what the company is worth', () => {
     const state = twoTowns();
     expect(ownersView(state).words).toBe('Preston put $750,000 into the whole company, both towns. When you sell, the investor gets that part, and never less than the money back plus 8% a year.');
     const said = statusOf(state, 'investor');
-    expect(said.detail).toContain('I have $750,000 in the whole company and want 8% a year. Your 2 towns are worth $5,380,000 today.');
+    expect(said.detail).toContain('I’ve got $750,000 riding on all 2 towns ($5,380,000 worth today) and want 8% a year.');
     expect(said.detail.length).toBeLessThanOrEqual(230);
     state.finance.reports = [];
-    expect(ownersView(state).words).toBe('Preston put $750,000 into the whole company, both towns, and wants 8% a year when you sell.');
-    expect(statusOf(state, 'investor').detail).toContain('Nothing to pay until you sell.');
+    expect(ownersView(state).words).toBe('Preston put $750,000 into the whole company, both towns—expecting 8% a year at the exit.');
+    expect(statusOf(state, 'investor').detail).toContain('Zero monthly bills—just bring me happy returns.');
   });
 });
 
@@ -122,10 +122,10 @@ describe('Preston', () => {
 
 describe('Preston, with nothing new', () => {
   it('says what the money is doing, and when there would be more', () => {
-    expect(statusOf(newGame(1), 'investor')).toMatchObject({ text: 'My money is in', detail: 'I put in $750,000 and want 8% a year when you sell. Nothing to pay until then.' });
-    expect(statusOf(company(40_000), 'investor')).toMatchObject({ mood: 'delighted', text: expect.stringMatching(/^\d+% a year so far$/), detail: expect.stringContaining('I would put in up to $2,750,000') });
-    expect(statusOf(company(8_000, 3_000), 'investor')).toMatchObject({ mood: 'thinking', text: 'Grow it first' });
-    expect(statusOf(newGame(1, { difficulty: 'bootstrapped' }), 'investor')).toMatchObject({ text: 'It is all your money', detail: expect.stringMatching(/not yet\. Light 60% of the town first\.$/) });
+    expect(statusOf(newGame(1), 'investor')).toMatchObject({ text: 'I’m bought in—now build', detail: 'I put $750,000 into your company and expect 8% a year at the exit. Zero monthly bills—just bring me happy returns.' });
+    expect(statusOf(company(40_000), 'investor')).toMatchObject({ mood: 'delighted', text: expect.stringMatching(/^\d+%\/yr—capital work!$/), detail: expect.stringContaining('I’d gladly put up to $2,750,000') });
+    expect(statusOf(company(8_000, 3_000), 'investor')).toMatchObject({ mood: 'thinking', text: 'Needs more upside first' });
+    expect(statusOf(newGame(1, { difficulty: 'bootstrapped' }), 'investor')).toMatchObject({ text: 'All yours—keep my card', detail: expect.stringMatching(/soon\. Light 60% of the town first\.$/) });
   });
 });
 

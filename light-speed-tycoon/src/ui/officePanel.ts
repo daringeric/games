@@ -53,7 +53,7 @@ export function upgradeCabinet(session: GameSession, toasts: Toasts, cabinet: Ca
     who: 'engineer',
     mood: 'delighted',
     pic: 'cabinet',
-    text: `Room for ${SPLIT_RATIO} more`,
+    text: `Split light: +${SPLIT_RATIO} ports!`,
   });
   return true;
 }
@@ -335,7 +335,7 @@ export class OfficePanel {
         who: 'engineer',
         mood: 'delighted',
         pic: 'co',
-        text: `+${plural(OLT_PORTS_PER_CARD, 'port')}`,
+        text: `Fresh card: +${OLT_PORTS_PER_CARD} ports!`,
       });
     } else {
       this.toasts.show(result.reason, false, undefined, refusalNews(result.reason, 'engineer'));

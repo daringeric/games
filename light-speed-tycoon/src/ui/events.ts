@@ -10,6 +10,7 @@ import { BUYER_NAME } from '../sim/buyout';
 import { formatDate } from '../sim/calendar';
 import { bankHealth } from '../sim/debt';
 import { getFeed } from '../sim/feed';
+import { investorShare } from '../sim/investor';
 import { MILESTONES } from '../sim/milestones';
 import { getService, ponPortsUsed } from '../sim/network';
 import { noticeFrom } from '../sim/notices';
@@ -48,25 +49,26 @@ export function noticeWords(notice: Notice, state: GameState): string {
 /** A rival's news: the cable company boasts itself, Belle tells about the newcomers. */
 function rivalNews(state: GameState, notice: Notice): News {
   const event = rivalEventBehind(state, notice);
-  if (!event) return { who: 'rival', mood: 'delighted', pic: 'megaphone', text: 'News from the cable company' };
-  if (event.who === 'cable') return { who: 'rival', mood: 'delighted', pic: 'megaphone', text: event.kind === 'bundles' ? 'Cable sells 2-year bundles' : 'Cable is faster now' };
+  if (!event) return { who: 'rival', mood: 'delighted', pic: 'megaphone', text: 'Word from the cable boss' };
+  if (event.who === 'cable') return { who: 'rival', mood: 'delighted', pic: 'megaphone', text: event.kind === 'bundles' ? 'My 2-year bundles are live!' : 'Copper just got faster!' };
   const name = event.who === 'wireless' ? 'Wireless' : 'Satellite';
   return { who: 'care', mood: 'worried', pic: 'megaphone', text: event.kind === 'arrives' ? `${name} came to town` : `${name} is faster now` };
 }
 
 function newsHere(notice: Notice, state: GameState): News {
   const say = (who: CastId, mood: Mood, pic: PictureId, text: string): News => ({ who, mood, pic, text });
+  const hasInvestor = investorShare(state) > 0;
   switch (notice.kind) {
     case 'cabinetFull':
       return say('engineer', 'worried', 'cabinetFull', 'Cabinet full');
     case 'oltFull':
       return say('engineer', 'worried', 'dots', 'CO is full');
     case 'internetFull':
-      return say('care', 'alarmed', 'globe', 'Internet is slow: circuits full');
+      return say('care', 'alarmed', 'globe', 'Phones blowing up: slow internet!');
     case 'circuitLive':
-      return say('engineer', 'delighted', 'globe', 'New circuit is live');
+      return say('engineer', 'delighted', 'globe', 'New circuit’s lit up!');
     case 'serviceLost':
-      return say('care', 'alarmed', 'leave', 'Customers cut off');
+      return say('care', 'alarmed', 'leave', 'Phones ringing: customers cut off!');
     case 'insolvencyWarning': {
       // A countdown to the end of the game: every close in the red says how long is left.
       const left = Math.max(1, INSOLVENCY_GRACE_MONTHS - state.finance.negativeMonths);
@@ -75,7 +77,7 @@ function newsHere(notice: Notice, state: GameState): News {
     case 'installsPaused':
       return say('accountant', 'worried', 'cash', 'No cash for installs');
     case 'installsResumed':
-      return say('crew', 'delighted', 'wrench', 'Installing again');
+      return say('crew', 'delighted', 'wrench', 'Back on the drops!');
     case 'rulesUpdated':
       return say('engineer', 'explaining', 'bulb', 'Some rules changed');
     case 'paymentDue':
@@ -89,15 +91,15 @@ function newsHere(notice: Notice, state: GameState): News {
     case 'creditFrozen':
       return say('banker', 'alarmed', 'bank', 'No more borrowing');
     case 'covenantCured':
-      return say('banker', 'delighted', 'bank', 'The bank is happier');
+      return say('banker', 'delighted', 'bank', 'Back in my good graces');
     case 'loanPaidOff':
-      return say('banker', 'delighted', 'check', 'Loan paid off');
+      return say('banker', 'delighted', 'check', 'Paid in full. Splendid.');
     case 'debtSwept':
       return say('banker', 'thinking', 'cash', 'Bank took spare cash');
     case 'accelerationWarning':
       return say('banker', 'alarmed', 'warn', 'Bank may call loans');
     case 'loansCalled':
-      return say('banker', 'alarmed', 'bank', 'Bank wants it all back');
+      return say('banker', 'alarmed', 'bank', 'Calling every loan due');
     case 'tierRetired':
       return say('care', 'thinking', 'tag', 'Customers changed plans');
     case 'priceStep':
@@ -113,27 +115,32 @@ function newsHere(notice: Notice, state: GameState): News {
     case 'rivalNews':
       return rivalNews(state, notice);
     case 'cableDown':
-      return say('rival', 'alarmed', 'warn', 'Cable is down here');
+      return say('rival', 'alarmed', 'warn', 'Cable down! Just minor static!');
     case 'storm': {
       const out = isOut(state).length;
-      return say('crew', 'alarmed', 'storm', out > 0 ? `Storm: ${plural(out, 'street')} down` : 'Storm passed');
+      return say('crew', 'alarmed', 'storm', out > 0 ? `Storm: ${plural(out, 'street')} down` : 'Weathered that storm!');
     }
     case 'digIn':
-      return say('crew', 'alarmed', 'digger', 'A digger cut cable');
+      return say('crew', 'alarmed', 'digger', 'Backhoe bit our fiber!');
     case 'serviceRestored':
-      return say('crew', 'delighted', 'wrench', 'Repairs finished');
+      return say('crew', 'delighted', 'wrench', 'All spliced, back online!');
     case 'milestone':
+      if (notice.milestone === 'cashFlowPositive') return say('accountant', 'delighted', 'cash', 'In the black!');
       return say('engineer', 'delighted', 'trophy', MILESTONES.find((m) => m.id === notice.milestone)?.title ?? 'Milestone');
     case 'buyoutOffer':
-      return say('banker', 'delighted', 'cash', 'Offer for your company');
+      return hasInvestor ? say('investor', 'delighted', 'cash', 'Exit offer on the table') : say('banker', 'delighted', 'cash', 'Offer for your company');
     case 'buyoutLapsed':
-      return say('banker', 'thinking', 'cash', 'The offer ran out');
+      return hasInvestor ? say('investor', 'thinking', 'cash', 'Buyer walked; keep building') : say('banker', 'thinking', 'cash', 'That offer has expired');
     case 'buyersUp':
-      return say('banker', 'delighted', 'cash', 'Buyers are paying more');
+      return hasInvestor ? say('investor', 'delighted', 'cash', 'Multiples are heating up') : say('banker', 'delighted', 'cash', 'Buyers paying top dollar');
     case 'buyersDown':
-      return say('banker', 'worried', 'cash', 'Buyers are paying less');
+      return hasInvestor ? say('investor', 'worried', 'cash', 'Buyers cooled off today') : say('banker', 'worried', 'cash', 'Buyers are tightening belts');
     case 'gameOver':
-      return state.gameOver?.reason === 'sold' ? say('banker', 'delighted', 'cash', 'Company sold') : say('accountant', 'alarmed', 'stop', 'Game over');
+      return state.gameOver?.reason === 'sold'
+        ? hasInvestor
+          ? say('investor', 'delighted', 'cash', 'Exit locked in!')
+          : say('banker', 'delighted', 'cash', 'Company sold')
+        : say('accountant', 'alarmed', 'stop', 'Game over');
   }
 }
 
@@ -164,7 +171,7 @@ export function alertsOf(state: GameState): Alert[] {
     add({ key: 'offer', who: 'banker', mood: 'delighted', pic: 'cash', tone: 'good', count: 1, text: `Offer: ${formatMoney(offer.price)}`, detail: `${BUYER_NAME} wants to buy your company. The offer stands until ${formatDate(offer.untilDay)}.`, go: [{ kind: 'openPanel', panel: 'buyout' }] });
   }
   if (state.finance.cash < 0) {
-    add({ key: 'cash', who: 'accountant', mood: 'alarmed', pic: 'cash', tone: 'danger', count: 1, text: 'Cash is below $0', detail: 'Close too many months below $0 and the company folds.', go: [{ kind: 'openPanel', panel: 'bank' }] });
+    add({ key: 'cash', who: 'accountant', mood: 'alarmed', pic: 'cash', tone: 'danger', count: 1, text: 'Cash is below $0', detail: 'We’re in the red—close too many months below $0 and we have to close the books.', go: [{ kind: 'openPanel', panel: 'bank' }] });
   }
   const elsewhere = troubleElsewhere(state);
   if (elsewhere.length > 0) {
@@ -193,7 +200,7 @@ export function alertsOf(state: GameState): Alert[] {
       tone: 'danger',
       count: down.length,
       text: down.length === 1 ? 'Street down' : 'Streets down',
-      detail: `Crews are repairing ${plural(down.length, 'street')}.`,
+      detail: `My crews are out splicing ${plural(down.length, 'street')} back together.`,
       go: down.map((s) => ({ kind: 'focusSegment', segment: s.segment })),
     });
   }
@@ -209,8 +216,8 @@ export function alertsOf(state: GameState): Alert[] {
       pic: 'noLink',
       tone: 'warn',
       count: unjoined.length,
-      text: 'No cable to the CO',
-      detail: `${plural(unjoined.length, 'cabinet')} dark: lay cable from there back to the CO.`,
+      text: unjoined.length === 1 ? 'Cabinet in the dark' : 'Cabinets in the dark',
+      detail: `${plural(unjoined.length, 'cabinet')} got no light yet—run fiber back to the CO to plug it in.`,
       go: unjoined.map((c) => ({ kind: 'focusCabinet', cabinet: c.id })),
     });
   }
@@ -234,10 +241,10 @@ export function alertsOf(state: GameState): Alert[] {
   if (state.internet.slowSince !== null) {
     const arriving = Math.min(...state.internet.circuits.filter((c) => c.liveDay > state.day).map((c) => c.liveDay - state.day));
     const help = Number.isFinite(arriving) ? `More arrives in ${plural(arriving, 'day')}.` : 'Order another circuit at the CO.';
-    add({ key: 'internet', who: 'care', mood: 'worried', pic: 'globe', tone: 'danger', count: 1, text: 'Internet is slow', detail: `Your circuits are full at the busiest hour, and customers mind. ${help}`, go: [{ kind: 'openPanel', panel: 'olt' }] });
+    add({ key: 'internet', who: 'care', mood: 'worried', pic: 'globe', tone: 'danger', count: 1, text: 'Slow evenings: phones ringing', detail: `Evening traffic maxed out our circuits, and my headset won’t stop buzzing. ${help}`, go: [{ kind: 'openPanel', panel: 'olt' }] });
   }
   if (state.sales.installsPaused && state.finance.cash >= 0) {
-    add({ key: 'installs', who: 'accountant', mood: 'worried', pic: 'join', tone: 'warn', count: 1, text: 'No cash for installs', detail: 'New customers are waiting until cash covers their installs.', go: [{ kind: 'openPanel', panel: 'bank' }] });
+    add({ key: 'installs', who: 'accountant', mood: 'worried', pic: 'join', tone: 'warn', count: 1, text: 'No cash for installs', detail: 'New sign-ups are waiting—our balance won’t cover their installs yet.', go: [{ kind: 'openPanel', panel: 'bank' }] });
   }
   const health = bankHealth(state);
   const tone = health.called ? 'danger' : HEALTH_TONE[health.level];
@@ -255,7 +262,7 @@ export function alertsOf(state: GameState): Alert[] {
       tone: 'warn',
       count: deals.length,
       text: `Cable deal: ${formatMoney(price)}/mo`,
-      detail: `The cable company is running a deal in ${plural(deals.length, 'area')}: answer it in Pricing.`,
+      detail: `Rex is undercutting you in ${plural(deals.length, 'area')}: answer his promo in Pricing.`,
       go: [{ kind: 'openPanel', panel: 'pricing' }],
     });
   }

@@ -180,7 +180,10 @@ export class InternetSection {
     const after = Math.round(quote.shareAfter * 100);
     const yes = await confirmDialog({
       title: live ? `Give up this ${formatGbps(offer.mbps)} circuit?` : `Cancel this ${formatGbps(offer.mbps)} order?`,
-      detail: `You save ${formatMoney(quote.saves)} a month. The setup fee is not refunded. Your other circuits carry ${formatGbps(quote.capacityAfter)}, and the busiest hour would use ${after}% of it.`,
+      detail:
+        quote.shareAfter > 1
+          ? `Heads up—dropping this puts peak evenings at ${after}%, so streams will stutter! You’d save ${formatMoney(quote.saves)}/mo (setup fee isn’t refunded), with ${formatGbps(quote.capacityAfter)} left.`
+          : `Lightening the load saves ${formatMoney(quote.saves)}/mo (setup fee isn’t refunded). Your remaining ${formatGbps(quote.capacityAfter)} would run at ${after}% during peak hours.`,
       facts: [
         { pic: 'coin', value: `${formatMoney(quote.saves)}/mo`, cap: 'saved', label: 'saved', tone: 'good' },
         { pic: 'globe', value: `${after}%`, cap: 'full after', label: 'of your internet used after this', tone: quote.shareAfter > 1 ? 'bad' : quote.shareAfter >= INTERNET_NEARLY_FULL ? 'warn' : 'plain' },

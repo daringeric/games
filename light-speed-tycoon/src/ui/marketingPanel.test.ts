@@ -73,7 +73,7 @@ describe('what Belle says', () => {
     expect(marketerSays(report({ mail: { ...good, fatigue: 0.7 }, radio: fair }))).toMatchObject({ channel: 'mail', mood: 'thinking' });
     expect(marketerSays(report({ mail: good, social: { spend: 500, verdict: 'poor', average: average(2_000) } }))).toMatchObject({ channel: 'social', mood: 'worried' });
     // With hardly anyone left to win, no channel is to blame.
-    expect(marketerSays(report({ mail: good }), { lit: true, few: true, more: true })).toMatchObject({ channel: null, text: expect.stringContaining('Few homes left') });
+    expect(marketerSays(report({ mail: good }), { lit: true, few: true, more: true })).toMatchObject({ channel: null, text: expect.stringContaining('full house') });
     // Nobody can buy yet; or more money would pay, unless a channel wastes it.
     expect(marketerSays(report({ mail: good }), { lit: false, few: false, more: false }).text).toContain('Light a street first');
     const more = { lit: true, few: false, more: true };

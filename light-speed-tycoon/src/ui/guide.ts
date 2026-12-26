@@ -149,6 +149,7 @@ export function guidePages(by: GuideFor): GuidePage[] {
       name: 'Start the clock',
       title: 'Press 1x so it gets built',
       first: 'Cable and a cabinet, ordered.',
+      speaker: { face: 'crew', mood: 'delighted', says: 'Hit 1x and we’ll dig right in—boring work, literally!' },
       text: 'The game starts paused, and nothing gets built while it is. Once the clock runs, every job goes through three stages:',
       picture: { src: crewPicture, alt: 'Two crews digging cable into a street', spots: [
         { x: 36, y: 36, text: 'Crews at work' },
@@ -165,6 +166,7 @@ export function guidePages(by: GuideFor): GuidePage[] {
       name: 'Homes sign up',
       title: 'Homes light up, then sign up',
       first: 'Finished cable and a finished cabinet.',
+      speaker: { face: 'care', mood: 'delighted', says: 'Once a street lights up, happy neighbors spread the buzz at light speed!' },
       text: 'Look at the roofs. Homes join over the coming months, not all at once, and some wait to see what their neighbors say.',
       picture: { src: homesPicture, alt: 'Streets with gray, amber and red roofs', spots: [
         { x: 28.5, y: 42, text: 'Can buy' },
@@ -182,7 +184,7 @@ export function guidePages(by: GuideFor): GuidePage[] {
       name: 'Mind the money',
       title: 'Customers pay you every month',
       first: 'Customers.',
-      speaker: { face: 'accountant', mood: 'explaining', says: 'Fill the streets you have lit before you light too many more. Empty cable earns nothing!' },
+      speaker: { face: 'accountant', mood: 'explaining', says: 'Fill the streets you’ve lit before lighting more—empty cable makes zero cents!' },
       text: 'Building costs a lot at once; customer bills come in slowly. Each month end you see where the money went, and your next step.',
       items: [
         { look: { pic: 'people' }, name: 'Money in', text: 'What your customers pay every month.' },
@@ -196,7 +198,7 @@ export function guidePages(by: GuideFor): GuidePage[] {
       name: 'Win customers',
       title: 'Win homes from the cable company',
       first: 'Homes that can buy (amber roofs).',
-      speaker: { face: 'rival', mood: 'delighted', says: 'Your new neighbors already pay me. Why would they ever leave?' },
+      speaker: { face: 'rival', mood: 'delighted', says: 'Everyone here already pays me. Good luck coaxing them off copper!' },
       text: `Most homes already pay the cable company ${formatMoney(INCUMBENT_PRICE)} a month for ${INCUMBENT_DOWN_MBPS} Mbps. Give them a reason to switch. These buttons are ${buttons}:`,
       items: [
         { look: { toy: 'tag' }, name: 'Pricing', text: 'Set plans and prices. Lower prices win more homes, earning less each.' },
@@ -224,15 +226,16 @@ export function guidePages(by: GuideFor): GuidePage[] {
       name: 'Your team',
       title: 'Meet your team',
       first: null,
+      speaker: { face: 'engineer', mood: 'delighted', says: 'I’ve got the map, Gus has shovels, Penny watches cash—let’s shed light!' },
       text: `They stand ${team}. ${click} a face to hear what it has to say. A red dot means something new.`,
       items: [
-        { look: { face: 'engineer', mood: 'friendly' }, name: 'Juno', text: 'Where to build next, and full cabinets.' },
-        { look: { face: 'accountant', mood: 'friendly' }, name: 'Penny', text: 'Your cash, and each month’s results.' },
-        { look: { face: 'banker', mood: 'friendly' }, name: 'Sterling', text: 'Loans, and what the bank thinks of you.' },
-        { look: { face: 'crew', mood: 'friendly' }, name: 'Gus', text: 'Jobs, repairs, and which cable to bury.' },
-        { look: { face: 'care', mood: 'friendly' }, name: 'Belle', text: 'Who joins, who leaves, and why.' },
-        { look: { face: 'investor', mood: 'friendly' }, name: 'Preston', text: 'Invests, and wants a return.' },
-        { look: { face: 'rival', mood: 'friendly' }, name: 'Rex', text: 'Not on your side!' },
+        { look: { face: 'engineer', mood: 'friendly' }, name: 'Juno', text: 'Bright routes, blueprints, and full cabinets.' },
+        { look: { face: 'accountant', mood: 'friendly' }, name: 'Penny', text: 'Tracks every cent and monthly books.' },
+        { look: { face: 'banker', mood: 'friendly' }, name: 'Sterling', text: 'Loans, limits, and hard-won approval.' },
+        { look: { face: 'crew', mood: 'friendly' }, name: 'Gus', text: 'Jobs, repairs, and boring work—literally.' },
+        { look: { face: 'care', mood: 'friendly' }, name: 'Belle', text: 'Keeps folks smiling and phones ringing.' },
+        { look: { face: 'investor', mood: 'friendly' }, name: 'Preston', text: 'Backs your growth and eyes the exit.' },
+        { look: { face: 'rival', mood: 'friendly' }, name: 'Rex', text: 'The cable boss. Not on your side!' },
       ],
     },
   ];

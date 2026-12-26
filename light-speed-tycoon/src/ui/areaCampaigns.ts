@@ -132,11 +132,19 @@ export function areaRow(state: GameState, area: CustomerArea): AreaRow {
 function campaignToast(toasts: Toasts, place: string, cost: number, outcome: MarketingOutcome): void {
   const good = outcome === 'hit' || outcome === 'solid';
   const { pic: picture, word } = OUTCOMES[outcome];
+  const said =
+    outcome === 'hit'
+      ? 'Ringing off the hook!'
+      : outcome === 'solid'
+        ? 'Great reception out there!'
+        : outcome === 'weak'
+          ? 'Tough crowd on that block'
+          : 'Nobody answered the door';
   toasts.show(`Area push started at ${place} for ${formatMoney(cost)}: ${word.toLowerCase()}`, good ? true : 'warn', 'campaign', {
     who: 'care',
     mood: outcome === 'hit' ? 'delighted' : good ? 'friendly' : 'worried',
     pic: picture,
-    text: outcome === 'hit' ? 'Area push: a hit!' : `Area push: ${word.toLowerCase()} start`,
+    text: said,
   });
 }
 

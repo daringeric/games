@@ -1,7 +1,8 @@
 # The cast and the button pictures: Gemini prompts
 
 Seven people who talk to the player, each with one job, so a face says what a
-message is about before anyone reads it.
+message is about before anyone reads it. For how each character sounds—archetypes,
+dad-joke lanes, perspective rules, and copy caps—see [voices.md](./voices.md).
 
 | File name | Who | Speaks up about | Color |
 | --- | --- | --- | --- |

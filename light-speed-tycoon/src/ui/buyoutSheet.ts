@@ -12,7 +12,7 @@ import { formatDate } from '../sim/calendar';
 import { splitSale } from '../sim/investor';
 import { raiseTerms } from '../sim/raising';
 import type { GameState } from '../sim/types';
-import { CAST, faceEl } from './cast';
+import { faceEl } from './cast';
 import { confirmDialog, openSheet } from './confirm';
 import type { Sheet } from './confirm';
 import { el } from './dom';
@@ -235,7 +235,7 @@ export class BuyoutSheet {
             el('h3', { text: 'Or keep it and grow' }),
             el('div', { class: 'raise-hint' }, [
               faceEl('investor', 'explaining'),
-              el('p', { text: `${CAST.investor.name} would put in up to ${formatMoney(terms.max)} for a ${terms.ownsBps > 0 ? 'bigger ' : ''}part of the company, so you can open another town.` }),
+              el('p', { text: `“Why exit early? I’ll put up to ${formatMoney(terms.max)} behind you for a ${terms.ownsBps > 0 ? 'bigger ' : ''}stake—let’s add another town to the portfolio.”` }),
               el('button', {
                 class: 'btn sheet-secondary',
                 text: 'See the terms',
@@ -269,7 +269,7 @@ export class BuyoutSheet {
   private decline(): void {
     const result = this.session.dispatch({ type: 'declineBuyout' });
     this.close();
-    if (result.ok) this.toasts.show(`You turned ${BUYER_NAME} down. They may be back after ${formatDate(this.session.state.buyout.nextDay)}.`, 'ok', undefined, { who: 'banker', mood: 'thinking', pic: 'cash', text: 'Offer turned down' });
+    if (result.ok) this.toasts.show(`You turned ${BUYER_NAME} down. They may be back after ${formatDate(this.session.state.buyout.nextDay)}.`, 'ok', undefined, { who: 'banker', mood: 'thinking', pic: 'cash', text: 'Declined. Bold move.' });
   }
 
   private async accept(price: number, owner: number): Promise<void> {

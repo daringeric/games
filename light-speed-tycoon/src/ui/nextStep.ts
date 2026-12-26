@@ -10,6 +10,7 @@ import { getService } from '../sim/network';
 import { subscriberUnits } from '../sim/sales';
 import type { GameState } from '../sim/types';
 import { faceEl } from './cast';
+import type { Mood } from './cast';
 import { el, setText } from './dom';
 import type { GuidePageId } from './guide';
 
@@ -24,6 +25,8 @@ export interface NextStep {
   how: string;
   /** The guide's page about it. */
   page: GuidePageId;
+  /** Juno's expression for this step. */
+  mood: Mood;
 }
 
 export const STEP_COUNT = 5;
@@ -41,34 +44,36 @@ export function nextStep(state: GameState, paused: boolean, by: Pointing): NextS
   if (state.gameOver) return null;
   const { spans, cabinets } = state.network;
   const click = by.touch ? 'tap' : 'click';
+  const Click = by.touch ? 'Tap' : 'Click';
   const where = by.narrow ? 'at the bottom' : 'on the left';
   const customers = subscriberUnits(state);
   if (customers >= STEPS_DONE_CUSTOMERS) return null;
   if (customers > 0) {
-    return { id: 'grow', n: 5, title: 'Your first customers! Now build the next block', how: 'Juno knows which streets cost the least to reach.', page: 'grow' };
+    return { id: 'grow', n: 5, mood: 'delighted', title: 'First customers! Ready for the next block?', how: `${Click} my face—I’ve mapped the brightest streets for your budget.`, page: 'grow' };
   }
   if (getService(state).passings > 0) {
     return {
       id: 'homes',
       n: 4,
+      mood: 'delighted',
       title: paused ? 'Homes can buy now: press 1x' : 'Homes can buy now',
       how: 'They sign up over the coming months, not all at once.',
       page: 'homes',
     };
   }
   if (spans.length === 0) {
-    return { id: 'cable', n: 1, title: 'Run cable out from the CO', how: `Pick Aerial or Underground ${where}. Then ${click} the CO, and ${click} the corner where the cable should end.`, page: 'cable' };
+    return { id: 'cable', n: 1, mood: 'explaining', title: 'Run cable out from the CO', how: `Pick Aerial or Underground ${where}. Then ${click} the CO, and ${click} the corner where the cable should end.`, page: 'cable' };
   }
   if (cabinets.length === 0) {
-    return { id: 'cabinet', n: 2, title: 'Put a cabinet on your cable', how: `Cable by itself doesn't light any homes. Pick Cabinet ${where}, then ${click} a corner your cable reaches.`, page: 'cabinet' };
+    return { id: 'cabinet', n: 2, mood: 'explaining', title: 'Put a cabinet on your cable', how: `Fiber alone stays dark—it needs a splitter! Pick Cabinet ${where}, then ${click} a corner your cable reaches.`, page: 'cabinet' };
   }
   const building = [...spans, ...cabinets].some((x) => x.stage !== 'live');
   if (building) {
     return paused
-      ? { id: 'play', n: 3, title: 'Press 1x to start the clock', how: 'Nothing gets built while the game is paused.', page: 'play' }
-      : { id: 'build', n: 3, title: 'Your crews are on it', how: 'The city gives a permit first, then a crew builds. Homes light up when the cable and the cabinet are both done.', page: 'play' };
+      ? { id: 'play', n: 3, mood: 'explaining', title: 'Press 1x to start the clock', how: 'Nothing gets built while the game is paused.', page: 'play' }
+      : { id: 'build', n: 3, mood: 'friendly', title: 'Gus’s crews are on it', how: 'The city gives a permit first, then a crew builds. Homes light up once the cable and cabinet are both done.', page: 'play' };
   }
-  return { id: 'join', n: 3, title: 'Join the cabinet to the CO', how: 'It is built, but dark: cable has to run from it all the way back to the CO.', page: 'cabinet' };
+  return { id: 'join', n: 3, mood: 'thinking', title: 'Plug that cabinet into the CO', how: 'It’s standing in the dark—run fiber back to the CO to shed some light.', page: 'cabinet' };
 }
 
 export interface NextStepDeps {
@@ -98,16 +103,18 @@ function storeClosed(closed: boolean): void {
 
 export class NextStepCard {
   readonly root: HTMLElement;
+  private readonly face = el('span', { class: 'hint-face' });
   private readonly count = el('span', { class: 'hint-count' });
   private readonly title = el('b', { class: 'hint-title' });
   private readonly how = el('span', { class: 'hint-how' });
   private step: NextStep | null = null;
+  private mood: Mood | null = null;
   /** The player closed it: it stays closed, on later visits too, until a new game. */
   private closed = readClosed();
 
   constructor(deps: NextStepDeps) {
     this.root = el('aside', { class: 'hint-card pill-card', attrs: { 'aria-label': 'Next step', 'data-testid': 'next-step', hidden: '' } }, [
-      faceEl('engineer', 'explaining', 'hint-face'),
+      this.face,
       el('div', { class: 'hint-words', attrs: { role: 'status' } }, [this.count, this.title, this.how]),
       el('div', { class: 'hint-actions' }, [
         el('button', { class: 'btn hint-guide', text: 'Show me how', attrs: { type: 'button' }, on: { click: () => this.step && deps.guide(this.step.page) } }),
@@ -126,6 +133,10 @@ export class NextStepCard {
     this.root.hidden = this.step === null;
     if (!this.step) return;
     if (this.root.dataset['step'] !== this.step.id) this.root.dataset['step'] = this.step.id;
+    if (this.mood !== this.step.mood) {
+      this.mood = this.step.mood;
+      this.face.replaceChildren(faceEl('engineer', this.mood));
+    }
     setText(this.count, `Step ${this.step.n} of ${STEP_COUNT}`);
     setText(this.title, this.step.title);
     setText(this.how, this.step.how);

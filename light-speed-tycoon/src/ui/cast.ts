@@ -1,4 +1,5 @@
-// The seven people who speak for the game (docs/light-speed-tycoon/characters.md).
+// The seven people who speak for the game (docs/light-speed-tycoon/characters.md,
+// voice & copywriting guide in docs/light-speed-tycoon/voices.md).
 // Each has one job, so the face says what a message is about.
 // The art comes from the sheets in docs/light-speed-tycoon/characters, cut out by
 // scripts/characters.py.

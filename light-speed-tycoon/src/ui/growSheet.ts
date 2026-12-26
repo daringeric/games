@@ -221,7 +221,7 @@ export class GrowSheet {
     sheet.body.append(
       el('div', { class: 'grow-host' }, [
         faceEl('engineer', 'delighted', 'face-lg'),
-        el('p', { text: `A central office there costs ${formatMoney(TOWN_OPEN_COST)}, then ${formatMoney(TOWN_SITE_PER_MONTH)} a month. You build its streets while ${state.city.name} keeps running.` }),
+        el('p', { text: `Fresh town, fresh blueprints! A new CO runs ${formatMoney(TOWN_OPEN_COST)} up front and ${formatMoney(TOWN_SITE_PER_MONTH)}/mo—we’ll break ground there while ${state.towns.length > 0 ? 'your other towns stay' : `${state.city.name} stays`} lit.` }),
       ]),
       ...(towns.length > 1 ? [places] : []),
       payWays,
@@ -247,7 +247,11 @@ export class GrowSheet {
       if (!result.ok) return refuse(result.reason);
     }
     this.close();
-    this.toasts.show(`Welcome to ${name}. Your central office is ready: lay cable from it to the first streets.`, 'ok', undefined, { who: 'engineer', mood: 'delighted', pic: 'co', text: `${name} is open` });
+    if (way === 'investor') {
+      this.toasts.show(`Wired ${formatMoney(amount)} and added ${name} to the portfolio. Now let’s make it pay!`, 'ok', undefined, { who: 'investor', mood: 'delighted', pic: 'cash', text: 'Deal closed! Time to scale' });
+      return;
+    }
+    this.toasts.show(`Welcome to ${name}! Your new CO is powered up—let’s get in the trenches and light the first blocks.`, 'ok', undefined, { who: 'engineer', mood: 'delighted', pic: 'co', text: `${name} is open` });
   }
 }
 
@@ -261,7 +265,7 @@ function dealEl(state: GameState, way: PayWay, amount: number, name: string): HT
   if (way === 'loan') {
     const quote = quoteTermLoan(state, amount, TOWN_LOAN_YEARS);
     facts.push(factEl('bank', `${formatMoney(quote.payment)} a month from next month, at ${plainRate(quote.rate.effectiveRateBps)}. Over ${TOWN_LOAN_YEARS} years that is ${formatMoney(quote.totalInterest)} in interest.`));
-    if (!covenantsWithin(quote.after, BANK_PREFILL_HEADROOM)) facts.push(factEl('warn', 'This is close to the bank’s limits. A weak month could stop you borrowing more.', true));
+    if (!covenantsWithin(quote.after, BANK_PREFILL_HEADROOM)) facts.push(factEl('warn', 'That stretches my limits. One weak month and I’ll have to lock the vault.', true));
   }
   if (way === 'investor') {
     const terms = raiseTerms(state);

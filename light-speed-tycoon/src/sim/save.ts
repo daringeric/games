@@ -663,7 +663,7 @@ function noteRivals(state: GameState): void {
   postNotice(
     state,
     'rulesUpdated',
-    'New in this version: the companies you compete with change with the years. Cable gets dearer but faster, and new companies come to town. For you the first of those years starts today. Rex has the news.',
+    'New in this version: the companies you compete with change with the years. Cable gets pricier but faster, and new companies come to town. For you the first of those years starts today. Rex has the news.',
   );
 }
 

@@ -770,7 +770,7 @@ async function boot(): Promise<void> {
     }
     if (!last) {
       const now = dateOf(state.day);
-      toasts.show(`No briefing yet: the first one comes at the month close on ${MONTH_ABBR[now.month % 12]} 1.`, 'warn', undefined, { who: 'accountant', pic: 'calendar', text: `First one: ${MONTH_ABBR[now.month % 12]} 1` });
+      toasts.show(`Nothing on the books yet—my first tally closes ${MONTH_ABBR[now.month % 12]} 1.`, 'warn', undefined, { who: 'accountant', mood: 'friendly', pic: 'calendar', text: `First tally: ${MONTH_ABBR[now.month % 12]} 1` });
       return;
     }
     const span = briefingPref.frequency === 'quarterly' && last.month % QUARTER_MONTHS === 0 ? QUARTER_MONTHS : 1;
@@ -811,7 +811,7 @@ async function boot(): Promise<void> {
       openBriefing(due);
       return;
     }
-    toasts.show(monthClosedMessage(report), monthClosedTone(report), 'month', { who: 'accountant', mood: report.net >= 0 ? 'delighted' : 'thinking', pic: 'calendar', text: `${MONTH_ABBR[report.month - 1]}: ${report.net === 0 ? 'no change' : `${report.net > 0 ? 'up' : 'down'} ${formatMoney(Math.abs(report.net))}`}` });
+    toasts.show(monthClosedMessage(report), monthClosedTone(report), 'month', { who: 'accountant', mood: report.net >= 0 ? 'delighted' : 'thinking', pic: 'calendar', text: `${MONTH_ABBR[report.month - 1]} tally: ${report.net === 0 ? 'even' : `${report.net > 0 ? '+' : '-'}${formatMoney(Math.abs(report.net))}`}` });
   });
   session.onNotice((notice) => {
     // The game-over dialog says it in full; a toast behind it would only repeat it.

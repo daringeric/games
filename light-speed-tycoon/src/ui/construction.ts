@@ -294,10 +294,10 @@ export function cheapestBury(state: GameState, risk: Reliability, area?: Cabinet
 /** Gus's line: what is broken, else the plan, else how the network stands. */
 export function constructionSays(state: GameState, jobs: readonly JobRow[], town: ReliabilityFigures | null, plan: BuryPlan | null): { mood: Mood; text: string } {
   const broken = jobs.filter((j) => j.key.startsWith('repair:'));
-  if (state.network.spans.length === 0 && jobs.length === 0) return { mood: 'friendly', text: 'No cable yet. Lay some, and my crews get going.' };
-  if (broken.length > 0) return { mood: 'worried', text: broken.length === 1 ? `${broken[0]!.where} is broken. We are on it.` : `${formatNumber(broken.length)} streets are broken. We are on it.` };
+  if (state.network.spans.length === 0 && jobs.length === 0) return { mood: 'friendly', text: 'No cable yet—lay a line and we’ll dig right in!' };
+  if (broken.length > 0) return { mood: 'worried', text: broken.length === 1 ? `${broken[0]!.where} is down—crews are out splicing now.` : `${formatNumber(broken.length)} streets are down—crews are out splicing now.` };
   if (!town) return { mood: 'thinking', text: 'Let me check every street…' };
-  if (plan) return { mood: 'explaining', text: `Bury ${plan.streets.length === 1 ? 'this block' : `these ${formatNumber(plan.streets.length)} blocks`}, and ${plan.streets.length === 1 ? 'it pays' : 'they pay'} for ${plan.streets.length === 1 ? 'itself' : 'themselves'} in ${payback(plan.years)}.` };
-  if (town.overhead === 0) return { mood: 'delighted', text: 'All our cable is buried. Storms hardly touch us.' };
-  return { mood: 'friendly', text: 'Our network holds up. Digging would cost more than it saves.' };
+  if (plan) return { mood: 'explaining', text: `Bury ${plan.streets.length === 1 ? 'this block' : `these ${formatNumber(plan.streets.length)} blocks`}—boring work, literally, and it pays back in ${payback(plan.years)}.` };
+  if (town.overhead === 0) return { mood: 'delighted', text: 'All buried, nice and grounded. Storms can’t rattle us!' };
+  return { mood: 'friendly', text: 'Our poles are hanging in there—no sense digging just yet.' };
 }

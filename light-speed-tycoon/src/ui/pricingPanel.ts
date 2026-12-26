@@ -791,7 +791,7 @@ export class PricingPanel {
         who: 'care',
         mood: 'delighted',
         pic: 'shield',
-        text: `${RETENTION_PERCENT_OFF}% off to stay`,
+        text: 'Deal sent—they’ll stick around!',
       });
       refresh();
     });
@@ -981,7 +981,7 @@ export class PricingPanel {
     const rivalFace = el('div', { class: 'rival-boss' });
     let mood: Mood | null = null;
     const offerAbout = explain('the cable company', [
-      el('p', { text: `${CAST.rival.name} runs the cable company, where your customers come from. Every home compares your plans with this one: ${formatNumber(cable.downMbps)} Mbps down, only ${formatNumber(cable.upMbps)} Mbps up.` }),
+      el('p', { text: `${CAST.rival.name} runs the cable company, where your customers come from. Every home compares your plans with his: ${formatNumber(cable.downMbps)} Mbps down, only ${formatNumber(cable.upMbps)} Mbps up (he calls upload speed “optional”).` }),
       el('p', { text: `Where ${formatPercent(INCUMBENT_PROMO_TAKE_RATE)} of an area picks you, the price there can drop to ${formatMoney(INCUMBENT_PRICE - INCUMBENT_PROMO_DISCOUNT)} for ${INCUMBENT_PROMO_MONTHS} months to win people back.` }),
     ]);
     const offer = el('div', { class: 'rival-offer' }, [
@@ -1146,7 +1146,7 @@ export class PricingPanel {
         grandfatherMonths: now.grandfatherMonths,
       });
       if (!priced.ok) {
-        fail(`Pricing not changed: ${priced.reason}`, 'Prices not changed');
+        fail(`Pricing not changed: ${priced.reason}`, 'Those prices don’t add up');
         return;
       }
       const promo = draftPromo(now);
@@ -1160,7 +1160,7 @@ export class PricingPanel {
       }
       sheet.close();
       const promoNote = !promoChanged ? '' : promo ? `; intro promo ${promo.percentOff}% off for ${plural(promo.months, 'month')}` : '; intro promo off';
-      const said = !promoChanged ? 'New prices!' : promo ? `${promo.percentOff}% off to join!` : 'Promo over';
+      const said = !promoChanged ? 'New prices check out!' : promo ? `${promo.percentOff}% off—makes cents!` : 'Promo off the books';
       this.toasts.show(`Pricing updated${promoNote}`, true, undefined, news('delighted', 'tag', said));
     });
     // Enter in a field applies, as in a form.

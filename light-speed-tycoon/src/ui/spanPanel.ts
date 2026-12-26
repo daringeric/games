@@ -440,9 +440,9 @@ export class SpanPanel {
       const timing = conversion ? `: city permit ${plural(conversion.stageDaysLeft, 'day')}, then ${plural(conversion.constructDays, 'day')} of digging` : '';
       this.deps.toast(`Underground rebuild ordered on ${street} for ${formatMoney(result.cost)}${timing}${cutOffNote(after, span)}`, true, {
         who: 'crew',
-        mood: 'friendly',
+        mood: 'delighted',
         pic: 'digger',
-        text: 'Going underground',
+        text: 'Going underground, dig it!',
       });
     } else {
       this.deps.toast(result.reason, false, refusalNews(result.reason, 'crew'));

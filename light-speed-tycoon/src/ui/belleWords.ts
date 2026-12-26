@@ -43,27 +43,27 @@ export function moreWouldPay(state: GameState): boolean {
   return verdict === 'great' || verdict === 'good';
 }
 
-const LIGHT_FIRST: MarketerSays = { mood: 'explaining', text: 'Light a street first. Then we tell everyone!', channel: null };
-const RAISE: MarketerSays = { mood: 'friendly', text: 'Lots of homes to win. More money would pay off.', channel: null };
+const LIGHT_FIRST: MarketerSays = { mood: 'explaining', text: 'Light a street first. Then let’s get phones ringing!', channel: null };
+const RAISE: MarketerSays = { mood: 'friendly', text: 'Great reception out there! More money pays off.', channel: null };
 
 /** What Belle makes of a mix the player runs, in a few words: whether there is anyone to win, else the worst channel, whether more money would pay, or the best channel. Pure. */
 export function marketerSays(report: MarketingReport, { lit, few, more }: Prospects = { lit: true, few: false, more: false }): MarketerSays {
   if (!lit) return LIGHT_FIRST;
-  if (few) return { mood: 'explaining', text: 'Few homes left to win. Light new streets!', channel: null };
+  if (few) return { mood: 'explaining', text: 'Nearly a full house! Light new streets.', channel: null };
   const funded = report.channels.filter((c) => c.spend > 0);
-  if (report.total.spend === 0) return { mood: 'friendly', text: 'Pick a few and see what sticks.', channel: null };
+  if (report.total.spend === 0) return { mood: 'friendly', text: 'Dial in a mix and see who picks up!', channel: null };
   const judged = funded.filter((c) => c.verdict !== 'new' && c.average !== null);
   if (judged.length === 0 && more) return RAISE;
   if (judged.length === 0) return { mood: 'thinking', text: 'Give it a couple of months.', channel: null };
   const cost = (c: (typeof judged)[number]) => c.average?.costPerCustomer ?? Infinity;
   const byCost = [...judged].sort((a, b) => cost(a) - cost(b));
   const worst = byCost.at(-1)!;
-  if (worst.verdict === 'poor') return { mood: 'worried', text: `${channelSpec(worst.channel).name}: money down the drain.`, channel: worst.channel };
+  if (worst.verdict === 'poor') return { mood: 'worried', text: `${channelSpec(worst.channel).name}: dead air. Cut the line!`, channel: worst.channel };
   if (more) return RAISE;
   const tired = funded.find((c) => c.fatigue >= 0.6);
-  if (tired) return { mood: 'thinking', text: `${channelSpec(tired.channel).name}: people are tired of it.`, channel: tired.channel };
+  if (tired) return { mood: 'thinking', text: `${channelSpec(tired.channel).name}: tuned out. Put it on hold.`, channel: tired.channel };
   const best = byCost[0]!;
-  return { mood: 'delighted', text: `${channelSpec(best.channel).name}: your best buy.`, channel: best.channel };
+  return { mood: 'delighted', text: `${channelSpec(best.channel).name}: ringing off the hook!`, channel: best.channel };
 }
 
 /** What Belle says while she runs it: how much she holds back and why. `spending` is today's, `more` whether a bigger budget would pay. Pure. */
@@ -71,11 +71,13 @@ export function belleSays(spending: number, orders: Pick<MarketingOrders, 'budge
   const held = Math.max(0, orders.budget - spending);
   const say = (mood: Mood, text: string): MarketerSays => ({ mood, text, channel: null });
   if (why === 'dark') return LIGHT_FIRST;
-  if (orders.budget === 0) return say('friendly', "Give me a budget and I'll get going.");
-  if (why === 'cash') return say('worried', "Cash is short, so I'm holding back.");
+  if (orders.budget === 0) return say('friendly', 'Give me a budget and I’ll start ringing doorbells!');
+  if (why === 'cash') return say('worried', 'Cash is short, so I put extra ads on hold.');
   if (why === 'push') return say('explaining', 'The area push is using the budget.');
-  if (held === 0) return more ? RAISE : say('delighted', 'Every dollar should pay for itself.');
-  return why === 'few' ? say('explaining', `I held back ${formatMoney(held)}. Few homes are left to win.`) : say('explaining', `I held back ${formatMoney(held)}. It would not pay for itself.`);
+  if (held === 0) return more ? RAISE : say('delighted', 'Dialed in! Every dollar should pay for itself.');
+  return why === 'few'
+    ? say('explaining', `Put ${formatMoney(held)} on hold—nearly a full house on our streets!`)
+    : say('explaining', `Put ${formatMoney(held)} on hold—extra spend wouldn’t pay for itself.`);
 }
 
 /** Under the budget: what is spent now, and where the rest goes. Pure. */
