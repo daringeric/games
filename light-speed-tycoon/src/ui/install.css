@@ -1,0 +1,42 @@
+/* The steps for putting the game on a phone or in the Dock (install.ts). */
+
+.sheet.install { width: min(440px, calc(100vw - 24px)); }
+.install .sheet-body { display: grid; gap: 16px; }
+.install-steps { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+
+.install-steps li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 60px;
+  padding: 8px 16px 8px 10px;
+  border-radius: 18px;
+  background: var(--chip);
+}
+
+.install-steps .icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--success);
+}
+
+.install-steps .icon svg { width: 26px; height: 26px; }
+.install b { display: block; font: 600 17px / 1.2 var(--font-display); }
+.install small { display: block; margin-top: 2px; color: var(--text-2); font: 700 13.5px / 1.35 var(--font-ui); }
+
+.install-town {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--card-border);
+}
+
+.install-town > div { flex: 1; }
+.install-town .btn { flex: none; min-height: 48px; padding: 0 20px; background: var(--chip); }
+.install-town .btn:hover { background: var(--hover); }

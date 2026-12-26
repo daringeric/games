@@ -333,6 +333,15 @@
   border-top: 1px dashed var(--card-border);
 }
 
+.btn.start-import {
+  min-height: 48px;
+  margin-right: auto;
+  padding: 0 18px;
+  background: var(--chip);
+}
+
+.btn.start-import:hover { background: var(--hover); }
+
 .btn.start-go,
 .btn.start-go:hover {
   min-width: 160px;

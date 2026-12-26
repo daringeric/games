@@ -1,4 +1,5 @@
 import { defineConfig } from 'vitest/config';
+import { offline } from './offline/plugin';
 
 /**
  * The built script in parts, along the folders: the 3D library (its two own
@@ -20,11 +21,12 @@ function part(id: string): string | undefined {
 export default defineConfig({
   // Relative base so the build works when served from a subpath (e.g. GitHub Pages).
   base: './',
+  plugins: [offline()],
   server: { port: 5173 },
   preview: { port: 4173, strictPort: true },
   build: { rollupOptions: { output: { manualChunks: part } } },
   test: {
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'offline/**/*.test.ts'],
     environment: 'node',
   },
 });

@@ -75,12 +75,15 @@ src/
                 suggestions.ts is what the seven characters say, alertTray.ts their faces under the top bar;
                 construction.ts and constructionPanel.ts are the Construction window: jobs, repairs, what to bury;
                 competition.ts and competitionPanel.ts are the Competition window, providers.ts the map of who homes chose;
-                book.ts and book.css are the layout for an open folding phone (map on one half, a window on the other)
+                book.ts and book.css are the layout for an open folding phone (map on one half, a window on the other),
+                screen.ts the measured size of the page;
+                updates.ts and install.ts are the game as an app: new versions, and putting it on the device
   assets/       the logo banner (start screen, menu), imported so it gets a hashed /assets URL
   main.ts       bootstrap
 assets3d/       the Toy Town models (code, no files to load); see its README
 public/         favicon, app icons, web manifest and the link-preview image (served as is)
 scripts/        logo-assets.py: makes src/assets and the public images from docs/light-speed-tycoon/logo.webp
+offline/        the service worker (worker.js) and the build step that writes it to dist/sw.js with the list of files to keep
 e2e/            Playwright tests
 ```
 

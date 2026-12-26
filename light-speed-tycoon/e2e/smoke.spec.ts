@@ -1,13 +1,13 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { clickNode, currentGame, isFontNoise, nodeOnScreen, open, routeFromCo, startCompany, startScreen, watchErrors } from './helpers';
+import { clickNode, currentGame, nodeOnScreen, open, routeFromCo, startCompany, startScreen, watchErrors } from './helpers';
 
 test('lay fiber from the CO, light homes, and see it in the HUD', async ({ page }) => {
   // Headless Chromium draws WebGL in software, so each map redraw is slow here.
   test.setTimeout(90_000);
   const errors: string[] = [];
   page.on('console', (msg) => {
-    if (msg.type() === 'error' && !isFontNoise(msg)) errors.push(msg.text());
+    if (msg.type() === 'error') errors.push(msg.text());
   });
   page.on('pageerror', (err) => errors.push(err.message));
 
@@ -100,7 +100,7 @@ test.describe('on a phone', () => {
     test.setTimeout(90_000);
     const errors: string[] = [];
     page.on('console', (msg) => {
-      if (msg.type() === 'error' && !isFontNoise(msg)) errors.push(msg.text());
+      if (msg.type() === 'error') errors.push(msg.text());
     });
     page.on('pageerror', (err) => errors.push(err.message));
 

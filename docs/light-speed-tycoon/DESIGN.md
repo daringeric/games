@@ -640,6 +640,16 @@ Owner decision: the game has to play well on an iPhone Duo held open; its small 
 - **What still covers the map**: the month's summary, the guide, the start screen, the buyout and every "are you sure?". Sideways they keep to one side of the fold, or are laid out as two pages.
 - **Rules inside a window go by the window's width**, not the screen's (`@container sheet` in the stylesheets), since a page is half a screen wide.
 
+## The game as an app (settled)
+
+Owner decision: a full PWA.
+
+- **It plays without a connection** from the first visit on. A service worker (`offline/worker.js`) keeps every file of one build and answers from those; the two fonts ship with the game, so nothing comes from another site. It works in the built game only, not under `npm run dev`.
+- **A new version never interrupts a town.** It is fetched in the background, only the files that changed. Found just after opening, before anything was touched, it starts by itself. Later it waits as Update in the menu, with a green dot on the menu button; choosing it saves the town first. Left alone, it starts the next time the game is opened. A version that did not arrive whole is not used.
+- **Install is in the menu**, never a pop-up. Chrome and Edge show their own install window. Safari has none, so there the item shows the steps: Add to Home Screen, or Add to Dock on a Mac.
+- **An installed Safari copy starts without the saves of the browser.** The steps offer Export, and the first screen of an installed copy has Import a town.
+- **An installed copy asks the browser to keep its saves** when space runs low. That is a request, not a promise: Export is the only real backup.
+
 ## Open questions (for later milestones)
 
 - Core router/DWDM interaction depth in M2: abstract "wave slots" vs explicit add/drop channel planning.

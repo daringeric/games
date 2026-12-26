@@ -130,14 +130,22 @@ describe('the icons and link preview', () => {
       display: string;
       background_color: string;
       theme_color: string;
-      icons: { src: string; sizes: string; type: string }[];
+      icons: { src: string; sizes: string; type: string; purpose: string }[];
+      screenshots: { src: string; sizes: string; form_factor: string }[];
     };
     expect(manifest.name).toBe('Light Speed Tycoon');
     expect(manifest.short_name.length).toBeGreaterThan(0);
     expect(manifest.display).toBe('standalone');
     expect(manifest.background_color).toMatch(/^#[0-9a-f]{6}$/);
     expect(manifest.theme_color).toBe(manifest.background_color);
-    expect(manifest.icons.map((i) => i.sizes)).toEqual(['192x192', '512x512']);
+    // Each icon also for the round and squared-off shapes Android cuts: the tower is well inside them.
+    expect(manifest.icons.map((i) => `${i.sizes} ${i.purpose}`)).toEqual(['192x192 any', '512x512 any', '192x192 maskable', '512x512 maskable']);
+    for (const shot of manifest.screenshots) {
+      const { width, height } = jpegSize(bytes(`public/${shot.src}`));
+      expect(`${width}x${height}`).toBe(shot.sizes);
+      expect(kb(`public/${shot.src}`)).toBeLessThan(500);
+    }
+    expect(manifest.screenshots.map((s) => s.form_factor)).toEqual(['wide', 'narrow']);
     for (const icon of manifest.icons) {
       const { width, height } = pngSize(bytes(`public/${icon.src}`));
       expect(`${width}x${height}`).toBe(icon.sizes);

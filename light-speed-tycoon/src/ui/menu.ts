@@ -30,6 +30,12 @@ const DRAWN = {
     '<path d="M3 8a2.4 2.4 0 012.4-2.4h7l3 3.4h11.2A2.4 2.4 0 0129 11.4V24a2.6 2.6 0 01-2.6 2.6H5.6A2.6 2.6 0 013 24z" fill="#D9951A"/><path d="M3 14h26l-1.4 10.4a2.6 2.6 0 01-2.6 2.2H5.6A2.6 2.6 0 013 24z" fill="#F6B93B"/><path d="M16 24v-6M13 20.4l3-3 3 3" fill="none" stroke="#fff" stroke-width="2.6"/>',
   ),
   importFile: picture(`<path d="M16 14.4V4M11.6 8l4.4-4.4L20.4 8" fill="none" stroke="#6547DB" stroke-width="3.2"/>${TRAY}`),
+  install: picture(
+    '<rect x="7" y="2" width="18" height="28" rx="4" fill="#5B6B8C"/><path d="M10 6h12v17.4H10z" fill="#CFE8FF"/><path d="M16 9v8M12.4 13.8L16 17.4l3.6-3.6" fill="none" stroke="#2E9E5B" stroke-width="3"/><path d="M14.4 26.6h3.2" stroke="#fff" stroke-width="2"/>',
+  ),
+  update: picture(
+    '<circle cx="16" cy="16" r="13.4" fill="#2E9E5B"/><path d="M22 12.6A7 7 0 1023 16" fill="none" stroke="#fff" stroke-width="3"/><path d="M23.4 7.6v5.6h-5.6" fill="none" stroke="#fff" stroke-width="3"/>',
+  ),
 } as const;
 
 const drawn = (id: keyof typeof DRAWN) => el('span', { class: 'pic', html: DRAWN[id], attrs: { 'aria-hidden': 'true' } });
@@ -47,11 +53,16 @@ export interface MenuActions {
   guide(): void;
   /** Every town, and the next one to open. */
   towns(): void;
+  /** Put the game on this device. */
+  install(): void;
+  /** Reload into the new version. */
+  update(): void;
 }
 
 export class Menu {
   readonly root: HTMLElement;
   private readonly fileInput: HTMLInputElement;
+  private readonly offers: Record<'install' | 'update', HTMLElement>;
 
   constructor(
     private readonly button: HTMLButtonElement,
@@ -81,12 +92,20 @@ export class Menu {
         },
         [image, el('span', { class: 'menu-label', text: label }), el('span', { class: 'menu-detail visually-hidden', text: detail })],
       );
+    this.offers = {
+      update: item(drawn('update'), 'Update', 'Start the new version. Your town is kept', actions.update),
+      install: item(drawn('install'), 'Install', 'Its own icon, full screen, and it plays without a connection', actions.install),
+    };
+    this.offer('update', false);
+    this.offer('install', false);
     this.root = el('div', { class: 'menu pill-card' }, [
       // Lazy: the menu starts hidden (and may never open in a resumed game), so
       // its logo file is fetched the first time the menu is shown, not at boot.
       el('div', { class: 'menu-brand' }, [logoImage('menu-logo', LOGO_SIZES, { loading: 'lazy' })]),
       el('div', { class: 'menu-items', attrs: { role: 'menu', 'aria-label': 'Game menu' } }, [
+        this.offers.update,
         item(pic('bulb'), 'How to play', 'The game step by step', actions.guide),
+        this.offers.install,
         item(drawn('newTown'), 'New game', 'A new company in a fresh town', actions.newGame),
         item(drawn('save'), 'Save', 'Keep this game in your browser', actions.save),
         item(drawn('load'), 'Load', 'Go back to your last save', actions.load),
@@ -123,6 +142,12 @@ export class Menu {
     return !this.root.hidden;
   }
 
+  /** Show or hide an item that is not always there. A new version also marks the menu button. */
+  offer(what: 'install' | 'update', shown: boolean): void {
+    this.offers[what].hidden = !shown;
+    if (what === 'update') this.button.classList.toggle('has-update', shown);
+  }
+
   /** Show the menu; `focusFirst` moves keyboard focus to its first item. */
   open(focusFirst = true): void {
     this.root.hidden = false;
@@ -139,7 +164,7 @@ export class Menu {
   }
 
   private items(): HTMLButtonElement[] {
-    return [...this.root.querySelectorAll<HTMLButtonElement>('.menu-item')];
+    return [...this.root.querySelectorAll<HTMLButtonElement>('.menu-item:not([hidden])')];
   }
 
   /** Arrow keys, Home and End move focus through the items, wrapping at the ends. */

@@ -12,6 +12,26 @@
   padding: 4px 12px;
 }
 
+.menu .menu-item[hidden] { display: none; }
+
+/* Open, it is above a street's card and passing notes, which can reach over it on a small screen. */
+.hud:has(.menu:not([hidden])) { z-index: 31; }
+
+/* A new version waits in the menu. */
+.menu-button.has-update { position: relative; }
+
+.menu-button.has-update::after {
+  content: '';
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--card);
+  border-radius: 50%;
+  background: var(--success);
+}
+
 .menu-item .pic {
   flex: none;
   width: 28px;
