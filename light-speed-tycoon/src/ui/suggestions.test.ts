@@ -8,6 +8,7 @@ import { bestPush, pushKey } from '../sim/autoMarketing';
 import { INCUMBENT_PROMO_TAKE_RATE } from '../sim/balance';
 import { ideaBudget } from './ideas';
 import { raiseTerms } from '../sim/raising';
+import type { RaiseTerms } from '../sim/raising';
 import { buryPlan, reliabilityOf } from '../sim/reliability';
 import { applyCommand, runDays } from '../sim/game';
 import { areaTakeRates } from '../sim/incumbent';
@@ -47,13 +48,20 @@ function wellSaid(s: Suggestion): void {
 }
 
 describe('Preston', () => {
-  it('promises money for another town only when it can come, and speaks for himself', () => {
+  it('says what he is waiting for in his own words, and when he cannot pay', () => {
     const { state } = litTown(0.2);
-    const terms = { ...raiseTerms(state), ok: false, never: null, reason: 'Win paying customers first' };
-    expect(backing(terms)).toBe('Want my money behind another town? Win paying customers first.');
-    expect(backing({ ...terms, never: 'limit', reason: 'The investor’s stake is already at the limit' })).toMatch(/^My stake/);
-    expect(backing({ ...terms, never: 'noTown' })).toMatch(/^No towns left/);
-    for (const never of ['limit', 'noTown'] as const) expect(backing({ ...terms, never })).not.toMatch(/Preston|I’ll back|investor/);
+    const say = (why: RaiseTerms['why']) => backing(state, { ...raiseTerms(state), ok: false, why, town: state.town });
+    expect(say('light')).toBe('I believe in you and will back your expansion to another town, just finish lighting 60% of this town first.');
+    for (const why of ['customers', 'cashFlow', 'worth'] as const) expect(say(why)).toMatch(/^I believe in you and will back .+, just .+ first\.$/);
+    expect(say('limit')).toBe('I may be in too deep. I can’t back any more right now.');
+    // No promise he can't keep.
+    for (const why of ['limit', 'noTown', 'openFirst'] as const) expect(say(why)).not.toMatch(/will back/);
+    // Room beside the longest words before it.
+    const before = 'I’ve got $12,750,000 riding on all 4 towns. Selling today makes me 13% a year—happy returns! ';
+    for (const why of ['light', 'customers', 'cashFlow', 'worth', 'limit', 'noTown', 'openFirst'] as const) {
+      expect(say(why)).not.toMatch(/Preston|investor/);
+      expect((before + say(why)).length, say(why)).toBeLessThanOrEqual(230);
+    }
   });
 });
 

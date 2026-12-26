@@ -83,7 +83,7 @@ Visual references and portrait prompts live in [characters.md](./characters.md).
 - **Pun & dad-joke lane:**
   - *Returns & exits:* `happy returns`, `great returns`, `build a better exit`, `at the exit`, `exit locked in`
   - *Deals & stakes:* `capital idea`, `capital work`, `double down`, `bought in`, `bigger stake`, `add to the portfolio`, `more upside`, `keep my card`
-- **Do:** `"Ready to double down?"` / `"I’m all for happy returns, just not from your pocket."` / `"All yours—keep my card"`
+- **Do:** `"I believe in you and will back your expansion to another town, just finish lighting 60% of this town first."` (a full, warm sentence with a clear next step) / `"Ready to double down?"` / `"I’m all for happy returns, just not from your pocket."` / `"All yours—keep my card"`
 - **Don't:** Sound sinister like Rex, stiffly old-world like Sterling, or refer to himself as `"They"`.
 
 ### 7. Rex Coax — The Cable Company (`rival`, `#3B4148`)
