@@ -13,6 +13,7 @@
 // interaction (tools, input, map panels) lives behind MapControls
 // (ui-build-tools); this file only places its DOM and calls it each frame.
 
+import './ui/fonts.css';
 import './ui/style.css';
 import './ui/mapTools.css';
 import './ui/providers.css';
@@ -77,6 +78,7 @@ import { IdeasPanel } from './ui/ideasPanel';
 import { MapControls } from './ui/mapControls';
 import { MarketingPanel } from './ui/marketingPanel';
 import type { MarketingFocus } from './ui/marketingPanel';
+import { Install, installed } from './ui/install';
 import { Menu } from './ui/menu';
 import { TownsPanel } from './ui/townsPanel';
 import { MilestonesPanel } from './ui/milestonesPanel';
@@ -106,6 +108,7 @@ import {
 } from './ui/storage';
 import { StreetNames } from './ui/streetNames';
 import { applyThemeCss } from './ui/themeCss';
+import { Updates } from './ui/updates';
 import { ViewControls } from './ui/viewControls';
 
 /** How long "Show me" takes to glide the map to the place (instant with reduced motion). */
@@ -178,6 +181,17 @@ function gameFor(choice: StartChoice): GameState {
 /** The toast that greets a game started from the start screen. */
 function welcome(state: GameState): string {
   return `${state.company.name} is open for business in ${state.city.name}!`;
+}
+
+/** The game kept on the device and its new versions; before boot, so that a version that cannot start is replaced too. */
+const updates = new Updates();
+const install = new Install();
+try {
+  if (import.meta.env.PROD) updates.start();
+  install.start();
+} catch (err) {
+  // The game plays without them, and boot below says so itself if it cannot.
+  console.warn('Offline play and installing are off:', err);
 }
 
 /** The autosave this boot resumed, so a failed boot can offer to discard it. */
@@ -567,8 +581,21 @@ async function boot(): Promise<void> {
     rateCard: () => rateCard.open(),
     towns: () => towns.open(),
     guide: () => guide.open(),
+    install: () => install.open(() => exportSave(session.state)),
+    update: () => updates.apply(),
   });
   hud.root.append(menu.root);
+  const offerInstall = () => menu.offer('install', install.way !== null);
+  offerInstall();
+  install.onChange = offerInstall;
+  install.onInstalled = () => toasts.show('The game is on this device now. Open it from its icon.', true, undefined, { pic: 'check', text: 'Installed' });
+  updates.beforeReload = autosave;
+  const offerUpdate = () => {
+    menu.offer('update', true);
+    toasts.show('A new version is ready. Choose Update in the menu; your town is kept.', true, undefined, { pic: 'check', text: 'New version: Menu, Update' });
+  };
+  updates.onReady = offerUpdate;
+  if (updates.ready) offerUpdate();
 
   /** The game in play has ended: stop everything and offer a way on. */
   const showGameOver = () => {
@@ -594,6 +621,7 @@ async function boot(): Promise<void> {
     grow.close();
     rateCard.close();
     guide.close();
+    install.close();
     briefing.dismiss();
     if (menu.isOpen) menu.close();
     gameOver.show(over, session.state, {
@@ -939,6 +967,18 @@ async function boot(): Promise<void> {
           hint.show();
           firstGuide();
         },
+        importTown: installed()
+          ? (file) =>
+              importSave(file).then(
+                (state) => {
+                  if (!replaceGame(state, `Imported ${state.company.name} (${state.city.name})`)) return 'Could not open it';
+                  startScreen.close();
+                  autosave();
+                  return null;
+                },
+                () => 'Not a saved town',
+              )
+          : undefined,
       });
     offerFirstGame();
   } else {

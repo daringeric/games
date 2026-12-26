@@ -9,19 +9,13 @@
 // helpers at the end). Other specs import these; if a spec needs a
 // helper that is not here, define it in that spec.
 
-import type { ConsoleMessage, Locator, Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
-// Web fonts come from Google Fonts; a sandbox or CI box without internet access
-// fails those requests, which is not an app error.
-export function isFontNoise(msg: ConsoleMessage): boolean {
-  return /fonts\.(googleapis|gstatic)\.com/.test(msg.location().url);
-}
-
-/** Collect console errors and page errors (font noise excluded); assert it stays empty. */
+/** Collect console errors and page errors; assert it stays empty. */
 export function watchErrors(page: Page): string[] {
   const errors: string[] = [];
   page.on('console', (msg) => {
-    if (msg.type() === 'error' && !isFontNoise(msg)) errors.push(msg.text());
+    if (msg.type() === 'error') errors.push(msg.text());
   });
   page.on('pageerror', (err) => errors.push(err.message));
   return errors;

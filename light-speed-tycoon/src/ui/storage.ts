@@ -72,9 +72,21 @@ export function exportFileName(state: GameState): string {
   return `${base}-day-${state.day}.json`;
 }
 
-/** Offer the game as a JSON download. */
+/**
+ * Offer the game as a JSON download. On an iPhone, a game with its own icon
+ * has no downloads list: there the share menu takes the file (Save to Files).
+ */
 export function exportSave(state: GameState): void {
-  downloadBlob(new Blob([serialize(state)], { type: 'application/json' }), exportFileName(state));
+  const file = new File([serialize(state)], exportFileName(state), { type: 'application/json' });
+  const data: ShareData = { files: [file] };
+  if ((navigator as Navigator & { standalone?: boolean }).standalone === true && navigator.canShare?.(data)) {
+    navigator.share(data).catch((err: unknown) => {
+      // Closing the menu is a no, not a failure.
+      if (!(err instanceof DOMException && err.name === 'AbortError')) downloadBlob(file, file.name);
+    });
+    return;
+  }
+  downloadBlob(file, file.name);
 }
 
 /** Offer `blob` as a download called `name`. */

@@ -280,6 +280,11 @@ export interface StartScreenOptions {
    * go back to (a first launch): there is no Back button and Esc does nothing.
    */
   onCancel?: () => void;
+  /**
+   * Open a town from a file instead; leave out for no such button. Gives the
+   * reason when it could not be opened, else null (main.ts closes the screen).
+   */
+  importTown?: (file: File) => Promise<string | null>;
 }
 
 /** The browser's localStorage, or null where touching it throws. */
@@ -393,6 +398,16 @@ export class StartScreen {
       ? el('button', { class: 'btn start-back', attrs: { type: 'button' } }, [icon(BACK_ICON), 'Back'])
       : null;
 
+    // A freshly installed game: the town may still be in the browser it came from.
+    const { importTown } = opts;
+    const file = el('input', { class: 'visually-hidden', attrs: { type: 'file', accept: 'application/json,.json', 'aria-label': 'Import a town from a file', tabindex: '-1' } });
+    const bring = importTown ? el('button', { class: 'btn start-import', text: 'Import a town', attrs: { type: 'button' }, on: { click: () => file.click() } }) : null;
+    file.addEventListener('change', () => {
+      const chosen = file.files?.[0];
+      file.value = '';
+      if (chosen && importTown) void importTown(chosen).then((problem) => problem !== null && bring && (bring.textContent = problem));
+    });
+
     // What the chosen level is like, in a line; the "?" says it on every card.
     const feel = el('p', { class: 'start-feel', attrs: { 'aria-hidden': 'true' } });
     const note = el('p', { class: 'start-note visually-hidden', text: `Difficulty changes how much cash you start with, and whose it is. An investor gets their part when you sell the company, and never less than their money back plus ${WANTS}.` });
@@ -438,7 +453,7 @@ export class StartScreen {
           reroll,
         ]),
       ]),
-      el('footer', { class: 'start-actions' }, [go]),
+      el('footer', { class: 'start-actions' }, [bring, bring && file, go]),
     ]);
 
     const showName = () => {

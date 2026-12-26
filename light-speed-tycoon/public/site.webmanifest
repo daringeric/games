@@ -1,12 +1,24 @@
 {
+  "id": "/",
   "name": "Light Speed Tycoon",
   "short_name": "Light Speed",
+  "description": "Build and run a fiber ISP in a sunny little town that grows on its own.",
+  "lang": "en",
   "start_url": "./",
+  "scope": "./",
   "display": "standalone",
+  "orientation": "any",
   "background_color": "#010a1b",
   "theme_color": "#010a1b",
+  "categories": ["games", "simulation"],
   "icons": [
-    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "screenshots": [
+    { "src": "shot-wide.jpg", "sizes": "1440x900", "type": "image/jpeg", "form_factor": "wide", "label": "Your town, street by street" },
+    { "src": "shot-tall.jpg", "sizes": "780x1688", "type": "image/jpeg", "form_factor": "narrow", "label": "The same town on a phone" }
   ]
 }
