@@ -245,7 +245,7 @@ async function boot(): Promise<void> {
   // How to play: by itself the first time, then from the menu or the next step's "Show me how".
   const pointing = () => ({ touch: window.matchMedia('(pointer: coarse)').matches, narrow: screenW() <= 880, hold: book.hold });
   const guide = new Guide({ pointing, onOpen: () => session.interrupt(), onClose: () => session.resume() });
-  const hint = new NextStepCard({ guide: (page) => guide.open(page) });
+  const hint = new NextStepCard({ guide: (page) => guide.open(page), ideas: () => ideas.open() });
   // Pricing links to Marketing (openMarketing is set below; the link runs later).
   const pricing = new PricingPanel(session, toasts, { marketing: () => openMarketing(), competition: () => competition.open() });
   const marketing = new MarketingPanel(session, toasts, { showMe: (action) => showMe(action) });

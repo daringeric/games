@@ -5,7 +5,7 @@
 // of the map with a badge and a count, there until it is dealt with, and a tap
 // goes to it (alertTray.ts). Pure models, no DOM.
 
-import { INSOLVENCY_GRACE_MONTHS } from '../sim/balance';
+import { INSOLVENCY_GRACE_MONTHS, OLT_MAX_CARDS } from '../sim/balance';
 import { BUYER_NAME } from '../sim/buyout';
 import { formatDate } from '../sim/calendar';
 import { bankHealth } from '../sim/debt';
@@ -235,7 +235,8 @@ export function alertsOf(state: GameState): Alert[] {
       go: full.map((cabinet) => ({ kind: 'focusCabinet', cabinet })),
     });
   }
-  if (ponPortsUsed(state) >= state.network.olt.ponPorts) {
+  // With every card slot taken there is nothing to do about it; the tools still say so when it matters.
+  if (ponPortsUsed(state) >= state.network.olt.ponPorts && state.network.olt.cards < OLT_MAX_CARDS) {
     add({ key: 'coFull', who: 'engineer', mood: 'worried', pic: 'dots', tone: 'warn', count: 1, text: 'CO is full', detail: 'Add a line card before the next cabinet or splitter.', go: [{ kind: 'openPanel', panel: 'olt' }] });
   }
   if (state.internet.slowSince !== null) {

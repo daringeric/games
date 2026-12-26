@@ -87,7 +87,7 @@ const probeColor = (sheet: Locator, value: string) =>
   }, value);
 
 async function dismissHint(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Got it' }).click();
+  await page.getByRole('button', { name: 'Hide steps' }).click();
 }
 
 test('a month close pauses the game on the summary; Continue resumes the speed the player had', async ({ page }) => {

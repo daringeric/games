@@ -349,7 +349,7 @@ test.describe('on a phone', () => {
     const errors = watchErrors(page);
     await open(page, '/?seed=12345');
     const toasts = await recordToasts(page);
-    await page.getByRole('button', { name: 'Got it' }).tap();
+    await page.getByRole('button', { name: 'Hide steps' }).tap();
     await giveRevenue(page, 40_000, 20_000);
     const s = await state(page);
     const chips7 = chipAmounts(maxSafeTermLoan(s, 7, BANK_PREFILL_HEADROOM));
@@ -811,7 +811,7 @@ test('the health steps up from Watch to Warning, Higher interest and No more bor
 test('a quote card shows the cash an order leaves, and the credit line when cash is short', async ({ page }) => {
   const errors = watchErrors(page);
   await open(page, '/?seed=12345');
-  await page.getByRole('button', { name: 'Got it' }).click();
+  await page.getByRole('button', { name: 'Hide steps' }).click();
   await giveRevenue(page, 40_000, 20_000);
   const route = await routeFromCo(page, 1);
   expect(route, 'a corner on open map next to the CO').not.toBeNull();

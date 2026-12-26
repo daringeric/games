@@ -49,7 +49,7 @@ export function nextStep(state: GameState, paused: boolean, by: Pointing): NextS
   const customers = subscriberUnits(state);
   if (customers >= STEPS_DONE_CUSTOMERS) return null;
   if (customers > 0) {
-    return { id: 'grow', n: 5, mood: 'delighted', title: 'First customers! Ready for the next block?', how: `${Click} my face—I’ve mapped the brightest streets for your budget.`, page: 'grow' };
+    return { id: 'grow', n: 5, mood: 'delighted', title: 'First customers! Ready for the next block?', how: `${Click} me—I’ve mapped the brightest streets for your budget.`, page: 'grow' };
   }
   if (getService(state).passings > 0) {
     return {
@@ -79,6 +79,8 @@ export function nextStep(state: GameState, paused: boolean, by: Pointing): NextS
 export interface NextStepDeps {
   /** "Show me how": the guide at this step. */
   guide(page: GuidePageId): void;
+  /** Juno's build ideas: her face opens them at the step that says so. */
+  ideas(): void;
 }
 
 /** Set while the player has the steps put away. */
@@ -109,16 +111,18 @@ export class NextStepCard {
   private readonly how = el('span', { class: 'hint-how' });
   private step: NextStep | null = null;
   private mood: Mood | null = null;
+  /** Her face is a button: the step asks for a click on her. */
+  private asks = false;
   /** The player closed it: it stays closed, on later visits too, until a new game. */
   private closed = readClosed();
 
-  constructor(deps: NextStepDeps) {
+  constructor(private readonly deps: NextStepDeps) {
     this.root = el('aside', { class: 'hint-card pill-card', attrs: { 'aria-label': 'Next step', 'data-testid': 'next-step', hidden: '' } }, [
       this.face,
       el('div', { class: 'hint-words', attrs: { role: 'status' } }, [this.count, this.title, this.how]),
       el('div', { class: 'hint-actions' }, [
         el('button', { class: 'btn hint-guide', text: 'Show me how', attrs: { type: 'button' }, on: { click: () => this.step && deps.guide(this.step.page) } }),
-        el('button', { class: 'btn hint-close', text: 'Got it', attrs: { type: 'button', title: 'Hide these steps' }, on: { click: () => this.hide() } }),
+        el('button', { class: 'btn hint-close', text: 'Hide steps', attrs: { type: 'button', title: 'Hide all the steps. How to play, in the menu, still has them' }, on: { click: () => this.hide() } }),
       ]),
     ]);
   }
@@ -133,9 +137,14 @@ export class NextStepCard {
     this.root.hidden = this.step === null;
     if (!this.step) return;
     if (this.root.dataset['step'] !== this.step.id) this.root.dataset['step'] = this.step.id;
-    if (this.mood !== this.step.mood) {
+    const asks = this.step.id === 'grow';
+    if (this.mood !== this.step.mood || this.asks !== asks) {
       this.mood = this.step.mood;
-      this.face.replaceChildren(faceEl('engineer', this.mood));
+      this.asks = asks;
+      const face = faceEl('engineer', this.mood);
+      this.face.replaceChildren(
+        asks ? el('button', { class: 'btn hint-ask', attrs: { type: 'button', 'aria-label': 'Juno’s build ideas', title: 'See where to build next' }, on: { click: () => this.deps.ideas() } }, [face]) : face,
+      );
     }
     setText(this.count, `Step ${this.step.n} of ${STEP_COUNT}`);
     setText(this.title, this.step.title);

@@ -25,11 +25,11 @@ const daysFact = (min: number, max: number): Fact => ({
   cap: 'days to build',
   label: `days until it is ready`,
 });
-const homesFact = (homes: number, later = 0): Fact => ({
+const homesFact = (homes: number, later = 0, cap = 'homes passed'): Fact => ({
   pic: homes > 0 ? 'house' : 'houseNone',
   value: `+${formatNumber(homes)}`,
-  cap: 'homes passed',
-  label: `homes passed${later > 0 ? `, ${formatNumber(later)} more to come` : ''}`,
+  cap,
+  label: `${cap}${later > 0 ? `, ${formatNumber(later)} more to come` : ''}`,
 });
 
 export function cableGlance(method: CableMethod, quote: CableQuote, funds: Funds | undefined, act: Act | undefined): Glance {
@@ -83,7 +83,7 @@ export function coverageGlance(quote: CabinetQuote, preview: CoveragePreview, fu
     name: 'Cabinet',
     big: formatMoney(quote.cost),
     tone: quote.ok ? 'plain' : 'bad',
-    facts: [homesFact(preview.passingsNow, preview.passingsFuture), daysFact(quote.permitDays + quote.constructDays, quote.permitDays + quote.constructDays), { pic: 'splitter', value: formatNumber(preview.ports), cap: 'customer ports', label: 'customer ports' }],
+    facts: [homesFact(preview.passingsNow - preview.passingsServedElsewhere, preview.passingsFuture, 'new homes'), daysFact(quote.permitDays + quote.constructDays, quote.permitDays + quote.constructDays), { pic: 'splitter', value: formatNumber(preview.ports), cap: 'customer ports', label: 'customer ports' }],
     meters: [
       { kind: 'cost', cpp: preview.projectedCpp, band: preview.projectedCppBand },
       { kind: 'cash', before: funds.cash, after: funds.cash - quote.cost },

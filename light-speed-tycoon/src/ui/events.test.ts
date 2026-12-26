@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { newGame } from '../sim/game';
 import type { Notice, NoticeKind } from '../sim/types';
 import { CAST } from './cast';
-import { INSOLVENCY_GRACE_MONTHS } from '../sim/balance';
+import { INSOLVENCY_GRACE_MONTHS, OLT_MAX_CARDS } from '../sim/balance';
 import { makeTestState } from '../sim/testing/fixtures';
 import { NEWS_WORDS, NOTICE_ALERT, alertsOf, newsOf } from './events';
 import { noticeTone } from './overlays';
@@ -50,6 +50,14 @@ describe('alerts', () => {
     expect(alerts.map((a) => a.key)).toEqual(['cash', 'cableDeal']);
     expect(alerts[1]).toMatchObject({ text: 'Cable deal: $45/mo', count: 1, who: 'rival', go: [{ kind: 'openPanel', panel: 'pricing' }] });
     for (const a of alerts) expect(words(a.text)).toBeLessThanOrEqual(NEWS_WORDS);
+  });
+
+  it('asks for a line card only while one still fits', () => {
+    const state = newGame(42);
+    state.network.olt.ponPorts = 0;
+    expect(alertsOf(state).map((a) => a.key)).toContain('coFull');
+    state.network.olt.cards = OLT_MAX_CARDS;
+    expect(alertsOf(state).map((a) => a.key)).not.toContain('coFull');
   });
 
   it('goes quiet once the company is over', () => {

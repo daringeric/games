@@ -26,6 +26,7 @@ import { channelSpec, marketingReport } from '../sim/marketing';
 import { operatingCashFlow, trailingRepairs } from '../sim/metrics';
 import { getService } from '../sim/network';
 import { raiseTerms } from '../sim/raising';
+import type { RaiseTerms } from '../sim/raising';
 import { buryPlan, reliabilitySteps } from '../sim/reliability';
 import type { Reliability } from '../sim/reliability';
 import { cableDownAt, cablePrice, homesByProvider, rivalEvents } from '../sim/rivals';
@@ -337,6 +338,14 @@ function buyOutBundles(state: GameState): Suggestion | null {
 const LOSING_MONTHS = 3;
 const LOSING_CASH_MONTHS = 36;
 
+/** What Preston says about paying for another town: an offer, what it still takes, or why it won't come. */
+export function backing(terms: RaiseTerms): string {
+  if (terms.ok) return `I’d gladly put up to ${formatMoney(terms.max)} behind your next town.`;
+  if (terms.never === 'noTown') return 'No towns left to open, so let’s build a better exit.';
+  if (terms.never === 'limit') return 'My stake’s at its limit, so the next town’s on you.';
+  return `Want my money behind another town? ${terms.reason}.`;
+}
+
 /** Preston: money for the next town; or a sale today that would leave the player making up for the investor's part. */
 function ofPreston(state: GameState): Suggestion | null {
   const terms = raiseTerms(state);
@@ -612,7 +621,7 @@ export function statusOf(state: GameState, who: CastId): Suggestion {
     case 'investor': {
       const goal = go('See the goal', 'buyout');
       const terms = raiseTerms(state);
-      const next = terms.ok ? `I’d gladly put up to ${formatMoney(terms.max)} behind your next town.` : `I’ll back the next town soon. ${terms.reason}.`;
+      const next = backing(terms);
       if (investorShare(state) === 0) return say('friendly', 'All yours—keep my card', `Self-funded—I respect the hustle, even if my portfolio misses out. ${next}`, goal);
       const { net, price, earnings } = companyValue(state);
       const towns = state.towns.length + 1;

@@ -39,6 +39,8 @@ export interface RaiseTerms {
   rates: RaiseRate[];
   /** What they own now, hundredths of a percent. */
   ownsBps: number;
+  /** Nothing the player does brings a round: no town left to open, or the investor owns all they may. Null while one is on offer, or can still come. */
+  never: 'noTown' | 'limit' | null;
 }
 
 /** Rounds that bought into a running company (not the money it started with). */
@@ -61,9 +63,9 @@ export function ownsAfter(ownsBps: number, valuation: number, amount: number): n
 export function raiseTerms(state: GameState): RaiseTerms {
   const ownsBps = state.investor.rounds.at(-1)?.ownsBps ?? 0;
   const { net: valuation } = companyValue(state);
-  const no = (reason: string): RaiseTerms => ({ ok: false, reason, valuation, min: 0, max: 0, rates: [], ownsBps });
+  const no = (reason: string, never: RaiseTerms['never'] = null): RaiseTerms => ({ ok: false, reason, valuation, min: 0, max: 0, rates: [], ownsBps, never });
   if (state.gameOver) return no('The game is over');
-  if (openTownIds(state).length === 0) return no('There is no town left to open around here');
+  if (openTownIds(state).length === 0) return no('There is no town left to open around here', 'noTown');
   if (growthRounds(state) > state.towns.length) return no('Open the next town with the money you raised first');
   const [lit, revenue, cashFlow] = buyoutChecks(state);
   if (lit && lit.value < RAISE_LIT_SHARE) {
@@ -76,8 +78,8 @@ export function raiseTerms(state: GameState): RaiseTerms {
   if (byValue < RAISE_MIN) return no('The company is worth too little yet');
   const byOwner = (valuation * (WHOLE_BPS - ownsBps)) / RAISE_OWNER_KEEPS_BPS - valuation;
   const max = Math.floor(Math.min(byValue, byOwner) / RAISE_STEP) * RAISE_STEP;
-  if (max < RAISE_MIN) return no('Preston’s stake is already at the limit');
-  return { ok: true, reason: '', valuation, min: RAISE_MIN, max, rates: ratesFor(valuation, max), ownsBps };
+  if (max < RAISE_MIN) return no('The investor’s stake is already at the limit', 'limit');
+  return { ok: true, reason: '', valuation, min: RAISE_MIN, max, rates: ratesFor(valuation, max), ownsBps, never: null };
 }
 
 /** RAISE_RATES in dollars for a company worth `valuation`, up to `max`; without the ones that would only be for less than the least they put in. */

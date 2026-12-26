@@ -7,6 +7,7 @@ import { snoozeAdvice } from '../sim/advisor';
 import { bestPush, pushKey } from '../sim/autoMarketing';
 import { INCUMBENT_PROMO_TAKE_RATE } from '../sim/balance';
 import { ideaBudget } from './ideas';
+import { raiseTerms } from '../sim/raising';
 import { buryPlan, reliabilityOf } from '../sim/reliability';
 import { applyCommand, runDays } from '../sim/game';
 import { areaTakeRates } from '../sim/incumbent';
@@ -16,7 +17,7 @@ import { newsAt, wordsAt } from './alertTray';
 import { CUSTOMERS_JARGON } from './customersPanel';
 import type { CastId } from './cast';
 import { alertsOf } from './events';
-import { ALERT_SAYS, SAY_ORDER, SAY_WORDS_MAX, statusOf, suggestionsOf } from './suggestions';
+import { ALERT_SAYS, backing, SAY_ORDER, SAY_WORDS_MAX, statusOf, suggestionsOf } from './suggestions';
 import type { Suggestion } from './suggestions';
 
 /** A 6x6 town lit from the CO on day 100, with `share` of its parcels signed up. */
@@ -44,6 +45,17 @@ function wellSaid(s: Suggestion): void {
   expect(s.buttons.length).toBeGreaterThan(0);
   expect(s.buttons.length).toBeLessThanOrEqual(2);
 }
+
+describe('Preston', () => {
+  it('promises money for another town only when it can come, and speaks for himself', () => {
+    const { state } = litTown(0.2);
+    const terms = { ...raiseTerms(state), ok: false, never: null, reason: 'Win paying customers first' };
+    expect(backing(terms)).toBe('Want my money behind another town? Win paying customers first.');
+    expect(backing({ ...terms, never: 'limit', reason: 'The investor’s stake is already at the limit' })).toMatch(/^My stake/);
+    expect(backing({ ...terms, never: 'noTown' })).toMatch(/^No towns left/);
+    for (const never of ['limit', 'noTown'] as const) expect(backing({ ...terms, never })).not.toMatch(/Preston|I’ll back|investor/);
+  });
+});
 
 describe('Belle', () => {
   it('says when marketing money has few homes left to win, and how to spend less', () => {

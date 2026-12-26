@@ -68,6 +68,20 @@ test('the clock stops while the guide is open, and goes on after it', async ({ p
   await expect.poll(day).toBeGreaterThan(at);
 });
 
+test('at the first customers, a click on Juno opens her build ideas', async ({ page }) => {
+  await open(page, '/?seed=11&speed=0');
+  const { segments, nodes } = (await routeFromCo(page, 2))!;
+  await page.evaluate(({ segments, node }) => {
+    const lst = window.__lst!;
+    lst.dispatch({ type: 'layCable', segments, method: 'underground' });
+    lst.dispatch({ type: 'placeCabinet', node });
+    for (let day = 0; day < 900 && lst.getState().sales.accounts.length === 0; day++) lst.tick(1);
+  }, { segments, node: nodes[2]! });
+  await expect(step(page)).toContainText('Click me—');
+  await step(page).getByRole('button', { name: 'Juno’s build ideas' }).click();
+  await expect(page.getByTestId('ideas-build')).toBeVisible();
+});
+
 test('the next step moves on as the player does it, and stays away once closed', async ({ page }) => {
   await open(page, '/?seed=11');
   await expect(step(page)).toContainText('Step 1 of 5');
@@ -79,7 +93,7 @@ test('the next step moves on as the player does it, and stays away once closed',
   await expect(step(page)).toContainText('Press 1x to start the clock');
   await page.locator('.speed[data-speed="1"]').click();
   await expect(step(page)).toContainText('Gus’s crews are on it');
-  await step(page).getByRole('button', { name: 'Got it' }).click();
+  await step(page).getByRole('button', { name: 'Hide steps' }).click();
   await expect(step(page)).toBeHidden();
   await page.reload();
   await page.waitForFunction(() => window.__lst !== undefined);

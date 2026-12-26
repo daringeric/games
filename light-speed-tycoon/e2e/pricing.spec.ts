@@ -256,7 +256,7 @@ test('an intro promo is set from the pricing panel and new signups get it', asyn
   await open(page, '/?seed=12345');
   const toasts = await recordToasts(page);
   await page.evaluate(() => window.__lst!.setSpeed(0));
-  await page.getByRole('button', { name: 'Got it' }).click();
+  await page.getByRole('button', { name: 'Hide steps' }).click();
   await litTownWithSubscribers(page, 30);
 
   await page.getByRole('button', { name: 'Pricing' }).click();

@@ -440,6 +440,14 @@ export class ToolController {
     };
   }
 
+  /** What to do first with a cable tool, in a line, until there is a run to price (null for the other tools, and mid-drag). */
+  prompt(state: GameState, touch: boolean): string | null {
+    if ((this.tool !== 'aerial' && this.tool !== 'underground') || this.drag) return null;
+    const press = touch ? 'Tap' : 'Click';
+    if (this.origin !== null) return `${press} the corner where it should end`;
+    return `${press} or drag from the CO${state.network.spans.length > 0 ? ' or your cable' : ''}`;
+  }
+
   private compute(state: GameState): ToolView {
     if (this.drag) return this.dragView(state, this.drag);
     const h = this.hover;
@@ -766,11 +774,11 @@ function coverageView(state: GameState, node: NodeId, touch: boolean): ToolView 
       rows: [
         { label: 'At', value: cornerLabel(state, node) },
         {
-          label: 'Passings',
-          value: `${formatNumber(preview.passingsNow)} now${preview.passingsFuture > 0 ? `, +${formatNumber(preview.passingsFuture)} later` : ''}`,
+          label: 'New homes',
+          value: `${formatNumber(preview.passingsNow - preview.passingsServedElsewhere)} now${preview.passingsFuture > 0 ? `, +${formatNumber(preview.passingsFuture)} later` : ''}`,
         },
-        { label: 'Already served', value: formatNumber(preview.passingsServedElsewhere) },
-        { label: 'Passable today', value: formatNumber(preview.passingsPassableToday) },
+        { label: 'Already covered', value: formatNumber(preview.passingsServedElsewhere) },
+        { label: 'Lit right away', value: formatNumber(preview.passingsPassableToday) },
         { label: 'Cable to finish', value: formatMoney(preview.buildOutCost), sub: preview.buildOutCost > 0 ? 'incl. order fees' : undefined },
         preview.projectedCpp === null
           ? { label: 'Cost per passing', value: 'Nothing new to pass', tone: 'muted' }

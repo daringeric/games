@@ -172,7 +172,7 @@ test('the dashboard fits a phone: one column, no horizontal scroll, full-size bu
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, '/?seed=12345');
   await page.evaluate(() => window.__lst!.setSpeed(0));
-  const hint = page.getByRole('button', { name: 'Got it' });
+  const hint = page.getByRole('button', { name: 'Hide steps' });
   if (await hint.isVisible()) await hint.click();
   await litTownWithCustomers(page, 120);
   const dialog = await openCustomers(page);

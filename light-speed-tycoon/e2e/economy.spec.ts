@@ -69,7 +69,7 @@ test('lit homes sign up: subscribers and revenue in the HUD, the report and the 
   test.setTimeout(120_000);
   const errors = watchErrors(page);
   await open(page, '/?seed=12345');
-  await page.getByRole('button', { name: 'Got it' }).click();
+  await page.getByRole('button', { name: 'Hide steps' }).click();
   await expect(page.getByTestId('hud-subs')).toHaveText('0');
   await expect(page.getByTestId('hud-pon')).toHaveText(`0/${OLT_START_PON_PORTS}`);
 
