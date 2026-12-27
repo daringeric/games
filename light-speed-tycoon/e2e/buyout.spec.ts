@@ -132,82 +132,85 @@ test('a sale can be shared: the words, a picture of the town, and links to post 
   expect(await page.locator('#app canvas').first().evaluate((c: HTMLCanvasElement) => c.width / c.height - c.clientWidth / c.clientHeight)).toBeCloseTo(0, 1);
 });
 
-test('an investor can put in more instead: a bigger part of the company, and money to open a town', async ({ page }) => {
-  // A whole town in miniature: the streets around the CO, lit, no others built yet, and a business that pays for itself.
-  const lit = await page.evaluate(() => {
-    const lst = window.__lst!;
-    const { city } = lst.getState();
-    const near = city.segments.filter((s) => s.a === city.coNode || s.b === city.coNode).map((s) => s.id);
-    lst.dispatch({ type: 'placeCabinet', node: city.coNode });
-    lst.dispatch({ type: 'layCable', segments: near, method: 'underground' });
-    lst.tick(125);
-    const state = lst.getState();
-    for (const parcel of state.city.parcels) if (!near.includes(parcel.segment)) parcel.appearsDay = 100_000;
-    for (const report of state.finance.reports) {
-      report.totals = { ...report.totals, revenue: 60_000 };
-      report.net += 60_000;
-    }
-    state.finance.cash = 750_000;
-    return state.network.spans.filter((s) => s.liveDay !== null).length;
+for (const [name, viewport] of [['a computer', { width: 1280, height: 800 }], ['a phone', { width: 390, height: 844 }], ['an open iPhone Duo', { width: 951, height: 643 }], ['an iPhone Duo upright', { width: 669, height: 900 }]] as const) {
+  test(`an investor can put in more instead, on ${name}: a bigger part of the company, and money to open a town`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    // A whole town in miniature: the streets around the CO, lit, no others built yet, and a business that pays for itself.
+    const lit = await page.evaluate(() => {
+      const lst = window.__lst!;
+      const { city } = lst.getState();
+      const near = city.segments.filter((s) => s.a === city.coNode || s.b === city.coNode).map((s) => s.id);
+      lst.dispatch({ type: 'placeCabinet', node: city.coNode });
+      lst.dispatch({ type: 'layCable', segments: near, method: 'underground' });
+      lst.tick(125);
+      const state = lst.getState();
+      for (const parcel of state.city.parcels) if (!near.includes(parcel.segment)) parcel.appearsDay = 100_000;
+      for (const report of state.finance.reports) {
+        report.totals = { ...report.totals, revenue: 60_000 };
+        report.net += 60_000;
+      }
+      state.finance.cash = 750_000;
+      return state.network.spans.filter((s) => s.liveDay !== null).length;
+    });
+    expect(lit).toBeGreaterThan(0);
+    await offer(page);
+    // Preston says so too, and the card hangs from Preston's own face, also once it has been read.
+    const preston = page.locator('.tray [data-say=investor]');
+    await expect(preston).toContainText('Ready to double down?');
+    await preston.click();
+    const said = page.getByRole('dialog', { name: /^Preston, / });
+    await expect(said).toContainText('I’ll put up to');
+    const [face, card] = [(await preston.boundingBox())!, (await said.boundingBox())!];
+    expect(face.x).toBeGreaterThanOrEqual(card.x - 30);
+    expect(face.x).toBeLessThan(card.x + card.width);
+    await expect(preston).toContainText('Ready to double down?');
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: /^Offer: \$900,000/ }).click();
+    // The clock was running before the offer, and must stay stopped for as long as the terms are open.
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => window.__lst!.setSpeed(4));
+    await page.getByRole('button', { name: /^Offer: \$900,000/ }).click();
+    const today = () => page.evaluate(() => window.__lst!.getState().day);
+    await page.getByTestId('offer-raise').click();
+    const terms = page.getByRole('dialog', { name: 'Open another town' });
+    await expect(terms).toBeVisible();
+    const day = await today();
+    await page.waitForTimeout(1_000);
+    expect(await today()).toBe(day);
+    await expect(terms.getByRole('radio', { name: /^Preston, your investor/ })).toBeChecked();
+    await expect(terms).toContainText('This turns down Summit Fiber’s offer of $900,000.');
+    await expect(terms.getByTestId('grow-after')).toContainText(/You \d+%Investor \d+%/);
+    const slider = terms.getByTestId('grow-slider');
+    await slider.focus();
+    await page.keyboard.press('Home');
+    await expect(terms.getByTestId('grow-amount')).toHaveText('$200,000');
+    await expect(terms.getByTestId('grow-rates').locator('[aria-current]')).toContainText('8% a year');
+    // The top rate is for half of what the company is worth.
+    await page.keyboard.press('End');
+    await expect(terms.getByTestId('grow-rates').locator('[aria-current]')).toHaveText(/^10% a yearUp to (49|50)%\$[\d,]+$/);
+    await page.keyboard.press('Home');
+    await terms.getByRole('button', { name: 'Take more' }).click();
+    // The other ways cost no part of the company.
+    await terms.getByRole('radio', { name: /^Your own cash/ }).check();
+    await expect(terms.getByTestId('grow-after')).toHaveCount(0);
+    await terms.getByRole('radio', { name: /^Preston, your investor/ }).check();
+    // A refusal is said in the window, over its buttons, not behind it.
+    const addNet = (more: number) => page.evaluate((d) => { for (const r of window.__lst!.getState().finance.reports) r.net += d; }, more);
+    await addNet(-10_000_000);
+    await terms.getByRole('button', { name: 'Take $250,000 and open' }).click();
+    await expect(terms.getByTestId('grow-said')).toContainText('cash flow positive');
+    await expect(terms.getByTestId('grow-said')).toBeInViewport({ ratio: 1 });
+    await addNet(10_000_000);
+    await terms.getByRole('button', { name: 'Take $250,000 and open' }).click();
+    await expect(terms).toHaveCount(0);
+    const after = await page.evaluate(() => {
+      const { investor, buyout, finance, town } = window.__lst!.getState();
+      return { rounds: investor.rounds.length, amount: investor.rounds.at(-1)!.amount, owns: investor.rounds.at(-1)!.ownsBps, offer: buyout.offer, cash: finance.cash, town };
+    });
+    expect(after).toMatchObject({ rounds: 2, amount: 250_000, offer: null, cash: 900_000, town: 1 });
+    expect(after.owns).toBeGreaterThan(5_000);
   });
-  expect(lit).toBeGreaterThan(0);
-  await offer(page);
-  // Preston says so too, and the card hangs from Preston's own face, also once it has been read.
-  const preston = page.locator('.tray [data-say=investor]');
-  await expect(preston).toContainText('Ready to double down?');
-  await preston.click();
-  const said = page.getByRole('dialog', { name: /^Preston, / });
-  await expect(said).toContainText('I’ll put up to');
-  const [face, card] = [(await preston.boundingBox())!, (await said.boundingBox())!];
-  expect(face.x).toBeGreaterThanOrEqual(card.x - 30);
-  expect(face.x).toBeLessThan(card.x + card.width);
-  await expect(preston).toContainText('Ready to double down?');
-  await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: /^Offer: \$900,000/ }).click();
-  // The clock was running before the offer, and must stay stopped for as long as the terms are open.
-  await page.keyboard.press('Escape');
-  await page.evaluate(() => window.__lst!.setSpeed(4));
-  await page.getByRole('button', { name: /^Offer: \$900,000/ }).click();
-  const today = () => page.evaluate(() => window.__lst!.getState().day);
-  await page.getByTestId('offer-raise').click();
-  const terms = page.getByRole('dialog', { name: 'Open another town' });
-  await expect(terms).toBeVisible();
-  const day = await today();
-  await page.waitForTimeout(1_000);
-  expect(await today()).toBe(day);
-  await expect(terms.getByRole('radio', { name: /^Preston, your investor/ })).toBeChecked();
-  await expect(terms).toContainText('This turns down Summit Fiber’s offer of $900,000.');
-  await expect(terms.getByTestId('grow-after')).toContainText(/You \d+%Investor \d+%/);
-  const slider = terms.getByTestId('grow-slider');
-  await slider.focus();
-  await page.keyboard.press('Home');
-  await expect(terms.getByTestId('grow-amount')).toHaveText('$200,000');
-  await expect(terms.getByTestId('grow-rates').locator('[aria-current]')).toContainText('8% a year');
-  // The top rate is for half of what the company is worth.
-  await page.keyboard.press('End');
-  await expect(terms.getByTestId('grow-rates').locator('[aria-current]')).toHaveText(/^10% a yearUp to (49|50)%\$[\d,]+$/);
-  await page.keyboard.press('Home');
-  await terms.getByRole('button', { name: 'Take more' }).click();
-  // The other ways cost no part of the company.
-  await terms.getByRole('radio', { name: /^Your own cash/ }).check();
-  await expect(terms.getByTestId('grow-after')).toHaveCount(0);
-  await terms.getByRole('radio', { name: /^Preston, your investor/ }).check();
-  // A refusal is said in the window, over its buttons, not behind it.
-  const addNet = (more: number) => page.evaluate((d) => { for (const r of window.__lst!.getState().finance.reports) r.net += d; }, more);
-  await addNet(-10_000_000);
-  await terms.getByRole('button', { name: 'Take $250,000 and open' }).click();
-  await expect(terms.getByTestId('grow-said')).toContainText('cash flow positive');
-  await expect(terms.getByTestId('grow-said')).toBeInViewport({ ratio: 1 });
-  await addNet(10_000_000);
-  await terms.getByRole('button', { name: 'Take $250,000 and open' }).click();
-  await expect(terms).toHaveCount(0);
-  const after = await page.evaluate(() => {
-    const { investor, buyout, finance, town } = window.__lst!.getState();
-    return { rounds: investor.rounds.length, amount: investor.rounds.at(-1)!.amount, owns: investor.rounds.at(-1)!.ownsBps, offer: buyout.offer, cash: finance.cash, town };
-  });
-  expect(after).toMatchObject({ rounds: 2, amount: 250_000, offer: null, cash: 900_000, town: 1 });
-  expect(after.owns).toBeGreaterThan(5_000);
-});
+}
 
 test('Preston says what it still takes, and Milestones only offers terms that are there', async ({ page }) => {
   // One lit street in a town that is mostly dark, with money coming in.
