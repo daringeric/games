@@ -87,7 +87,7 @@ const probeColor = (sheet: Locator, value: string) =>
   }, value);
 
 async function dismissHint(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Got it' }).click();
+  await page.getByRole('button', { name: 'Hide steps' }).click();
 }
 
 test('a month close pauses the game on the summary; Continue resumes the speed the player had', async ({ page }) => {
@@ -238,7 +238,8 @@ test('every quarter: nothing at the Jan and Feb closes, the quarter at the Mar c
   await openWithBriefings(page, SEED, 'quarterly');
   await tick(page, 31);
   expect(await briefingOpen(page)).toBe(false);
-  await expect(page.locator('.toast').filter({ hasText: 'Jan 2027 closed' })).toBeVisible();
+  // A close without a window goes by without a word: its figures stay in the report strip.
+  await expect(page.locator('.toast').filter({ hasText: 'Jan 2027 closed' })).toHaveCount(0);
   await tick(page, 28);
   expect(await briefingOpen(page)).toBe(false);
   await tick(page, 31);

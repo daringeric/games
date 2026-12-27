@@ -15,7 +15,7 @@ import type { GameOver, GameOverReason, GameState } from '../sim/types';
 import { dateOf } from '../sim/calendar';
 import { saleSum, saleSumEl } from './buyoutSheet';
 import { faceEl } from './cast';
-import { explain, openSheet } from './confirm';
+import { openSheet } from './confirm';
 import type { Sheet } from './confirm';
 import { el, icon } from './dom';
 import { formatMoney, formatNumber, formatPercent, plural } from './format';
@@ -124,20 +124,19 @@ export class GameOverDialog {
     sheet.dialog.querySelector<HTMLButtonElement>('.sheet-close')?.focus();
   }
 
-  /** Bankrupt or defaulted: who says so, the figures, and the story behind the "?". */
+  /** Bankrupt or defaulted: who says so, the figures, and why. */
   private explainEnd(sheet: Sheet, over: GameOver, state: GameState): void {
-    const about = explain('the end', [
+    const words = el('div', { class: 'game-over-words' }, [
       el('p', { text: over.message }),
-      el('p', { text: 'This town is finished: the clock has stopped and nothing more can be built.' }),
+      el('p', { text: 'The clock has stopped and nothing more can be built.' }),
     ]);
     sheet.body.append(
       el('div', { class: 'game-over-scene' }, [
         // The banker calls the loans; the accountant runs out of cash.
         faceEl(over.reason === 'default' ? 'banker' : 'accountant', 'alarmed', 'face-big'),
         el('div', { class: 'facts' }, gameOverFacts(over, state.finance.cash, investedMoney(state)).map(factEl)),
-        about.button,
       ]),
-      about.block,
+      words,
     );
   }
 }

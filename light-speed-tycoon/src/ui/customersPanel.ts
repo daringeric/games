@@ -1042,7 +1042,7 @@ export class CustomersPanel {
     const spec = SUPPORT_LEVELS[level];
     const [mood, said] =
       level === 'great'
-        ? (['delighted', 'VIP care—zero hold time!'] as const)
+        ? (['delighted', 'VIP care, zero hold time!'] as const)
         : level === 'good'
           ? (['friendly', 'Good support, dialed in'] as const)
           : (['worried', 'Basic? Hope lines stay quiet…'] as const);

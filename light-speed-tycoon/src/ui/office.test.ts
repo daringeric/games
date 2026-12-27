@@ -65,10 +65,10 @@ describe('the engineer’s line', () => {
   it('says the one thing to do: ports at the CO first, then the full cabinet by name', () => {
     const state = makeTestState();
     expect(officeSays(state, []).text).toMatch(/^No cabinets yet/);
-    expect(officeSays(state, [row(1, 'room')])).toEqual({ mood: 'delighted', text: 'Every cabinet has room—pure light work!' });
+    expect(officeSays(state, [row(1, 'room')])).toEqual({ mood: 'delighted', text: 'Every cabinet has room. Pure light work!' });
     expect(officeSays(state, [row(1, 'full'), row(2, 'room')]).text).toBe('Corner 1 is full. Upgrade it!');
     expect(officeSays(state, [row(1, 'full'), row(2, 'full')]).text).toBe('2 cabinets are full. Upgrade them!');
-    expect(officeSays(state, [row(1, 'unjoined'), row(2, 'permit')]).text).toBe('Corner 1 is in the dark—run fiber back to the CO.');
+    expect(officeSays(state, [row(1, 'unjoined'), row(2, 'permit')]).text).toBe('Corner 1 is in the dark. Run fiber back to the CO.');
     addLivePlant(state, { splitters: OLT_START_PON_PORTS });
     expect(officeSays(state, [row(1, 'full')]).text).toMatch(/^The CO is out of ports/);
   });

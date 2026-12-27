@@ -197,7 +197,7 @@ describe('Rex and Belle on rivals', () => {
     applyCommand(state, { type: 'setMarketingOrders', pushes: 'ask' });
     const said = suggestionsOf(state).get('care')!;
     wellSaid(said);
-    expect(said.text).toBe('Cable’s out—ring their bells!');
+    expect(said.text).toBe('Cable’s out. Ring their bells!');
     expect(said.buttons[0]?.does).toEqual({ kind: 'push', cabinet });
   });
 

@@ -8,6 +8,11 @@ Five parallel audits reviewed every non-character instruction, button label, too
 > - Stray UK `"dearer"` in save migration notice ([`save.ts`](../../light-speed-tycoon/src/sim/save.ts#L666))
 > - Pronoun/perspective slips in [`nextStep.ts`](../../light-speed-tycoon/src/ui/nextStep.ts#L48), [`raising.ts`](../../light-speed-tycoon/src/sim/raising.ts#L79), and [`suggestions.ts`](../../light-speed-tycoon/src/ui/suggestions.ts#L145)
 
+>
+> **Fixed in the first Tier 1 batch:** all of section 1; `Hide steps` in section 2; the cable prompt, cost legend, new-homes count and `coFull` alert in section 3. `raising.ts` and `suggestions.ts` no longer have Preston promise a town that can't come.
+>
+> **Correction:** the bank's penalty is +3% a year (`PENALTY_STEP_UP_BPS`), not the 2% quoted in section 4.
+
 ---
 
 ## Tier 1 — High-Impact Confusion & Misleading UI

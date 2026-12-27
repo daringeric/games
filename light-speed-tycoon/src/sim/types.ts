@@ -1279,8 +1279,8 @@ export interface PushTotals {
   signupsMilli: number;
 }
 
-/** Who starts area pushes: nobody, the player when Belle suggests one, or Belle. */
-export type PushMode = 'off' | 'ask' | 'auto';
+/** Whether Belle suggests area pushes. The player starts them. */
+export type PushMode = 'off' | 'ask';
 
 /** What the player has told Belle, who looks after marketing (autoMarketing.ts). */
 export interface MarketingOrders {
@@ -1289,7 +1289,7 @@ export interface MarketingOrders {
   /** The most to spend a month, whole dollars. While `runs` is off, what is spent. */
   budget: number;
   pushes: PushMode;
-  /** What pushes she started herself cost beyond the budget of their month: later months' budgets pay it off first. */
+  /** Older saves: what pushes she started herself cost beyond the budget of their month: later months' budgets pay it off first. */
   ahead: number;
 }
 
@@ -1396,6 +1396,37 @@ export interface AdvisorState {
   snoozes: AdviceSnooze[];
   /** Suggestions the latest briefing showed, ascending key, one per key, at most ADVISOR_MEMORY_MAX. */
   shown: AdviceShown[];
+}
+
+// ---------------------------------------------------------------------------
+// The team (tracks.ts, team.ts). Saved in GameState.team; plain JSON.
+// ---------------------------------------------------------------------------
+
+/** The people in the row under the top bar: Juno, Belle, Gus, Penny, Sterling, Preston and Rex. */
+export type TeamMember = 'engineer' | 'care' | 'crew' | 'accountant' | 'banker' | 'investor' | 'rival';
+
+/** 'auto': they manage their part and stay quiet about it. 'hands': the player does, and they speak up. */
+export type Track = 'auto' | 'hands';
+
+export type TeamDeedKind = 'build' | 'finish' | 'join' | 'splitter' | 'card' | 'circuit' | 'dropCircuit' | 'bury' | 'price' | 'plan' | 'cableDeal' | 'repay' | 'support' | 'referrals' | 'payoffs';
+
+/** One thing somebody on auto did. */
+export interface TeamDeed {
+  day: number;
+  town: number;
+  who: TeamMember;
+  kind: TeamDeedKind;
+  /** Homes for a build, blocks for a burial, else 1. */
+  count: number;
+  /** What it cost that day, whole dollars. */
+  cost: number;
+}
+
+export interface TeamState {
+  /** Belle's is in each town's marketing orders (MarketingOrders.runs). */
+  tracks: Record<Exclude<TeamMember, 'care'>, Track>;
+  /** Oldest first, at most TEAM_LOG_MAX. */
+  log: TeamDeed[];
 }
 
 // ---------------------------------------------------------------------------
@@ -1602,6 +1633,8 @@ export interface GameState {
   towns: ParkedTown[];
   /** Round 4b: snoozed and recently shown suggestions (advisor.newAdvisorState() for a new game). */
   advisor: AdvisorState;
+  /** Who manages their own part of the business, and what they did lately (tracks.newTeam() for a new game). */
+  team: TeamState;
   /** Achieved milestones, in the order achieved; each id at most once. */
   milestones: MilestoneRecord[];
   /** The newest NOTICE_LOG_MAX notices, oldest first. */
@@ -1670,8 +1703,10 @@ export type Command =
   | { type: 'setMarketing'; perMonth: number }
   /** Set each channel's whole dollars a month (every channel given); the budget becomes their sum, and Belle stops running it. Free. See marketing.setMarketingMix. */
   | { type: 'setMarketingMix'; mix: MarketingMix }
-  /** Tell Belle whether to run marketing, and who starts area pushes. Free. See autoMarketing.setOrders. */
+  /** Tell Belle whether to run marketing, and whether to suggest area pushes. Free. See autoMarketing.setOrders. */
   | { type: 'setMarketingOrders'; runs?: boolean; pushes?: PushMode }
+  /** Put one of the team on auto (they manage their part) or hands-on (the player does). Free. See team.setTrack. */
+  | { type: 'setTrack'; who: TeamMember; track: Track }
   /** Draw whole dollars (>= 1, <= available) from the credit line. Cost = -amount (cash in). */
   | { type: 'drawCredit'; amount: number }
   /** Repay whole dollars (>= 1, <= balance, <= cash) of the credit line. Cost = amount. */

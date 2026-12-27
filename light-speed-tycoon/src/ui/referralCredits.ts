@@ -108,7 +108,7 @@ export class ReferralCredits {
       this.toasts.show(`Referral credits not changed: ${result.reason}`, false, 'referrals', { who: 'care', mood: 'worried', pic: 'stop', text: 'Not changed' });
       return;
     }
-    this.toasts.show(on ? `Referral credits on: ${formatMoney(REFERRAL_CREDIT)} off for each side of a referral` : 'Referral credits off', true, 'referrals', { who: 'care', mood: on ? 'delighted' : 'thinking', pic: 'people', text: on ? 'Referrals on—let it buzz!' : 'Referrals on hold' });
+    this.toasts.show(on ? `Referral credits on: ${formatMoney(REFERRAL_CREDIT)} off for each side of a referral` : 'Referral credits off', true, 'referrals', { who: 'care', mood: on ? 'delighted' : 'thinking', pic: 'people', text: on ? 'Referrals on. Let it buzz!' : 'Referrals on hold' });
     this.changed();
   }
 }

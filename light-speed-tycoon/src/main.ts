@@ -33,6 +33,7 @@ import './ui/mapView.css';
 import './ui/glance.css';
 import './ui/marketing.css';
 // The open folding screen: the map everywhere, windows as pages. After all the others.
+import './ui/planner.css';
 import './ui/book.css';
 import { buildBriefing } from './sim/advisor';
 import { MONTH_ABBR, dateOf, formatDate } from './sim/calendar';
@@ -66,8 +67,7 @@ import { confirmDialog } from './ui/confirm';
 import { CustomersPanel } from './ui/customersPanel';
 import { graphicsParam, installDebugHook, searchWithoutSeed, showsFirstLaunchStart } from './ui/debugHook';
 import { el } from './ui/dom';
-import { newsOf, noticeWords, standingAlert } from './ui/events';
-import { formatMoney } from './ui/format';
+import { newsOf, noticeWords, standingAlert, worthAPill } from './ui/events';
 import { BuyoutSheet } from './ui/buyoutSheet';
 import { GrowSheet } from './ui/growSheet';
 import { GameOverDialog } from './ui/gameOverDialog';
@@ -84,7 +84,8 @@ import { TownsPanel } from './ui/townsPanel';
 import { MilestonesPanel } from './ui/milestonesPanel';
 import { Toasts, noticeTone } from './ui/overlays';
 import { NextStepCard } from './ui/nextStep';
-import { ReportPanel, monthClosedMessage, monthClosedTone } from './ui/panel';
+import { Planner } from './ui/planner';
+import { ReportPanel } from './ui/panel';
 import { PricingPanel } from './ui/pricingPanel';
 import { RateCard } from './ui/rateCard';
 import { JobWatch } from './ui/jobWatch';
@@ -244,15 +245,21 @@ async function boot(): Promise<void> {
   const toasts = new Toasts();
   // How to play: by itself the first time, then from the menu or the next step's "Show me how".
   const pointing = () => ({ touch: window.matchMedia('(pointer: coarse)').matches, narrow: screenW() <= 880, hold: book.hold });
-  const guide = new Guide({ pointing, onOpen: () => session.interrupt(), onClose: () => session.resume() });
-  const hint = new NextStepCard({ guide: (page) => guide.open(page) });
+  const guide = new Guide({ pointing });
+  const hint = new NextStepCard({ guide: (page) => guide.open(page), ideas: () => ideas.open() });
   // Pricing links to Marketing (openMarketing is set below; the link runs later).
   const pricing = new PricingPanel(session, toasts, { marketing: () => openMarketing(), competition: () => competition.open() });
   const marketing = new MarketingPanel(session, toasts, { showMe: (action) => showMe(action) });
   const bank = new BankPanel(session, toasts);
   const grow = new GrowSheet(session, toasts);
-  const buyout = new BuyoutSheet(session, toasts, () => grow.open({ way: 'investor' }));
-  const milestones = new MilestonesPanel(() => session.state, () => buyout.open(), () => grow.open({ way: 'investor' }));
+  /** An investor's terms, or what they would want to see first. True when the terms are on screen. */
+  const seeTerms = (): boolean => {
+    if (raiseTerms(session.state).ok && grow.open({ way: 'investor' })) return true;
+    milestones.open();
+    return false;
+  };
+  const buyout = new BuyoutSheet(session, toasts, seeTerms);
+  const milestones: MilestonesPanel = new MilestonesPanel(() => session.state, () => buyout.open(), () => void seeTerms());
   const rateCard = new RateCard();
   const gameOver = new GameOverDialog();
   // The shared picture shows the town in view through a camera of its own; the next frame draws the map again.
@@ -293,7 +300,7 @@ async function boot(): Promise<void> {
     bank: () => bank.open(),
     books: () => openBooks(),
   });
-  const controls = new MapControls({
+  const controls: MapControls = new MapControls({
     canvas: view.canvas,
     camera,
     theme,
@@ -307,7 +314,12 @@ async function boot(): Promise<void> {
     // The CO opens its window; a cabinet its card, right where it stands.
     office: (cabinet) => (cabinet === undefined ? office.open() : showCabinet(cabinet)),
     elsewhere: () => located.close(),
-    stopWatching: () => tray.card.close() || ideas.close() || located.close() || watch.stop() || book.close(),
+    // The planning table closes last of all, once no tool is picked.
+    stopWatching: () => tray.card.close() || ideas.close() || located.close() || watch.stop() || (planner.isOpen ? controls.tool === 'inspect' && planner.close() : book.close()),
+    togglePlan: () => {
+      if (!previewing) planner.toggle();
+    },
+    sketch: (tool) => ideas.sketch(tool),
   });
   // Getting around the map, and following a crew (mapFocus and fitInsets are set up below; both run later).
   const viewControls = new ViewControls({
@@ -339,6 +351,11 @@ async function boot(): Promise<void> {
     later: ({ key }) => {
       if (key !== null) session.dispatch({ type: 'snoozeAdvice', key });
     },
+    setTrack: (who, track) => session.dispatch({ type: 'setTrack', who, track }),
+    sendOffer: (cabinet) => {
+      const result = session.dispatch({ type: 'answerIncumbent', cabinet });
+      if (!result.ok) toasts.show(`No retention offer sent: ${result.reason}`, false, 'say', { who: 'accountant', mood: 'worried', pic: 'stop', text: 'No offer sent' });
+    },
     opened: () => {
       ideas.close();
       located.close();
@@ -350,11 +367,35 @@ async function boot(): Promise<void> {
     },
     frame: (segments) => frameStreets(segments),
     onOpen: () => {
+      planner.close();
       controls.pickTool('inspect');
       controls.reset();
       located.close();
       watch.stop();
     },
+    edit: (all, at, tool) => planner.openIdeas(all, at, tool),
+  });
+  // The planning table: the same tools, on a draft of the town.
+  const planner: Planner = new Planner(session, toasts, {
+    onOpen: (tool) => {
+      tray.card.close();
+      ideas.close();
+      located.close();
+      watch.stop();
+      controls.reset();
+      controls.board = planner;
+      controls.pickTool(tool);
+    },
+    onClose: () => {
+      controls.board = null;
+      controls.reset();
+      controls.pickTool('inspect');
+    },
+    pick: (tool) => controls.pickTool(tool),
+    share: () => ideas.share,
+    mark: (open, waiting) => controls.toolbar.setPlan(open, waiting),
+    frame: (segments) => frameStreets(segments),
+    project: (x, y) => worldToClient(x, y),
   });
   // All the electronics in town on one screen, and one cabinet's card on the map.
   const towns = new TownsPanel(session, toasts, { office: () => office.open(), grow: (town) => grow.open({ town }) });
@@ -389,7 +430,7 @@ async function boot(): Promise<void> {
     located.open(cabinet);
   };
   const toolbar = controls.toolbar;
-  root.append(hud.root, toolbar.root, panel.root, tray.root, tray.card.root, ideas.root, hint.root, watch.root, located.root, viewControls.root, toasts.root, controls.card.root);
+  root.append(hud.root, toolbar.root, panel.root, tray.root, tray.card.root, ideas.root, planner.pins, planner.root, hint.root, watch.root, located.root, viewControls.root, toasts.root, controls.card.root);
 
   /** A map point (grid units) in CSS client pixels. */
   const worldToClient = (x: number, y: number) => {
@@ -418,7 +459,7 @@ async function boot(): Promise<void> {
   /** What to do next, and the button it needs marked. Not over the start screen's preview of a town. */
   const updateNextStep = () => {
     if (previewing) hint.root.hidden = true;
-    else hint.update(session.state, session.speed === 0, pointing());
+    else hint.update(session.state, session.chosen === 0, pointing());
     const step = hint.current?.id ?? '';
     if (root.dataset['step'] !== step) root.dataset['step'] = step;
   };
@@ -494,7 +535,6 @@ async function boot(): Promise<void> {
    * play untouched.
    */
   const chooseNewGame = (back: () => void) => {
-    session.interrupt();
     startScreen.open({
       seed: randomSeed(),
       townName: townOf,
@@ -510,10 +550,7 @@ async function boot(): Promise<void> {
   /** The game-over dialog's "Start a new town": the start screen, and back to the dialog if cancelled. */
   const startNewTown = () => {
     gameOver.close();
-    chooseNewGame(() => {
-      session.resume();
-      showGameOver();
-    });
+    chooseNewGame(showGameOver);
   };
   const loadSave = (saved: GameState) => replaceGame(saved, 'Saved game loaded');
   /** Ask before anything replaces the game in play; it is autosaved over, so there's no undo. */
@@ -532,7 +569,7 @@ async function boot(): Promise<void> {
         `${current} will be replaced by a new company in a fresh town. Save or export first if you want to come back to it.`,
       ).then((yes) => {
         // Back from the start screen: the same game, its clock as it was.
-        if (yes) chooseNewGame(() => session.resume());
+        if (yes) chooseNewGame(() => {});
       });
     },
     save: () => {
@@ -659,7 +696,7 @@ async function boot(): Promise<void> {
     const bar = toolbar.root.getBoundingClientRect();
     const report = panel.root.getBoundingClientRect();
     // At phone width the toolbar and report sit along the bottom.
-    if (bar.top > vh / 2) return { top: hudBox.bottom + 8, right: 8, bottom: vh - Math.min(bar.top, report.top) + 8, left: 8 };
+    if (bar.top > vh / 2) return { top: hudBox.bottom + 8, right: 8, bottom: vh - (report.height > 0 ? Math.min(bar.top, report.top) : bar.top) + 8, left: 8 };
     return { top: hudBox.bottom + 12, right: 12, bottom: 12, left: bar.right + 12 };
   };
 
@@ -686,8 +723,7 @@ async function boot(): Promise<void> {
       else if (action.panel === 'marketing') marketing.open();
       // The goal is in Milestones once the offer is gone.
       else if (action.panel === 'buyout') (session.state.buyout.offer ? buyout : milestones).open();
-      // So is what an investor would want to see first.
-      else if (action.panel === 'raise') raiseTerms(session.state).ok ? grow.open({ way: 'investor' }) : milestones.open();
+      else if (action.panel === 'raise') seeTerms();
       else if (action.panel === 'towns') towns.open();
       else if (action.panel === 'construction') construction.open();
       else if (action.panel === 'competition') competition.open();
@@ -730,7 +766,7 @@ async function boot(): Promise<void> {
     const insets = fitInsets();
     const about = box(located.root);
     if (about) insets.top = Math.max(insets.top, about.bottom + 8);
-    const card = box(ideas.root);
+    const card = box(ideas.root) ?? box(planner.root);
     // Beside the card on a wide screen, above it on a phone.
     if (card && card.right - card.left > screenW() * 0.6) insets.bottom = Math.max(insets.bottom, screenH() - card.top + 8);
     else if (card) insets.right = Math.max(insets.right, screenW() - card.left + 12);
@@ -742,21 +778,17 @@ async function boot(): Promise<void> {
   const customers = new CustomersPanel(session, toasts, { showMe: (action) => showMe(action), marketing: openMarketing, providers: () => controls.toggleProviderView(true) });
   const briefing = new BriefingSheet({
     preference: briefingPref,
-    // Continue (or Esc, or the backdrop): back to the speed the player had.
-    onContinue: () => session.resume(),
     onAction: (action) => {
-      // Show me leaves the game paused; play picks up the speed the player had.
-      session.setSpeed(0);
       showMe(action);
+      // A window it opened holds the clock itself. A place on the map does not: stay paused to look at it.
+      if (!session.held) session.setSpeed(0);
     },
     onStoreFailed: () => toasts.show('Browser storage is unavailable, so that choice lasts until you reload.', 'warn', undefined, { pic: 'warn', text: 'Kept until you reload' }),
     // Round 4b: snoozes and the shown-suggestions record go through the session like every command.
     dispatch: (cmd) => session.dispatch(cmd),
     rebuild: (span) => buildBriefing(session.state, span),
   });
-  /** Pause the game and show a briefing. */
   const openBriefing = (shown: Briefing) => {
-    session.interrupt();
     briefingNotices = shown.report.ops?.lastNoticeId ?? latestNoticeId(session.state);
     briefing.open(shown, session.state.company.name);
   };
@@ -770,7 +802,7 @@ async function boot(): Promise<void> {
     }
     if (!last) {
       const now = dateOf(state.day);
-      toasts.show(`Nothing on the books yet—my first tally closes ${MONTH_ABBR[now.month % 12]} 1.`, 'warn', undefined, { who: 'accountant', mood: 'friendly', pic: 'calendar', text: `First tally: ${MONTH_ABBR[now.month % 12]} 1` });
+      toasts.show(`Nothing on the books yet. My first tally closes ${MONTH_ABBR[now.month % 12]} 1.`, 'warn', undefined, { who: 'accountant', mood: 'friendly', pic: 'calendar', text: `First tally: ${MONTH_ABBR[now.month % 12]} 1` });
       return;
     }
     const span = briefingPref.frequency === 'quarterly' && last.month % QUARTER_MONTHS === 0 ? QUARTER_MONTHS : 1;
@@ -792,7 +824,6 @@ async function boot(): Promise<void> {
     if (briefing.isOpen) return;
     const shown = buildBriefing(session.state, 1);
     if (!shown) return;
-    session.interrupt();
     briefing.openBooks(shown, session.state.company.name);
   };
 
@@ -811,7 +842,7 @@ async function boot(): Promise<void> {
       openBriefing(due);
       return;
     }
-    toasts.show(monthClosedMessage(report), monthClosedTone(report), 'month', { who: 'accountant', mood: report.net >= 0 ? 'delighted' : 'thinking', pic: 'calendar', text: `${MONTH_ABBR[report.month - 1]} tally: ${report.net === 0 ? 'even' : `${report.net > 0 ? '+' : '-'}${formatMoney(Math.abs(report.net))}`}` });
+    // Otherwise the month closes quietly: the report and the menu's latest briefing have it.
   });
   session.onNotice((notice) => {
     // The game-over dialog says it in full; a toast behind it would only repeat it.
@@ -819,6 +850,7 @@ async function boot(): Promise<void> {
     if (notice.kind === 'buyoutOffer' && buyout.isOpen) return;
     // The open briefing lists the close's notices; later ones toast as usual.
     if (briefing.isOpen && !briefing.booksOnly && notice.id <= briefingNotices) return;
+    if (!worthAPill(notice, session.state)) return;
     // A face at the edge of the map already says it: its count goes up instead.
     const standing = standingAlert(notice, session.state);
     if (standing && tray.has(standing)) return;
@@ -833,6 +865,7 @@ async function boot(): Promise<void> {
   const showCity = () => {
     guide.close();
     highlight.clear();
+    planner.reset();
     controls.reset();
     ideas.close();
     located.close();
@@ -852,7 +885,6 @@ async function boot(): Promise<void> {
     fitCamera();
   };
   session.onReplaced(() => {
-    // The replace already paused the game: close the briefing without resuming.
     briefing.dismiss();
     showCity();
     showGameOver();
@@ -860,6 +892,20 @@ async function boot(): Promise<void> {
   session.onTownChanged(showCity);
 
   controls.attachInput(menu);
+
+  // Time stands still while anything the player opened is open: every dialog (they leave the page when they close), the
+  // cards on the map and the pages beside it. Watching a crew is not on the list: it needs the clock.
+  const dialogs = document.getElementsByTagName('dialog');
+  session.windowOpen = () => dialogs.length > 0 || menu.isOpen || tray.card.showing !== null || ideas.isOpen || located.isOpen || planner.isOpen || controls.span.isOpen || book.page !== null;
+  session.onPlay(() => {
+    if (menu.isOpen) menu.close();
+    tray.card.close();
+    ideas.close();
+    located.close();
+    planner.close();
+    controls.span.close();
+    book.close();
+  });
 
   // A page opens or closes, or the screen unfolds: the map slides over, so what was in the middle of it still is.
   let focusAt = mapFocus();
@@ -930,6 +976,8 @@ async function boot(): Promise<void> {
   scene.setQuality(view.currentQuality);
   scene.sync(session.state);
   controls.pickTool('inspect');
+  // A plan kept from last time puts its mark on the Plan button.
+  planner.reset();
   fitCamera();
   // A game autosaved at the close that ended it opens on its game-over dialog.
   showGameOver();
@@ -1002,11 +1050,13 @@ async function boot(): Promise<void> {
     construction.update(session);
     competition.update(session);
     towns.update(session);
+    milestones.update(session);
     if (controls.tool !== 'inspect') located.close();
     located.update();
     tray.update(session);
     updateNextStep();
     ideas.update();
+    planner.update();
     watch.update(now);
     camera.step(now);
     viewControls.update();

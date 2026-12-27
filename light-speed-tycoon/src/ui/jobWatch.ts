@@ -248,7 +248,7 @@ export class JobWatch {
       }
     }
     this.say(order, part, status);
-    this.play.hidden = session.speed !== 0;
+    this.play.hidden = session.chosen !== 0;
     this.recentre.hidden = camera.following;
     this.next.hidden = openOrders(state).length < 2;
   }

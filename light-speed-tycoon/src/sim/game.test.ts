@@ -22,6 +22,7 @@ import {
   TERM_LOAN_MIN,
 } from './balance';
 import { newAdvisorState } from './advisor';
+import { newTeam } from './tracks';
 import { dayOf, MONTH_LENGTHS } from './calendar';
 import { generateCity } from './citygen';
 import { COMPANY_NAME_MAX, defaultCompanyName } from './company';
@@ -222,6 +223,7 @@ describe('newGame', () => {
       town: 0,
       towns: [],
       advisor: newAdvisorState(),
+      team: newTeam(),
       milestones: [],
       notices: [],
       nextNoticeId: 1,

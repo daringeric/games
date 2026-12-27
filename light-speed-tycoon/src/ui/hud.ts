@@ -35,6 +35,7 @@ import { toy } from './toys';
 import type { ToyId } from './toys';
 import { internetStatus } from './internetSection';
 import { ICONS } from './icons';
+import { pausedTag } from './confirm';
 import { SPEEDS } from './session';
 import type { GameSession, Speed } from './session';
 
@@ -80,7 +81,7 @@ export function ponStatus(state: GameState): PonStatus {
   return {
     text: `PON ${formatNumber(used)}/${formatNumber(ports)}`,
     level,
-    tip: `OLT PON ports in use: ${formatNumber(used)} of ${formatNumber(ports)} (laser ports at your central office — every cabinet splitter uses one).${advice}`,
+    tip: `OLT PON ports in use: ${formatNumber(used)} of ${formatNumber(ports)} (laser ports at your central office; every cabinet splitter uses one).${advice}`,
   };
 }
 
@@ -308,6 +309,8 @@ export class Hud {
   readonly bankButton: HTMLButtonElement;
   readonly townsButton: HTMLButtonElement;
   private readonly speedButtons = new Map<Speed, HTMLButtonElement>();
+  /** Time stands still: the player paused, or a window is open. */
+  private readonly paused = pausedTag();
   private readonly when: HTMLElement;
   /** Round 4c/4d (spec E): a button; a tap shows the whole name (a phone cuts a long one short). */
   private readonly company: HTMLButtonElement;
@@ -367,6 +370,9 @@ export class Hud {
       this.speedButtons.set(speed, button);
       speeds.append(button);
     }
+    this.paused.dataset['testid'] = 'hud-paused';
+    this.paused.setAttribute('role', 'status');
+    speeds.append(this.paused);
 
     this.company = el('button', {
       class: 'hud-company',
@@ -493,9 +499,13 @@ export class Hud {
     for (const [speed, button] of this.speedButtons) {
       const on = String(speed === session.speed);
       if (button.getAttribute('aria-pressed') !== on) button.setAttribute('aria-pressed', on);
+      // The speed that comes back when the window closes.
+      button.classList.toggle('is-next', session.held && speed !== 0 && speed === session.chosen);
       // The clock is frozen once the game is over.
       if (button.disabled !== over) button.disabled = over;
     }
+    const paused = session.speed === 0 && !over;
+    if (this.paused.hidden === paused) this.paused.hidden = !paused;
     if (this.seen.state !== state || this.names !== `${state.town}/${state.towns.length}`) {
       // Names only change with the game in play and the town in view.
       this.names = `${state.town}/${state.towns.length}`;

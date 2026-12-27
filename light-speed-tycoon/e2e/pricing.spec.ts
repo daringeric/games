@@ -256,7 +256,7 @@ test('an intro promo is set from the pricing panel and new signups get it', asyn
   await open(page, '/?seed=12345');
   const toasts = await recordToasts(page);
   await page.evaluate(() => window.__lst!.setSpeed(0));
-  await page.getByRole('button', { name: 'Got it' }).click();
+  await page.getByRole('button', { name: 'Hide steps' }).click();
   await litTownWithSubscribers(page, 30);
 
   await page.getByRole('button', { name: 'Pricing' }).click();
@@ -343,7 +343,7 @@ test('dropping the cheap tier warns that price-sensitive households won\'t sign 
   // Drop 500 Mbps: the cheapest plan is over what price-sensitive households pay.
   await dialog.getByLabel(`Offer ${TIER_DEFAULTS[0]!.name}`).uncheck();
   const warning = who.locator('.segment-out[data-segment="value"]');
-  await expect(warning).toHaveText(new RegExp(`^Price-sensitive households \\(${share}\\): only \\d+% sign up — no plan at or under ${escapeRe(limit)}$`));
+  await expect(warning).toHaveText(new RegExp(`^Price-sensitive households \\(${share}\\): only \\d+% sign up, with no plan at or under ${escapeRe(limit)}$`));
   // Drop 1 Gig too: they won't sign up at all.
   await dialog.getByLabel(`Offer ${TIER_DEFAULTS[1]!.name}`).uncheck();
   await expect(warning).toHaveText(`Price-sensitive households (${share}) won't sign up: no plan at or under ${limit}`);

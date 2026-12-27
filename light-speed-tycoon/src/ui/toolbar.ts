@@ -3,7 +3,8 @@
 // 4b) the storm-exposure overlay and, where there is room, whose customer
 // each home is (Customers opens it too). MapControls shows one at a time:
 // switching one on switches the others off. On an open folding screen
-// (book.ts) the three stand behind one button, Views.
+// (book.ts) and on phones the three stand behind one button, Views. Between the
+// tools and the views, Plan opens the planning table (planner.ts).
 
 import { el, icon } from './dom';
 import { ICONS } from './icons';
@@ -41,6 +42,8 @@ export const OVERLAY_KEY = 'O';
 export const EXPOSURE_KEY = 'E';
 /** The view of who every home chose. */
 export const PROVIDERS_KEY = 'R';
+/** The planning table. */
+export const PLAN_KEY = 'P';
 
 export class Toolbar {
   readonly root: HTMLElement;
@@ -50,11 +53,13 @@ export class Toolbar {
   readonly exposureButton: HTMLButtonElement;
   /** The switch for who every home chose. */
   readonly providersButton: HTMLButtonElement;
-  /** Open folding screens: the three switches behind one button. */
+  /** Opens the planning table, where the tools draw for free. */
+  readonly planButton: HTMLButtonElement;
+  /** Open folding screens and phones: the three switches behind one button. */
   readonly viewsButton: HTMLButtonElement;
   private readonly buttons = new Map<ToolId, HTMLButtonElement>();
 
-  constructor(onPick: (tool: ToolId) => void, onToggleOverlay: () => void = () => {}, onToggleExposure: () => void = () => {}, onToggleProviders: () => void = () => {}) {
+  constructor(onPick: (tool: ToolId) => void, onToggleOverlay: () => void = () => {}, onToggleExposure: () => void = () => {}, onToggleProviders: () => void = () => {}, onTogglePlan: () => void = () => {}) {
     this.root = el('nav', { class: 'toolbar pill-card', attrs: { 'aria-label': 'Tools' } });
     for (const tool of TOOLS) {
       const button = el(
@@ -76,6 +81,23 @@ export class Toolbar {
       this.buttons.set(tool.id, button);
       this.root.append(button);
     }
+    this.planButton = el(
+      'button',
+      {
+        class: 'btn tool tool-plan',
+        attrs: {
+          type: 'button',
+          'aria-label': `Plan (${PLAN_KEY})`,
+          'aria-pressed': 'false',
+          'aria-keyshortcuts': PLAN_KEY,
+          'data-tip': `Plan: draw a whole network for free, see what it costs, then build it (${PLAN_KEY})`,
+          'data-testid': 'plan-toggle',
+        },
+        on: { click: () => onTogglePlan() },
+      },
+      face(ICONS.plan, 'Plan', '', PLAN_KEY),
+    );
+    this.root.append(this.planButton);
     this.overlayButton = el(
       'button',
       {
@@ -165,6 +187,12 @@ export class Toolbar {
 
   select(tool: ToolId): void {
     for (const [id, button] of this.buttons) button.setAttribute('aria-pressed', String(id === tool));
+  }
+
+  /** Show the planning table as open, or a plan as waiting on it. */
+  setPlan(open: boolean, waiting: boolean): void {
+    this.planButton.setAttribute('aria-pressed', String(open));
+    this.planButton.classList.toggle('has-plan', waiting && !open);
   }
 
   /** Show the cost overlay switch as on or off. */

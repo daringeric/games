@@ -22,8 +22,7 @@
 // panel computes no money figure itself. reportPanelView is pure and
 // unit-tested; ReportPanel builds its DOM once and updates it in place.
 //
-// Also here: subscriberMovements (the books' customers tile), the month-close
-// toast (monthClosedMessage / monthClosedTone, main.ts) and the full books'
+// Also here: subscriberMovements (the books' customers tile), and the full books'
 // "More figures" rows (reportRows: kpiRows, overheadRow, supportRow,
 // operationsRows, financingRows).
 //
@@ -32,7 +31,7 @@
 
 import { briefingMoney } from '../sim/advisor';
 import { COVENANT_MAX_LEVERAGE, COVENANT_MIN_COVERAGE, CPP_TARGET } from '../sim/balance';
-import { MONTH_ABBR, dateOf, formatMonth } from '../sim/calendar';
+import { MONTH_ABBR, dateOf } from '../sim/calendar';
 import { bankHealth } from '../sim/debt';
 import { operatingCashFlow, reportKpis } from '../sim/metrics';
 import type { CppBand, GameState, MonthlyReport } from '../sim/types';
@@ -313,31 +312,6 @@ export function financingRows(report: MonthlyReport): ReportRow[] {
       quiet: nothingOwed,
     },
   ];
-}
-
-// ---------------------------------------------------------------------------
-// The month-close toast (main.ts)
-// ---------------------------------------------------------------------------
-
-/**
- * "Mar 2027 closed: net +$1,200, 412 subs, 1,034 passings" (no subscriber
- * count for a report without stats; ", payment missed" when the close could
- * not pay its debt service; round 4: ", 2 storms" and ", $8,000 swept" when
- * storms hit or the bank swept cash from a frozen line).
- */
-export function monthClosedMessage(report: MonthlyReport): string {
-  const parts = [`net ${formatSignedMoney(report.net)}`];
-  if (report.stats) parts.push(plural(report.stats.subscribers, 'sub'));
-  parts.push(plural(report.passings, 'passing'));
-  if (report.ops && report.ops.storms > 0) parts.push(plural(report.ops.storms, 'storm'));
-  if (report.debt?.sweep) parts.push(`${formatMoney(report.debt.sweep)} swept`);
-  if (report.debt?.missedPayment) parts.push('payment missed');
-  return `${formatMonth(report.year, report.month)} closed: ${parts.join(', ')}`;
-}
-
-/** The month-close toast's tone: good news, unless the close missed its debt payment. */
-export function monthClosedTone(report: MonthlyReport): 'ok' | 'warn' {
-  return report.debt?.missedPayment ? 'warn' : 'ok';
 }
 
 // ---------------------------------------------------------------------------

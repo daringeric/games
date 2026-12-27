@@ -1,6 +1,7 @@
 // Word budgets: how many words a panel really shows. The game says things
 // with pictures, so the specs cap the words on a first view. Hidden text for
-// screen readers, tooltips and closed disclosures do not count; numbers and
+// screen readers, tooltips, closed disclosures and the "Paused" tag every
+// window carries do not count; numbers and
 // what is typed in a field do.
 
 import type { Locator } from '@playwright/test';
@@ -13,7 +14,7 @@ export function visibleWords(root: Locator): Promise<string[]> {
     const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
     for (let n = walk.nextNode(); n; n = walk.nextNode()) {
       const parent = n.parentElement!;
-      if (parent.closest('.visually-hidden, option, style, title') || !parent.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true })) continue;
+      if (parent.closest('.visually-hidden, .paused-tag, option, style, title') || !parent.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true })) continue;
       const range = document.createRange();
       range.selectNodeContents(n);
       const box = parent.getBoundingClientRect();

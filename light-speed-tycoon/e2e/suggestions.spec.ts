@@ -33,7 +33,7 @@ async function smallTown(page: Page): Promise<void> {
   }, route!.segments);
 }
 
-test('everyone can be asked, one at a time, without stopping the game', async ({ page }) => {
+test('everyone can be asked, one at a time, and the clock waits meanwhile', async ({ page }) => {
   const errors = watchErrors(page);
   await open(page, '/?seed=11');
   await page.locator('.speed[data-speed="1"]').click();
@@ -48,9 +48,10 @@ test('everyone can be asked, one at a time, without stopping the game', async ({
     expect(at!.y).toBeGreaterThan(from!.y + from!.height);
     expect(at!.x + at!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
   }
-  await expect(page.locator('.speed[aria-pressed="true"]')).toHaveAttribute('data-speed', '1');
+  await expect(page.locator('.speed[aria-pressed="true"]')).toHaveAttribute('data-speed', '0');
   await page.keyboard.press('Escape');
   await expect(card(page)).toBeHidden();
+  await expect(page.locator('.speed[aria-pressed="true"]')).toHaveAttribute('data-speed', '1');
   await expect(face(page, 'rival')).toBeFocused();
 
   // A second tap, or a click on the map, puts it away too.
@@ -73,7 +74,7 @@ test('Belle says when marketing money has few homes left to win, and one press s
   const errors = watchErrors(page);
   await smallTown(page);
   const belle = face(page, 'care');
-  await expect(belle).toHaveAccessibleName('Belle, marketing: Full house—dial back ads?');
+  await expect(belle).toHaveAccessibleName('Belle, marketing: Full house. Dial back ads?');
   await expect(belle.locator('.bubble-new')).toBeVisible();
   await belle.click();
   await expect(card(page)).toContainText('We’re spending $4,000 a month');
@@ -118,8 +119,8 @@ test('on a phone the faces leave the map free, and the team is one tap away', as
   await expect(card(page)).toBeVisible();
   const others = card(page).getByRole('group', { name: 'Ask someone else' }).getByRole('button');
   await expect(others).toHaveCount(6);
-  await card(page).getByRole('button', { name: /^Ask Penny/ }).click();
-  await expect(card(page)).toHaveAccessibleName(/^Penny, /);
+  await card(page).getByRole('button', { name: /^Ask Sterling/ }).click();
+  await expect(card(page)).toHaveAccessibleName(/^Sterling, /);
   expect((await visibleWords(card(page))).length).toBeLessThanOrEqual(60);
   const fit = await card(page).evaluate((el) => {
     const r = el.getBoundingClientRect();

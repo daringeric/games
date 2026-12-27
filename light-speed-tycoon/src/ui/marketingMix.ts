@@ -157,7 +157,7 @@ export class MixSliders {
           spec.hint,
           oddsText(spec),
           c.average === null ? '' : `Lately ${formatMoney(c.average.spend)} a month brought about ${plural(Math.round(c.average.signups), 'customer')}${c.average.costPerCustomer === null ? '' : ` (${formatMoney(c.average.costPerCustomer)} each)`}.`,
-          c.fatigue >= 0.5 ? 'People have seen too much of it — pause it for a bit to let it recover.' : '',
+          c.fatigue >= 0.5 ? 'People have seen too much of it. Pause it for a bit to let it recover.' : '',
         ]
           .filter(Boolean)
           .join(' '),
@@ -215,7 +215,7 @@ export class MixSliders {
     each.replaceChildren(factEl({ pic: 'tag', value: quote.costPerCustomer === null || quote.extraPerMonth < 0.05 ? '–' : formatMoney(quote.costPerCustomer), cap: 'each', label: 'per new customer' }));
     const extraShown = gainText(quote.extraPerMonth).slice(1);
     const extraNoun = extraShown === '1' || extraShown === '1.0' ? 'customer' : 'customers';
-    setText(this.words, over ? quote.reasons[0]! : total === 0 ? 'No marketing: new customers come from neighbors and time alone.' : quote.extraPerMonth < 0.05 ? `${formatMoney(total)} a month brings hardly anyone yet: it works on homes your lit streets pass.` : `${formatMoney(total)} a month should bring about ${extraShown} more ${extraNoun} a month. Results vary by town — watch how each channel does.`);
+    setText(this.words, over ? quote.reasons[0]! : total === 0 ? 'No marketing: new customers come from neighbors and time alone.' : quote.extraPerMonth < 0.05 ? `${formatMoney(total)} a month brings hardly anyone yet: it works on homes your lit streets pass.` : `${formatMoney(total)} a month should bring about ${extraShown} more ${extraNoun} a month. Results vary by town. Watch how each channel does.`);
     this.room.replaceChildren(...(quote.splitterCost > 0 && !over ? [flagEl({ pic: 'splitter', text: `Plus ${formatMoney(quote.splitterCost)} in splitters`, tone: 'warn', detail: `Your cabinets have no room for that many: over the next ${CUSTOMER_QUOTE_MONTHS} months you also need about ${formatMoney(quote.splitterCost)} in splitters` })] : []));
     // Only once the months have shown something to go by, and only when nobody does it for the player.
     const learned = !state.marketing.orders.runs && this.draft === null && total > 0 && marketingReport(state).channels.some((c) => c.verdict !== 'new');
@@ -255,7 +255,7 @@ export class MixSliders {
       const overLimit = /exceed|at most/i.test(result.reason);
       this.toasts.show(`Marketing not changed: ${result.reason}`, false, 'marketing', { who: 'care', mood: 'worried', pic: 'stop', text: overLimit ? 'Over the limit' : "Can't change" });
     } else if (handed) {
-      this.toasts.show('You run the marketing mix now. Switch "Belle runs it" back on whenever you like.', true, 'marketing', { who: 'care', mood: 'friendly', pic: 'megaphone', text: 'You run the mix now' });
+      this.toasts.show('You run the marketing mix now. Put Belle back on auto whenever you like.', true, 'marketing', { who: 'care', mood: 'friendly', pic: 'megaphone', text: 'You run the mix now' });
     }
     this.changed();
   }

@@ -1,5 +1,5 @@
 // Modal dialogs: the confirmation for actions that replace the town in play
-// (a face, the question, the figures; the sentence behind a "?"),
+// (a face, the question, what would happen, the figures),
 // and the shared sheet the pricing, milestones, rate card and game-over
 // dialogs are built on. Both use a native <dialog> opened with showModal(), so
 // the rest of the page is inert while one is open (focus stays inside it, and
@@ -41,9 +41,9 @@ export function explain(about: string, sentences: Node[]): { button: HTMLElement
 }
 
 export interface ConfirmOptions {
-  /** The question: the one line on screen. */
+  /** The question. */
   title: string;
-  /** What would happen, in full: behind the "?", and read out with the question. */
+  /** What would happen, in full: always on screen, as there is no undo. */
   detail: string;
   /** The figures that matter, e.g. the game that would take over. */
   facts?: Fact[];
@@ -60,17 +60,16 @@ export function confirmDialog(opts: ConfirmOptions): Promise<boolean> {
     const ok = el('button', { class: 'btn confirm-ok', text: opts.confirmLabel, attrs: { type: 'button' } });
     const title = el('h2', { class: 'confirm-title', text: opts.title, attrs: { id: 'confirm-title' } });
     const detail = el('p', { class: 'confirm-detail', text: opts.detail, attrs: { id: 'confirm-detail' } });
-    const about = explain('this', [detail]);
     const dialog = el('dialog', { class: 'confirm pill-card', attrs: { 'aria-labelledby': 'confirm-title', 'aria-describedby': 'confirm-detail' } }, [
+      pausedTag(),
       el('div', { class: 'confirm-ask' }, [
         faceEl(opts.who ?? 'engineer', opts.mood ?? 'worried', 'face-big'),
         el('div', { class: 'confirm-words' }, [
           title,
+          detail,
           el('div', { class: 'facts' }, [...(opts.facts ?? []).map(factEl), el('span', { class: 'flag is-warn' }, [pic('warn'), "Can't be undone"])]),
         ]),
-        about.button,
       ]),
-      about.block,
       el('div', { class: 'confirm-actions' }, [cancel, ok]),
     ]);
 
@@ -139,6 +138,11 @@ export interface Sheet {
   aside(): void;
 }
 
+/** Says that time stands still (GameSession.held): on the top bar, and on each window that covers it. */
+export function pausedTag(): HTMLElement {
+  return el('span', { class: 'paused-tag', text: 'Paused' });
+}
+
 let sheetCount = 0;
 
 /**
@@ -161,7 +165,7 @@ export function openSheet(opts: SheetOptions): Sheet {
   const actions = el('div', { class: 'sheet-actions' });
   const attrs: Record<string, string> = { 'aria-labelledby': titleId };
   if (opts.subtitle) attrs['aria-describedby'] = subtitleId;
-  const dialog = el('dialog', { class: `sheet pill-card ${opts.className ?? ''}`.trim(), attrs }, [header, body, actions]);
+  const dialog = el('dialog', { class: `sheet pill-card ${opts.className ?? ''}`.trim(), attrs }, [pausedTag(), header, body, actions]);
 
   let open = true;
   const close = () => {

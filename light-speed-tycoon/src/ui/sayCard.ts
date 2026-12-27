@@ -1,6 +1,6 @@
 // What a character says when their face under the top bar is tapped
 // (alertTray.ts): who it is, a sentence or two, a button that does it, and
-// "Not now". It hangs from the face, over the map; the game runs on. A tap
+// "Not now". It hangs from the face, over the map; the clock waits. A tap
 // anywhere else, Esc or its cross puts it away. On a phone it takes the width
 // and has everybody's face along the bottom, as the row there has no room.
 
@@ -17,6 +17,10 @@ export interface SayCardDeps {
   act(suggestion: Suggestion, button: SuggestionButton): void;
   later(suggestion: Suggestion): void;
   ask(who: CastId): void;
+  /** Their switch between auto and hands-on, as it stands; null for those without one. */
+  track(who: CastId): HTMLElement | null;
+  /** What they have to decide right now, with its figures; null for nothing. */
+  deals(who: CastId): HTMLElement | null;
 }
 
 /** Room kept at the window's edges, and between the face and the card, px. */
@@ -62,6 +66,7 @@ export class SayCard {
         ...others.map((b) => button(b, '')),
         suggestion.key === null ? null : el('button', { class: 'btn say-later', text: 'Not now', attrs: { type: 'button' }, on: { click: () => this.deps.later(suggestion) } }),
       ]),
+      ...[this.deps.deals(suggestion.who), this.deps.track(suggestion.who)].filter((part) => part !== null),
       el(
         'div',
         { class: 'say-others', attrs: { role: 'group', 'aria-label': 'Ask someone else' } },

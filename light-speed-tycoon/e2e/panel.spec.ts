@@ -106,7 +106,7 @@ test.describe('on a desktop', () => {
   test('tells the last month like the summary, and opens the full books for it on their own', async ({ page }) => {
     const errors = watchErrors(page);
     await open(page, SEED);
-    await page.getByRole('button', { name: 'Got it' }).click();
+    await page.getByRole('button', { name: 'Hide steps' }).click();
     const panel = reportPanel(page);
     const toggle = panel.locator('.panel-toggle');
 
@@ -289,7 +289,7 @@ test.describe('on a phone', () => {
   test('starts collapsed, fits without sideways scrolling, and every control is a comfortable touch target', async ({ page }) => {
     const errors = watchErrors(page);
     await open(page, SEED);
-    await page.getByRole('button', { name: 'Got it' }).tap();
+    await page.getByRole('button', { name: 'Hide steps' }).tap();
     const { report } = await borrowAndBuild(page);
     const panel = reportPanel(page);
     const toggle = panel.locator('.panel-toggle');
@@ -350,7 +350,7 @@ test.describe('on a landscape phone', () => {
     const errors = watchErrors(page);
     await open(page, SEED);
     await page.evaluate(() => document.fonts.ready);
-    await page.getByRole('button', { name: 'Got it' }).tap();
+    await page.getByRole('button', { name: 'Hide steps' }).tap();
     await giveRevenue(page, 40_000, 20_000);
     // Borrow, then (test-only, as bank.spec.ts does) rewrite the months it lent against into a cash-flow history that cannot carry the debt.
     const loan = await page.evaluate(

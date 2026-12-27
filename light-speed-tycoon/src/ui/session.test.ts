@@ -69,109 +69,107 @@ describe('GameSession clock', () => {
   });
 });
 
-describe('GameSession interrupt (the month-end briefing)', () => {
-  it('stops a multi-day advance after the tick whose close interrupted, and stops the clock', () => {
+describe('GameSession while a window is open', () => {
+  /** A session with a window to open and close. */
+  const windowed = () => {
     const s = session();
+    const win = { open: false };
+    s.windowOpen = () => win.open;
+    return { s, win };
+  };
+  const seconds = (s: GameSession, n: number) => {
+    for (let i = 0; i < n * 4; i++) s.update(0.25);
+  };
+
+  it('stops the clock, and goes on at the speed set before, 4x included', () => {
+    for (const speed of [1, 2, 4] as const) {
+      const { s, win } = windowed();
+      s.setSpeed(speed);
+      seconds(s, 1);
+      win.open = true;
+      expect([s.held, s.speed, s.chosen]).toEqual([true, 0, speed]);
+      seconds(s, 5);
+      expect(s.state.day).toBe(speed);
+      win.open = false;
+      expect([s.held, s.speed]).toEqual([false, speed]);
+      seconds(s, 1);
+      expect(s.state.day).toBe(2 * speed);
+    }
+  });
+
+  it('keeps the part of the day that had passed', () => {
+    const { s, win } = windowed();
     s.setSpeed(2);
-    const closes: number[] = [];
-    s.onMonthClosed((r) => {
-      closes.push(r.month);
-      s.interrupt();
+    s.update(0.25);
+    win.open = true;
+    s.update(0.25);
+    expect(s.dayFraction).toBe(0.5);
+  });
+
+  it('leaves a paused game paused', () => {
+    const { s, win } = windowed();
+    win.open = true;
+    win.open = false;
+    expect(s.speed).toBe(0);
+  });
+
+  it('can be paused for good meanwhile', () => {
+    const { s, win } = windowed();
+    s.setSpeed(4);
+    win.open = true;
+    s.setSpeed(0);
+    win.open = false;
+    expect(s.speed).toBe(0);
+    s.togglePause();
+    expect(s.speed).toBe(4);
+  });
+
+  it('puts the window away when the player presses play or Space, and only then', () => {
+    const { s, win } = windowed();
+    let asked = 0;
+    s.onPlay(() => {
+      asked++;
+      win.open = false;
     });
+    s.setSpeed(2);
+    expect(asked).toBe(0);
+    win.open = true;
+    s.setSpeed(0);
+    expect([asked, win.open]).toEqual([0, true]);
+    s.togglePause();
+    expect([asked, s.speed]).toEqual([1, 2]);
+    win.open = true;
+    s.setSpeed(4);
+    expect([asked, s.speed]).toEqual([2, 4]);
+  });
+
+  it('ends a long advance after the close that opened one', () => {
+    const { s, win } = windowed();
+    s.setSpeed(2);
+    s.onMonthClosed(() => (win.open = true));
     s.advanceDays(60);
     // Day 31 is Feb 1: the January close ran on that tick, and nothing after it.
-    expect(s.state.day).toBe(31);
-    expect(closes).toEqual([1]);
-    expect(s.interrupted).toBe(true);
-    expect(s.speed).toBe(0);
-    // The clock stays stopped while interrupted.
-    for (let i = 0; i < 20; i++) s.update(0.25);
-    expect(s.state.day).toBe(31);
-  });
-
-  it('resumes the speed in effect when it interrupted', () => {
-    const s = session();
-    s.setSpeed(2);
-    s.interrupt();
-    expect(s.speed).toBe(0);
-    s.resume();
-    expect(s.interrupted).toBe(false);
-    expect(s.speed).toBe(2);
-    s.update(1);
-    expect(s.state.day).toBe(0);
-    for (let i = 0; i < 4; i++) s.update(0.25);
-    expect(s.state.day).toBe(2);
-  });
-
-  it('remembers paused as paused, and the first speed when interrupted twice', () => {
-    const s = session();
-    s.interrupt();
-    expect(s.interrupted).toBe(true);
-    s.resume();
-    expect(s.speed).toBe(0);
-
-    s.setSpeed(4);
-    s.interrupt();
-    s.interrupt();
-    s.resume();
-    expect(s.speed).toBe(4);
-    // Nothing to resume: a no-op.
-    s.setSpeed(1);
-    s.resume();
-    expect(s.speed).toBe(1);
-  });
-
-  it('keeps the unpause speed, so play after a pause from the briefing goes back to it', () => {
-    const s = session();
-    s.setSpeed(2);
-    s.interrupt();
-    // "Show me" ends the interrupt but stays paused.
-    s.setSpeed(0);
-    expect(s.interrupted).toBe(false);
-    s.togglePause();
+    expect([s.state.day, s.speed]).toEqual([31, 0]);
+    win.open = false;
     expect(s.speed).toBe(2);
   });
 
-  it('is ended by setSpeed and replace', () => {
-    const s = session();
+  it('is over with another game, which starts paused, and with a game that ended', () => {
+    const { s, win } = windowed();
     s.setSpeed(4);
-    s.interrupt();
-    s.setSpeed(1);
-    expect(s.interrupted).toBe(false);
-    s.resume();
-    expect(s.speed).toBe(1);
-
-    s.interrupt();
+    win.open = true;
     s.replace(newGame(4, { city: makeGridCity() }));
-    expect(s.interrupted).toBe(false);
-    s.resume();
+    win.open = false;
     expect(s.speed).toBe(0);
-  });
 
-  it('lets a later advance run in full once the briefing is dealt with', () => {
-    const s = session();
-    let stop = true;
-    s.onMonthClosed(() => {
-      if (stop) s.interrupt();
-    });
-    s.advanceDays(45);
-    expect(s.state.day).toBe(31);
-    s.resume();
-    stop = false;
-    s.advanceDays(45);
-    expect(s.state.day).toBe(76);
-  });
-
-  it('does not resume a game that ended at the close', () => {
-    const s = session();
     s.state.day = 30;
     s.state.finance.cash = -1_000_000;
     s.state.finance.negativeMonths = INSOLVENCY_GRACE_MONTHS - 1;
     s.setSpeed(2);
-    s.interrupt();
+    s.onMonthClosed(() => (win.open = true));
     s.advanceDays(1);
     expect(s.isOver).toBe(true);
-    s.resume();
+    win.open = false;
     expect(s.speed).toBe(0);
   });
 });

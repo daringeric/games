@@ -50,8 +50,10 @@ test('Belle runs it: a budget she keeps within, what it brought in, and what she
   const errors = watchErrors(page);
   await town(page);
   const dialog = await openMarketing(page);
-  const runs = dialog.getByRole('switch', { name: 'Belle runs it' });
-  await expect(runs).toHaveAttribute('aria-checked', 'true');
+  const auto = dialog.getByRole('radio', { name: 'Auto', exact: true });
+  await expect(auto).toHaveAttribute('aria-checked', 'true');
+  // What stays the player's is under the one switch.
+  await expect(dialog.getByTestId('track')).toContainText('Always yours: the budget, support and area pushes.');
   // The sliders are out of the way until asked for.
   await expect(dialog.locator('.marketing-channel').first()).toBeHidden();
 
@@ -70,13 +72,19 @@ test('Belle runs it: a budget she keeps within, what it brought in, and what she
 
   // Taken over: what is spent now stays, until the player changes it.
   const before = await spending(page);
-  await runs.click();
-  await expect(runs).toHaveAttribute('aria-checked', 'false');
-  expect(await orders(page)).toMatchObject({ runs: false, budget: before });
+  await dialog.getByRole('radio', { name: 'Hands-on' }).click();
+  await expect(auto).toHaveAttribute('aria-checked', 'false');
+  expect(await orders(page)).toMatchObject({ runs: false, budget });
+  expect(await spending(page)).toBe(before);
+  await expect(dial).toHaveAttribute('aria-valuetext', `${money(before)} a month`);
+  // Handed back, Belle has the budget from before.
+  await auto.click();
+  expect(await orders(page)).toMatchObject({ runs: true, budget });
+  await expect(dial).toHaveAttribute('aria-valuetext', `${money(budget)} a month`);
   expect(errors).toEqual([]);
 });
 
-test('Belle proposes an area push, takes no for an answer, and starts them herself when told to', async ({ page }) => {
+test('Belle on auto proposes an area push, takes no for an answer, and leaves the start to the player', async ({ page }) => {
   test.setTimeout(120_000);
   const errors = watchErrors(page);
   // An area big enough to knock on doors in: Juno's own plan, a few weeks after it went live.
@@ -85,26 +93,21 @@ test('Belle proposes an area push, takes no for an answer, and starts them herse
   await page.getByTestId('ideas-build').click();
   await page.evaluate(() => window.__lst!.tick(85));
   // Belle says so under the top bar as well.
-  await expect(page.locator('.tray [data-say="care"]')).toHaveAccessibleName('Belle, marketing: Time to ring some doorbells!');
-  const dialog = await openMarketing(page);
-  const modes = dialog.getByRole('radiogroup', { name: 'Area pushes' });
-  await expect(modes.getByRole('radio', { name: 'Ask me first' })).toHaveAttribute('aria-checked', 'true');
-  const proposal = dialog.getByTestId('push-proposal');
-  await expect(proposal).toContainText(/\d+ homes, lit .+ for about \d+ customers?/);
-  await proposal.getByRole('button', { name: 'Not now' }).click();
-  await expect(proposal).toHaveCount(0);
-
+  await expect(page.locator('.tray [data-say="care"]')).toHaveAccessibleName('Belle, marketing, on auto: Time to ring some doorbells!');
   const running = () => page.evaluate(() => window.__lst!.getState().customers.campaigns.length);
   expect(await running()).toBe(0);
-  await dialog.getByRole('slider', { name: /budget/i }).fill('10');
-  await modes.getByRole('radio', { name: 'Automatic' }).click();
-  await page.evaluate(() => {
-    const { getState, tick } = window.__lst!;
-    for (let day = 0; day < 60 && getState().customers.campaigns.length === 0; day++) tick(1);
-  });
+  const dialog = await openMarketing(page);
+  const proposal = dialog.getByTestId('push-proposal');
+  await expect(proposal).toContainText(/\d+ homes, lit .+ for about \d+ customers?/);
+  await proposal.getByRole('button', { name: /^Start an area push at / }).click();
   expect(await running()).toBe(1);
   await expect(dialog.getByText(/^One is running at /)).toBeVisible();
-  await expect(dialog.getByRole('region', { name: 'What Belle did' })).toContainText('Area push at ');
+  // Another one is only ever suggested, and a no puts it off.
+  if (await proposal.isVisible()) {
+    await proposal.getByRole('button', { name: 'Not now' }).click();
+    await expect(proposal).toHaveCount(0);
+  }
+  expect(await running()).toBe(1);
   expect(errors).toEqual([]);
 });
 
@@ -159,7 +162,7 @@ test('area pushes start from the area rows, one after another with the panel ope
   test.setTimeout(120_000);
   const errors = watchErrors(page);
   const cabinet = await town(page);
-  const hint = page.getByRole('button', { name: 'Got it' });
+  const hint = page.getByRole('button', { name: 'Hide steps' });
   if (await hint.isVisible()) await hint.click();
   // A second cabinet a street on, so there are two areas to push.
   const second = await page.evaluate(() => {

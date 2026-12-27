@@ -400,6 +400,32 @@
 .say-actions .btn.say-later { background: none; box-shadow: none; color: var(--text-2); }
 .say-others { display: none; }
 
+/* The switch between auto and hands-on, on every character's card ------------------ */
+
+.track { display: grid; gap: 6px; padding-top: 12px; border-top: 2px solid var(--chip); }
+.deals { display: grid; gap: 8px; }
+.deal { display: grid; gap: 4px; padding: 10px 12px 12px; border-radius: 16px; background: var(--chip); font: 600 14px / 1.35 var(--font-ui); }
+.deal b { font: 600 15.5px / 1.15 var(--font-display); }
+.deal p, .deal-more { margin: 0; color: var(--text-2); }
+.deal .deal-answer { color: var(--text); }
+.deal.is-sent .deal-answer::before { content: '✓ '; color: var(--success); }
+.deal .btn { justify-self: start; min-height: 44px; margin-top: 4px; padding: 0 18px; border-radius: 22px; background: var(--card); }
+.track-job { font: 600 15.5px / 1.1 var(--font-display); }
+.track-yours b { color: var(--text); }
+.track-choices { display: flex; gap: 4px; padding: 4px; border-radius: 24px; background: var(--chip); }
+.track-choice { flex: 1; min-height: 44px; padding: 0 14px; border: 0; border-radius: 22px; background: none; color: var(--text); font: 700 14.5px / 1.1 var(--font-ui); cursor: pointer; }
+.track-choice:hover { background: var(--hover); }
+.track-choice[aria-checked='true'] { background: var(--card); box-shadow: 0 0 0 2px var(--who, var(--accent)); cursor: default; }
+.track-choice:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.track-words { margin: 0; color: var(--text-2); font: 600 13.5px / 1.35 var(--font-ui); }
+.track-lately { display: grid; gap: 2px; margin: 0; padding: 0; color: var(--text-2); font: 600 12.5px / 1.35 var(--font-ui); list-style: none; }
+
+.ideas-track { --who: var(--accent); }
+.ideas-track .track { padding-top: 0; border-top: 0; }
+
+/* On auto: a tag under the face. */
+.bubble-auto { position: absolute; bottom: -5px; left: 50%; padding: 2px 6px; border-radius: 8px; background: var(--card); box-shadow: 0 0 0 1.5px var(--text-2); color: var(--text-2); font: 800 9.5px / 1 var(--font-ui); transform: translateX(-50%); }
+
 @keyframes say-in {
   from { opacity: 0; transform: scale(0.85); }
 }
@@ -520,6 +546,9 @@
   padding: 8px 10px 8px 14px;
 }
 
+.btn.hint-ask { display: block; min-width: 44px; min-height: 44px; padding: 0; border-radius: 50%; background: none; animation: next-step 1.6s ease-in-out infinite; }
+.btn.hint-ask:hover { background: none; }
+@media (prefers-reduced-motion: reduce) { .btn.hint-ask { animation: none; } }
 .hint-words { display: grid; gap: 1px; min-width: 0; }
 .hint-count { color: var(--text-2); font: 700 12px / 1.2 var(--font-ui); }
 .hint-title { font: 600 18px / 1.15 var(--font-display); }
@@ -587,6 +616,8 @@
   .bubble.is-quiet { width: 76px; }
   .bubble.is-quiet .bubble-words { display: grid; }
   .bubble.is-extra { display: none; }
+  .ideas-track .track-words { display: none; }
+  .bubble:has(.bubble-auto) .bubble-face { margin-bottom: 8px; }
   .bubble.bubble-team:not([hidden]) { display: flex; }
   .bubble-team .bubble-face { display: flex; justify-content: center; width: 64px; height: 34px; }
   .bubble-team .face { --ring-width: 2px; flex: none; width: 32px; height: 32px; margin: 0 -7px; }
@@ -1059,6 +1090,10 @@
 /* A phone on its side: the view buttons have the right edge, so the month goes
    on the left, and the faces stand in a row under the bar. */
 @media (max-height: 500px) {
+  /* The job beside its switch: the buttons under it have to stay on screen. */
+  .ideas-track .track { grid-template-columns: auto 1fr; align-items: center; gap: 0 10px; }
+  .ideas-track .track-choice { padding: 0 8px; white-space: nowrap; }
+  .ideas-track .track-words { display: none; }
   .panel:not(.expanded) { flex-direction: row; width: max-content; padding: 2px 14px 2px 4px; }
   .panel:not(.expanded) .panel-body { gap: 16px; }
   .tray { top: calc(var(--hud-bottom, 112px) + 8px); flex-direction: row; align-items: flex-start; }
@@ -1180,8 +1215,8 @@
 
 @media (min-width: 881px) and (max-height: 500px) {
   .toolbar { gap: 1px; padding-block: 5px; }
-  /* Eight tools share the height under the bar. */
-  .toolbar .tool { --tall: clamp(32px, calc((100dvh - var(--hud-bottom, 100px) - 48px) / 8), 38px); height: var(--tall); min-height: var(--tall); }
+  /* Nine tools share the height under the bar. */
+  .toolbar .tool { --tall: clamp(32px, calc((100dvh - var(--hud-bottom, 100px) - 48px) / 9), 38px); height: var(--tall); min-height: var(--tall); }
   /* The warning takes a third row: the tools stand beside the bar, pictures only, and the bar keeps clear of them. */
   .hud.alerting { max-width: calc(100vw - 156px); }
   .hud.alerting ~ .toolbar { top: 50%; transform: translateY(-50%); }

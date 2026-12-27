@@ -14,7 +14,7 @@ test('lay fiber from the CO, light homes, and see it in the HUD', async ({ page 
   await open(page, '/?seed=12345');
   await expect(page.locator('canvas:not(.street-names)')).toBeVisible();
   await expect(page.getByTestId('hud-date')).toHaveText('Jan 1, 2027');
-  await page.getByRole('button', { name: 'Got it' }).click();
+  await page.getByRole('button', { name: 'Hide steps' }).click();
 
   // A two-segment route out of the CO that fronts homes, with every corner on
   // open map (not under a HUD card) so real clicks land on the canvas.
@@ -105,7 +105,7 @@ test.describe('on a phone', () => {
     page.on('pageerror', (err) => errors.push(err.message));
 
     await open(page, '/?seed=12345');
-    await page.getByRole('button', { name: 'Got it' }).tap();
+    await page.getByRole('button', { name: 'Hide steps' }).tap();
     const route = await routeFromCo(page, 1);
     expect(route, 'a cable route out of the CO').not.toBeNull();
 
@@ -178,7 +178,9 @@ for (const layout of LAYOUTS) {
         }, selector);
       // Round 4c/4d: the company label is a button too (a tap shows the whole name).
       const book = layout.name.startsWith('open folding phone');
-      const controls = `.speed, .menu-button, .hud-action, .hud-company, .hint-close, ${book ? '.toolbar > .tool' : '.tool:not(.tool-views), .panel-toggle'}`;
+      // There, and on a narrow phone, the map views are behind one Views button.
+      const views = book || layout.width <= 720;
+      const controls = `.speed, .menu-button, .hud-action, .hud-company, .hint-close, ${views ? '.toolbar > .tool' : '.tool:not(.tool-views), .panel-toggle'}`;
       expect(await problems(controls)).toEqual([]);
       // The busiest HUD: debt, the bank's health and an overdraft all showing (test-only state).
       await page.evaluate(() => {
@@ -223,7 +225,7 @@ for (const layout of SHORT_LANDSCAPES) {
     test('stay clear of the report panel, collapsed or opened', async ({ page }) => {
       await open(page, '/?seed=12345');
       await page.evaluate(() => document.fonts.ready);
-      await page.getByRole('button', { name: 'Got it' }).tap();
+      await page.getByRole('button', { name: 'Hide steps' }).tap();
       const overlaps = () =>
         page.evaluate(() => {
           const panel = document.querySelector('.panel')!.getBoundingClientRect();
@@ -242,7 +244,7 @@ for (const layout of SHORT_LANDSCAPES) {
           }
           return out;
         });
-      // A month close (with its report in the panel) and a save: two toasts at once.
+      // A month close (with its report in the panel) and a save.
       await page.evaluate(() => window.__lst!.tick(31));
       await page.getByRole('button', { name: 'Menu' }).tap();
       await page.getByRole('menuitem', { name: /Save/ }).first().tap();
@@ -254,8 +256,9 @@ for (const layout of SHORT_LANDSCAPES) {
       // Opened, the panel grows; toasts move with it.
       await page.locator('.panel-toggle').tap();
       await expect(page.locator('.panel')).toHaveClass(/expanded/);
-      await page.evaluate(() => window.__lst!.tick(28));
-      await expect(page.locator('.toast').last()).toContainText('closed');
+      await page.getByRole('button', { name: 'Menu' }).tap();
+      await page.getByRole('menuitem', { name: /Save/ }).first().tap();
+      await expect(page.locator('.toast').last()).toContainText('Game saved');
       await page.waitForTimeout(400);
       expect(await overlaps()).toEqual([]);
     });
@@ -361,7 +364,7 @@ test('says why the game could not start, above the map, with a way past a bad au
 test('a click on the map that closes the menu does nothing else', async ({ page }) => {
   const errors = watchErrors(page);
   await open(page, '/?seed=12345');
-  await page.getByRole('button', { name: 'Got it' }).click();
+  await page.getByRole('button', { name: 'Hide steps' }).click();
   await page.keyboard.press('c');
   await page.getByRole('button', { name: 'Menu' }).click();
   await expect(page.getByRole('menu')).toBeVisible();
@@ -384,7 +387,7 @@ test('a click on the map that closes the menu does nothing else', async ({ page 
 test('holding Space to pan never toggles pause or fires the tool', async ({ page }) => {
   const errors = watchErrors(page);
   await open(page, '/?seed=12345');
-  await page.getByRole('button', { name: 'Got it' }).click();
+  await page.getByRole('button', { name: 'Hide steps' }).click();
   await page.keyboard.press('c');
   const route = await routeFromCo(page, 1);
   const p = await nodeOnScreen(page, route!.nodes[1]!);
@@ -417,7 +420,7 @@ test('keyboard users can press buttons with Space and move through the menu', as
   await page.evaluate(() => window.__lst!.setSpeed(0));
 
   // Space presses a keyboard-focused button instead of toggling pause.
-  const gotIt = page.getByRole('button', { name: 'Got it' });
+  const gotIt = page.getByRole('button', { name: 'Hide steps' });
   await gotIt.focus();
   await page.keyboard.press(' ');
   await expect(page.locator('.hint-card')).toBeHidden();
@@ -524,8 +527,8 @@ test('a debug page never shows the month-end briefing unless asked, whatever the
   await page.evaluate(() => window.__lst!.tick(31));
   expect(await page.evaluate(() => window.__lst!.briefingOpen())).toBe(false);
   await expect(page.locator('dialog.briefing')).toHaveCount(0);
-  // The month close is told by its toast instead, and the clock is not interrupted.
-  await expect(page.locator('.toast').filter({ hasText: 'Jan 2027 closed' })).toBeVisible();
+  // The month closes without a pop-up either, and the clock is not interrupted.
+  await expect(page.locator('.toast').filter({ hasText: 'Jan 2027 closed' })).toHaveCount(0);
   expect(await page.evaluate(() => window.__lst!.getState().day)).toBe(31);
   // The debug hook turns it on for this page.
   await page.evaluate(() => window.__lst!.setBriefing('monthly'));

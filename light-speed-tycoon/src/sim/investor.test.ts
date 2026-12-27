@@ -178,7 +178,7 @@ describe('raising money to grow', () => {
     expect(quoteRaise(terms, terms.max).afterBps).toBeLessThanOrEqual(WHOLE_BPS - RAISE_OWNER_KEEPS_BPS);
     expect(quoteRaise(terms, terms.max + RAISE_STEP).afterBps).toBeGreaterThan(WHOLE_BPS - RAISE_OWNER_KEEPS_BPS);
     state.investor.rounds[0]!.ownsBps = WHOLE_BPS - RAISE_OWNER_KEEPS_BPS;
-    expect(raiseTerms(state).reason).toBe('Preston’s stake is already at the limit');
+    expect(raiseTerms(state)).toMatchObject({ reason: 'The investor’s stake is already at the limit', why: 'limit' });
     // Owing more than it is worth is the bigger trouble.
     state.finance.cash = -9_000_000;
     expect(raiseTerms(state)).toMatchObject({ ok: false, reason: 'The company is worth too little yet' });

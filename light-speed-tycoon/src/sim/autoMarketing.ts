@@ -8,9 +8,7 @@
 //   Never above the budget, nor above BELLE_CASH_SHARE of the cash.
 // - On what: marketing.suggestMix, once a fair part of the money would move.
 // - Area pushes (bestPush): the area where knocking on doors brings in most
-//   for its price. She starts it herself, or suggests it (PushMode). One she
-//   starts comes out of the budget: later months pay it off before anything
-//   else is spent, so over the months the budget still holds.
+//   for its price. She suggests it (PushMode) and the player starts it.
 //
 // She knows what the player can know: the closed months and the quotes, never
 // the town's hidden taste. Everything runs in every town the company has.
@@ -21,9 +19,7 @@ import { ADVICE_KEYS, homesToWin, isSnoozed } from './advisor';
 import {
   BELLE_CASH_SHARE,
   BELLE_CUSTOMER_MONTHS,
-  BELLE_PUSH_CASH,
   BELLE_PUSH_MIN_CUSTOMERS,
-  BELLE_PUSH_MONTHS,
   BELLE_SHIFT_SHARE,
   BELLE_SPEND_STOPS,
   BELLE_STEP_GAIN,
@@ -31,14 +27,14 @@ import {
   MARKETING_MAX_PER_MONTH,
 } from './balance';
 import { dateOf } from './calendar';
-import { quoteCampaign, quoteMarketingMix, runCampaign } from './customers';
+import { quoteCampaign, quoteMarketingMix } from './customers';
 import { formatMoney } from './finance';
 import { CHANNEL_IDS, costVerdict, currentMix, customerWorth, noteDeed, scaleMix, setMarketingMix, suggestMix } from './marketing';
 import { getService } from './network';
 import { setMarketing } from './sales';
 import type { CabinetId, CampaignQuote, ChannelId, CommandResult, GameState, MarketingMix, MarketingState, NodeId, PushMode, Sales, SpendReason } from './types';
 
-const PUSH_MODES: readonly PushMode[] = ['off', 'ask', 'auto'];
+const PUSH_MODES: readonly PushMode[] = ['off', 'ask'];
 
 /** What a month of marketing should be: the dollars, and why no more. */
 export interface SpendPlan {
@@ -97,9 +93,9 @@ export const pushKey = (cabinet: CabinetId): string => ADVICE_KEYS.growCustomers
 /**
  * The area push that costs least per customer, of those that can start today
  * and are a good buy (marketing.costVerdict); null with none. Areas the
- * player has put off are left out unless `all`. Pure.
+ * player has put off are left out. Pure.
  */
-export function bestPush(state: GameState, all = false): PushIdea | null {
+export function bestPush(state: GameState): PushIdea | null {
   let best: PushIdea | null = null;
   let least = Infinity;
   for (const cabinet of state.network.cabinets) {
@@ -108,7 +104,7 @@ export function bestPush(state: GameState, all = false): PushIdea | null {
     const each = (quote.cost + quote.splitterCost) / quote.extraSignups;
     const verdict = costVerdict(state, each);
     if ((verdict !== 'great' && verdict !== 'good') || each >= least) continue;
-    if (!all && isSnoozed(state, { key: pushKey(cabinet.id), severity: 'tip' })) continue;
+    if (isSnoozed(state, { key: pushKey(cabinet.id), severity: 'tip' })) continue;
     best = { node: cabinet.node, quote };
     least = each;
   }
@@ -142,45 +138,33 @@ function planMonth(state: GameState): void {
   if (to && less) noteDeed(state, { kind: 'shift', day: state.day, from: less, to, amount: Math.min(gain(to), -gain(less)) });
 }
 
-/** Start the best area push, if the budget and the cash allow one now. */
-function startPush(state: GameState): void {
-  const { orders } = state.marketing;
-  if (orders.ahead > 0) return;
-  const idea = bestPush(state, true);
-  if (!idea || idea.quote.cost > BELLE_PUSH_MONTHS * orders.budget || idea.quote.cost * BELLE_PUSH_CASH > state.finance.cash) return;
-  if (runCampaign(state, idea.quote.cabinet).ok) orders.ahead = idea.quote.cost;
-}
-
 /**
  * Belle's part of a day (game.tick, before marketing.stepMarketing). On the
- * first of a month she pays off a push she started, may start another, and
- * plans the month; once a week she looks for a push, and for homes to tell
- * when she is spending nothing.
+ * first of a month she plans the month, less what is left to pay of a push she
+ * started in an older save; once a week she looks for homes to tell when she
+ * is spending nothing.
  */
 export function stepBelle(state: GameState): void {
   const { orders } = state.marketing;
   const first = dateOf(state.day).day === 1;
   if (!first && state.day % 7 !== 0) return;
   if (first) orders.ahead = Math.max(0, orders.ahead - orders.budget);
-  const before = orders.ahead;
-  if (orders.pushes === 'auto') startPush(state);
-  if (orders.runs && (first || orders.ahead !== before || (state.sales.marketingPerMonth === 0 && orders.budget > orders.ahead))) planMonth(state);
+  if (orders.runs && (first || (state.sales.marketingPerMonth === 0 && orders.budget > orders.ahead))) planMonth(state);
 }
 
 /**
  * setMarketingOrders command: hand marketing to Belle (she plans the rest of
- * the month at once) or take it back (what is spent now becomes the budget),
- * and say who starts area pushes. Rejects anything else. Free.
+ * the month at once) or take it back (what is spent now goes on, and her budget
+ * is kept for when she has it again), and say whether she suggests area pushes. Rejects anything else. Free.
  */
 export function setOrders(state: GameState, runs: unknown, pushes: unknown): CommandResult {
   if (runs !== undefined && typeof runs !== 'boolean') return { ok: false, reason: 'Belle runs marketing or she does not: runs is true or false' };
-  if (pushes !== undefined && !PUSH_MODES.includes(pushes as PushMode)) return { ok: false, reason: `Area pushes are off, ask or auto, not ${JSON.stringify(pushes)}` };
+  if (pushes !== undefined && !PUSH_MODES.includes(pushes as PushMode)) return { ok: false, reason: `Area pushes are off or ask, not ${JSON.stringify(pushes)}` };
   const { orders } = state.marketing;
   if (pushes !== undefined) orders.pushes = pushes as PushMode;
   if (runs !== undefined && runs !== orders.runs) {
     orders.runs = runs;
     if (runs) planMonth(state);
-    else orders.budget = state.sales.marketingPerMonth;
   }
   return { ok: true, cost: 0 };
 }

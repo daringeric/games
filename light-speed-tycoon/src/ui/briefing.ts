@@ -917,7 +917,7 @@ export function nextStep(b: Pick<Briefing, 'advice' | 'snoozed' | 'cash'> & Step
   let empty: string | null = null;
   let emptySays: string | null = null;
   if (cards.length === 0) {
-    emptySays = b.cash.change < 0 ? 'No tips this time.' : 'All green lights—keep building!';
+    emptySays = b.cash.change < 0 ? 'No tips this time.' : 'All green lights. Keep building!';
     empty = b.cash.change < 0 ? 'No suggestion right now. See the full books for where the money goes.' : 'Nothing pressing right now. Keep building and signing people up.';
   }
   return {
@@ -1493,9 +1493,7 @@ export class PlaceHighlight {
 
 export interface BriefingSheetDeps {
   preference: BriefingPreference;
-  /** Continue, Esc, the backdrop or the close button: the game picks up its speed again. */
-  onContinue(): void;
-  /** A Show me / Open the Bank / See customers button: the sheet has closed; do the action (the game stays paused). */
+  /** A Show me / Open the Bank / See customers button: the sheet has closed; do the action. */
   onAction(action: AdviceAction): void;
   /** The frequency could not be stored (blocked storage): it lasts for this page only. */
   onStoreFailed?(): void;
@@ -1616,7 +1614,7 @@ export class BriefingSheet {
   }
 
   /**
-   * Show a briefing (the caller has paused the game); `companyName` leads the
+   * Show a briefing; `companyName` leads the
    * header. Over one already open (a later close while it shows, or the books
    * the report panel opened), the content is replaced in place, back on the
    * summary. A close-time briefing (isCloseTimeBriefing) records the
@@ -1630,10 +1628,9 @@ export class BriefingSheet {
 
   /**
    * The report panel's "See the full books": the books view of `briefing`
-   * (its latest report's month) opened directly (the caller has paused the
-   * game). It is not a month-end briefing: it records nothing (no
+   * (its latest report's month) opened directly. It is not a month-end briefing: it records nothing (no
    * noteAdviceShown), has no summary to go back to, and Close (or Esc, or the
-   * backdrop) returns to the game through deps.onContinue. Ignored while a
+   * backdrop) returns to the game. Ignored while a
    * sheet is already open.
    */
   openBooks(briefing: Briefing, companyName: string): void {
@@ -1658,8 +1655,7 @@ export class BriefingSheet {
         onClose: () => {
           if (this.current?.sheet === sheet) this.current = null;
           const exit = created.exit;
-          if (exit.kind === 'continue') this.deps.onContinue();
-          else if (exit.kind === 'action') this.deps.onAction(exit.action);
+          if (exit.kind === 'action') this.deps.onAction(exit.action);
         },
       });
       created.sheet = sheet;

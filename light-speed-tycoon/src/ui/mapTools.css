@@ -181,6 +181,35 @@
   font-weight: 800;
 }
 
+/* What to do first with a cable tool: under the bar, the faces and the next step. Never takes clicks. */
+
+.tool-prompt {
+  position: absolute;
+  z-index: 7;
+  top: calc(max(var(--tray-bottom, 170px), var(--hint-bottom, 112px)) + 10px);
+  left: 50%;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  margin: 0;
+  padding: 9px 16px;
+  border-radius: 20px;
+  font: 700 15px / 1.2 var(--font-ui);
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.tool-prompt[hidden] { display: none; }
+
+/* Sideways phones: at the right, under the zoom stops, as the CO is in the middle. */
+@media (min-width: 681px) and (max-height: 500px) {
+  .tool-prompt { top: calc(var(--hint-bottom, 112px) + 66px); right: 8px; left: auto; transform: none; }
+}
+
+/* The first step says the same, in more words. */
+@media not all and (min-width: 681px) and (max-height: 500px) {
+  [data-step='cable'] .tool-prompt[data-at='start'] { display: none; }
+}
+
 /* Cost overlay legend: never takes clicks, so it can't cover a control. ---------- */
 
 .cost-legend {

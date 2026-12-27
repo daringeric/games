@@ -550,7 +550,7 @@ describe('who signs up (round 4b)', () => {
     no500.tiers[0]!.offered = false;
     const few = segmentRows(pricing, no500)!.find((r) => r.segment === 'value')!;
     expect(few.tier).toBe('fiber1g');
-    expect(few.warning).toBe(`Price-sensitive households (${formatPercent(share)}): only ${formatPercent(few.takeRate)} sign up — no plan at or under ${formatMoney(reservationPrice('value'))}`);
+    expect(few.warning).toBe(`Price-sensitive households (${formatPercent(share)}): only ${formatPercent(few.takeRate)} sign up, with no plan at or under ${formatMoney(reservationPrice('value'))}`);
     expect(few.takeRate).toBeLessThan(segmentRows(pricing, draftFrom(pricing))!.find((r) => r.segment === 'value')!.takeRate / 2);
     // Mainstream households still find a plan.
     expect(segmentRows(pricing, no500)!.find((r) => r.segment === 'mainstream')!.warning).toBeNull();

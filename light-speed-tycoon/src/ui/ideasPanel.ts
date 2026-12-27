@@ -6,7 +6,8 @@
 // "Spend up to" slider says how much of the cash they may plan with: the plan
 // grows and shrinks with it, on the card and on the map. Under it, every area
 // being built with how much of it is done now and after the plan; a tap on one
-// plans for that area alone.
+// plans for that area alone. "Plan", or picking a drawing tool, takes every
+// idea to the planning table (planner.ts), to change by hand.
 
 import type { OverlaySpec } from '../render/overlay';
 import { cornerName } from '../sim/streets';
@@ -25,6 +26,8 @@ import type { Toasts } from './overlays';
 import { screenH, screenW } from './screen';
 import type { GameSession } from './session';
 import { SpendSlider } from './spendSlider';
+import type { ToolId } from './tools';
+import { trackSwitchEl } from './trackSwitch';
 
 /** Streets listed before "+N more": fewer on a phone, where the map above needs the room, and on a low window. */
 const stepsShown = () => (screenW() <= 880 || screenH() <= 860 ? 3 : 5);
@@ -41,11 +44,15 @@ export interface IdeasPanelDeps {
   frame(segments: readonly SegmentId[]): void;
   /** Put the map in the hands of the inspect tool, so the plan shows. */
   onOpen(): void;
+  /** Put these plans on the planning table, `at` in front, to change by hand (with `tool` in hand). */
+  edit(ideas: readonly Idea[], at: number, tool?: ToolId): void;
 }
 
 export class IdeasPanel {
   readonly root: HTMLElement;
   private readonly head = el('header', { class: 'ideas-head' });
+  /** Juno's switch between auto and hands-on. */
+  private readonly track = el('div', { class: 'ideas-track' });
   private readonly plan = el('div', { class: 'ideas-plan' });
   private readonly spend = new SpendSlider({ key: 'lst:juno-share', id: 'ideas', onMove: (settled) => this.spendUpTo(settled) });
   private budget = 0;
@@ -68,7 +75,7 @@ export class IdeasPanel {
     private readonly deps: IdeasPanelDeps,
   ) {
     this.root = el('aside', { class: 'ideas-card pill-card', attrs: { 'aria-label': 'Where to build next', 'data-testid': 'ideas-card', hidden: '' } }, [
-      el('div', { class: 'ideas-body' }, [this.head, this.spend.root, this.plan]),
+      el('div', { class: 'ideas-body' }, [this.head, this.track, this.spend.root, this.plan]),
       el('button', { class: 'btn ideas-close', html: ICONS.close, attrs: { type: 'button', 'aria-label': 'Close' }, on: { click: () => this.close() } }),
     ]);
     // Unfolding the screen turns an open card into a page.
@@ -83,6 +90,18 @@ export class IdeasPanel {
 
   get isOpen(): boolean {
     return !this.root.hidden;
+  }
+
+  /** The share of the cash Juno may plan with. */
+  get share(): number {
+    return this.spend.share;
+  }
+
+  /** Draw on the plan shown, with `tool`; false when there is none. */
+  sketch(tool: ToolId): boolean {
+    if (!this.isOpen || !this.ideas[this.at]) return false;
+    this.deps.edit(this.ideas, this.at, tool);
+    return true;
   }
 
   toggle(): void {
@@ -169,7 +188,18 @@ export class IdeasPanel {
     this.key = this.keyNow();
   }
 
+  private drawTrack(): void {
+    this.track.replaceChildren(
+      trackSwitchEl(this.session.state, 'engineer', (track) => {
+        this.session.dispatch({ type: 'setTrack', who: 'engineer', track });
+        this.drawTrack();
+        this.track.querySelector<HTMLElement>(`[data-track="${track}"]`)?.focus({ preventScroll: true });
+      }),
+    );
+  }
+
   private draw(frame: boolean): void {
+    this.drawTrack();
     const idea = this.ideas[this.at];
     // With too little cash for any good build there is nothing to scale: the card says how much is missing.
     this.spend.root.hidden = !this.ideas.some((i) => i.cashAfter >= 0);
@@ -215,6 +245,7 @@ export class IdeasPanel {
               'Next',
             ])
           : null,
+        el('button', { class: 'btn ideas-edit', attrs: { type: 'button', 'data-testid': 'ideas-edit', 'aria-label': 'Change this plan by hand' }, on: { click: () => this.deps.edit(this.ideas, this.at) } }, [icon(ICONS.plan), 'Plan']),
         el('button', { class: 'btn btn-primary ideas-build', attrs: { type: 'button', 'data-testid': 'ideas-build', ...(idea.ok ? {} : { disabled: '' }) }, on: { click: () => this.build(idea) } }, [icon(ICONS.crew), 'Build this']),
       ]),
     );
@@ -375,7 +406,7 @@ export class IdeasPanel {
       }
       spent += result.cost;
     }
-    this.toasts.show(`Blueprints locked! Ordered ${formatNumber(idea.homes)} homes for ${formatMoney(spent)}—Gus’s crew is up.`, true, 'order', { who: 'engineer', mood: 'delighted', pic: 'cone', text: `Plan’s rolling: ${formatMoney(spent)}` });
+    this.toasts.show(`Blueprints locked! Ordered ${formatNumber(idea.homes)} homes for ${formatMoney(spent)}. Gus’s crew is up.`, true, 'order', { who: 'engineer', mood: 'delighted', pic: 'cone', text: `Plan’s rolling: ${formatMoney(spent)}` });
     this.close();
   }
 }
@@ -395,7 +426,7 @@ function say(idea: Idea, alone: boolean): string {
   if (alone && idea.ok) return idea.areas[0]!.after.ordered >= idea.areas[0]!.after.homes ? 'This finishes the area!' : 'Next for this area!';
   if (idea.ok && idea.areas.length > 1) return `Build these ${idea.areas.length} areas!`;
   if (idea.kind === 'streets') return idea.ok ? 'Light work: finish these!' : 'These streets, once we can.';
-  if (!idea.ok) return 'Penciled in—save up!';
+  if (!idea.ok) return 'Penciled in. Save up!';
   return idea.band === 'green' ? 'Bright idea: build here!' : 'A grounded backup plan.';
 }
 
