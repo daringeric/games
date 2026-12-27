@@ -16,7 +16,7 @@
 import { advicePlans, discountUnseen, homesToWin, isSnoozed, SUGGESTED_BORROWING_HEADROOM } from '../sim/advisor';
 import type { AdvicePlan } from '../sim/advisor';
 import { bestPush, planSpend, pushKey } from '../sim/autoMarketing';
-import { BUNDLE_MONTHS, BUNDLE_PAYOFF_COST, CABLE_DOWN_NEWS_HOMES, INCUMBENT_PROMO_MIN_PASSINGS, INCUMBENT_PROMO_TAKE_RATE, TERM_LOAN_YEARS } from '../sim/balance';
+import { BUYOUT_FLOW_MONTHS, BUNDLE_MONTHS, BUNDLE_PAYOFF_COST, CABLE_DOWN_NEWS_HOMES, INCUMBENT_PROMO_MIN_PASSINGS, INCUMBENT_PROMO_TAKE_RATE, RAISE_LIT_SHARE, TERM_LOAN_YEARS } from '../sim/balance';
 import { buyoutChecks, companyValue, marketTrend } from '../sim/buyout';
 import { quoteCampaign, quotePayoffs, unsignedUnitsIn, whyNotSwitched } from '../sim/customers';
 import { bankHealth, maxSafeTermLoan, totalDebt } from '../sim/debt';
@@ -25,7 +25,9 @@ import { investedMoney, investorShare, splitSale, yearlyReturn } from '../sim/in
 import { channelSpec, marketingReport } from '../sim/marketing';
 import { operatingCashFlow, trailingRepairs } from '../sim/metrics';
 import { getService } from '../sim/network';
+import { townName } from '../sim/region';
 import { raiseTerms } from '../sim/raising';
+import type { RaiseTerms } from '../sim/raising';
 import { buryPlan, reliabilitySteps } from '../sim/reliability';
 import type { Reliability } from '../sim/reliability';
 import { cableDownAt, cablePrice, homesByProvider, rivalEvents } from '../sim/rivals';
@@ -337,6 +339,31 @@ function buyOutBundles(state: GameState): Suggestion | null {
 const LOSING_MONTHS = 3;
 const LOSING_CASH_MONTHS = 36;
 
+/** What Preston says about paying for another town: an offer, what it still takes, or why it won't come. */
+export function backing(state: GameState, terms: RaiseTerms): string {
+  const first = (what: string) => `I believe in you and will back your expansion to another town, just ${what} first.`;
+  switch (terms.why) {
+    case null:
+      return `I’d gladly put up to ${formatMoney(terms.max)} behind your next town.`;
+    case 'light':
+      return first(`finish lighting ${formatPercent(RAISE_LIT_SHARE)} of ${state.towns.length > 0 && terms.town !== null ? townName(state, terms.town) : 'this town'}`);
+    case 'customers':
+      return first('win some paying customers');
+    case 'cashFlow':
+      return first(`cover your bills and loan payments for ${BUYOUT_FLOW_MONTHS} months`);
+    case 'worth':
+      return first('grow what the company is worth');
+    case 'openFirst':
+      return 'I believe in you. Open the next town with the money you’ve already raised, then we’ll talk about another.';
+    case 'limit':
+      return 'I may be in too deep. I can’t back any more right now.';
+    case 'noTown':
+      return 'You’ve opened every town around here, so let’s build toward a great sale.';
+    case 'over':
+      return '';
+  }
+}
+
 /** Preston: money for the next town; or a sale today that would leave the player making up for the investor's part. */
 function ofPreston(state: GameState): Suggestion | null {
   const terms = raiseTerms(state);
@@ -612,16 +639,17 @@ export function statusOf(state: GameState, who: CastId): Suggestion {
     case 'investor': {
       const goal = go('See the goal', 'buyout');
       const terms = raiseTerms(state);
-      const next = terms.ok ? `I’d gladly put up to ${formatMoney(terms.max)} behind your next town.` : `I’ll back the next town soon. ${terms.reason}.`;
-      if (investorShare(state) === 0) return say('friendly', 'All yours—keep my card', `Self-funded—I respect the hustle, even if my portfolio misses out. ${next}`, goal);
+      const next = backing(state, terms);
+      if (investorShare(state) === 0) return say('friendly', 'All yours, but keep my card', `Self-funded? I respect the hustle, even if my portfolio misses out. ${next}`, goal);
       const { net, price, earnings } = companyValue(state);
       const towns = state.towns.length + 1;
       const put = towns > 1 ? `I’ve got ${formatMoney(investedMoney(state))} riding on all ${towns} towns (${formatMoney(price)} worth today) and want ${wantsWords(state)}.` : `I put ${formatMoney(investedMoney(state))} into your company and expect ${wantsWords(state)} at the exit.`;
-      if (earnings <= 0) return say('friendly', 'I’m bought in—now build', `${put} Zero monthly bills—just bring me happy returns.`, goal);
+      if (earnings <= 0) return say('friendly', 'I’m bought in. Now build!', `${put} Zero monthly bills, just bring me happy returns.`, goal);
       const { investor, topUp } = splitSale(state, net);
       const rate = yearlyReturn(state, investor);
-      if (topUp > 0 || rate === null) return say('thinking', 'Needs more upside first', `${put} A sale today wouldn’t hit my number—keep building that upside.`, goal);
-      return say('delighted', `${formatPercent(rate)}/yr—capital work!`, `${put} Selling today makes me ${formatPercent(rate)}/yr—great returns! ${next}`, goal);
+      if (topUp > 0 || rate === null) return say('thinking', 'Needs more upside first', `${put} A sale today wouldn’t hit my number. Keep building that upside.`, goal);
+      const riding = towns > 1 ? `I’ve got ${formatMoney(investedMoney(state))} riding on all ${towns} towns.` : `I put ${formatMoney(investedMoney(state))} into your company.`;
+      return say('delighted', `${formatPercent(rate)}/yr: capital work!`, `${riding} Selling today makes me ${formatPercent(rate)} a year. Happy returns! ${next}`, goal);
     }
     case 'rival': {
       const passed = getService(state).passings;

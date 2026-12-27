@@ -24,6 +24,7 @@ import type { GameState, MilestoneId } from '../sim/types';
 import { goalCard } from './buyoutSheet';
 import { openSheet } from './confirm';
 import type { Sheet } from './confirm';
+import type { GameSession } from './session';
 import { el } from './dom';
 import { formatMoney, formatNumber, formatPercent, formatSignedMoney } from './format';
 import { pic } from './glance';
@@ -130,8 +131,15 @@ export function milestoneRows(state: GameState): MilestoneRow[] {
   });
 }
 
+/** After a press lets go, how long until its click has surely arrived. */
+const PRESS_MS = 400;
+
 export class MilestonesPanel {
   private sheet: Sheet | null = null;
+  private goal: HTMLElement | null = null;
+  private seen = { state: null as GameState | null, revision: -1 };
+  /** A press on the goal card is under way until then: a button redrawn under the finger would lose its tap. */
+  private pressedUntil = 0;
 
   constructor(
     private readonly getState: () => GameState,
@@ -148,6 +156,38 @@ export class MilestonesPanel {
     this.sheet?.close();
   }
 
+  /** Every frame, from main.ts: the goal follows the game while the window is open, so its buttons are only there while they work. */
+  update(session: GameSession): void {
+    const { goal } = this;
+    if (!this.isOpen || !goal || performance.now() < this.pressedUntil || (session.state === this.seen.state && session.revision === this.seen.revision)) return;
+    this.seen = { state: session.state, revision: session.revision };
+    const next = this.goalEl();
+    if (next.isEqualNode(goal)) return;
+    const focused = goal.contains(document.activeElement) ? [...goal.querySelectorAll('button')].findIndex((b) => b === document.activeElement) : -1;
+    goal.replaceWith(next);
+    this.goal = next;
+    if (focused >= 0) (next.querySelectorAll('button')[focused] ?? this.sheet?.dialog.querySelector<HTMLButtonElement>('.sheet-close'))?.focus({ preventScroll: true });
+  }
+
+  private goalEl(): HTMLElement {
+    const leave = (then: () => void) => () => {
+      this.close();
+      then();
+    };
+    const card = goalCard(this.getState(), leave(this.seeOffer), leave(this.raise));
+    card.addEventListener('pointerdown', () => {
+      this.pressedUntil = Infinity;
+      const release = () => {
+        this.pressedUntil = performance.now() + PRESS_MS;
+        window.removeEventListener('pointerup', release);
+        window.removeEventListener('pointercancel', release);
+      };
+      window.addEventListener('pointerup', release);
+      window.addEventListener('pointercancel', release);
+    });
+    return card;
+  }
+
   open(): void {
     if (this.sheet?.isOpen) return;
     const rows = milestoneRows(this.getState());
@@ -157,7 +197,9 @@ export class MilestonesPanel {
       className: 'milestones',
       page: 'milestones',
       onClose: () => {
-        if (this.sheet === sheet) this.sheet = null;
+        if (this.sheet !== sheet) return;
+        this.sheet = null;
+        this.goal = null;
       },
     });
     this.sheet = sheet;
@@ -181,18 +223,10 @@ export class MilestonesPanel {
         );
       });
     }
+    this.pressedUntil = 0;
+    this.goal = this.goalEl();
     sheet.body.append(
-      goalCard(
-        this.getState(),
-        () => {
-          sheet.close();
-          this.seeOffer();
-        },
-        () => {
-          sheet.close();
-          this.raise();
-        },
-      ),
+      this.goal,
       el('ol', { class: 'trophies' }, rows.map((row, i) => el('li', { attrs: { 'data-milestone': row.id } }, [tiles[i]!]))),
       detail,
     );

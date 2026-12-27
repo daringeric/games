@@ -25,6 +25,9 @@ export interface RaiseRate {
   upTo: number;
 }
 
+/** Why an investor puts nothing in today. */
+export type RaiseBar = 'over' | 'noTown' | 'openFirst' | 'light' | 'customers' | 'cashFlow' | 'worth' | 'limit';
+
 /** What an investor would do today. */
 export interface RaiseTerms {
   ok: boolean;
@@ -39,6 +42,10 @@ export interface RaiseTerms {
   rates: RaiseRate[];
   /** What they own now, hundredths of a percent. */
   ownsBps: number;
+  /** What stands in the way, for whoever says it in their own words; null when ok. */
+  why: RaiseBar | null;
+  /** The town to light first, when `why` is 'light'. */
+  town: number | null;
 }
 
 /** Rounds that bought into a running company (not the money it started with). */
@@ -61,23 +68,23 @@ export function ownsAfter(ownsBps: number, valuation: number, amount: number): n
 export function raiseTerms(state: GameState): RaiseTerms {
   const ownsBps = state.investor.rounds.at(-1)?.ownsBps ?? 0;
   const { net: valuation } = companyValue(state);
-  const no = (reason: string): RaiseTerms => ({ ok: false, reason, valuation, min: 0, max: 0, rates: [], ownsBps });
-  if (state.gameOver) return no('The game is over');
-  if (openTownIds(state).length === 0) return no('There is no town left to open around here');
-  if (growthRounds(state) > state.towns.length) return no('Open the next town with the money you raised first');
+  const no = (why: RaiseBar, reason: string, town: number | null = null): RaiseTerms => ({ ok: false, reason, valuation, min: 0, max: 0, rates: [], ownsBps, why, town });
+  if (state.gameOver) return no('over', 'The game is over');
+  if (openTownIds(state).length === 0) return no('noTown', 'There is no town left to open around here');
+  if (growthRounds(state) > state.towns.length) return no('openFirst', 'Open the next town with the money you raised first');
   const [lit, revenue, cashFlow] = buyoutChecks(state);
   if (lit && lit.value < RAISE_LIT_SHARE) {
     const place = state.towns.length > 0 ? townName(state, lit.town ?? state.town) : 'the town';
-    return no(`Light ${Math.round(RAISE_LIT_SHARE * 100)}% of ${place} first`);
+    return no('light', `Light ${Math.round(RAISE_LIT_SHARE * 100)}% of ${place} first`, lit.town ?? state.town);
   }
-  if (!revenue?.ok) return no('Win paying customers first');
-  if (!cashFlow?.ok) return no(`Be cash flow positive over ${BUYOUT_FLOW_MONTHS} months first`);
+  if (!revenue?.ok) return no('customers', 'Win paying customers first');
+  if (!cashFlow?.ok) return no('cashFlow', `Be cash flow positive over ${BUYOUT_FLOW_MONTHS} months first`);
   const byValue = valuation * RAISE_VALUE_SHARE;
-  if (byValue < RAISE_MIN) return no('The company is worth too little yet');
+  if (byValue < RAISE_MIN) return no('worth', 'The company is worth too little yet');
   const byOwner = (valuation * (WHOLE_BPS - ownsBps)) / RAISE_OWNER_KEEPS_BPS - valuation;
   const max = Math.floor(Math.min(byValue, byOwner) / RAISE_STEP) * RAISE_STEP;
-  if (max < RAISE_MIN) return no('Preston’s stake is already at the limit');
-  return { ok: true, reason: '', valuation, min: RAISE_MIN, max, rates: ratesFor(valuation, max), ownsBps };
+  if (max < RAISE_MIN) return no('limit', 'The investor’s stake is already at the limit');
+  return { ok: true, reason: '', valuation, min: RAISE_MIN, max, rates: ratesFor(valuation, max), ownsBps, why: null, town: null };
 }
 
 /** RAISE_RATES in dollars for a company worth `valuation`, up to `max`; without the ones that would only be for less than the least they put in. */

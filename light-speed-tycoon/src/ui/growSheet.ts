@@ -16,6 +16,7 @@ import { homesIn, neighborCity, openTownIds, quoteTown } from '../sim/towns';
 import type { Command, GameState } from '../sim/types';
 import { plainRate } from './bankPanel';
 import { CAST, faceEl } from './cast';
+import type { CastId } from './cast';
 import { openSheet } from './confirm';
 import type { Sheet } from './confirm';
 import { el, setText } from './dom';
@@ -26,6 +27,7 @@ import { everyTown, keepWords, rateWords, wholePercent } from './investorWords';
 import type { Toasts } from './overlays';
 import type { PictureId } from './pictures';
 import type { GameSession } from './session';
+import { backing } from './suggestions';
 import { NEIGHBOR_SIZE } from './townsPanel';
 import './investor.css';
 
@@ -114,15 +116,16 @@ export class GrowSheet {
     this.sheet?.close();
   }
 
-  /** Show the ways to pay today and hold the clock; nothing while there is no town to open or no way to pay for one. */
-  open(start: GrowStart = {}): void {
+  /** Show the ways to pay today and hold the clock; nothing while there is no town to open or no way to pay for one. True when it is on screen. */
+  open(start: GrowStart = {}): boolean {
     const { state } = this.session;
     const towns = openTownIds(state).map((id) => ({ id, city: neighborCity(state, id) }));
     const ways = payTerms(state);
     const able = ways.filter((w) => w.ok);
     const [firstTown] = towns;
     const [firstWay] = able;
-    if (!firstTown || !firstWay || this.isOpen) return;
+    if (this.isOpen) return true;
+    if (!firstTown || !firstWay) return false;
     let town = towns.find((t) => t.id === start.town) ?? firstTown;
     let terms = able.find((w) => w.way === start.way) ?? firstWay;
     const amounts = new Map<PayWay, number>(ways.map((w) => [w.way, w.start]));
@@ -142,6 +145,9 @@ export class GrowSheet {
 
     const radio = (name: string, value: string, checked: boolean, pick: () => void) =>
       el('input', { attrs: { type: 'radio', name, value, ...(checked ? { checked: '' } : {}) }, on: { change: pick } });
+    // Beside the buttons, so it is on screen wherever the window is scrolled to: a toast would be behind it.
+    const said = el('div', { class: 'grow-said', attrs: { role: 'status', 'data-testid': 'grow-said' } });
+    const tell = (who: CastId, text: string) => said.replaceChildren(faceEl(who, 'thinking'), el('p', { text }));
     const places = el('fieldset', { class: 'grow-towns' }, [
       el('legend', { text: 'Which town?' }),
       ...towns.map((t) =>
@@ -171,6 +177,8 @@ export class GrowSheet {
           figure,
           note,
         ]);
+        // Tapped while Preston cannot: what it still takes, in Preston's own words.
+        if (!w.ok && w.way === 'investor') root.addEventListener('click', () => tell('investor', backing(state, raiseTerms(state))));
         return [w, { root, figure, note }] as const;
       }),
     );
@@ -186,13 +194,14 @@ export class GrowSheet {
       el('div', { class: 'ideas-spend-line' }, [less, slider, more]),
     ]);
     const deal = el('div', { class: 'grow-deal', attrs: { 'data-testid': 'grow-deal' } });
-    const go = el('button', { class: 'btn sheet-primary', attrs: { type: 'button', 'data-testid': 'grow-go' }, on: { click: () => this.go(state, terms.way, amountOf(terms.way), town.id, town.city.name) } });
+    const go = el('button', { class: 'btn sheet-primary', attrs: { type: 'button', 'data-testid': 'grow-go' }, on: { click: () => this.go(state, terms.way, amountOf(terms.way), town.id, town.city.name, (reason) => tell('engineer', `${reason}.`)) } });
 
     const move = (wanted: number) => {
       amounts.set(terms.way, Math.min(terms.max, Math.max(terms.min, wanted)));
       draw();
     };
     const draw = () => {
+      said.replaceChildren();
       const { way } = terms;
       const amount = amountOf(way);
       for (const [w, dom] of cards) {
@@ -228,17 +237,17 @@ export class GrowSheet {
       spend,
       deal,
     );
-    sheet.actions.append(el('button', { class: 'btn sheet-secondary', text: 'Not yet', attrs: { type: 'button' }, on: { click: () => this.close() } }), go);
+    sheet.actions.append(said, el('button', { class: 'btn sheet-secondary', text: 'Not yet', attrs: { type: 'button' }, on: { click: () => this.close() } }), go);
     draw();
     sheet.dialog.querySelector<HTMLButtonElement>('.sheet-close')?.focus();
     // Asked about one way to pay: on a small screen, start there.
     if (start.way) payWays.scrollIntoView({ block: 'start' });
+    return true;
   }
 
-  private go(state: GameState, way: PayWay, amount: number, town: number, name: string): void {
+  private go(state: GameState, way: PayWay, amount: number, town: number, name: string, refuse: (reason: string) => void): void {
     // Another game may have come into play meanwhile.
     if (state !== this.session.state) return this.close();
-    const refuse = (reason: string) => this.toasts.show(reason, false, undefined, { who: 'engineer', pic: 'stop', text: 'Not yet' });
     // Never take the money for a town that would not open.
     const quote = quoteTown(state, town, amount);
     if (!quote.ok) return refuse(quote.reasons.join('; '));
