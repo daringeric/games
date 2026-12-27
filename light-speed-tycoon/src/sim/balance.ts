@@ -1055,10 +1055,6 @@ export const BELLE_CASH_SHARE = 0.1;
 export const BELLE_SHIFT_SHARE = 0.2;
 /** Fewest customers an area push must promise before she suggests it. */
 export const BELLE_PUSH_MIN_CUSTOMERS = 3;
-/** Months of budget one push she starts herself may cost at most; it is paid off before the next. */
-export const BELLE_PUSH_MONTHS = 3;
-/** She starts one only with this many times its price in cash. */
-export const BELLE_PUSH_CASH = 3;
 /** Things she did, kept for the Marketing window. */
 export const BELLE_LOG_MAX = 12;
 

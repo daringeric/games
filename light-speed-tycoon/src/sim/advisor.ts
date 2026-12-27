@@ -202,7 +202,7 @@ import {
 } from './sales';
 import { townIds, townName } from './region';
 import { openTownIds, quoteTown } from './towns';
-import { onAuto, seenTo } from './tracks';
+import { junoUpgrades, onAuto, seenTo } from './tracks';
 import { cornerName, parcelsServedBy, polesOnSegment, segmentsWithin } from './streets';
 import { cityExposure, cutOffOf, exposureBand, nearestCorner, outageChurnFor, outageSpanIds, repairCost } from './weather';
 import type {
@@ -3875,7 +3875,7 @@ export function attentionItems(state: GameState, notices: readonly Notice[]): At
   }
   const full = state.sales.fullCabinets[0];
   const cabinet = full === undefined ? undefined : state.network.cabinets.find((c) => c.id === full);
-  if (cabinet && !onAuto(state, 'engineer')) {
+  if (cabinet && !junoUpgrades(state)) {
     const subscribed = new Map<ParcelId, number>();
     for (const account of state.sales.accounts) subscribed.set(account.parcel, accountUnits(account));
     const waiting = demandWaiting(state, getService(state), subscribed).get(cabinet.id) ?? null;
@@ -3919,7 +3919,7 @@ export function noticeNeedsAttention(state: GameState, notice: Pick<Notice, 'kin
     case 'digIn':
       return outageSpanIds(state).length > 0;
     case 'cabinetFull': {
-      if (onAuto(state, 'engineer')) return false;
+      if (junoUpgrades(state)) return false;
       const full = state.sales.fullCabinets;
       return notice.cabinet === undefined || notice.cabinet === null ? full.length > 0 : full.includes(notice.cabinet);
     }

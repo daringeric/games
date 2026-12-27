@@ -202,7 +202,7 @@ export function junoNotes(state: GameState, draft: Draft, ignored: ReadonlySet<s
       const worth = worthWith(edit);
       const homes = worth.homes - base.homes;
       const cost = worth.cost - base.cost;
-      add({ key: `add:${name}`, kind: 'add', pic: 'house', text: `Add ${name}`, why: `It is right beside your plan: ${plural(homes, 'home')} at about ${formatMoney(cost / homes)} each.`, edit, segments: good, node: null }, worth, homes * CPP_TARGET - cost);
+      add({ key: `add:${name}`, kind: 'add', pic: 'house', text: `Add ${name}`, why: `It’s right beside your plan: ${plural(homes, 'home')} at about ${formatMoney(cost / homes)} each.`, edit, segments: good, node: null }, worth, homes * CPP_TARGET - cost);
     }
 
     // Streets whose homes cost too much, or that light nobody: only where nothing else hangs on them.
@@ -221,7 +221,7 @@ export function junoNotes(state: GameState, draft: Draft, ignored: ReadonlySet<s
         const [homes, saved] = [base.homes - worth.homes, base.cost - worth.cost];
         if (worth.homes === 0 || saved < SKIP_SAVES) continue;
         const rock = ids.some((id) => draft.cable.get(id) === 'underground' && segment(id).rock);
-        const why = homes > 0 ? `${rock ? 'It is solid rock: ' : ''}${plural(homes, 'home')} at ${formatMoney(saved / homes)} each. Our target is ${formatMoney(CPP_TARGET)}.` : `${rock ? 'It is solid rock, and it' : 'It'} adds no homes to this plan.`;
+        const why = homes > 0 ? `${rock ? 'It’s solid rock: ' : ''}${plural(homes, 'home')} at ${formatMoney(saved / homes)} each. Our target is ${formatMoney(CPP_TARGET)}.` : `${rock ? 'It’s solid rock, and it' : 'It'} adds no homes to this plan.`;
         add({ key: `skip:${name}`, kind: 'skip', pic: rock ? 'rock' : 'stop', text: `Skip ${name}`, why, edit, segments: ids, node: null }, worth, saved - homes * CPP_TARGET);
       }
     }

@@ -1,11 +1,11 @@
 // Belle running the marketing (autoMarketing.ts): how much she spends and why,
-// handing it to her and taking it back, area pushes off, asked for or started
-// by her, and what a year of her brings next to a mix nobody touches.
+// handing it to her and taking it back, area pushes off or suggested,
+// and what a year of her brings next to a mix nobody touches.
 
 import { describe, expect, it } from 'vitest';
 import { snoozeAdvice } from './advisor';
 import { bestPush, planSpend, pushKey } from './autoMarketing';
-import { BELLE_CASH_SHARE, BELLE_PUSH_MONTHS, MARKETING_MAX_PER_MONTH } from './balance';
+import { BELLE_CASH_SHARE, MARKETING_MAX_PER_MONTH } from './balance';
 import { applyCommand, runDays } from './game';
 import { currentMix, marketingImpact, mixTotal } from './marketing';
 import { subscriberUnits } from './sales';
@@ -74,14 +74,16 @@ describe('who runs it', () => {
     expect(orders(state)).toMatchObject({ runs: true, budget: 200 });
   });
 
-  it('goes back to the player with today’s spending as the budget, by the switch or by setting the mix', () => {
+  it('goes back to the player with today’s spending, and keeps her budget for when she has it again', () => {
     const { state } = litTown(MARKETING_MAX_PER_MONTH);
     send(state, { type: 'setMarketingOrders', runs: true });
     const spent = state.sales.marketingPerMonth;
     send(state, { type: 'setMarketingOrders', runs: false });
-    expect(orders(state)).toMatchObject({ runs: false, budget: spent });
+    expect(orders(state)).toMatchObject({ runs: false, budget: MARKETING_MAX_PER_MONTH });
     expect(state.sales.marketingPerMonth).toBe(spent);
     send(state, { type: 'setMarketingOrders', runs: true });
+    expect(orders(state)).toMatchObject({ runs: true, budget: MARKETING_MAX_PER_MONTH });
+    expect(state.sales.marketingPerMonth).toBe(spent);
     send(state, { type: 'setMarketingMix', mix: { hangers: 0, mail: 500, social: 0, radio: 0, events: 0 } });
     expect(orders(state)).toMatchObject({ runs: false, budget: 500 });
   });
@@ -111,7 +113,7 @@ describe('who runs it', () => {
 });
 
 describe('area pushes', () => {
-  it('are only suggested until she may start them', () => {
+  it('are only ever suggested', () => {
     for (const mode of ['off', 'ask'] as const) {
       const { state, cabinet } = litTown();
       send(state, { type: 'setMarketingOrders', runs: true, pushes: mode });
@@ -121,35 +123,11 @@ describe('area pushes', () => {
     }
   });
 
-  it('come out of the budget when she starts them', () => {
-    const { state, cabinet } = litTown();
-    send(state, { type: 'setMarketingOrders', runs: true, pushes: 'auto' });
-    const price = bestPush(state)!.quote.cost;
-    expect(price).toBeLessThanOrEqual(BELLE_PUSH_MONTHS * orders(state).budget);
-    let day = 0;
-    while (pushes(state).length === 0 && day++ < 40) runDays(state, 1);
-    expect(pushes(state)).toHaveLength(1);
-    expect(state.customers.campaigns.map((c) => c.cabinet)).toContain(cabinet);
-    // Paid off before anything else is spent.
-    expect(orders(state).ahead).toBeGreaterThan(0);
-    expect(state.sales.marketingPerMonth).toBeLessThanOrEqual(Math.max(0, orders(state).budget - orders(state).ahead));
-    runDays(state, 31 * BELLE_PUSH_MONTHS);
-    expect(orders(state).ahead).toBe(0);
-  });
-
-  it('never start for more than the budget allows', () => {
-    const { state } = litTown(100);
-    send(state, { type: 'setMarketingOrders', runs: true, pushes: 'auto' });
-    runDays(state, 60);
-    expect(pushes(state)).toEqual([]);
-  });
-
   it('put off, are not suggested again until then', () => {
     const { state, cabinet } = litTown();
     expect(bestPush(state)).not.toBeNull();
     expect(snoozeAdvice(state, pushKey(cabinet)).ok).toBe(true);
     expect(bestPush(state)).toBeNull();
-    expect(bestPush(state, true)?.quote.cabinet).toBe(cabinet);
   });
 });
 

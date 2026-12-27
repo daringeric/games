@@ -43,7 +43,9 @@ export function dealWords(state: GameState): DealWords[] {
         ? `Retention offer sent: your customers there pay ${RETENTION_PERCENT_OFF}% less until ${until}.`
         : !q.ok
           ? 'You have no customers there to lose.'
-          : penny
+          : best.kind === 'introPromo'
+            ? `${offer}. An intro promo in Pricing would pay more, and prices are yours.`
+            : penny
             ? `${offer}${q.pays ? '. Penny sends it within the week.' : ', so Penny lets the deal run out.'}`
             : `${offer}${q.pays ? ', so it is worth it.' : ', so it is not worth it.'}`;
       return {

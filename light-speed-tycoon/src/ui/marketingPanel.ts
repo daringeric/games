@@ -291,7 +291,7 @@ export class MarketingPanel {
     const { state } = this.session;
     const { orders } = state.marketing;
     const spending = state.sales.marketingPerMonth;
-    const budget = this.draft ?? orders.budget;
+    const budget = this.draft ?? (orders.runs ? orders.budget : spending);
     setText(dom.spendCap, orders.runs ? 'Spend up to' : 'Spend');
     setText(dom.amount, formatMoney(budget));
     if (this.draft === null) dom.dial.value = String(stopOf(budget, BUDGET_STOPS));

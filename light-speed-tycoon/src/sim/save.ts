@@ -1003,7 +1003,7 @@ const OPS_FIELDS = members<Exclude<keyof OpsStats, 'overhead'>>({
 });
 const COVENANT_STAGES = members<CovenantStage>({ compliant: true, warning: true, penalty: true, frozen: true });
 const CHANNELS = members<ChannelId>({ hangers: true, mail: true, social: true, radio: true, events: true });
-const PUSH_MODES = members<PushMode>({ off: true, ask: true, auto: true });
+const PUSH_MODES = members<PushMode>({ off: true, ask: true });
 const SPEND_REASONS = members<SpendReason>({ pays: true, few: true, full: true, cash: true, dark: true, push: true });
 const OUTCOMES = members<MarketingOutcome>({ flop: true, weak: true, solid: true, hit: true });
 const BUYOUT_MOODS = members<BuyoutMood>({ hot: true, steady: true, cold: true });

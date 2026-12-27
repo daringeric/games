@@ -1,16 +1,17 @@
 // The team on auto (team.ts): what each of them does without being asked, what
 // nobody ever does without the player, and that hands-on nothing happens.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { applyCommand, newGame, runDays } from './game';
 import { START_YEAR } from './balance';
-import { planFor } from './advisor';
+import { ADVICE_KEYS, noticeNeedsAttention, planFor } from './advisor';
+import * as incumbent from './incumbent';
 import { bestIncumbentAnswer } from './incumbent';
 import { mapTowns } from './region';
 import { deserialize, serialize } from './save';
 import { addLivePlant, makeGridCity, makeTestState } from './testing/fixtures';
 import { strandedCabinets } from './team';
-import { AUTO_TEAM, onAuto, TEAM, trackOf } from './tracks';
+import { AUTO_TEAM, onAuto, seenTo, TEAM, trackOf } from './tracks';
 import type { CabinetId, Command, GameState, MonthlyReport, TeamMember, Track } from './types';
 
 /** A 6x6 town lit from the CO on day 100, with `share` of its parcels signed up. */
@@ -44,6 +45,21 @@ describe('the switch', () => {
     put(state, 'hands', 'care');
     put(state, 'auto', 'care');
     expect(state.marketing.orders).toMatchObject({ runs: true, pushes: 'ask' });
+  });
+
+  it('leaves the ad budget alone, with nothing spent yet too', () => {
+    const state = newGame(1, { belle: true });
+    const { budget } = state.marketing.orders;
+    expect(budget).toBeGreaterThan(0);
+    expect(state.sales.marketingPerMonth).toBe(0);
+    put(state, 'hands', 'care');
+    put(state, 'auto', 'care');
+    expect(state.marketing.orders).toMatchObject({ runs: true, budget });
+    // What the player spends hands-on is the budget from then on.
+    put(state, 'hands', 'care');
+    expect(applyCommand(state, { type: 'setMarketing', perMonth: 1_000 }).ok).toBe(true);
+    put(state, 'auto', 'care');
+    expect(state.marketing.orders.budget).toBe(1_000);
   });
 
   it('turns down people and tracks it does not know', () => {
@@ -135,6 +151,31 @@ describe('the decisions', () => {
     runDays(state, 200);
     expect(state.network.cabinets).toEqual([]);
     expect(state.team.log).toEqual([]);
+  });
+});
+
+describe('what the player still hears about', () => {
+  it('is a full cabinet Juno has no money for', () => {
+    const { state, cabinet } = litTown();
+    state.sales.fullCabinets = [cabinet];
+    put(state, 'auto', 'engineer');
+    const heard = () => [seenTo(state, ADVICE_KEYS.addSplitter(cabinet)), noticeNeedsAttention(state, { kind: 'cabinetFull', cabinet })];
+    expect(heard()).toEqual([true, false]);
+    state.finance.cash = 300;
+    expect(heard()).toEqual([false, true]);
+  });
+
+  it('is a cable deal an intro promo answers best: that is a price', () => {
+    const { state, cabinet } = litTown(0.5);
+    put(state, 'auto', 'accountant');
+    const key = ADVICE_KEYS.incumbentPromo(cabinet);
+    const best = vi.spyOn(incumbent, 'bestIncumbentAnswer');
+    const real = incumbent.bestIncumbentAnswer(state, cabinet);
+    best.mockReturnValue({ ...real, kind: 'introPromo' });
+    expect(seenTo(state, key)).toBe(false);
+    best.mockReturnValue({ ...real, kind: 'retention' });
+    expect(seenTo(state, key)).toBe(true);
+    best.mockRestore();
   });
 });
 

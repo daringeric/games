@@ -198,7 +198,7 @@ function ofBelle(state: GameState, advised: Suggestion | undefined): Suggestion 
     const better = orders.runs ? spending : planSpend(state).spend;
     const buttons = [
       ...(better < spending ? [send(`Spend ${formatMoney(better)} a month`, 'Marketing changed', { type: 'setMarketing', perMonth: better })] : []),
-      ...(orders.runs ? [] : [send('Put Belle on auto', 'Belle is on auto', { type: 'setMarketingOrders', runs: true })]),
+      ...(orders.runs ? [] : [send('Put Belle on auto', 'Belle is on auto', { type: 'setTrack', who: 'care', track: 'auto' })]),
       BUILD,
     ];
     return {
@@ -236,7 +236,7 @@ function ofBelle(state: GameState, advised: Suggestion | undefined): Suggestion 
         mood: 'friendly',
         text: 'Hand me the megaphone?',
         detail: `${channelSpec(waste.channel).name} is ${formatMoney(waste.spend)} a month of dead air. Hand me the budget and I’ll dial it into what’s actually ringing!`,
-        buttons: [send('Put Belle on auto', 'Belle is on auto', { type: 'setMarketingOrders', runs: true }), go('See marketing', 'marketing')],
+        buttons: [send('Put Belle on auto', 'Belle is on auto', { type: 'setTrack', who: 'care', track: 'auto' }), go('See marketing', 'marketing')],
       };
     }
   }

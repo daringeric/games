@@ -8,6 +8,9 @@
 //
 // Rules: pure sim.
 
+import { SPLITTER_COST } from './balance';
+import { fundingHint } from './debt';
+import { bestIncumbentAnswer } from './incumbent';
 import type { GameState, TeamMember, TeamState, Track } from './types';
 
 export const TEAM: readonly TeamMember[] = ['engineer', 'care', 'crew', 'accountant', 'banker', 'investor', 'rival'];
@@ -42,7 +45,20 @@ const HANDLED: Partial<Record<TeamMember, readonly string[]>> = {
   accountant: ['incumbentPromo'],
 };
 
+/** Whether cash covers `cost` and still leaves the usual cushion. */
+export const cashCovers = (state: GameState, cost: number): boolean => fundingHint(state, cost).kind === 'cash';
+
+/** Whether Juno is on auto with the money for the next cabinet upgrade. Without it the player has to hear about full cabinets. */
+export const junoUpgrades = (state: GameState): boolean => onAuto(state, 'engineer') && cashCovers(state, SPLITTER_COST);
+
+/** Whether `who`, on auto, can do what this is about: Juno needs the cash, and an intro promo is a price, so not Penny's to set. */
+function ableTo(state: GameState, who: TeamMember, key: string): boolean {
+  if (who === 'engineer') return junoUpgrades(state);
+  if (who === 'accountant') return bestIncumbentAnswer(state, Number(key.split(':').at(-1))).kind !== 'introPromo';
+  return true;
+}
+
 /** Whether somebody on auto is seeing to this already, so there is nothing for the player to hear or do. */
 export function seenTo(state: GameState, key: string): boolean {
-  return AUTO_TEAM.some((who) => onAuto(state, who) && HANDLED[who]!.some((start) => key.startsWith(start)));
+  return AUTO_TEAM.some((who) => onAuto(state, who) && HANDLED[who]!.some((start) => key.startsWith(start)) && ableTo(state, who, key));
 }

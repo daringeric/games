@@ -19,11 +19,9 @@
 
 import { planFor } from './advisor';
 import { setOrders } from './autoMarketing';
-import { SPLITTER_COST } from './balance';
 import { dateOf } from './calendar';
 import { buildOutPlan } from './coverage';
 import { quotePayoffs, whyNotSwitched } from './customers';
-import { fundingHint } from './debt';
 import { getFeed } from './feed';
 import { getService, plannedService, quoteCable } from './network';
 import { activePromos, bestIncumbentAnswer } from './incumbent';
@@ -31,7 +29,7 @@ import { mapTowns } from './region';
 import { buryPlan, reliabilityOf } from './reliability';
 import type { BuryPlan, Reliability } from './reliability';
 import { segmentsAtNode } from './streets';
-import { hasAuto, onAuto, TEAM, TEAM_LOG_MAX, TRACKS } from './tracks';
+import { cashCovers, hasAuto, onAuto, TEAM, TEAM_LOG_MAX, TRACKS } from './tracks';
 import type { AdviceId, Cabinet, Command, CommandResult, GameState, PayoffQuote, TeamDeedKind, TeamMember, Track } from './types';
 
 type Apply = (state: GameState, command: Command) => CommandResult;
@@ -65,9 +63,6 @@ export function setTrack(state: GameState, who: unknown, track: unknown): Comman
 // What is worth doing, for the people on auto and for what they suggest hands-on
 // ---------------------------------------------------------------------------
 
-/** Whether cash covers `cost` and still leaves the usual cushion. */
-export const cashCovers = (state: GameState, cost: number): boolean => fundingHint(state, cost).kind === 'cash';
-
 /** Cabinets that are finished but light nothing, with no cable to the CO in place or on order (a break is not one). */
 export function strandedCabinets(state: GameState): Cabinet[] {
   const live = state.network.cabinets.filter((c) => c.stage === 'live');
@@ -80,10 +75,8 @@ export function strandedCabinets(state: GameState): Cabinet[] {
   return dark.filter((c) => !segmentsAtNode(state.city, c.node).some((id) => connectedSegments.has(id)));
 }
 
-/** Whether Juno, on auto, has the money for the next upgrade or cable he owes: if not, the player has to hear about it. */
-export function junoCanPay(state: GameState, need: 'splitter' | 'join'): boolean {
-  return need === 'join' ? strandedCabinets(state).every((c) => cashCovers(state, joinPlan(state, c).cost)) : cashCovers(state, SPLITTER_COST);
-}
+/** Whether there is money to join every stranded cabinet: if not, the player has to hear about it, also with Juno on auto. */
+export const canJoinAll = (state: GameState): boolean => strandedCabinets(state).every((c) => cashCovers(state, joinPlan(state, c).cost));
 
 /** Overhead streets that cost more to keep fixing than to bury, with half the cash and a cushion left; null when nothing is. Pure. */
 export function worthwhileBurial(state: GameState, risk: Reliability, budget: number): BuryPlan | null {

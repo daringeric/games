@@ -83,7 +83,7 @@ export function belleSays(spending: number, orders: Pick<MarketingOrders, 'budge
 /** Under the budget: what is spent now, and where the rest goes. Pure. */
 export function spendingWords(spending: number, orders: Pick<MarketingOrders, 'runs' | 'budget'>, why: SpendReason): string {
   const now = `Spending ${formatMoney(spending)} now.`;
-  if (orders.budget === 0) return 'No budget: new customers come from neighbors and time alone.';
+  if ((orders.runs ? orders.budget : spending) === 0) return 'No budget: new customers come from neighbors and time alone.';
   if (!orders.runs) return 'All of it is spent, on the mix you set below.';
   switch (why) {
     case 'dark':

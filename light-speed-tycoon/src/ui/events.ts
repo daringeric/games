@@ -15,9 +15,9 @@ import { ponPortsUsed } from '../sim/network';
 import { noticeFrom } from '../sim/notices';
 import { inTown } from '../sim/region';
 import { cablePrice, rivalEventBehind } from '../sim/rivals';
-import { junoCanPay, strandedCabinets } from '../sim/team';
+import { canJoinAll, strandedCabinets } from '../sim/team';
 import { troubleElsewhere } from '../sim/towns';
-import { onAuto } from '../sim/tracks';
+import { junoUpgrades, onAuto } from '../sim/tracks';
 import type { AdviceAction, GameState, Notice, TeamMember } from '../sim/types';
 import type { CastId, Mood } from './cast';
 import { formatMoney, plural } from './format';
@@ -176,7 +176,7 @@ export function alertsOf(state: GameState): Alert[] {
   }
   // On auto a character keeps quiet about what they are handling; money trouble and outages always show.
   const juno = onAuto(state, 'engineer');
-  const elsewhere = troubleElsewhere(state).map((t) => (juno ? { ...t, fullCabinets: 0 } : t)).filter((t) => t.broken + t.fullCabinets > 0);
+  const elsewhere = troubleElsewhere(state).map((t) => (junoUpgrades(state) ? { ...t, fullCabinets: 0 } : t)).filter((t) => t.broken + t.fullCabinets > 0);
   if (elsewhere.length > 0) {
     const what = (t: (typeof elsewhere)[number]) =>
       [t.broken > 0 ? `${plural(t.broken, 'street')} down` : '', t.fullCabinets > 0 ? `${plural(t.fullCabinets, 'full cabinet')}` : ''].filter(Boolean).join(' and ');
@@ -209,7 +209,7 @@ export function alertsOf(state: GameState): Alert[] {
   }
   // Cabinets that are finished but light nothing, with no cable to the CO ordered either (a break shows as the outage above).
   const unjoined = strandedCabinets(state);
-  if (unjoined.length > 0 && !(juno && junoCanPay(state, 'join'))) {
+  if (unjoined.length > 0 && !(juno && canJoinAll(state))) {
     add({
       key: 'dark',
       who: 'engineer',
@@ -224,7 +224,7 @@ export function alertsOf(state: GameState): Alert[] {
   }
   const full = state.sales.fullCabinets;
   // With no port free at the CO that is the thing to fix: Juno, on auto, does the cabinets after it.
-  if (full.length > 0 && !(juno && (ponPortsUsed(state) >= state.network.olt.ponPorts || junoCanPay(state, 'splitter')))) {
+  if (full.length > 0 && !(juno && (ponPortsUsed(state) >= state.network.olt.ponPorts || junoUpgrades(state)))) {
     add({
       key: 'cabinetFull',
       who: 'engineer',
@@ -265,7 +265,7 @@ export function alertsOf(state: GameState): Alert[] {
       tone: 'warn',
       count: deals.length,
       text: `Cable deal: ${formatMoney(price)}/mo`,
-      detail: `Rex is undercutting you in ${plural(deals.length, 'area')}: Penny can send your customers there an offer to stay.`,
+      detail: `Cable is undercutting you in ${plural(deals.length, 'area')}: Penny can send your customers there an offer to stay.`,
       go: [{ kind: 'openPanel', panel: 'pricing' }],
     });
   }

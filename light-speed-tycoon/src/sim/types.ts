@@ -1279,8 +1279,8 @@ export interface PushTotals {
   signupsMilli: number;
 }
 
-/** Who starts area pushes: nobody, the player when Belle suggests one, or Belle. */
-export type PushMode = 'off' | 'ask' | 'auto';
+/** Whether Belle suggests area pushes. The player starts them. */
+export type PushMode = 'off' | 'ask';
 
 /** What the player has told Belle, who looks after marketing (autoMarketing.ts). */
 export interface MarketingOrders {
@@ -1289,7 +1289,7 @@ export interface MarketingOrders {
   /** The most to spend a month, whole dollars. While `runs` is off, what is spent. */
   budget: number;
   pushes: PushMode;
-  /** What pushes she started herself cost beyond the budget of their month: later months' budgets pay it off first. */
+  /** Older saves: what pushes she started herself cost beyond the budget of their month: later months' budgets pay it off first. */
   ahead: number;
 }
 
@@ -1703,7 +1703,7 @@ export type Command =
   | { type: 'setMarketing'; perMonth: number }
   /** Set each channel's whole dollars a month (every channel given); the budget becomes their sum, and Belle stops running it. Free. See marketing.setMarketingMix. */
   | { type: 'setMarketingMix'; mix: MarketingMix }
-  /** Tell Belle whether to run marketing, and who starts area pushes. Free. See autoMarketing.setOrders. */
+  /** Tell Belle whether to run marketing, and whether to suggest area pushes. Free. See autoMarketing.setOrders. */
   | { type: 'setMarketingOrders'; runs?: boolean; pushes?: PushMode }
   /** Put one of the team on auto (they manage their part) or hands-on (the player does). Free. See team.setTrack. */
   | { type: 'setTrack'; who: TeamMember; track: Track }
