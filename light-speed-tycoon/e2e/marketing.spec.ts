@@ -74,7 +74,13 @@ test('Belle runs it: a budget she keeps within, what it brought in, and what she
   const before = await spending(page);
   await dialog.getByRole('radio', { name: 'Hands-on' }).click();
   await expect(auto).toHaveAttribute('aria-checked', 'false');
-  expect(await orders(page)).toMatchObject({ runs: false, budget: before });
+  expect(await orders(page)).toMatchObject({ runs: false, budget });
+  expect(await spending(page)).toBe(before);
+  await expect(dial).toHaveAttribute('aria-valuetext', `${money(before)} a month`);
+  // Handed back, Belle has the budget from before.
+  await auto.click();
+  expect(await orders(page)).toMatchObject({ runs: true, budget });
+  await expect(dial).toHaveAttribute('aria-valuetext', `${money(budget)} a month`);
   expect(errors).toEqual([]);
 });
 
