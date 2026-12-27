@@ -177,3 +177,11 @@
   .grow-towns .grow-pick { display: flex; align-items: center; justify-content: space-between; }
   .grow .sheet-actions .btn { flex: 1 1 auto; justify-content: center; }
 }
+
+/* What stands in the way, over the buttons (growSheet.ts). */
+.grow-said { display: flex; flex: 1 0 100%; align-items: center; gap: 12px; }
+.grow-said:empty { display: none; }
+.grow-said > .face { flex: none; width: 42px; height: 42px; }
+.grow-said p { margin: 0; font: 700 14.5px / 1.35 var(--font-ui); }
+/* A tap on the button of a way that cannot pay counts as one on its card. */
+.grow-way.is-off input { pointer-events: none; }

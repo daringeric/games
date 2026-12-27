@@ -188,8 +188,8 @@ export class BuyoutSheet {
   constructor(
     private readonly session: GameSession,
     private readonly toasts: Toasts,
-    /** An investor's terms (GrowSheet). */
-    private readonly raise: () => void,
+    /** An investor's terms (GrowSheet), which hold the clock in turn; false when they did not open. */
+    private readonly raise: () => boolean,
   ) {}
 
   get isOpen(): boolean {
@@ -205,6 +205,7 @@ export class BuyoutSheet {
     const state = this.session.state;
     const { offer } = state.buyout;
     if (!offer || state.gameOver || this.isOpen) return;
+    let toTerms = false;
     const sheet = openSheet({
       title: 'An offer for your company',
       className: 'buyout',
@@ -212,6 +213,8 @@ export class BuyoutSheet {
       backdropCloses: false,
       onClose: () => {
         if (this.sheet === sheet) this.sheet = null;
+        // The terms take the offer's place.
+        if (toTerms) this.raise();
       },
     });
     this.sheet = sheet;
@@ -240,8 +243,8 @@ export class BuyoutSheet {
                 attrs: { type: 'button', 'data-testid': 'offer-raise' },
                 on: {
                   click: () => {
+                    toTerms = true;
                     this.close();
-                    this.raise();
                   },
                 },
               }),

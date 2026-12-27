@@ -164,8 +164,17 @@ test('an investor can put in more instead: a bigger part of the company, and mon
   await expect(preston).toContainText('Ready to double down?');
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: /^Offer: \$900,000/ }).click();
+  // The clock was running before the offer, and must stay stopped for as long as the terms are open.
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => window.__lst!.setSpeed(4));
+  await page.getByRole('button', { name: /^Offer: \$900,000/ }).click();
+  const today = () => page.evaluate(() => window.__lst!.getState().day);
   await page.getByTestId('offer-raise').click();
   const terms = page.getByRole('dialog', { name: 'Open another town' });
+  await expect(terms).toBeVisible();
+  const day = await today();
+  await page.waitForTimeout(1_000);
+  expect(await today()).toBe(day);
   await expect(terms.getByRole('radio', { name: /^Preston, your investor/ })).toBeChecked();
   await expect(terms).toContainText('This turns down Summit Fiber’s offer of $900,000.');
   await expect(terms.getByTestId('grow-after')).toContainText(/You \d+%Investor \d+%/);
@@ -183,6 +192,13 @@ test('an investor can put in more instead: a bigger part of the company, and mon
   await terms.getByRole('radio', { name: /^Your own cash/ }).check();
   await expect(terms.getByTestId('grow-after')).toHaveCount(0);
   await terms.getByRole('radio', { name: /^Preston, your investor/ }).check();
+  // A refusal is said in the window, over its buttons, not behind it.
+  const addNet = (more: number) => page.evaluate((d) => { for (const r of window.__lst!.getState().finance.reports) r.net += d; }, more);
+  await addNet(-10_000_000);
+  await terms.getByRole('button', { name: 'Take $250,000 and open' }).click();
+  await expect(terms.getByTestId('grow-said')).toContainText('cash flow positive');
+  await expect(terms.getByTestId('grow-said')).toBeInViewport({ ratio: 1 });
+  await addNet(10_000_000);
   await terms.getByRole('button', { name: 'Take $250,000 and open' }).click();
   await expect(terms).toHaveCount(0);
   const after = await page.evaluate(() => {
@@ -191,4 +207,56 @@ test('an investor can put in more instead: a bigger part of the company, and mon
   });
   expect(after).toMatchObject({ rounds: 2, amount: 250_000, offer: null, cash: 900_000, town: 1 });
   expect(after.owns).toBeGreaterThan(5_000);
+});
+
+test('Preston says what it still takes, and Milestones only offers terms that are there', async ({ page }) => {
+  // One lit street in a town that is mostly dark, with money coming in.
+  await page.evaluate(() => {
+    const lst = window.__lst!;
+    const { city } = lst.getState();
+    const near = city.segments.filter((s) => s.a === city.coNode || s.b === city.coNode).map((s) => s.id);
+    lst.dispatch({ type: 'placeCabinet', node: city.coNode });
+    lst.dispatch({ type: 'layCable', segments: near, method: 'underground' });
+    lst.tick(125);
+    const state = lst.getState();
+    for (const report of state.finance.reports) {
+      report.totals = { ...report.totals, revenue: 60_000 };
+      report.net += 60_000;
+    }
+    state.finance.cash = 750_000;
+    lst.dispatch({ type: 'cancelCircuit', circuit: 0 });
+  });
+  await page.getByTestId('hud-towns').click();
+  await page.getByTestId('town-go-1').click();
+  const grow = page.getByRole('dialog', { name: 'Open another town' });
+  const said = grow.getByTestId('grow-said');
+  await expect(said).toBeHidden();
+  // A real click where the card is: its own button is off, which Playwright would wait out.
+  await grow.locator('[data-way=investor]').click({ force: true });
+  await expect(said).toContainText('just finish lighting 60% of this town first.');
+  await expect(said).toBeInViewport({ ratio: 1 });
+  await grow.locator('[data-way=loan]').click();
+  await expect(said).toBeHidden();
+  await grow.getByRole('button', { name: 'Not yet' }).click();
+
+  await page.getByRole('button', { name: /Milestones/ }).click();
+  const owners = page.getByTestId('owners');
+  await expect(owners).toContainText('Light 60% of the town first.');
+  await expect(page.getByTestId('owners-raise')).toHaveCount(0);
+  // The rest of the town is not built yet after all: the offer appears in the open window, and goes again.
+  const later = (day: number) =>
+    page.evaluate((d) => {
+      const lst = window.__lst!;
+      const { city } = lst.getState();
+      const near = new Set(city.segments.filter((s) => s.a === city.coNode || s.b === city.coNode).map((s) => s.id));
+      for (const parcel of city.parcels) if (!near.has(parcel.segment)) parcel.appearsDay = d;
+      lst.dispatch({ type: 'cancelCircuit', circuit: 0 });
+    }, day);
+  await later(100_000);
+  await expect(page.getByTestId('owners-raise')).toBeVisible();
+  await later(0);
+  await expect(page.getByTestId('owners-raise')).toHaveCount(0);
+  await later(100_000);
+  await page.getByTestId('owners-raise').click();
+  await expect(grow.getByRole('radio', { name: /^Preston, your investor/ })).toBeChecked();
 });

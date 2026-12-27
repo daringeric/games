@@ -252,8 +252,14 @@ async function boot(): Promise<void> {
   const marketing = new MarketingPanel(session, toasts, { showMe: (action) => showMe(action) });
   const bank = new BankPanel(session, toasts);
   const grow = new GrowSheet(session, toasts);
-  const buyout = new BuyoutSheet(session, toasts, () => grow.open({ way: 'investor' }));
-  const milestones = new MilestonesPanel(() => session.state, () => buyout.open(), () => grow.open({ way: 'investor' }));
+  /** An investor's terms, or what they would want to see first. True when the terms are on screen. */
+  const seeTerms = (): boolean => {
+    if (raiseTerms(session.state).ok && grow.open({ way: 'investor' })) return true;
+    milestones.open();
+    return false;
+  };
+  const buyout = new BuyoutSheet(session, toasts, seeTerms);
+  const milestones: MilestonesPanel = new MilestonesPanel(() => session.state, () => buyout.open(), () => void seeTerms());
   const rateCard = new RateCard();
   const gameOver = new GameOverDialog();
   // The shared picture shows the town in view through a camera of its own; the next frame draws the map again.
@@ -717,8 +723,7 @@ async function boot(): Promise<void> {
       else if (action.panel === 'marketing') marketing.open();
       // The goal is in Milestones once the offer is gone.
       else if (action.panel === 'buyout') (session.state.buyout.offer ? buyout : milestones).open();
-      // So is what an investor would want to see first.
-      else if (action.panel === 'raise') raiseTerms(session.state).ok ? grow.open({ way: 'investor' }) : milestones.open();
+      else if (action.panel === 'raise') seeTerms();
       else if (action.panel === 'towns') towns.open();
       else if (action.panel === 'construction') construction.open();
       else if (action.panel === 'competition') competition.open();
@@ -1045,6 +1050,7 @@ async function boot(): Promise<void> {
     construction.update(session);
     competition.update(session);
     towns.update(session);
+    milestones.update(session);
     if (controls.tool !== 'inspect') located.close();
     located.update();
     tray.update(session);
