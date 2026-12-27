@@ -1090,6 +1090,10 @@
 /* A phone on its side: the view buttons have the right edge, so the month goes
    on the left, and the faces stand in a row under the bar. */
 @media (max-height: 500px) {
+  /* The job beside its switch: the buttons under it have to stay on screen. */
+  .ideas-track .track { grid-template-columns: auto 1fr; align-items: center; gap: 0 10px; }
+  .ideas-track .track-choice { padding: 0 8px; white-space: nowrap; }
+  .ideas-track .track-words { display: none; }
   .panel:not(.expanded) { flex-direction: row; width: max-content; padding: 2px 14px 2px 4px; }
   .panel:not(.expanded) .panel-body { gap: 16px; }
   .tray { top: calc(var(--hud-bottom, 112px) + 8px); flex-direction: row; align-items: flex-start; }
