@@ -48,7 +48,6 @@ import { formatBpsDelta, formatMoney, formatRatio, plural } from './format';
 import { healthSentence } from './health';
 import { covenantStatus, overdraftStatus } from './hud';
 import { TOAST_MAX_MS, TOAST_MS, WARN_TOAST_MS, toastDuration } from './overlays';
-import { monthClosedTone } from './panel';
 
 function apply(state: GameState, cmd: Parameters<typeof applyCommand>[1]): void {
   expect(applyCommand(state, cmd), JSON.stringify(cmd)).toMatchObject({ ok: true });
@@ -249,26 +248,6 @@ describe('#9 toast timing and tone', () => {
     expect(toastDuration(frozen, 'err')).toBeGreaterThan(WARN_TOAST_MS);
     expect(toastDuration(frozen, 'err')).toBeLessThanOrEqual(TOAST_MAX_MS);
     expect(toastDuration(Array.from({ length: 40 }, () => 'w').join(' '), 'warn')).toBeGreaterThan(WARN_TOAST_MS);
-  });
-
-  it('does not toast a close that missed its payment as good news', () => {
-    const base: MonthlyReport = { year: 2027, month: 11, totals: {}, net: 0, cashEnd: 0, passings: 0 };
-    expect(monthClosedTone(base)).toBe('ok');
-    const debt = {
-      creditBalance: 1,
-      termBalance: 0,
-      creditLimit: 0,
-      arr: 0,
-      annualOperatingCashFlow: 0,
-      annualDebtService: 0,
-      leverageX100: null,
-      coverageX100: null,
-      stage: 'frozen' as const,
-      averageRateBps: null,
-      missedPayment: true,
-    };
-    expect(monthClosedTone({ ...base, debt })).toBe('warn');
-    expect(monthClosedTone({ ...base, debt: { ...debt, missedPayment: false } })).toBe('ok');
   });
 
   it('toasts only the headline of a long debt notice on a phone, pointing to the Bank for the rest', () => {

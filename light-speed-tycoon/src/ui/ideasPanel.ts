@@ -25,6 +25,7 @@ import type { Toasts } from './overlays';
 import { screenH, screenW } from './screen';
 import type { GameSession } from './session';
 import { SpendSlider } from './spendSlider';
+import { trackSwitchEl } from './trackSwitch';
 
 /** Streets listed before "+N more": fewer on a phone, where the map above needs the room, and on a low window. */
 const stepsShown = () => (screenW() <= 880 || screenH() <= 860 ? 3 : 5);
@@ -46,6 +47,8 @@ export interface IdeasPanelDeps {
 export class IdeasPanel {
   readonly root: HTMLElement;
   private readonly head = el('header', { class: 'ideas-head' });
+  /** Juno's switch between auto and hands-on. */
+  private readonly track = el('div', { class: 'ideas-track' });
   private readonly plan = el('div', { class: 'ideas-plan' });
   private readonly spend = new SpendSlider({ key: 'lst:juno-share', id: 'ideas', onMove: (settled) => this.spendUpTo(settled) });
   private budget = 0;
@@ -68,7 +71,7 @@ export class IdeasPanel {
     private readonly deps: IdeasPanelDeps,
   ) {
     this.root = el('aside', { class: 'ideas-card pill-card', attrs: { 'aria-label': 'Where to build next', 'data-testid': 'ideas-card', hidden: '' } }, [
-      el('div', { class: 'ideas-body' }, [this.head, this.spend.root, this.plan]),
+      el('div', { class: 'ideas-body' }, [this.head, this.track, this.spend.root, this.plan]),
       el('button', { class: 'btn ideas-close', html: ICONS.close, attrs: { type: 'button', 'aria-label': 'Close' }, on: { click: () => this.close() } }),
     ]);
     // Unfolding the screen turns an open card into a page.
@@ -169,7 +172,18 @@ export class IdeasPanel {
     this.key = this.keyNow();
   }
 
+  private drawTrack(): void {
+    this.track.replaceChildren(
+      trackSwitchEl(this.session.state, 'engineer', (track) => {
+        this.session.dispatch({ type: 'setTrack', who: 'engineer', track });
+        this.drawTrack();
+        this.track.querySelector<HTMLElement>(`[data-track="${track}"]`)?.focus({ preventScroll: true });
+      }),
+    );
+  }
+
   private draw(frame: boolean): void {
+    this.drawTrack();
     const idea = this.ideas[this.at];
     // With too little cash for any good build there is nothing to scale: the card says how much is missing.
     this.spend.root.hidden = !this.ideas.some((i) => i.cashAfter >= 0);

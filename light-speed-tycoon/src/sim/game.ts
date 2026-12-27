@@ -32,6 +32,8 @@ import { newRivals, stepRivals } from './rivals';
 import { HOME_TOWN, mapTowns } from './region';
 import { deriveSeed, withRng } from './rng';
 import { accrueDay, newSales, setPricing, stepSales } from './sales';
+import { setTrack, stepTeam } from './team';
+import { newTeam } from './tracks';
 import type { CableMethod, CircuitOfferId, City, Command, CommandResult, DifficultyId, GameState, IntroPromo, MarketingMix, SupportLevel, TermYears, TierSetting } from './types';
 import { openTown, viewTown } from './towns';
 import { newWeather, stepWeather } from './weather';
@@ -91,7 +93,10 @@ export function newGame(seed: number, opts: NewGameOptions = {}): GameState {
   }
   const sales = newSales();
   const marketing = newMarketing(base);
-  if (opts.belle) handToBelle(sales, marketing);
+  if (opts.belle) {
+    handToBelle(sales, marketing);
+    marketing.orders.pushes = 'auto';
+  }
   return {
     schemaVersion: 4,
     seed: base,
@@ -120,6 +125,7 @@ export function newGame(seed: number, opts: NewGameOptions = {}): GameState {
     town: HOME_TOWN,
     towns: [],
     advisor: newAdvisorState(),
+    team: newTeam(),
     milestones: [],
     notices: [],
     nextNoticeId: 1,
@@ -250,6 +256,8 @@ export function applyCommand(state: GameState, cmd: Command): CommandResult {
       return takeOverMix(state, fields.mix as MarketingMix);
     case 'setMarketingOrders':
       return setOrders(state, fields.runs, fields.pushes);
+    case 'setTrack':
+      return setTrack(state, fields.who, fields.track);
     case 'drawCredit':
       if (typeof fields.amount !== 'number') return reject('drawCredit needs an amount in dollars');
       return drawCredit(state, fields.amount);
@@ -340,6 +348,7 @@ function describeType(type: unknown): string {
  *     streets' awareness, campaign strength, waits and memories, before
  *     the signups that read them
  *   stepSales for the new day (sales stream)
+ *   team.stepTeam: whoever is on auto does their part, once a week
  * A span that goes live on the 1st, or a lot that appears that day, belongs to
  * the new month. Day 0 never gets a sales step (no signups or churn), only its
  * accruals.
@@ -367,6 +376,7 @@ export function tick(state: GameState): void {
     stepCustomers(state);
     withRng(state, 'sales', (rng) => stepSales(state, rng));
   });
+  stepTeam(state, applyCommand);
 }
 
 /** Run `days` ticks (fewer days pass if the game ends on the way: tick() is then a no-op). */

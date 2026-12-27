@@ -8,6 +8,7 @@
 
 import { getService } from '../sim/network';
 import { subscriberUnits } from '../sim/sales';
+import { onAuto } from '../sim/tracks';
 import type { GameState } from '../sim/types';
 import { faceEl } from './cast';
 import type { Mood } from './cast';
@@ -48,6 +49,8 @@ export function nextStep(state: GameState, paused: boolean, by: Pointing): NextS
   const where = by.narrow ? 'at the bottom' : 'on the left';
   const customers = subscriberUnits(state);
   if (customers >= STEPS_DONE_CUSTOMERS) return null;
+  // On auto Juno does the building: nothing for the player to do next.
+  if (onAuto(state, 'engineer')) return null;
   if (customers > 0) {
     return { id: 'grow', n: 5, mood: 'delighted', title: 'First customers! Ready for the next block?', how: `${Click} my face—I’ve mapped the brightest streets for your budget.`, page: 'grow' };
   }

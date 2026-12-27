@@ -242,7 +242,7 @@ for (const layout of SHORT_LANDSCAPES) {
           }
           return out;
         });
-      // A month close (with its report in the panel) and a save: two toasts at once.
+      // A month close (with its report in the panel) and a save.
       await page.evaluate(() => window.__lst!.tick(31));
       await page.getByRole('button', { name: 'Menu' }).tap();
       await page.getByRole('menuitem', { name: /Save/ }).first().tap();
@@ -254,8 +254,9 @@ for (const layout of SHORT_LANDSCAPES) {
       // Opened, the panel grows; toasts move with it.
       await page.locator('.panel-toggle').tap();
       await expect(page.locator('.panel')).toHaveClass(/expanded/);
-      await page.evaluate(() => window.__lst!.tick(28));
-      await expect(page.locator('.toast').last()).toContainText('closed');
+      await page.getByRole('button', { name: 'Menu' }).tap();
+      await page.getByRole('menuitem', { name: /Save/ }).first().tap();
+      await expect(page.locator('.toast').last()).toContainText('Game saved');
       await page.waitForTimeout(400);
       expect(await overlaps()).toEqual([]);
     });
@@ -524,8 +525,8 @@ test('a debug page never shows the month-end briefing unless asked, whatever the
   await page.evaluate(() => window.__lst!.tick(31));
   expect(await page.evaluate(() => window.__lst!.briefingOpen())).toBe(false);
   await expect(page.locator('dialog.briefing')).toHaveCount(0);
-  // The month close is told by its toast instead, and the clock is not interrupted.
-  await expect(page.locator('.toast').filter({ hasText: 'Jan 2027 closed' })).toBeVisible();
+  // The month closes without a pop-up either, and the clock is not interrupted.
+  await expect(page.locator('.toast').filter({ hasText: 'Jan 2027 closed' })).toHaveCount(0);
   expect(await page.evaluate(() => window.__lst!.getState().day)).toBe(31);
   // The debug hook turns it on for this page.
   await page.evaluate(() => window.__lst!.setBriefing('monthly'));

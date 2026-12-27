@@ -17,6 +17,7 @@ import {
 } from './balance';
 import { dateOf, MONTH_LENGTHS } from './calendar';
 import { newAdvisorState } from './advisor';
+import { newTeam } from './tracks';
 import { defaultCompanyName } from './company';
 import { newCustomers } from './customers';
 import { closesUntilAcceleration, creditAvailable, newDebt, termCapacity, totalDebt, trailingArr } from './debt';
@@ -1032,6 +1033,9 @@ function withoutCircuits(copy: Save): void {
   // Nor rivals that change with the years: theirs start on the day of the save, the last thing the player is told.
   expect(copy.rivals).toEqual({ since: copy.day });
   delete copy.rivals;
+  // Nor anybody on auto.
+  expect(copy.team).toEqual(newTeam());
+  delete copy.team;
   expect(aboutRivals(copy.notices.pop())).toBe(true);
   copy.nextNoticeId--;
   // Nor an investor behind the starting money: the last thing but one.
@@ -1488,6 +1492,9 @@ describe('round 4b: schemaVersion 4 extended in place', () => {
     ['a company name with a control character', (s) => (s.company.name = 'Wren\u0007Fiber'), /company\.name should be a company name/],
     ['a company name that is not a string', (s) => (s.company.name = 7), /company\.name should be a string, got 7/],
     ['an unknown difficulty', (s) => (s.company.difficulty = 'nightmare'), /company\.difficulty should be one of "angel", "seed", "bootstrapped", "shoestring", got "nightmare"/],
+    ['a track nobody knows', (s) => (s.team.tracks.engineer = 'off'), /team\.tracks\.engineer should be one of "auto", "hands"/],
+    ['somebody missing from the team', (s) => delete s.team.tracks.rival, /team\.tracks\.rival/],
+    ['a deed from the future', (s) => s.team.log.push({ day: s.day + 1, town: 0, who: 'engineer', kind: 'build', count: 1, cost: 1 }), /team\.log\[0\]\.day should be an integer in/],
     ['an advisor that is a list', (s) => (s.advisor = []), /advisor should be an object, got an array/],
     ['snoozes that are not a list', (s) => (s.advisor.snoozes = {}), /advisor\.snoozes should be an array/],
     ['a snooze key with a space', (s) => (s.advisor.snoozes[0].key = 'add splitter'), /advisor\.snoozes\[0\]\.key should be a suggestion key/],

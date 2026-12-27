@@ -202,6 +202,7 @@ import {
 } from './sales';
 import { townIds, townName } from './region';
 import { openTownIds, quoteTown } from './towns';
+import { onAuto, speaksUp } from './tracks';
 import { cornerName, parcelsServedBy, polesOnSegment, segmentsWithin } from './streets';
 import { cityExposure, cutOffOf, exposureBand, nearestCorner, outageChurnFor, outageSpanIds, repairCost } from './weather';
 import type {
@@ -562,11 +563,15 @@ export function advise(state: GameState, max: number = ADVICE_MAX): Advice[] {
 /**
  * One rule's plan on `state` on its own (no earlier claims, snoozes ignored:
  * the rule's best subject; repeats worded as advicePlans words them), or null
- * when it does not fire (or the game is over). For tests and tools.
+ * when it does not fire (or the game is over). With `borrow` false it is paid
+ * from cash or has no commands. For the team on auto (team.ts), tests and tools.
  */
-export function planFor(state: GameState, id: AdviceId): AdvicePlan | null {
+export function planFor(state: GameState, id: AdviceId, borrow = true): AdvicePlan | null {
   if (state.gameOver) return null;
-  const made = RULES[id](state, readingsOf(state, false));
+  const readings = readingsOf(state, false);
+  // Rules suggest no loan once an earlier one did.
+  readings.claims.borrowed = !borrow;
+  const made = RULES[id](state, readings);
   return made ? { ...made, advice: rewordRepeat(state, { ...made.advice, repeat: repeatOf(state, made.advice.key) }) } : null;
 }
 
@@ -3870,7 +3875,7 @@ export function attentionItems(state: GameState, notices: readonly Notice[]): At
   }
   const full = state.sales.fullCabinets[0];
   const cabinet = full === undefined ? undefined : state.network.cabinets.find((c) => c.id === full);
-  if (cabinet) {
+  if (cabinet && !onAuto(state, 'engineer')) {
     const subscribed = new Map<ParcelId, number>();
     for (const account of state.sales.accounts) subscribed.set(account.parcel, accountUnits(account));
     const waiting = demandWaiting(state, getService(state), subscribed).get(cabinet.id) ?? null;
@@ -3914,13 +3919,16 @@ export function noticeNeedsAttention(state: GameState, notice: Pick<Notice, 'kin
     case 'digIn':
       return outageSpanIds(state).length > 0;
     case 'cabinetFull': {
+      if (onAuto(state, 'engineer')) return false;
       const full = state.sales.fullCabinets;
       return notice.cabinet === undefined || notice.cabinet === null ? full.length > 0 : full.includes(notice.cabinet);
     }
     case 'oltFull':
-      return ponPortsUsed(state) >= state.network.olt.ponPorts;
+      return !onAuto(state, 'engineer') && ponPortsUsed(state) >= state.network.olt.ponPorts;
     case 'installsPaused':
       return state.sales.installsPaused;
+    case 'incumbentPromo':
+      return !onAuto(state, 'accountant');
     default:
       return true;
   }
@@ -3970,7 +3978,8 @@ export function buildBriefing(state: GameState, span = 1): Briefing | null {
   const sweep = estimateSweep(state);
   const notices = periodNotices(state, report, previous);
   const planned = planAll(state);
-  const advice = planned.plans.slice(0, ADVICE_MAX).map((p) => p.advice);
+  // Somebody on auto sees to their own advice.
+  const advice = planned.plans.filter((p) => speaksUp(state, p.advice.id)).slice(0, ADVICE_MAX).map((p) => p.advice);
 
   const money = briefingMoney(period);
   const briefing: Briefing = {

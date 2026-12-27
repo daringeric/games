@@ -400,6 +400,23 @@
 .say-actions .btn.say-later { background: none; box-shadow: none; color: var(--text-2); }
 .say-others { display: none; }
 
+/* The switch between auto and hands-on, on every character's card ------------------ */
+
+.track { display: grid; gap: 6px; padding-top: 12px; border-top: 2px solid var(--chip); }
+.track-choices { display: flex; gap: 4px; padding: 4px; border-radius: 24px; background: var(--chip); }
+.track-choice { flex: 1; min-height: 44px; padding: 0 14px; border: 0; border-radius: 22px; background: none; color: var(--text); font: 700 14.5px / 1.1 var(--font-ui); cursor: pointer; }
+.track-choice:hover { background: var(--hover); }
+.track-choice[aria-checked='true'] { background: var(--card); box-shadow: 0 0 0 2px var(--who, var(--accent)); cursor: default; }
+.track-choice:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.track-words { margin: 0; color: var(--text-2); font: 600 13.5px / 1.35 var(--font-ui); }
+.track-lately { display: grid; gap: 2px; margin: 0; padding: 0; color: var(--text-2); font: 600 12.5px / 1.35 var(--font-ui); list-style: none; }
+
+.ideas-track { --who: var(--accent); }
+.ideas-track .track { padding-top: 0; border-top: 0; }
+
+/* On auto: a tag under the face. */
+.bubble-auto { position: absolute; bottom: -5px; left: 50%; padding: 2px 6px; border-radius: 8px; background: var(--card); box-shadow: 0 0 0 1.5px var(--text-2); color: var(--text-2); font: 800 9.5px / 1 var(--font-ui); transform: translateX(-50%); }
+
 @keyframes say-in {
   from { opacity: 0; transform: scale(0.85); }
 }
@@ -587,6 +604,8 @@
   .bubble.is-quiet { width: 76px; }
   .bubble.is-quiet .bubble-words { display: grid; }
   .bubble.is-extra { display: none; }
+  .ideas-track .track-words { display: none; }
+  .bubble:has(.bubble-auto) .bubble-face { margin-bottom: 8px; }
   .bubble.bubble-team:not([hidden]) { display: flex; }
   .bubble-team .bubble-face { display: flex; justify-content: center; width: 64px; height: 34px; }
   .bubble-team .face { --ring-width: 2px; flex: none; width: 32px; height: 32px; margin: 0 -7px; }

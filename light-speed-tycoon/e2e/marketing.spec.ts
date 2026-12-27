@@ -83,9 +83,15 @@ test('Belle proposes an area push, takes no for an answer, and starts them herse
   await open(page, '/?seed=12345&speed=0');
   await page.getByTestId('ideas-button').click();
   await page.getByTestId('ideas-build').click();
+  // On auto she starts them herself, unless told to ask first.
+  const first = await openMarketing(page);
+  await expect(first.getByRole('radio', { name: 'Automatic' })).toHaveAttribute('aria-checked', 'true');
+  await first.getByRole('radio', { name: 'Ask me first' }).click();
+  await page.keyboard.press('Escape');
+  await expect(first).toBeHidden();
   await page.evaluate(() => window.__lst!.tick(85));
   // Belle says so under the top bar as well.
-  await expect(page.locator('.tray [data-say="care"]')).toHaveAccessibleName('Belle, marketing: Time to ring some doorbells!');
+  await expect(page.locator('.tray [data-say="care"]')).toHaveAccessibleName('Belle, marketing, on auto: Time to ring some doorbells!');
   const dialog = await openMarketing(page);
   const modes = dialog.getByRole('radiogroup', { name: 'Area pushes' });
   await expect(modes.getByRole('radio', { name: 'Ask me first' })).toHaveAttribute('aria-checked', 'true');
@@ -98,9 +104,13 @@ test('Belle proposes an area push, takes no for an answer, and starts them herse
   expect(await running()).toBe(0);
   await dialog.getByRole('slider', { name: /budget/i }).fill('10');
   await modes.getByRole('radio', { name: 'Automatic' }).click();
+  // Belle has put referral credits on by now, which brings some of these homes by itself: without them the push pays again.
   await page.evaluate(() => {
-    const { getState, tick } = window.__lst!;
-    for (let day = 0; day < 60 && getState().customers.campaigns.length === 0; day++) tick(1);
+    const { dispatch, getState, tick } = window.__lst!;
+    for (let day = 0; day < 60 && getState().customers.campaigns.length === 0; day++) {
+      dispatch({ type: 'setReferrals', on: false });
+      tick(1);
+    }
   });
   expect(await running()).toBe(1);
   await expect(dialog.getByText(/^One is running at /)).toBeVisible();

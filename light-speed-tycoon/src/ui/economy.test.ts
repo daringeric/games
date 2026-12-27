@@ -110,7 +110,7 @@ import {
 import { gameOverSubtitle } from './gameOverDialog';
 import { milestoneRows } from './milestonesPanel';
 import { noticeTone, toastLayout } from './overlays';
-import { financingRows, monthClosedMessage, reportPanelView, reportRows, subscriberMovements } from './panel';
+import { financingRows, reportPanelView, reportRows, subscriberMovements } from './panel';
 import type { ReportRow } from './panel';
 import { rateCardSections } from './rateCard';
 
@@ -416,27 +416,6 @@ describe('round-4 report rows', () => {
     expect(money.line('overheadPlant')!.value).toBe(formatMoney(lines!.perPlant));
     if (lines!.perCustomer > 0) expect(money.line('overheadCustomers')!.value).toBe(formatMoney(lines!.perCustomer));
   });
-
-  it('mentions storms and a sweep in the month-close toast', () => {
-    const base = report(ops({ storms: 2 }));
-    expect(monthClosedMessage(base)).toBe('May 2028 closed: net $0, 10 passings, 2 storms');
-    const swept = report(ops(), {}, {
-      creditBalance: 1,
-      termBalance: 0,
-      creditLimit: 0,
-      arr: 0,
-      annualOperatingCashFlow: 0,
-      annualDebtService: 0,
-      leverageX100: null,
-      coverageX100: null,
-      stage: 'frozen',
-      averageRateBps: null,
-      missedPayment: false,
-      sweep: 4_000,
-    });
-    expect(monthClosedMessage(swept)).toBe(`May 2028 closed: net $0, 10 passings, ${formatMoney(4_000)} swept`);
-    expect(monthClosedMessage(report(ops()))).toBe('May 2028 closed: net $0, 10 passings');
-  });
 });
 
 describe('financing report rows', () => {
@@ -511,63 +490,6 @@ describe('financing report rows', () => {
     const view = reportPanelView(state);
     expect(view.cash!.headline).toBe(`Cash went up ${formatMoney(24_000)}`);
     expect(view.money!.in.total - view.money!.out.total).toBe(24_000);
-  });
-});
-
-describe('month-close toast', () => {
-  const stats = (subscribers: number): MonthlyReport['stats'] => ({
-    subscribers,
-    accounts: subscribers,
-    subscriberDays: subscribers * 31,
-    grossAdds: 0,
-    churned: 0,
-    lostService: 0,
-    connectsTotal: subscribers,
-    capexOsp: 0,
-    capexConnect: 0,
-    capexCo: 0,
-    ponPortsUsed: 0,
-    ponPorts: OLT_START_PON_PORTS,
-    fullCabinets: 0,
-  });
-  const report = (subscribers: number | null, passings: number, net: number): MonthlyReport => ({
-    year: 2027,
-    month: 3,
-    totals: {},
-    net,
-    cashEnd: 0,
-    passings,
-    stats: subscribers === null ? undefined : stats(subscribers),
-  });
-
-  it('names the month, net, subscribers and passings', () => {
-    expect(monthClosedMessage(report(412, 1034, 1200))).toBe('Mar 2027 closed: net +$1,200, 412 subs, 1,034 passings');
-    expect(monthClosedMessage(report(1, 1, -3))).toBe('Mar 2027 closed: net -$3, 1 sub, 1 passing');
-  });
-
-  it('leaves out subscribers for a report without stats', () => {
-    expect(monthClosedMessage(report(null, 7, 0))).toBe('Mar 2027 closed: net $0, 7 passings');
-  });
-
-  it('says when the close missed its debt payment', () => {
-    const missed: MonthlyReport = {
-      ...report(null, 7, 0),
-      debt: {
-        creditBalance: 1,
-        termBalance: 0,
-        creditLimit: 0,
-        arr: 0,
-        annualOperatingCashFlow: 0,
-        annualDebtService: 0,
-        leverageX100: null,
-        coverageX100: null,
-        stage: 'frozen',
-        averageRateBps: null,
-        missedPayment: true,
-      },
-    };
-    expect(monthClosedMessage(missed)).toBe('Mar 2027 closed: net $0, 7 passings, payment missed');
-    expect(monthClosedMessage({ ...missed, debt: { ...missed.debt!, missedPayment: false } })).toBe('Mar 2027 closed: net $0, 7 passings');
   });
 });
 

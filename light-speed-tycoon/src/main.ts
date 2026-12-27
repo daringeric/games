@@ -66,8 +66,7 @@ import { confirmDialog } from './ui/confirm';
 import { CustomersPanel } from './ui/customersPanel';
 import { graphicsParam, installDebugHook, searchWithoutSeed, showsFirstLaunchStart } from './ui/debugHook';
 import { el } from './ui/dom';
-import { newsOf, noticeWords, standingAlert } from './ui/events';
-import { formatMoney } from './ui/format';
+import { newsOf, noticeWords, standingAlert, worthAPill } from './ui/events';
 import { BuyoutSheet } from './ui/buyoutSheet';
 import { GrowSheet } from './ui/growSheet';
 import { GameOverDialog } from './ui/gameOverDialog';
@@ -84,7 +83,7 @@ import { TownsPanel } from './ui/townsPanel';
 import { MilestonesPanel } from './ui/milestonesPanel';
 import { Toasts, noticeTone } from './ui/overlays';
 import { NextStepCard } from './ui/nextStep';
-import { ReportPanel, monthClosedMessage, monthClosedTone } from './ui/panel';
+import { ReportPanel } from './ui/panel';
 import { PricingPanel } from './ui/pricingPanel';
 import { RateCard } from './ui/rateCard';
 import { JobWatch } from './ui/jobWatch';
@@ -339,6 +338,7 @@ async function boot(): Promise<void> {
     later: ({ key }) => {
       if (key !== null) session.dispatch({ type: 'snoozeAdvice', key });
     },
+    setTrack: (who, track) => session.dispatch({ type: 'setTrack', who, track }),
     opened: () => {
       ideas.close();
       located.close();
@@ -802,7 +802,7 @@ async function boot(): Promise<void> {
       openBriefing(due);
       return;
     }
-    toasts.show(monthClosedMessage(report), monthClosedTone(report), 'month', { who: 'accountant', mood: report.net >= 0 ? 'delighted' : 'thinking', pic: 'calendar', text: `${MONTH_ABBR[report.month - 1]} tally: ${report.net === 0 ? 'even' : `${report.net > 0 ? '+' : '-'}${formatMoney(Math.abs(report.net))}`}` });
+    // Otherwise the month closes quietly: the report and the menu's latest briefing have it.
   });
   session.onNotice((notice) => {
     // The game-over dialog says it in full; a toast behind it would only repeat it.
@@ -810,6 +810,7 @@ async function boot(): Promise<void> {
     if (notice.kind === 'buyoutOffer' && buyout.isOpen) return;
     // The open briefing lists the close's notices; later ones toast as usual.
     if (briefing.isOpen && !briefing.booksOnly && notice.id <= briefingNotices) return;
+    if (!worthAPill(notice, session.state)) return;
     // A face at the edge of the map already says it: its count goes up instead.
     const standing = standingAlert(notice, session.state);
     if (standing && tray.has(standing)) return;

@@ -18,7 +18,7 @@ import type { AdvicePlan } from '../sim/advisor';
 import { bestPush, planSpend, pushKey } from '../sim/autoMarketing';
 import { BUNDLE_MONTHS, BUNDLE_PAYOFF_COST, CABLE_DOWN_NEWS_HOMES, INCUMBENT_PROMO_MIN_PASSINGS, INCUMBENT_PROMO_TAKE_RATE, TERM_LOAN_YEARS } from '../sim/balance';
 import { buyoutChecks, companyValue, marketTrend } from '../sim/buyout';
-import { quoteCampaign, quotePayoffs, unsignedUnitsIn, whyNotSwitched } from '../sim/customers';
+import { quoteCampaign, unsignedUnitsIn } from '../sim/customers';
 import { bankHealth, maxSafeTermLoan, totalDebt } from '../sim/debt';
 import { areaTakeRates, retriggerTakeRate } from '../sim/incumbent';
 import { investedMoney, investorShare, splitSale, yearlyReturn } from '../sim/investor';
@@ -26,18 +26,20 @@ import { channelSpec, marketingReport } from '../sim/marketing';
 import { operatingCashFlow, trailingRepairs } from '../sim/metrics';
 import { getService } from '../sim/network';
 import { raiseTerms } from '../sim/raising';
-import { buryPlan, reliabilitySteps } from '../sim/reliability';
+import { reliabilitySteps } from '../sim/reliability';
 import type { Reliability } from '../sim/reliability';
 import { cableDownAt, cablePrice, homesByProvider, rivalEvents } from '../sim/rivals';
 import type { RivalEvent } from '../sim/rivals';
 import { subscriberUnits } from '../sim/sales';
+import { BURY_SHARE, worthwhileBurial, worthwhilePayoffs } from '../sim/team';
 import { cornerName } from '../sim/streets';
+import { onAuto } from '../sim/tracks';
 import type { AdviceAction, AdviceId, CabinetId, Command, GameState, SegmentId } from '../sim/types';
 import { BUDGET_STOPS, MORE_MONEY, moreWouldPay, pushWords, reasonNow } from './belleWords';
 import type { CastId, Mood } from './cast';
 import { speedWords } from './competition';
 import { formatMoney, formatNumber, formatPercent, MONTH_NAMES, plural } from './format';
-import { keepCash, payback } from './construction';
+import { payback } from './construction';
 import { healthWordOf } from './health';
 import { ideaBudget } from './ideas';
 import { wantsWords } from './investorWords';
@@ -81,6 +83,28 @@ export const ALERT_SAYS: Readonly<Record<string, string>> = { cabinetFull: 'addS
 
 /** The row under the top bar, left to right. */
 export const SAY_ORDER: readonly CastId[] = ['engineer', 'care', 'crew', 'accountant', 'banker', 'investor', 'rival'];
+
+/** Advice about money trouble: said on auto too (sim/tracks.ts speaksUp). */
+const TROUBLE_KEYS = ['cashRunway', 'paymentShort', 'covenantCure', 'frozenSweep'] as const;
+/** What each of them sees to on auto, by the start of the suggestion's key. */
+const HANDLED: Partial<Record<CastId, readonly string[]>> = {
+  engineer: ['addSplitter', 'addOltCard', 'orderCircuit', 'say:newHomes'],
+  care: ['support', 'growCustomers', 'say:payoffs'],
+  crew: ['stormUnderground', 'say:bury'],
+  accountant: ['takeRate', 'pricing', 'lineup', 'redCpp'],
+};
+const startsAny = (key: string, starts: readonly string[] | undefined) => starts?.some((s) => key.startsWith(s)) ?? false;
+
+/** Whether a suggestion gets words and a dot under the top bar: always hands-on, and on auto only money trouble and an area push Belle was told to ask about. */
+export function speaksUnasked(state: GameState, { who, key }: Suggestion): boolean {
+  if (key === null || !onAuto(state, who) || startsAny(key, TROUBLE_KEYS)) return true;
+  return key.startsWith('growCustomers:campaign') && state.marketing.orders.pushes === 'ask';
+}
+
+/** Whether they are seeing to it themselves, so there is nothing to say even when asked. */
+export function seenTo(state: GameState, suggestion: Suggestion): boolean {
+  return suggestion.key !== null && !speaksUnasked(state, suggestion) && startsAny(suggestion.key, HANDLED[suggestion.who]);
+}
 
 const go = (label: string, panel: Extract<AdviceAction, { kind: 'openPanel' }>['panel']): SuggestionButton => ({ label, does: { kind: 'go', action: { kind: 'openPanel', panel } } });
 const show = (action: AdviceAction): SuggestionButton => ({ label: 'Show me', does: { kind: 'go', action } });
@@ -313,16 +337,11 @@ function newcomer(state: GameState): Suggestion | null {
   };
 }
 
-/** Homes tied to a cable bundle that are worth a word from Belle. */
-const TIED_WORTH_IT = 15;
-
 /** Belle: homes that want to switch but wait for their cable bundle to run out, when paying them off brings in more than it costs. */
 function buyOutBundles(state: GameState): Suggestion | null {
-  if (state.customers.payoffs || !fresh(state, 'say:payoffs')) return null;
-  const { tied } = whyNotSwitched(state).overall;
-  if (tied < TIED_WORTH_IT) return null;
-  const quote = quotePayoffs(state);
-  if (quote.netValue <= 0 || quote.homes < 1) return null;
+  const worth = fresh(state, 'say:payoffs') ? worthwhilePayoffs(state) : null;
+  if (!worth) return null;
+  const { tied } = worth;
   return {
     who: 'care',
     key: 'say:payoffs',
@@ -468,18 +487,11 @@ function cableNear(state: GameState): Suggestion | null {
   };
 }
 
-/** Gus speaks up about burying streets that pay for themselves within this many years, and save at least this much a year. */
-const BURY_YEARS = 5;
-const BURY_SAVES = 1_000;
-/** The part of the cash his plan uses: where the Construction window's slider starts. */
-const BURY_SHARE = 0.5;
-
 /** Gus: overhead streets that cost more to keep fixing than to bury, with half the cash. */
 function ofGus(state: GameState, risk: Reliability, advised: Suggestion | undefined): Suggestion | null {
   if (!fresh(state, 'say:bury')) return advised ?? null;
-  const { cash } = state.finance;
-  const plan = buryPlan(state, risk, ideaBudget(cash, BURY_SHARE));
-  if (!plan || plan.years > BURY_YEARS || plan.saves < BURY_SAVES || cash - plan.cost < keepCash(state)) return advised ?? null;
+  const plan = worthwhileBurial(state, risk, ideaBudget(state.finance.cash, BURY_SHARE));
+  if (!plan) return advised ?? null;
   const ours = new Set(plan.streets.map((s) => s.segment));
   const broke = state.weather.repairs.filter((r) => ours.has(r.segment)).length;
   return {

@@ -181,10 +181,10 @@ describe('every word of it', () => {
 });
 
 describe('room for the faces', () => {
-  it('has more words on a wider window, and fewer faces on a short phone', () => {
-    expect([wordsAt(900, 900), wordsAt(1_100, 900), wordsAt(1_440, 900)]).toEqual([2, 3, 4]);
+  it('has words for Juno and one with news, and fewer faces on a short phone', () => {
+    expect([wordsAt(900, 900), wordsAt(1_100, 900), wordsAt(1_440, 900)]).toEqual([2, 2, 2]);
     // The tools and the report stand beside the row in a low window.
-    expect([wordsAt(900, 640), wordsAt(1_280, 640), wordsAt(1_440, 700)]).toEqual([1, 2, 3]);
-    expect([newsAt(844, 0), newsAt(844, 2), newsAt(640, 1), newsAt(390, 0)]).toEqual([2, 1, 0, 0]);
+    expect([wordsAt(900, 640), wordsAt(1_280, 640), wordsAt(1_440, 700)]).toEqual([1, 2, 2]);
+    expect([newsAt(844, 0), newsAt(844, 2), newsAt(640, 1), newsAt(390, 0)]).toEqual([1, 1, 0, 0]);
   });
 });

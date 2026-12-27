@@ -44,6 +44,7 @@ import {
   NEIGHBOR_TOWNS,
 } from './balance';
 import { isAdviceKey, newAdvisorState } from './advisor';
+import { newTeam, TEAM, TRACKS } from './tracks';
 import { dateOf, formatMonth } from './calendar';
 import { COMPANY_NAME_MAX, defaultCompanyName, isDifficultyId, normalizeCompanyName } from './company';
 import { AWARENESS_PPM, newCustomers, seedStreets } from './customers';
@@ -89,6 +90,7 @@ import type {
   PriceLockReason,
   PriceLockResume,
   PushMode,
+  TeamDeedKind,
   Sales,
   SpendReason,
   StreetClass,
@@ -278,6 +280,14 @@ function upgradeEarlyV4(save: Json): void {
     company.name = normalizeCompanyName(company.name) ?? defaultCompanyName(city.name);
   }
   if (!('advisor' in save)) insertAfter(save, 'weather', 'advisor', newAdvisorState());
+  if (!('team' in save)) {
+    insertAfter(save, 'advisor', 'team', newTeam());
+    // Belle already on auto starts the area pushes herself now, out of the same budget.
+    for (const town of [save, ...(Array.isArray(save.towns) ? save.towns : [])]) {
+      const orders = isRecord(town) && isRecord(town.marketing) ? town.marketing.orders : null;
+      if (isRecord(orders) && orders.runs === true && orders.pushes === 'ask') orders.pushes = 'auto';
+    }
+  }
   const sales = save.sales;
   if (isRecord(sales)) {
     if (isRecord(sales.month) && !('outageCreditDollarDays' in sales.month)) insertAfter(sales.month, 'lostService', 'outageCreditDollarDays', 0);
@@ -472,7 +482,7 @@ export type V3Account = Omit<Account, 'locks'>;
 /** A month's sales accruals as schemaVersion 2 and 3 saved them (no outage credits). */
 export type V3MonthAccrual = Omit<MonthAccrual, 'outageCreditDollarDays'>;
 /** A schemaVersion 3 game: the round-3 shape (no company, weather, locks, promos, frozen counters or advisor). */
-export type V3State = Omit<GameState, 'schemaVersion' | 'company' | 'rng' | 'network' | 'debt' | 'sales' | 'customers' | 'marketing' | 'internet' | 'buyout' | 'investor' | 'rivals' | 'weather' | 'town' | 'towns' | 'advisor'> & {
+export type V3State = Omit<GameState, 'schemaVersion' | 'company' | 'rng' | 'network' | 'debt' | 'sales' | 'customers' | 'marketing' | 'internet' | 'buyout' | 'investor' | 'rivals' | 'weather' | 'town' | 'towns' | 'advisor' | 'team'> & {
   schemaVersion: 3;
   rng: { events: number; sales: number };
   network: Omit<Network, 'spans'> & { spans: V3Span[] };
@@ -608,6 +618,7 @@ export function migrateV3toV4(v3: V3State): GameState {
     town: HOME_TOWN,
     towns: [],
     advisor: newAdvisorState(),
+    team: newTeam(),
     milestones: v3.milestones,
     notices: v3.notices,
     nextNoticeId: v3.nextNoticeId,
@@ -1142,6 +1153,7 @@ function checkState(save: Json, version: Version): void {
   if (version >= 4) checkCompany(obj(save.company, 'company'));
   if (version >= 4) ctx.nextStormId = checkWeather(obj(save.weather, 'weather'), ctx);
   if (version >= 4) checkAdvisor(obj(save.advisor, 'advisor'), ctx);
+  if (version >= 4) checkTeam(obj(save.team, 'team'), ctx);
   checkNetwork(obj(save.network, 'network'), ctx);
   checkFinance(obj(save.finance, 'finance'), ctx);
   if (version === 1) return;
@@ -1432,6 +1444,26 @@ function checkAdvisor(advisor: Json, ctx: Context): void {
     return adviceKey(entry.key, `${path}.key`);
   });
   ascendingKeys(keys, 'advisor.shown (by key)');
+}
+
+const DEED_KINDS: readonly TeamDeedKind[] = ['build', 'finish', 'join', 'splitter', 'card', 'circuit', 'dropCircuit', 'bury', 'price', 'plan', 'cableDeal', 'repay', 'support', 'referrals', 'payoffs'];
+
+/** The team (v4): who is on auto, and what they did lately. */
+function checkTeam(team: Json, ctx: Context): void {
+  const tracks = obj(team.tracks, 'team.tracks');
+  for (const who of TEAM) if (who !== 'care') oneOf(tracks[who], `team.tracks.${who}`, TRACKS);
+  const log = list(team.log, 'team.log');
+  if (log.length > SANE_CLOSES_MAX) corrupt('team.log', `should hold at most ${SANE_CLOSES_MAX} entries, got ${log.length}`);
+  log.forEach((value, i) => {
+    const path = `team.log[${i}]`;
+    const deed = obj(value, path);
+    int(deed.day, `${path}.day`, 0, ctx.day);
+    int(deed.town, `${path}.town`, 0);
+    oneOf(deed.who, `${path}.who`, TEAM);
+    oneOf(deed.kind, `${path}.kind`, DEED_KINDS);
+    int(deed.count, `${path}.count`, 0);
+    int(deed.cost, `${path}.cost`, 0, SANE_DEBT_MAX);
+  });
 }
 
 /** Weather (v4); returns nextStormId. */

@@ -20,9 +20,11 @@ import type { Alert, AlertKey } from './events';
 import { pic } from './glance';
 import { SayCard } from './sayCard';
 import type { GameSession } from './session';
-import { ALERT_SAYS, SAY_ORDER, statusOf, suggestionSteps } from './suggestions';
+import { ALERT_SAYS, SAY_ORDER, seenTo, speaksUnasked, statusOf, suggestionSteps } from './suggestions';
 import type { Suggestion, SuggestionButton } from './suggestions';
-import type { AdviceAction, GameState } from '../sim/types';
+import { trackSwitchEl } from './trackSwitch';
+import { onAuto } from '../sim/tracks';
+import type { AdviceAction, GameState, Track } from '../sim/types';
 
 export interface AlertTrayDeps {
   go(action: AdviceAction): void;
@@ -32,6 +34,8 @@ export interface AlertTrayDeps {
   act(suggestion: Suggestion, button: SuggestionButton): void;
   /** "Not now". */
   later(suggestion: Suggestion): void;
+  /** Put one of them on auto, or back hands-on. */
+  setTrack(who: CastId, track: Track): void;
   /** What one of them says opened. */
   opened(): void;
 }
@@ -40,8 +44,8 @@ export interface AlertTrayDeps {
 const SETTLE_MS = 350;
 /** Time a frame may spend working them out, ms: small steps go together, a big one alone. */
 const WORK_MS = 4;
-/** New suggestions with words on a phone, besides Juno. */
-const PHONE_NEWS = 2;
+/** New suggestions with words on a phone, besides Juno: one at a time. */
+const PHONE_NEWS = 1;
 /** What the column of faces leaves free on a phone (the bars above and below), and what one takes, px. */
 const PHONE_BARS = 360;
 const PHONE_FACE = 92;
@@ -49,9 +53,9 @@ const PHONE_FACE = 92;
 /** A window lower than this has the tools and the report beside the row, not under it, px. */
 const LOW = 760;
 
-/** How many faces have their words beside them, alerts included, in a window of this size. */
+/** How many faces have their words beside them, alerts included, in a window of this size: Juno, and one with something new. */
 export function wordsAt(width: number, height: number): number {
-  return (width >= 1360 ? 4 : width >= 1100 ? 3 : 2) - (height < LOW ? 1 : 0);
+  return width < 1100 && height < LOW ? 1 : 2;
 }
 
 /** How many new suggestions a phone has room for between the alerts, Juno and the team. */
@@ -121,6 +125,7 @@ export class AlertTray {
         this.draw();
       },
       ask: (who) => this.ask(who),
+      track: (who) => trackSwitchEl(this.state!, who, (track) => this.setTrack(who, track)),
     });
   }
 
@@ -200,8 +205,30 @@ export class AlertTray {
     this.draw();
   }
 
-  /** What `who` has to say that no alert of theirs says already. */
+  /** The switch on an open card: what it says next goes with the new track. */
+  private setTrack(who: CastId, track: Track): void {
+    const { state } = this;
+    if (!state) return;
+    this.deps.setTrack(who, track);
+    this.card.show(this.answerOf(state, who), this.faces.get(who)!.button);
+    this.card.root.querySelector<HTMLElement>(`[data-track="${track}"]`)?.focus({ preventScroll: true });
+    this.draw();
+  }
+
+  /** What `who` says when asked: their suggestion unless they are seeing to it themselves, else how things are going. */
+  private answerOf(state: GameState, who: CastId): Suggestion {
+    const said = this.unsaid(who);
+    return said && !seenTo(state, said) ? said : statusOf(state, who);
+  }
+
+  /** What `who` has to say without being asked, on the track they are on. */
   private sayOf(who: CastId): Suggestion | undefined {
+    const said = this.unsaid(who);
+    return said && this.state && speaksUnasked(this.state, said) ? said : undefined;
+  }
+
+  /** What `who` has to say that no alert of theirs says already. */
+  private unsaid(who: CastId): Suggestion | undefined {
     const said = this.said.get(who);
     return said && this.alerts.some(({ key, who: from }) => from === who && ALERT_SAYS[key] !== undefined && said.key?.startsWith(ALERT_SAYS[key])) ? undefined : said;
   }
@@ -220,11 +247,13 @@ export class AlertTray {
     let room = book.hold ? 0 : wordsAt(screenW(), screenH()) - this.alerts.length;
     const phoneRoom = newsAt(screenH(), this.alerts.length);
     // Preston's money for another town is about the whole company: it goes before the others' news.
-    const deal = !busy.has('investor') && this.said.get('investor')?.key === 'say:raise';
+    const deal = !busy.has('investor') && this.sayOf('investor')?.key === 'say:raise';
     let news = deal && phoneRoom > 0 ? 1 : 0;
     this.behind = [];
-    // Juno's words are always there, so they count first.
-    room--;
+    // Hands-on, Juno's words are always there, so they count first.
+    const { state } = this;
+    const auto = (who: CastId) => state !== null && onAuto(state, who);
+    if (!auto('engineer')) room--;
     const dealWords = deal && room > 0;
     if (dealWords) room--;
     for (const who of SAY_ORDER) {
@@ -233,7 +262,7 @@ export class AlertTray {
       const said = this.sayOf(who);
       // Somebody with an alert up is already there; Juno's own button stays, for where to build next.
       const hidden = over || (!juno && busy.has(who));
-      const first = juno || (who === 'investor' && dealWords);
+      const first = (juno && (!auto(who) || said !== undefined)) || (who === 'investor' && dealWords);
       const words = first || (!hidden && said !== undefined && room > 0);
       if (!first && words) room--;
       const fresh = !hidden && this.isNew(who);
@@ -242,8 +271,8 @@ export class AlertTray {
       if (!counted && onPhone) news++;
       if (!onPhone) this.behind.push(who);
       const mood = said?.mood ?? 'friendly';
-      const text = said?.text ?? (juno ? IDEAS_TEXT : '');
-      const key = [hidden, words, fresh, onPhone, mood, text, said?.job].join('|');
+      const text = said?.text ?? (juno && !auto(who) ? IDEAS_TEXT : '');
+      const key = [hidden, words, fresh, onPhone, mood, text, said?.job, auto(who)].join('|');
       if (key === face.key) continue;
       face.key = key;
       const { button } = face;
@@ -251,10 +280,10 @@ export class AlertTray {
       button.className = ['bubble', juno ? 'bubble-ideas' : '', words ? '' : 'is-quiet', onPhone ? '' : 'is-extra'].filter(Boolean).join(' ');
       const { name } = CAST[who];
       const job = said?.job ?? CAST[who].job;
-      button.setAttribute('aria-label', `${name}, ${job.toLowerCase()}${text ? `: ${text}` : ''}`);
+      button.setAttribute('aria-label', `${name}, ${job.toLowerCase()}${auto(who) ? ', on auto' : ''}${text ? `: ${text}` : ''}`);
       button.title = text || jobOf(who, said?.job);
       button.replaceChildren(
-        el('span', { class: 'bubble-face' }, [faceEl(who, mood), juno && !said ? toy('bulb', 'bubble-badge') : null, fresh ? el('i', { class: 'bubble-new' }) : null]),
+        el('span', { class: 'bubble-face' }, [faceEl(who, mood), juno && !said && !auto(who) ? toy('bulb', 'bubble-badge') : null, auto(who) ? el('i', { class: 'bubble-auto', text: 'Auto', attrs: { 'aria-hidden': 'true' } }) : null, fresh ? el('i', { class: 'bubble-new' }) : null]),
         ...(text ? [wordsEl(text, who, said?.job)] : []),
       );
     }
@@ -281,20 +310,20 @@ export class AlertTray {
     const { state } = this;
     if (!state) return;
     const face = this.faces.get(who)!;
-    const said = this.sayOf(who);
+    const said = this.answerOf(state, who);
     if (this.card.showing?.who === who) {
       this.card.close();
       return;
     }
-    if (!said && who === 'engineer') {
+    if (said.key === null && who === 'engineer' && !onAuto(state, who)) {
       // Nothing new: straight to the streets worth building.
       this.card.close();
       this.deps.ideas();
       return;
     }
-    if (said) this.read.add(`${said.key}|${said.text}`);
+    if (said.key !== null) this.read.add(`${said.key}|${said.text}`);
     this.deps.opened();
-    this.card.show(said ?? statusOf(state, who), face.button);
+    this.card.show(said, face.button);
     this.draw();
   }
 

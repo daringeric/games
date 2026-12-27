@@ -1399,6 +1399,37 @@ export interface AdvisorState {
 }
 
 // ---------------------------------------------------------------------------
+// The team (tracks.ts, team.ts). Saved in GameState.team; plain JSON.
+// ---------------------------------------------------------------------------
+
+/** The people in the row under the top bar: Juno, Belle, Gus, Penny, Sterling, Preston and Rex. */
+export type TeamMember = 'engineer' | 'care' | 'crew' | 'accountant' | 'banker' | 'investor' | 'rival';
+
+/** 'auto': they manage their part and stay quiet about it. 'hands': the player does, and they speak up. */
+export type Track = 'auto' | 'hands';
+
+export type TeamDeedKind = 'build' | 'finish' | 'join' | 'splitter' | 'card' | 'circuit' | 'dropCircuit' | 'bury' | 'price' | 'plan' | 'cableDeal' | 'repay' | 'support' | 'referrals' | 'payoffs';
+
+/** One thing somebody on auto did. */
+export interface TeamDeed {
+  day: number;
+  town: number;
+  who: TeamMember;
+  kind: TeamDeedKind;
+  /** Homes for a build, blocks for a burial, else 1. */
+  count: number;
+  /** What it cost that day, whole dollars. */
+  cost: number;
+}
+
+export interface TeamState {
+  /** Belle's is in each town's marketing orders (MarketingOrders.runs). */
+  tracks: Record<Exclude<TeamMember, 'care'>, Track>;
+  /** Oldest first, at most TEAM_LOG_MAX. */
+  log: TeamDeed[];
+}
+
+// ---------------------------------------------------------------------------
 // Customers (round 4c/4d; customers.ts owns the rules, sales.ts applies them
 // to signups and churn). Saved in GameState.customers; plain JSON, integers.
 // ---------------------------------------------------------------------------
@@ -1602,6 +1633,8 @@ export interface GameState {
   towns: ParkedTown[];
   /** Round 4b: snoozed and recently shown suggestions (advisor.newAdvisorState() for a new game). */
   advisor: AdvisorState;
+  /** Who manages their own part of the business, and what they did lately (tracks.newTeam() for a new game). */
+  team: TeamState;
   /** Achieved milestones, in the order achieved; each id at most once. */
   milestones: MilestoneRecord[];
   /** The newest NOTICE_LOG_MAX notices, oldest first. */
@@ -1672,6 +1705,8 @@ export type Command =
   | { type: 'setMarketingMix'; mix: MarketingMix }
   /** Tell Belle whether to run marketing, and who starts area pushes. Free. See autoMarketing.setOrders. */
   | { type: 'setMarketingOrders'; runs?: boolean; pushes?: PushMode }
+  /** Put one of the team on auto (they manage their part) or hands-on (the player does). Free. See team.setTrack. */
+  | { type: 'setTrack'; who: TeamMember; track: Track }
   /** Draw whole dollars (>= 1, <= available) from the credit line. Cost = -amount (cash in). */
   | { type: 'drawCredit'; amount: number }
   /** Repay whole dollars (>= 1, <= balance, <= cash) of the credit line. Cost = amount. */

@@ -9,15 +9,16 @@ import { INSOLVENCY_GRACE_MONTHS } from '../sim/balance';
 import { BUYER_NAME } from '../sim/buyout';
 import { formatDate } from '../sim/calendar';
 import { bankHealth } from '../sim/debt';
-import { getFeed } from '../sim/feed';
 import { investorShare } from '../sim/investor';
 import { MILESTONES } from '../sim/milestones';
-import { getService, ponPortsUsed } from '../sim/network';
+import { ponPortsUsed } from '../sim/network';
 import { noticeFrom } from '../sim/notices';
 import { inTown } from '../sim/region';
 import { cablePrice, rivalEventBehind } from '../sim/rivals';
+import { junoCanPay, strandedCabinets } from '../sim/team';
 import { troubleElsewhere } from '../sim/towns';
-import type { AdviceAction, GameState, Notice } from '../sim/types';
+import { onAuto } from '../sim/tracks';
+import type { AdviceAction, GameState, Notice, TeamMember } from '../sim/types';
 import type { CastId, Mood } from './cast';
 import { formatMoney, plural } from './format';
 import { HEALTH_TONE, healthSentence, healthWordOf } from './health';
@@ -173,7 +174,9 @@ export function alertsOf(state: GameState): Alert[] {
   if (state.finance.cash < 0) {
     add({ key: 'cash', who: 'accountant', mood: 'alarmed', pic: 'cash', tone: 'danger', count: 1, text: 'Cash is below $0', detail: 'We’re in the red—close too many months below $0 and we have to close the books.', go: [{ kind: 'openPanel', panel: 'bank' }] });
   }
-  const elsewhere = troubleElsewhere(state);
+  // On auto a character keeps quiet about what they are handling; money trouble and outages always show.
+  const juno = onAuto(state, 'engineer');
+  const elsewhere = troubleElsewhere(state).map((t) => (juno ? { ...t, fullCabinets: 0 } : t)).filter((t) => t.broken + t.fullCabinets > 0);
   if (elsewhere.length > 0) {
     const what = (t: (typeof elsewhere)[number]) =>
       [t.broken > 0 ? `${plural(t.broken, 'street')} down` : '', t.fullCabinets > 0 ? `${plural(t.fullCabinets, 'full cabinet')}` : ''].filter(Boolean).join(' and ');
@@ -204,11 +207,9 @@ export function alertsOf(state: GameState): Alert[] {
       go: down.map((s) => ({ kind: 'focusSegment', segment: s.segment })),
     });
   }
-  const service = getService(state);
-  const cutOff = getFeed(state).dark;
-  // Cabinets that are finished but light nothing because no cable reaches the CO (a break shows as the outage above).
-  const unjoined = state.network.cabinets.filter((c) => c.stage === 'live' && !service.activeCabinets.has(c.id) && !cutOff.has(c.id));
-  if (unjoined.length > 0) {
+  // Cabinets that are finished but light nothing, with no cable to the CO ordered either (a break shows as the outage above).
+  const unjoined = strandedCabinets(state);
+  if (unjoined.length > 0 && !(juno && junoCanPay(state, 'join'))) {
     add({
       key: 'dark',
       who: 'engineer',
@@ -222,7 +223,7 @@ export function alertsOf(state: GameState): Alert[] {
     });
   }
   const full = state.sales.fullCabinets;
-  if (full.length > 0) {
+  if (full.length > 0 && !(juno && junoCanPay(state, 'splitter'))) {
     add({
       key: 'cabinetFull',
       who: 'engineer',
@@ -235,10 +236,11 @@ export function alertsOf(state: GameState): Alert[] {
       go: full.map((cabinet) => ({ kind: 'focusCabinet', cabinet })),
     });
   }
-  if (ponPortsUsed(state) >= state.network.olt.ponPorts) {
+  if (ponPortsUsed(state) >= state.network.olt.ponPorts && !(juno && junoCanPay(state, 'card'))) {
     add({ key: 'coFull', who: 'engineer', mood: 'worried', pic: 'dots', tone: 'warn', count: 1, text: 'CO is full', detail: 'Add a line card before the next cabinet or splitter.', go: [{ kind: 'openPanel', panel: 'olt' }] });
   }
-  if (state.internet.slowSince !== null) {
+  const coming = state.internet.circuits.some((c) => c.liveDay > state.day);
+  if (state.internet.slowSince !== null && !(juno && coming)) {
     const arriving = Math.min(...state.internet.circuits.filter((c) => c.liveDay > state.day).map((c) => c.liveDay - state.day));
     const help = Number.isFinite(arriving) ? `More arrives in ${plural(arriving, 'day')}.` : 'Order another circuit at the CO.';
     add({ key: 'internet', who: 'care', mood: 'worried', pic: 'globe', tone: 'danger', count: 1, text: 'Slow evenings: phones ringing', detail: `Evening traffic maxed out our circuits, and my headset won’t stop buzzing. ${help}`, go: [{ kind: 'openPanel', panel: 'olt' }] });
@@ -252,7 +254,7 @@ export function alertsOf(state: GameState): Alert[] {
     add({ key: 'bank', who: 'banker', mood: tone === 'danger' ? 'alarmed' : 'worried', pic: 'bank', tone, count: 1, text: `Bank: ${healthWordOf(health)}`, detail: healthSentence(health), go: [{ kind: 'openPanel', panel: 'bank' }] });
   }
   const deals = state.sales.incumbentPromos.filter((p) => state.day < p.endDay && !p.answered);
-  if (deals.length > 0) {
+  if (deals.length > 0 && !onAuto(state, 'accountant')) {
     const price = Math.min(...deals.map((p) => p.price));
     add({
       key: 'cableDeal',
@@ -281,10 +283,45 @@ export const NOTICE_ALERT: Partial<Record<Notice['kind'], AlertKey>> = {
   buyoutOffer: 'offer',
   installsPaused: 'installs',
   incumbentPromo: 'cableDeal',
+  storm: 'outage',
+  digIn: 'outage',
 };
 
-/** The alert that already shows this notice: for a full cabinet in another town, the one about that town. */
+/** Money trouble and outages: always worth a pill, whoever is on auto. */
+const TROUBLE: ReadonlySet<Notice['kind']> = new Set<Notice['kind']>([
+  'insolvencyWarning', 'installsPaused', 'paymentDue', 'paymentMissed', 'covenantWarning', 'covenantPenalty', 'creditFrozen', 'debtSwept', 'accelerationWarning', 'loansCalled',
+  'serviceLost', 'digIn', 'storm',
+]);
+
+/** Small things that sort themselves out or change nothing today: they are in the month's briefing, never a pill. */
+const SMALL: ReadonlySet<Notice['kind']> = new Set<Notice['kind']>([
+  'circuitLive', 'installsResumed', 'serviceRestored', 'priceStep', 'tierRetired', 'cablePrice', 'incumbentPromoEnded', 'buyersUp', 'buyersDown', 'buyoutLapsed',
+]);
+
+/** Whose news the rest is: hands-on it is a pill, on auto it is not. */
+const OWNER: Partial<Record<Notice['kind'], TeamMember>> = {
+  cabinetFull: 'engineer',
+  oltFull: 'engineer',
+  internetFull: 'engineer',
+  incumbentPromo: 'accountant',
+  cableDown: 'care',
+  covenantCured: 'banker',
+  loanPaidOff: 'banker',
+};
+
+/** Whether a notice is worth a pill over the map. The briefing lists every one of them. */
+export function worthAPill(notice: Notice, state: GameState): boolean {
+  // A storm that broke nothing is only weather.
+  if (notice.kind === 'storm') return inTown(state, notice.town ?? state.town, () => isOut(state).length > 0);
+  if (TROUBLE.has(notice.kind)) return true;
+  if (SMALL.has(notice.kind)) return false;
+  // Rex boasts for himself, Belle tells about the newcomers.
+  const owner = notice.kind === 'rivalNews' ? (newsOf(notice, state).who ?? 'rival') : OWNER[notice.kind];
+  return owner === undefined || !onAuto(state, owner);
+}
+
+/** The alert that already shows this notice: for a full cabinet or a break in another town, the one about that town. */
 export function standingAlert(notice: Notice, state: GameState): AlertKey | undefined {
   if (noticeFrom(state, notice) === null) return NOTICE_ALERT[notice.kind];
-  return notice.kind === 'cabinetFull' ? 'elsewhere' : undefined;
+  return ['cabinetFull', 'storm', 'digIn'].includes(notice.kind) ? 'elsewhere' : undefined;
 }

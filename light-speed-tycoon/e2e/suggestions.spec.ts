@@ -119,8 +119,8 @@ test('on a phone the faces leave the map free, and the team is one tap away', as
   await expect(card(page)).toBeVisible();
   const others = card(page).getByRole('group', { name: 'Ask someone else' }).getByRole('button');
   await expect(others).toHaveCount(6);
-  await card(page).getByRole('button', { name: /^Ask Penny/ }).click();
-  await expect(card(page)).toHaveAccessibleName(/^Penny, /);
+  await card(page).getByRole('button', { name: /^Ask Sterling/ }).click();
+  await expect(card(page)).toHaveAccessibleName(/^Sterling, /);
   expect((await visibleWords(card(page))).length).toBeLessThanOrEqual(60);
   const fit = await card(page).evaluate((el) => {
     const r = el.getBoundingClientRect();

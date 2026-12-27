@@ -17,6 +17,8 @@ export interface SayCardDeps {
   act(suggestion: Suggestion, button: SuggestionButton): void;
   later(suggestion: Suggestion): void;
   ask(who: CastId): void;
+  /** Their switch between auto and hands-on, as it stands. */
+  track(who: CastId): HTMLElement;
 }
 
 /** Room kept at the window's edges, and between the face and the card, px. */
@@ -62,6 +64,7 @@ export class SayCard {
         ...others.map((b) => button(b, '')),
         suggestion.key === null ? null : el('button', { class: 'btn say-later', text: 'Not now', attrs: { type: 'button' }, on: { click: () => this.deps.later(suggestion) } }),
       ]),
+      this.deps.track(suggestion.who),
       el(
         'div',
         { class: 'say-others', attrs: { role: 'group', 'aria-label': 'Ask someone else' } },
