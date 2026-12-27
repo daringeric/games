@@ -244,7 +244,7 @@ async function boot(): Promise<void> {
   const toasts = new Toasts();
   // How to play: by itself the first time, then from the menu or the next step's "Show me how".
   const pointing = () => ({ touch: window.matchMedia('(pointer: coarse)').matches, narrow: screenW() <= 880, hold: book.hold });
-  const guide = new Guide({ pointing, onOpen: () => session.interrupt(), onClose: () => session.resume() });
+  const guide = new Guide({ pointing });
   const hint = new NextStepCard({ guide: (page) => guide.open(page) });
   // Pricing links to Marketing (openMarketing is set below; the link runs later).
   const pricing = new PricingPanel(session, toasts, { marketing: () => openMarketing(), competition: () => competition.open() });
@@ -418,7 +418,7 @@ async function boot(): Promise<void> {
   /** What to do next, and the button it needs marked. Not over the start screen's preview of a town. */
   const updateNextStep = () => {
     if (previewing) hint.root.hidden = true;
-    else hint.update(session.state, session.speed === 0, pointing());
+    else hint.update(session.state, session.chosen === 0, pointing());
     const step = hint.current?.id ?? '';
     if (root.dataset['step'] !== step) root.dataset['step'] = step;
   };
@@ -494,7 +494,6 @@ async function boot(): Promise<void> {
    * play untouched.
    */
   const chooseNewGame = (back: () => void) => {
-    session.interrupt();
     startScreen.open({
       seed: randomSeed(),
       townName: townOf,
@@ -510,10 +509,7 @@ async function boot(): Promise<void> {
   /** The game-over dialog's "Start a new town": the start screen, and back to the dialog if cancelled. */
   const startNewTown = () => {
     gameOver.close();
-    chooseNewGame(() => {
-      session.resume();
-      showGameOver();
-    });
+    chooseNewGame(showGameOver);
   };
   const loadSave = (saved: GameState) => replaceGame(saved, 'Saved game loaded');
   /** Ask before anything replaces the game in play; it is autosaved over, so there's no undo. */
@@ -532,7 +528,7 @@ async function boot(): Promise<void> {
         `${current} will be replaced by a new company in a fresh town. Save or export first if you want to come back to it.`,
       ).then((yes) => {
         // Back from the start screen: the same game, its clock as it was.
-        if (yes) chooseNewGame(() => session.resume());
+        if (yes) chooseNewGame(() => {});
       });
     },
     save: () => {
@@ -742,21 +738,17 @@ async function boot(): Promise<void> {
   const customers = new CustomersPanel(session, toasts, { showMe: (action) => showMe(action), marketing: openMarketing, providers: () => controls.toggleProviderView(true) });
   const briefing = new BriefingSheet({
     preference: briefingPref,
-    // Continue (or Esc, or the backdrop): back to the speed the player had.
-    onContinue: () => session.resume(),
     onAction: (action) => {
-      // Show me leaves the game paused; play picks up the speed the player had.
-      session.setSpeed(0);
       showMe(action);
+      // A window it opened holds the clock itself. A place on the map does not: stay paused to look at it.
+      if (!session.held) session.setSpeed(0);
     },
     onStoreFailed: () => toasts.show('Browser storage is unavailable, so that choice lasts until you reload.', 'warn', undefined, { pic: 'warn', text: 'Kept until you reload' }),
     // Round 4b: snoozes and the shown-suggestions record go through the session like every command.
     dispatch: (cmd) => session.dispatch(cmd),
     rebuild: (span) => buildBriefing(session.state, span),
   });
-  /** Pause the game and show a briefing. */
   const openBriefing = (shown: Briefing) => {
-    session.interrupt();
     briefingNotices = shown.report.ops?.lastNoticeId ?? latestNoticeId(session.state);
     briefing.open(shown, session.state.company.name);
   };
@@ -792,7 +784,6 @@ async function boot(): Promise<void> {
     if (briefing.isOpen) return;
     const shown = buildBriefing(session.state, 1);
     if (!shown) return;
-    session.interrupt();
     briefing.openBooks(shown, session.state.company.name);
   };
 
@@ -852,7 +843,6 @@ async function boot(): Promise<void> {
     fitCamera();
   };
   session.onReplaced(() => {
-    // The replace already paused the game: close the briefing without resuming.
     briefing.dismiss();
     showCity();
     showGameOver();
@@ -860,6 +850,19 @@ async function boot(): Promise<void> {
   session.onTownChanged(showCity);
 
   controls.attachInput(menu);
+
+  // Time stands still while anything the player opened is open: every dialog (they leave the page when they close), the
+  // cards on the map and the pages beside it. Watching a crew is not on the list: it needs the clock.
+  const dialogs = document.getElementsByTagName('dialog');
+  session.windowOpen = () => dialogs.length > 0 || menu.isOpen || tray.card.showing !== null || ideas.isOpen || located.isOpen || controls.span.isOpen || book.page !== null;
+  session.onPlay(() => {
+    if (menu.isOpen) menu.close();
+    tray.card.close();
+    ideas.close();
+    located.close();
+    controls.span.close();
+    book.close();
+  });
 
   // A page opens or closes, or the screen unfolds: the map slides over, so what was in the middle of it still is.
   let focusAt = mapFocus();

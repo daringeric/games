@@ -33,7 +33,16 @@ export function latestNoticeId(state: GameState): number {
 }
 
 export class GameSession {
-  speed: Speed = 0;
+  /** The speed the player set (0: they paused). */
+  chosen: Speed = 0;
+  /**
+   * The one rule for stopping time while the player decides: is a window or a
+   * card open? main.ts answers for the whole game, and every <dialog> counts
+   * by itself, so a new window has nothing to call. Asked afresh each time
+   * rather than remembered: the clock can neither run behind a window nor stay
+   * stopped after the last one, however one leads to another.
+   */
+  windowOpen: () => boolean = () => false;
   /**
    * Bumped by every tick, command and replace: per-frame views can skip work
    * (walking every subscriber, say) while it is unchanged.
@@ -41,14 +50,6 @@ export class GameSession {
   revision = 0;
   /** Speed to resume when unpausing. */
   private resumeSpeed: Exclude<Speed, 0> = 1;
-  /**
-   * While interrupted (the month-end briefing is up): the speed in effect
-   * when interrupt() stopped the clock (0 if it was already paused), which
-   * resume() restores. Null when not interrupted.
-   */
-  private interruptedAt: Speed | null = null;
-  /** Set by interrupt(): the advanceDays loop in progress stops after its current tick. */
-  private stopAdvance = false;
   /**
    * Slows the calendar without changing the player's speed: below 1 while the
    * player watches a crew at work, so a day's work takes long enough to see.
@@ -58,6 +59,7 @@ export class GameSession {
   private carry = 0;
   /** Highest notice id already handed to the notice listeners. */
   private lastNoticeId: number;
+  private readonly playListeners: (() => void)[] = [];
   private readonly monthListeners: ((report: MonthlyReport) => void)[] = [];
   private readonly replaceListeners: (() => void)[] = [];
   private readonly townListeners: (() => void)[] = [];
@@ -95,12 +97,11 @@ export class GameSession {
 
   /**
    * Advance whole days immediately, regardless of speed. Stops early if the
-   * game ends, or after the tick during which a listener called interrupt()
-   * (a month close that opened the briefing), so a long advance stops at that
-   * close.
+   * game ends, or after a tick that opened a window (a month close with its
+   * briefing), so a long advance stops at that close.
    */
   advanceDays(days: number): void {
-    this.stopAdvance = false;
+    const already = this.held;
     for (let i = 0; i < days && !this.state.gameOver; i++) {
       const state = this.state;
       const before = state.finance.reports.length;
@@ -117,9 +118,8 @@ export class GameSession {
         this.halt();
         for (const fn of this.gameOverListeners) fn(state.gameOver);
       }
-      if (this.stopAdvance) break;
+      if (!already && this.held) break;
     }
-    this.stopAdvance = false;
   }
 
   /** How much of today has passed (0..1): crews on the map are this far through the day's work. */
@@ -129,61 +129,52 @@ export class GameSession {
 
   /** Called every animation frame with the elapsed real time. One day per second at 1x (times `pace`). */
   update(seconds: number): void {
-    if (this.speed === 0) return;
-    this.carry += Math.min(seconds, MAX_FRAME_SECONDS) * this.speed * this.pace;
+    const { speed } = this;
+    if (speed === 0) return;
+    this.carry += Math.min(seconds, MAX_FRAME_SECONDS) * speed * this.pace;
     const days = Math.floor(this.carry);
     this.carry -= days;
     if (days > 0) this.advanceDays(days);
   }
 
-  /** Change the clock speed (this ends an interrupt). A no-op once the game is over: the day is frozen. */
+  /** The speed the clock runs at now: 0 while paused, and while a window is open. */
+  get speed(): Speed {
+    return this.held ? 0 : this.chosen;
+  }
+
+  /** Time stands still for an open window; `chosen` takes over again when it closes. */
+  get held(): boolean {
+    return this.windowOpen();
+  }
+
+  /** Change the clock speed. A no-op once the game is over: the day is frozen. */
   setSpeed(speed: Speed): void {
-    this.clearInterrupt();
     if (this.state.gameOver) {
       this.halt();
       return;
     }
-    this.speed = speed;
-    if (speed !== 0) this.resumeSpeed = speed;
+    this.chosen = speed;
+    if (speed === 0) return;
+    this.resumeSpeed = speed;
+    if (this.held) for (const fn of this.playListeners) fn();
   }
 
   togglePause(): void {
     this.setSpeed(this.speed === 0 ? this.resumeSpeed : 0);
   }
 
-  /**
-   * Stop the clock for something the player must see (the month-end
-   * briefing): like a pause, but it remembers the speed in effect (0 if
-   * already paused) for resume(), and an advanceDays loop in progress stops
-   * after its current tick. Interrupting again while interrupted keeps the
-   * first remembered speed. setSpeed, togglePause and replace end it.
-   */
-  interrupt(): void {
-    if (this.interruptedAt === null) this.interruptedAt = this.speed;
-    this.halt();
-    this.stopAdvance = true;
-  }
-
-  /** End an interrupt, restoring the speed it stopped (paused stays paused; a game that ended stays stopped). */
-  resume(): void {
-    const speed = this.interruptedAt;
-    if (speed === null) return;
-    this.setSpeed(speed);
-  }
-
-  /** True between interrupt() and resume() (or anything else that sets the speed). */
-  get interrupted(): boolean {
-    return this.interruptedAt !== null;
-  }
-
-  /** Put another game in play, paused (this ends an interrupt). Its notice history is not re-announced. */
+  /** Put another game in play, paused. Its notice history is not re-announced. */
   replace(state: GameState): void {
     this.state = state;
-    this.clearInterrupt();
     this.halt();
     this.lastNoticeId = latestNoticeId(state);
     this.revision++;
     for (const fn of this.replaceListeners) fn();
+  }
+
+  /** The player pressed play while a window was open: they are done deciding, so what can be put away should be. */
+  onPlay(fn: () => void): void {
+    this.playListeners.push(fn);
   }
 
   onMonthClosed(fn: (report: MonthlyReport) => void): void {
@@ -210,13 +201,8 @@ export class GameSession {
   }
 
   private halt(): void {
-    this.speed = 0;
+    this.chosen = 0;
     this.carry = 0;
-  }
-
-  private clearInterrupt(): void {
-    this.interruptedAt = null;
-    this.stopAdvance = false;
   }
 
   private flushNotices(): void {

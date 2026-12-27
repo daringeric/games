@@ -128,13 +128,11 @@ export class GrowSheet {
     const amounts = new Map<PayWay, number>(ways.map((w) => [w.way, w.start]));
     const amountOf = (way: PayWay) => amounts.get(way) ?? 0;
 
-    this.session.interrupt();
     const sheet = openSheet({
       title: 'Open another town',
       className: 'grow',
       onClose: () => {
         if (this.sheet === sheet) this.sheet = null;
-        this.session.resume();
       },
     });
     this.sheet = sheet;

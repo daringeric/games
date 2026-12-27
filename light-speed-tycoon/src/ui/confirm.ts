@@ -62,6 +62,7 @@ export function confirmDialog(opts: ConfirmOptions): Promise<boolean> {
     const detail = el('p', { class: 'confirm-detail', text: opts.detail, attrs: { id: 'confirm-detail' } });
     const about = explain('this', [detail]);
     const dialog = el('dialog', { class: 'confirm pill-card', attrs: { 'aria-labelledby': 'confirm-title', 'aria-describedby': 'confirm-detail' } }, [
+      pausedTag(),
       el('div', { class: 'confirm-ask' }, [
         faceEl(opts.who ?? 'engineer', opts.mood ?? 'worried', 'face-big'),
         el('div', { class: 'confirm-words' }, [
@@ -139,6 +140,11 @@ export interface Sheet {
   aside(): void;
 }
 
+/** Says that time stands still (GameSession.held): on the top bar, and on each window that covers it. */
+export function pausedTag(): HTMLElement {
+  return el('span', { class: 'paused-tag', text: 'Paused' });
+}
+
 let sheetCount = 0;
 
 /**
@@ -161,7 +167,7 @@ export function openSheet(opts: SheetOptions): Sheet {
   const actions = el('div', { class: 'sheet-actions' });
   const attrs: Record<string, string> = { 'aria-labelledby': titleId };
   if (opts.subtitle) attrs['aria-describedby'] = subtitleId;
-  const dialog = el('dialog', { class: `sheet pill-card ${opts.className ?? ''}`.trim(), attrs }, [header, body, actions]);
+  const dialog = el('dialog', { class: `sheet pill-card ${opts.className ?? ''}`.trim(), attrs }, [pausedTag(), header, body, actions]);
 
   let open = true;
   const close = () => {

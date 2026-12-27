@@ -130,19 +130,34 @@ for (const hold of HOLDS) {
       expect(errors).toEqual([]);
     });
 
-    test('a page closes with its own button and with Escape; the clock can run beside it', async ({ page }) => {
+    test('a page closes with its own button and with Escape; time waits for it, and play closes it', async ({ page }) => {
       await open(page, '/?seed=12345');
-      await door(page, 'bank').click();
-      await sheet(page).getByRole('button', { name: 'Close' }).click();
-      await expect(sheet(page)).toHaveCount(0);
+      const day = () => page.evaluate(() => window.__lst!.getState().day);
+      await page.locator('.speed[data-speed="4"]').click();
       await door(page, 'bank').click();
       await expect(sheet(page)).toHaveCount(1);
-      await page.locator('.speed[data-speed="4"]').click();
-      const day = await page.evaluate(() => window.__lst!.getState().day);
-      await expect.poll(() => page.evaluate(() => window.__lst!.getState().day)).toBeGreaterThan(day);
+      await expect(page.getByTestId('hud-paused')).toBeVisible();
+      const at = await day();
+      await page.waitForTimeout(700);
+      expect(await day()).toBe(at);
+      await sheet(page).getByRole('button', { name: 'Close' }).click();
+      await expect(sheet(page)).toHaveCount(0);
+      await expect(page.getByTestId('hud-paused')).toBeHidden();
+      await expect.poll(day).toBeGreaterThan(at);
+      await door(page, 'bank').click();
       await expect(sheet(page)).toHaveCount(1);
       await page.keyboard.press('Escape');
       await expect(sheet(page)).toHaveCount(0);
+      // From one page to another, and then play: both are gone and the clock runs.
+      await door(page, 'bank').click();
+      await door(page, 'milestones').click();
+      const still = await day();
+      await page.waitForTimeout(400);
+      expect(await day()).toBe(still);
+      await page.locator('.speed[data-speed="2"]').click();
+      await expect(sheet(page)).toHaveCount(0);
+      await expect(page.locator('.speed[aria-pressed="true"]')).toHaveAttribute('data-speed', '2');
+      await expect.poll(day).toBeGreaterThan(still);
     });
 
     test('the figures open the monthly report', async ({ page }) => {

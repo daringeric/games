@@ -33,7 +33,7 @@ async function smallTown(page: Page): Promise<void> {
   }, route!.segments);
 }
 
-test('everyone can be asked, one at a time, without stopping the game', async ({ page }) => {
+test('everyone can be asked, one at a time, and the clock waits meanwhile', async ({ page }) => {
   const errors = watchErrors(page);
   await open(page, '/?seed=11');
   await page.locator('.speed[data-speed="1"]').click();
@@ -48,9 +48,10 @@ test('everyone can be asked, one at a time, without stopping the game', async ({
     expect(at!.y).toBeGreaterThan(from!.y + from!.height);
     expect(at!.x + at!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
   }
-  await expect(page.locator('.speed[aria-pressed="true"]')).toHaveAttribute('data-speed', '1');
+  await expect(page.locator('.speed[aria-pressed="true"]')).toHaveAttribute('data-speed', '0');
   await page.keyboard.press('Escape');
   await expect(card(page)).toBeHidden();
+  await expect(page.locator('.speed[aria-pressed="true"]')).toHaveAttribute('data-speed', '1');
   await expect(face(page, 'rival')).toBeFocused();
 
   // A second tap, or a click on the map, puts it away too.

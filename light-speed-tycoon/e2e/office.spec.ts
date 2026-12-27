@@ -215,15 +215,14 @@ test('the window keeps focus, presses and its scroll while the days go by', asyn
   await page.getByTestId('hud-office').click();
   const office = page.getByTestId('office');
   const cards = async () => (await network(page)).cards;
-  const day = () => page.evaluate(() => window.__lst!.getState().day);
 
-  // Keyboard: focus the button, let days pass with the clock running, then press Enter.
+  // Keyboard: focus the button, let days pass one by one (the clock itself waits for the window), then press Enter.
   const button = office.getByTestId('office-add-card');
   await button.focus();
-  const startDay = await day();
-  await page.evaluate(() => window.__lst!.setSpeed(1));
-  await expect.poll(day, { timeout: 15_000 }).toBeGreaterThanOrEqual(startDay + 2);
-  await page.evaluate(() => window.__lst!.setSpeed(0));
+  for (let i = 0; i < 3; i++) {
+    await page.evaluate(() => window.__lst!.tick(1));
+    await frames(page);
+  }
   await expect(button).toBeFocused();
   const before = await cards();
   await page.keyboard.press('Enter');

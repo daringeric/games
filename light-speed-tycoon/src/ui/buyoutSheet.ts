@@ -205,7 +205,6 @@ export class BuyoutSheet {
     const state = this.session.state;
     const { offer } = state.buyout;
     if (!offer || state.gameOver || this.isOpen) return;
-    this.session.interrupt();
     const sheet = openSheet({
       title: 'An offer for your company',
       className: 'buyout',
@@ -213,7 +212,6 @@ export class BuyoutSheet {
       backdropCloses: false,
       onClose: () => {
         if (this.sheet === sheet) this.sheet = null;
-        this.session.resume();
       },
     });
     this.sheet = sheet;

@@ -1,6 +1,6 @@
 // What a character says when their face under the top bar is tapped
 // (alertTray.ts): who it is, a sentence or two, a button that does it, and
-// "Not now". It hangs from the face, over the map; the game runs on. A tap
+// "Not now". It hangs from the face, over the map; the clock waits. A tap
 // anywhere else, Esc or its cross puts it away. On a phone it takes the width
 // and has everybody's face along the bottom, as the row there has no room.
 

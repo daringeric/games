@@ -262,7 +262,7 @@ test('takes and pays back emergency cash with previews in words; the debt chip a
   expect(after.debt.credit.balance).toBe(half - back);
   await expect(payback.getByTestId('bank-repay-head')).toContainText(`You're using ${money(half - back)} of emergency cash.`);
 
-  // The clock runs behind the sheet: figures refresh in place, a typed amount and focus survive.
+  // Days pass behind the sheet (the clock itself waits for it): figures refresh in place, a typed amount and focus survive.
   await openPane(bank, 'borrow');
   await bank.getByTestId('bank-loan-tab').click();
   await bank.getByTestId('bank-chip-other').click();
@@ -272,9 +272,10 @@ test('takes and pays back emergency cash with previews in words; the debt chip a
   // So does a flag's sentence, once opened.
   const said = bank.getByTestId('bank-term-preview').locator('details');
   await said.evaluate((d) => ((d as HTMLDetailsElement).open = true));
-  await page.evaluate(() => window.__lst!.setSpeed(4));
-  await expect.poll(async () => (await state(page)).day, { timeout: 10_000 }).toBeGreaterThan(after.day + 2);
-  await page.evaluate(() => window.__lst!.setSpeed(0));
+  for (let i = 0; i < 3; i++) {
+    await page.evaluate(() => window.__lst!.tick(1));
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  }
   await expect(termAmount).toBeFocused();
   await expect(termAmount).toHaveValue(String(TERM_LOAN_MIN));
   await expect(bank.getByTestId('bank-chip-other')).toHaveAttribute('aria-pressed', 'true');

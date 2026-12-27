@@ -138,3 +138,28 @@ button.hud-company:focus-visible {
     min-width: 0;
   }
 }
+
+/* Time stands still (session.ts, held): a tab on the top edge of the speed
+   buttons, and of every window that covers them. */
+.paused-tag {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  left: 50%;
+  padding: 1px 10px 2px;
+  border-radius: 0 0 9px 9px;
+  background: var(--text);
+  color: #FFFFFF;
+  font: 700 12.5px / 1.2 var(--font-ui);
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.paused-tag[hidden],
+.hud-previewing .paused-tag,
+.sheet.is-page > .paused-tag,
+.sheet.game-over > .paused-tag { display: none; }
+
+.speed-group { position: relative; }
+.speed-group > .paused-tag { top: -13px; border-radius: 9px; }
+.speed.is-next { box-shadow: inset 0 0 0 2px var(--accent, var(--danger)); }

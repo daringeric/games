@@ -277,9 +277,6 @@ function lookEl(look: GuideItem['look']): HTMLElement {
 
 export interface GuideDeps {
   pointing(): GuideFor;
-  /** The clock stops while the guide is up. */
-  onOpen(): void;
-  onClose(): void;
 }
 
 export class Guide {
@@ -304,7 +301,6 @@ export class Guide {
   open(at: GuidePageId = 'idea'): void {
     if (this.isOpen) return;
     this.pages = guidePages(this.deps.pointing());
-    this.deps.onOpen();
     const sheet = openSheet({
       title: 'How to play',
       className: 'guide',
@@ -314,7 +310,6 @@ export class Guide {
         closeTermPopover();
         if (this.sheet === sheet) this.sheet = null;
         markSeen();
-        this.deps.onClose();
       },
     });
     this.sheet = sheet;
