@@ -22,7 +22,7 @@ import type { Pin } from '../render/pins';
 import type { Scene } from '../render/scene';
 import type { Theme } from '../render/theme';
 import { homesByProvider } from '../sim/rivals';
-import type { CabinetId, Command, ExposureBand, GameState } from '../sim/types';
+import type { CabinetId, Command, CommandResult, ExposureBand, GameState } from '../sim/types';
 import { book, openMap } from './book';
 import { el, icon } from './dom';
 import { FloatingCard } from './floatingCard';
@@ -36,7 +36,7 @@ import { providerKey, providerRows } from './providers';
 import type { GameSession } from './session';
 import { Toolbar } from './toolbar';
 import { ToolController, problemNews } from './tools';
-import type { ToolId, ToolOutcome } from './tools';
+import type { ToolId, ToolOutcome, ToolView } from './tools';
 
 export interface MapControlsDeps {
   canvas: HTMLCanvasElement;
@@ -53,6 +53,19 @@ export interface MapControlsDeps {
   elsewhere?(): void;
   /** Stop watching (or put the engineer's card away); false when there was nothing to put away. */
   stopWatching?(): boolean;
+  /** The Plan button or the P key. */
+  togglePlan?(): void;
+  /** A drawing tool was picked: true when that starts drawing on the engineer's plan instead. */
+  sketch?(tool: ToolId): boolean;
+}
+
+/** The planning table (planner.ts) while it is open: the tools see its town and draw on it, and nothing is ordered. */
+export interface DrawingBoard {
+  ground(tool: ToolId): GameState;
+  dispatch(cmd: Command): CommandResult;
+  view(view: ToolView, tool: ToolId): ToolView;
+  /** The map was tapped with no tool in hand (grid units); true when the table was waiting for a place. */
+  tap(x: number, y: number): boolean;
 }
 
 /** The game menu as far as map input needs it: Esc and a map press close it first. */
@@ -108,12 +121,21 @@ export class MapControls {
   /** Shown on the map while no tool is in use: the engineer's idea (ideasPanel.ts). */
   plan: OverlaySpec | null = null;
 
+  /** While the planning table is open, the tools draw there. */
+  board: DrawingBoard | null = null;
+
+  /** The town the tools work on: the real one, or the plan's. */
+  private get ground(): GameState {
+    return this.board?.ground(this.tools.tool) ?? this.deps.session.state;
+  }
+
   constructor(private readonly deps: MapControlsDeps) {
     this.toolbar = new Toolbar(
-      (tool) => this.pickTool(tool),
+      (tool) => this.choose(tool),
       () => this.toggleCostOverlay(),
       () => this.toggleExposureOverlay(),
       () => this.toggleProviderView(),
+      () => deps.togglePlan?.(),
     );
     this.span = new SpanPanel({
       getState: () => deps.session.state,
@@ -148,7 +170,7 @@ export class MapControls {
     const { canvas, camera, theme, scene, session } = this.deps;
     const tools = this.tools;
     const pointer = this.pointer;
-    const dispatch = (cmd: Command) => session.dispatch(cmd);
+    const dispatch = (cmd: Command) => (this.board ?? session).dispatch(cmd);
     this.input = new Input(canvas, camera, theme.cell, {
       aim: (screen) => {
         // Building tools aim at the ground: a corner behind a rooftop is still that corner.
@@ -181,6 +203,14 @@ export class MapControls {
       },
       click: (grid, touch, screen) => {
         tools.touch = touch;
+        if (tools.tool === 'inspect' && this.board?.tap(grid.x, grid.y)) {
+          // That was a place to plan, not something to look at.
+          tools.clearHover();
+          pointer.onMap = false;
+          this.cardHold = 'next';
+          this.putAway = touch;
+          return;
+        }
         const work = tools.tool === 'inspect' ? scene.pinAt(screen.x, screen.y)?.work : undefined;
         if (work && this.deps.watch?.(work)) {
           this.span.close();
@@ -191,25 +221,26 @@ export class MapControls {
         // A map press puts the span panel away (a press on a span opens that one again below).
         this.span.close();
         const before = touch && pointer.onMap ? tools.inspected(session.state) : null;
-        const outcome = touch ? tools.tap(session.state, dispatch, grid.x, grid.y) : tools.click(session.state, dispatch, grid.x, grid.y);
+        // On the planning table a tap draws at once: it is free, and Undo takes it back.
+        const outcome = touch && !this.board ? tools.tap(session.state, dispatch, grid.x, grid.y) : tools.click(this.ground, dispatch, grid.x, grid.y);
         if (outcome?.open !== 'cabinet') this.deps.elsewhere?.();
         this.report(outcome);
         // A finger has no way to point elsewhere: a second tap on the same thing puts its card away.
         this.putAway = before !== null && before === tools.inspected(session.state);
       },
-      dragStart(start, pick, touch) {
+      dragStart: (start, pick, touch) => {
         tools.touch = touch;
-        return tools.dragStart(session.state, start.x, start.y, pick);
+        return tools.dragStart(this.ground, start.x, start.y, pick);
       },
       dragMove: (grid, screen) => {
         pointer.x = screen.x;
         pointer.y = screen.y;
         pointer.onMap = true;
         this.cardHold = null;
-        tools.dragMove(session.state, grid.x, grid.y);
+        tools.dragMove(this.ground, grid.x, grid.y);
       },
       dragEnd: (grid) => {
-        this.report(tools.dragEnd(session.state, dispatch, grid.x, grid.y));
+        this.report(tools.dragEnd(this.ground, dispatch, grid.x, grid.y));
       },
       dragCancel() {
         tools.dragCancel();
@@ -228,13 +259,14 @@ export class MapControls {
       escape: () => {
         if (tools.tool !== 'inspect') this.pickTool('inspect');
       },
-      pickTool: (tool) => this.pickTool(tool),
+      pickTool: (tool) => this.choose(tool),
       currentTool: () => tools.tool,
       setSpeed: (speed) => session.setSpeed(speed),
       togglePause: () => session.togglePause(),
       toggleOverlay: () => this.toggleCostOverlay(),
       toggleExposureOverlay: () => this.toggleExposureOverlay(),
       toggleProviderView: () => this.toggleProviderView(),
+      togglePlan: () => this.deps.togglePlan?.(),
       toggleDetails: () => this.card.toggleDetails(),
     });
   }
@@ -252,6 +284,8 @@ export class MapControls {
       this.pointer.onMap = false;
       this.cardHold = 'next';
     }
+    // What was drawn on the plan is on the map and in its totals already.
+    if (this.board && outcome.ok) return;
     if (outcome.message) this.deps.toasts.show(outcome.message, outcome.ok, 'order', outcome.news ?? (outcome.ok ? undefined : problemNews(outcome.message)));
   }
 
@@ -262,6 +296,11 @@ export class MapControls {
   /** Whether the $/ft cost overlay is showing. */
   get costOverlayOn(): boolean {
     return this.costOverlay;
+  }
+
+  /** A tool picked by the player: with the engineer's plan on the map, that is what they mean to draw on. */
+  private choose(tool: ToolId): void {
+    if (tool === 'inspect' || this.board || !this.deps.sketch?.(tool)) this.pickTool(tool);
   }
 
   pickTool(tool: ToolId): void {
@@ -392,7 +431,10 @@ export class MapControls {
     const hud = document.querySelector('.hud')?.getBoundingClientRect();
     const bar = this.toolbar.root.getBoundingClientRect();
     const top = hud && hud.height > 0 ? hud.bottom + 8 : 0;
-    const bottom = bar.height > 0 && bar.top > viewH / 2 ? bar.top - 8 : viewH;
+    // On a phone the plan's strip stands over the tools.
+    const strip = this.board ? document.querySelector('.plan-card')?.getBoundingClientRect() : undefined;
+    const over = strip && strip.width > screenW() * 0.6 ? strip.top : bar.top;
+    const bottom = bar.height > 0 && bar.top > viewH / 2 ? over - 8 : viewH;
     return { top, bottom };
   }
 
@@ -406,8 +448,9 @@ export class MapControls {
   /** Per frame, after scene.sync(state): tool overlay, the floating card and open panels. */
   update(state: GameState): void {
     this.mount();
-    const view = this.tools.view(state);
-    this.deps.scene.setOverlay(this.plan && this.tools.tool === 'inspect' ? this.plan : view.overlay);
+    const { tool } = this.tools;
+    const view = this.board ? this.board.view(this.tools.view(this.ground), tool) : this.tools.view(state);
+    this.deps.scene.setOverlay(this.plan && tool === 'inspect' && !this.board ? this.plan : view.overlay);
     const { pointer } = this;
     // Clear of the page or the window buttons down the right side of an open folding screen.
     this.card.render(pointer.onMap ? view.card : null, pointer.x, pointer.y, book.hold ? openMap().right : screenW(), screenH(), this.cardSafeArea());

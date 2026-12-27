@@ -16,8 +16,8 @@ import { screenH, screenW } from './screen';
 /** How the open screen is held. */
 export type Hold = 'side' | 'upright';
 
-/** Everything that opens as a page: the eight windows of the top bar, the competition, the monthly report and Juno's plan. */
-export type PageId = 'pricing' | 'customers' | 'marketing' | 'office' | 'crews' | 'milestones' | 'bank' | 'towns' | 'rivals' | 'report' | 'plan';
+/** Everything that opens as a page: the eight windows of the top bar, the competition, the monthly report, Juno's plan and the planning table (draw). */
+export type PageId = 'pricing' | 'customers' | 'marketing' | 'office' | 'crews' | 'milestones' | 'bank' | 'towns' | 'rivals' | 'report' | 'plan' | 'draw';
 
 /**
  * How a window of this size is held, or null when it is not an open folding screen (a tablet held sideways is 1024 wide

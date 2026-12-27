@@ -174,7 +174,7 @@ export function percentOf(part: number, whole: number): number {
   return part <= 0 ? 0 : Math.max(1, Math.min(99, Math.round((part / whole) * 100)));
 }
 
-function unitsOn(state: GameState, segment: SegmentId): number {
+export function unitsOn(state: GameState, segment: SegmentId): number {
   let units = 0;
   for (const id of parcelsServedBy(state.city, segment)) {
     const parcel = state.city.parcels[id];

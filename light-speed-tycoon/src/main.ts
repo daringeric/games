@@ -33,6 +33,7 @@ import './ui/mapView.css';
 import './ui/glance.css';
 import './ui/marketing.css';
 // The open folding screen: the map everywhere, windows as pages. After all the others.
+import './ui/planner.css';
 import './ui/book.css';
 import { buildBriefing } from './sim/advisor';
 import { MONTH_ABBR, dateOf, formatDate } from './sim/calendar';
@@ -83,6 +84,7 @@ import { TownsPanel } from './ui/townsPanel';
 import { MilestonesPanel } from './ui/milestonesPanel';
 import { Toasts, noticeTone } from './ui/overlays';
 import { NextStepCard } from './ui/nextStep';
+import { Planner } from './ui/planner';
 import { ReportPanel } from './ui/panel';
 import { PricingPanel } from './ui/pricingPanel';
 import { RateCard } from './ui/rateCard';
@@ -292,7 +294,7 @@ async function boot(): Promise<void> {
     bank: () => bank.open(),
     books: () => openBooks(),
   });
-  const controls = new MapControls({
+  const controls: MapControls = new MapControls({
     canvas: view.canvas,
     camera,
     theme,
@@ -306,7 +308,12 @@ async function boot(): Promise<void> {
     // The CO opens its window; a cabinet its card, right where it stands.
     office: (cabinet) => (cabinet === undefined ? office.open() : showCabinet(cabinet)),
     elsewhere: () => located.close(),
-    stopWatching: () => tray.card.close() || ideas.close() || located.close() || watch.stop() || book.close(),
+    // The planning table closes last of all, once no tool is picked.
+    stopWatching: () => tray.card.close() || ideas.close() || located.close() || watch.stop() || (planner.isOpen ? controls.tool === 'inspect' && planner.close() : book.close()),
+    togglePlan: () => {
+      if (!previewing) planner.toggle();
+    },
+    sketch: (tool) => ideas.sketch(tool),
   });
   // Getting around the map, and following a crew (mapFocus and fitInsets are set up below; both run later).
   const viewControls = new ViewControls({
@@ -350,11 +357,35 @@ async function boot(): Promise<void> {
     },
     frame: (segments) => frameStreets(segments),
     onOpen: () => {
+      planner.close();
       controls.pickTool('inspect');
       controls.reset();
       located.close();
       watch.stop();
     },
+    edit: (all, at, tool) => planner.openIdeas(all, at, tool),
+  });
+  // The planning table: the same tools, on a draft of the town.
+  const planner: Planner = new Planner(session, toasts, {
+    onOpen: (tool) => {
+      tray.card.close();
+      ideas.close();
+      located.close();
+      watch.stop();
+      controls.reset();
+      controls.board = planner;
+      controls.pickTool(tool);
+    },
+    onClose: () => {
+      controls.board = null;
+      controls.reset();
+      controls.pickTool('inspect');
+    },
+    pick: (tool) => controls.pickTool(tool),
+    share: () => ideas.share,
+    mark: (open, waiting) => controls.toolbar.setPlan(open, waiting),
+    frame: (segments) => frameStreets(segments),
+    project: (x, y) => worldToClient(x, y),
   });
   // All the electronics in town on one screen, and one cabinet's card on the map.
   const towns = new TownsPanel(session, toasts, { office: () => office.open(), grow: (town) => grow.open({ town }) });
@@ -389,7 +420,7 @@ async function boot(): Promise<void> {
     located.open(cabinet);
   };
   const toolbar = controls.toolbar;
-  root.append(hud.root, toolbar.root, panel.root, tray.root, tray.card.root, ideas.root, hint.root, watch.root, located.root, viewControls.root, toasts.root, controls.card.root);
+  root.append(hud.root, toolbar.root, panel.root, tray.root, tray.card.root, ideas.root, planner.pins, planner.root, hint.root, watch.root, located.root, viewControls.root, toasts.root, controls.card.root);
 
   /** A map point (grid units) in CSS client pixels. */
   const worldToClient = (x: number, y: number) => {
@@ -655,7 +686,7 @@ async function boot(): Promise<void> {
     const bar = toolbar.root.getBoundingClientRect();
     const report = panel.root.getBoundingClientRect();
     // At phone width the toolbar and report sit along the bottom.
-    if (bar.top > vh / 2) return { top: hudBox.bottom + 8, right: 8, bottom: vh - Math.min(bar.top, report.top) + 8, left: 8 };
+    if (bar.top > vh / 2) return { top: hudBox.bottom + 8, right: 8, bottom: vh - (report.height > 0 ? Math.min(bar.top, report.top) : bar.top) + 8, left: 8 };
     return { top: hudBox.bottom + 12, right: 12, bottom: 12, left: bar.right + 12 };
   };
 
@@ -726,7 +757,7 @@ async function boot(): Promise<void> {
     const insets = fitInsets();
     const about = box(located.root);
     if (about) insets.top = Math.max(insets.top, about.bottom + 8);
-    const card = box(ideas.root);
+    const card = box(ideas.root) ?? box(planner.root);
     // Beside the card on a wide screen, above it on a phone.
     if (card && card.right - card.left > screenW() * 0.6) insets.bottom = Math.max(insets.bottom, screenH() - card.top + 8);
     else if (card) insets.right = Math.max(insets.right, screenW() - card.left + 12);
@@ -825,6 +856,7 @@ async function boot(): Promise<void> {
   const showCity = () => {
     guide.close();
     highlight.clear();
+    planner.reset();
     controls.reset();
     ideas.close();
     located.close();
@@ -855,12 +887,13 @@ async function boot(): Promise<void> {
   // Time stands still while anything the player opened is open: every dialog (they leave the page when they close), the
   // cards on the map and the pages beside it. Watching a crew is not on the list: it needs the clock.
   const dialogs = document.getElementsByTagName('dialog');
-  session.windowOpen = () => dialogs.length > 0 || menu.isOpen || tray.card.showing !== null || ideas.isOpen || located.isOpen || controls.span.isOpen || book.page !== null;
+  session.windowOpen = () => dialogs.length > 0 || menu.isOpen || tray.card.showing !== null || ideas.isOpen || located.isOpen || planner.isOpen || controls.span.isOpen || book.page !== null;
   session.onPlay(() => {
     if (menu.isOpen) menu.close();
     tray.card.close();
     ideas.close();
     located.close();
+    planner.close();
     controls.span.close();
     book.close();
   });
@@ -934,6 +967,8 @@ async function boot(): Promise<void> {
   scene.setQuality(view.currentQuality);
   scene.sync(session.state);
   controls.pickTool('inspect');
+  // A plan kept from last time puts its mark on the Plan button.
+  planner.reset();
   fitCamera();
   // A game autosaved at the close that ended it opens on its game-over dialog.
   showGameOver();
@@ -1011,6 +1046,7 @@ async function boot(): Promise<void> {
     tray.update(session);
     updateNextStep();
     ideas.update();
+    planner.update();
     watch.update(now);
     camera.step(now);
     viewControls.update();
