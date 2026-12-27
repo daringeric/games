@@ -113,7 +113,7 @@ describe('raising money to grow', () => {
     expect(raiseTerms(near(RAISE_LIT_SHARE - 0.01)).reason).toBe('Light 60% of the town first');
     const losing = near();
     losing.finance.reports.push(month(20_000, 90_000));
-    expect(raiseTerms(losing).reason).toBe('Be cash flow positive over 3 months first');
+    expect(raiseTerms(losing).reason).toBe('Earn more than you spend over 3 months first');
     const empty = near();
     empty.finance.reports.push(month(0, 1_000));
     expect(raiseTerms(empty).reason).toBe('Win paying customers first');

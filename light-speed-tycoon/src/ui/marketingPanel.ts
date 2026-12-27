@@ -226,8 +226,8 @@ export class MarketingPanel {
     const referrals = new ReferralCredits(this.session, this.toasts, again);
     const mixNow = capEl('');
     const mixFold = new Fold({ show: 'Show', hide: 'Hide' }, 'marketing-mix', [mix.root, referrals.root], again);
-    const mixCard = el('section', { class: 'marketing-card', attrs: { 'aria-label': 'The mix' } }, [
-      el('div', { class: 'marketing-card-head' }, [el('div', { class: 'marketing-name' }, [el('h3', { text: 'The mix' }), mixNow]), mixFold.button]),
+    const mixCard = el('section', { class: 'marketing-card', attrs: { 'aria-label': 'Ad mix and referrals' } }, [
+      el('div', { class: 'marketing-card-head' }, [el('div', { class: 'marketing-name' }, [el('h3', { text: 'Ad mix and referrals' }), mixNow]), mixFold.button]),
       mixFold.body,
     ]);
 

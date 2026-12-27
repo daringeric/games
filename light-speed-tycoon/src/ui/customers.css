@@ -583,6 +583,8 @@
   font: 800 13px / 1 var(--font-ui);
 }
 
+.customers-choice-each { color: var(--text-2); font: 700 13px / 1.2 var(--font-ui); }
+
 .customers-choice-price {
   font-size: 14px;
   font-weight: 800;

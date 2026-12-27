@@ -1272,3 +1272,12 @@
 @container sheet (max-width: 496px) {
   .host { grid-template-columns: auto minmax(0, 1fr); }
 }
+
+/* A phone held sideways: little height is left under the steps, so what someone
+   says comes over them, with the others' faces first, and scrolls in itself. */
+@media (max-width: 880px) and (max-height: 480px) {
+  :root:not([data-book]) .say-card { top: 8px; max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; }
+  :root:not([data-book]) .say-others { order: -1; margin: 0 48px 0 0; padding: 0 0 6px; border-top: 0; border-bottom: 2px solid var(--chip); }
+  :root:not([data-book]) .say-head { min-height: 56px; }
+  :root:not([data-book]) .btn.say-close { position: absolute; top: 12px; right: 12px; }
+}

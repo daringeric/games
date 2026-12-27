@@ -24,7 +24,6 @@ import {
   covenantMetrics,
   creditAvailable,
   estimateNextDebtService,
-  formatMultiple,
   leverageSpreadBps,
   levelPayment,
   penaltyBps,
@@ -33,6 +32,7 @@ import {
   reviewDebt,
   termCapacity,
   totalDebt,
+  perDollarWords,
 } from './debt';
 import type { DebtClose } from './debt';
 import { closeMonth, estimateCashAtClose, formatMoney, postEntry } from './finance';
@@ -260,7 +260,7 @@ describe('#2 #6 #11 the payment reminder projects cash at the close', () => {
     expect(reminders).toHaveLength(1);
     expect(reminders[0]!.day).toBe(nextCloseDay(reminders[0]!.day) - PAYMENT_REMINDER_DAYS);
     expect(reminders[0]!.message).toContain(formatMoney(due));
-    expect(reminders[0]!.message).toMatch(/default/);
+    expect(reminders[0]!.message).toMatch(/or the game ends/);
     // The warning was right: the close could not pay.
     expect(report.debt?.missedPayment).toBe(true);
     expect(state.gameOver?.reason).toBe('default');
@@ -331,7 +331,7 @@ describe('#3 the insolvency warning after a missed payment', () => {
     expect(state.debt.covenant.stage).toBe('frozen');
     const warning = noticesSince(state, mark, 'insolvencyWarning')[0]!;
     expect(warning.message).not.toMatch(new RegExp(`${INSOLVENCY_GRACE_MONTHS - 1} more close`));
-    expect(warning.message).toMatch(/next close in the red is a default/);
+    expect(warning.message).toMatch(/the game ends at the next close in the red/);
     // And so it is.
     state.finance.cash = -10_000;
     state.day = nextCloseDay(state.day);
@@ -372,7 +372,7 @@ describe('#4 leverage and coverage are tested and priced to the hundredth, as sh
     const mark2 = lastNoticeId(state);
     closeBooks(state, 100_000, 100_000);
     const warning = noticesSince(state, mark2, 'covenantWarning')[0]!;
-    expect(warning.message).toContain(`leverage ${formatMultiple(5.01)} is over the ${formatMultiple(COVENANT_MAX_LEVERAGE)} limit`);
+    expect(warning.message).toContain('your debt is 5.01 years of profit, over the limit of 5');
   });
 
   it('prices a term loan on the pro forma leverage it shows', () => {
@@ -404,10 +404,10 @@ describe('#5 repaying everything while frozen', () => {
     const result = applyCommand(state, { type: 'drawCredit', amount: 10_000 });
     expect(result.ok).toBe(false);
     const reason = result.ok ? '' : result.reason;
-    expect(reason).toMatch(/frozen/);
+    expect(reason).toMatch(/stopped your borrowing/);
     expect(reason).toMatch(/nothing/i);
     expect(reason).toMatch(/next month close/);
-    expect(reason).not.toMatch(new RegExp(`${COVENANT_CURE_CLOSES} month closes in a row`));
+    expect(reason).not.toMatch(new RegExp(`${COVENANT_CURE_CLOSES} good month closes in a row`));
     expect(quoteTermLoan(state, 50_000, 5).reasons[0]).toBe(reason);
     // And it does lift at the next close.
     tickThroughClose(state);
@@ -438,6 +438,6 @@ describe('#10 breach notices and the re-priced debt service', () => {
     const now = covenantMetrics(state);
     expect(now.annualDebtService).toBeGreaterThan(report.debt!.annualDebtService);
     expect(notice.message).toContain(formatMoney(now.annualDebtService));
-    expect(notice.message).toContain(formatMultiple(now.coverage!));
+    expect(notice.message).toContain(`${perDollarWords(now.coverage!)} earned for every $1`);
   });
 });

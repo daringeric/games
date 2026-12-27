@@ -150,7 +150,7 @@ export function cabinetGlance(state: GameState, cabinet: Cabinet, name: string, 
   const full = state.sales.fullCabinets.includes(cabinet.id);
   if (live && !joined) flags.push({ pic: 'noLink', text: 'No cable to CO', tone: 'bad', detail: 'Lay cable from here back to the CO to light it' });
   if (dark) flags.push({ pic: 'down', text: 'Cable is down', tone: 'bad', detail: 'Dark until the crew repairs the cable to the CO' });
-  if (full) flags.push({ pic: 'cabinetFull', text: 'Full: add ports', tone: 'bad', detail: 'Full: turning signups away. Upgrade it for more ports' });
+  if (full) flags.push({ pic: 'cabinetFull', text: 'Full: add a splitter', tone: 'bad', detail: 'Full: turning signups away. Add a splitter for more customers' });
   if (promoPrice !== null) flags.push({ pic: 'megaphone', text: `Cable: ${formatMoney(promoPrice)}/mo`, tone: 'warn', detail: 'The cable company is running a promo here' });
   const coverage = service.cabinetCoverage.get(cabinet.id);
   const capacity = cabinet.splitters * SPLIT_RATIO;
@@ -192,14 +192,14 @@ export function streetGlance(state: GameState, segment: StreetSegment, span: Cab
   const carrying = getFeed(state).carrying.has(segment.id);
   const base = { pic: METHOD_PIC[span.method], name: segment.name, act } as const;
   if (span.stage !== 'live') {
-    return { ...base, pic: span.method === 'aerial' ? 'crew' : 'digger', big: days(span.stageDaysLeft), facts: [{ pic: span.stage === 'permitting' ? 'clock' : 'cone', value: span.stage === 'permitting' ? 'Permit' : 'Building', cap: span.stage === 'permitting' ? 'waiting on city' : 'crew at work', label: '' }], flags };
+    return { ...base, pic: span.method === 'aerial' ? 'crew' : 'digger', big: days(span.stageDaysLeft), facts: [{ pic: span.stage === 'permitting' ? 'clock' : 'cone', value: span.stage !== 'permitting' ? 'Building' : span.method === 'aerial' ? 'Make-ready' : 'Permit', cap: span.stage !== 'permitting' ? 'crew at work' : span.method === 'aerial' ? 'waiting on the utility' : 'waiting on city', label: '' }], flags };
   }
   if (span.outage) {
     return { ...base, pic: 'down', big: 'Down', tone: 'bad', facts: [{ pic: 'wrench', value: formatNumber(span.outage.daysLeft), cap: 'days to repair', label: 'days to repair' }, { pic: 'cash', value: formatMoney(span.outage.repairCost), cap: 'repair cost', label: 'to repair' }], flags };
   }
   if (span.conversion) flags.unshift({ pic: 'digger', text: `Burying: ${days(span.conversion.stageDaysLeft)}`, tone: 'plain' });
   if (!service.connectedSegments.has(segment.id)) return { ...base, pic: 'noLink', big: 'Not joined', tone: 'bad', flags: [{ pic: 'co', text: 'No path to CO', tone: 'bad' }, ...flags] };
-  if (!carrying) return { ...base, big: service.litSegments.has(segment.id) ? 'Dark' : 'Spare', tone: service.litSegments.has(segment.id) ? 'bad' : 'warn', flags: service.litSegments.has(segment.id) ? flags : [{ pic: 'cabinet', text: 'Needs a cabinet', tone: 'warn' }, ...flags] };
+  if (!carrying) return { ...base, big: service.litSegments.has(segment.id) ? 'Dark' : 'Unlit', tone: service.litSegments.has(segment.id) ? 'bad' : 'warn', flags: service.litSegments.has(segment.id) ? flags : [{ pic: 'cabinet', text: 'Needs a cabinet', tone: 'warn' }, ...flags] };
   return { ...base, big: service.litSegments.has(segment.id) ? 'Lit' : 'Feeds a cabinet', tone: 'good', flags };
 }
 

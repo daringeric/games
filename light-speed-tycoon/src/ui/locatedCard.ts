@@ -4,6 +4,7 @@
 // cabinet, and by a click on a cabinet; the streets it serves are tinted while
 // it is up. It stands where the job card does (.watch-card).
 
+import { SPLIT_RATIO } from '../sim/balance';
 import { getService, quoteSplitter, segmentsLitByCabinetAt } from '../sim/network';
 import type { CabinetId, GameState } from '../sim/types';
 import type { OverlaySpec } from '../render/overlay';
@@ -39,7 +40,7 @@ export class LocatedCard {
     private readonly toasts: Toasts,
     private readonly deps: LocatedCardDeps,
   ) {
-    this.upgrade = el('button', { class: 'btn office-upgrade', attrs: { type: 'button', 'data-testid': 'located-upgrade' }, on: { click: () => this.buy() } }, [el('span', { text: 'Upgrade' }), this.price]);
+    this.upgrade = el('button', { class: 'btn office-upgrade', attrs: { type: 'button', 'data-testid': 'located-upgrade', title: `Room for ${SPLIT_RATIO} more customers. Uses 1 PON port at the CO.` }, on: { click: () => this.buy() } }, [el('span', { text: 'Add splitter' }), this.price]);
     this.root = el('aside', { class: 'watch-card located-card pill-card', attrs: { 'aria-label': 'Cabinet on the map', 'data-testid': 'located-card', hidden: '' } }, [
       this.picture,
       el('div', { class: 'watch-words' }, [this.title, this.status]),

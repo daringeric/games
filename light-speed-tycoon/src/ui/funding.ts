@@ -73,10 +73,10 @@ export function cashAfterRow(funds: Funds, cost: number): CardRow {
  * the cushion; a draw, a term loan, or both; or how short the safe borrowing
  * falls; and when cash covers the cost but not the cushion it says so. It
  * never suggests a draw that leaves cash near $0. Hand-built funds without a
- * hint (tests) keep the round-3 rule: when cash can't cover `cost`, "Draw $X
- * from your credit line to afford it" if the line has the shortfall (X = the
- * shortfall rounded up to LOAN_ROUNDING, capped at what is available), "Your
- * credit line has only $Y available" if it has some but not enough;
+ * hint (tests) keep the round-3 rule: when cash can't cover `cost`, "Take $X
+ * of emergency cash in the Bank to afford it" if the line has the shortfall (X = the
+ * shortfall rounded up to LOAN_ROUNDING, capped at what is available), "Only
+ * $Y of emergency cash is left in the Bank" if it has some but not enough;
  * otherwise undefined.
  */
 export function creditHint(funds: Funds, cost: number): string | undefined {
@@ -86,15 +86,20 @@ export function creditHint(funds: Funds, cost: number): string | undefined {
   const available = Math.max(0, funds.creditAvailable);
   if (available >= shortfall) {
     const draw = Math.min(available, Math.ceil(shortfall / LOAN_ROUNDING) * LOAN_ROUNDING);
-    return `Draw ${formatMoney(draw)} from your credit line to afford it`;
+    return `Take ${formatMoney(draw)} of emergency cash in the Bank to afford it`;
   }
-  if (available > 0) return `Your credit line has only ${formatMoney(available)} available`;
+  if (available > 0) return `Only ${formatMoney(available)} of emergency cash is left in the Bank`;
   return undefined;
 }
 
-/** "a $40,000 7-year term loan" */
+/** "a $40,000 7-year loan" */
 function termLoanWords(hint: FundingHint): string {
-  return `a ${formatMoney(hint.termLoan)} ${hint.termYears}-year term loan`;
+  return `a ${formatMoney(hint.termLoan)} ${hint.termYears}-year loan`;
+}
+
+/** "$40,000 over 7 years" */
+function loanWords(hint: FundingHint): string {
+  return `${formatMoney(hint.termLoan)} over ${hint.termYears} years`;
 }
 
 /**
@@ -111,20 +116,20 @@ export function wordHint(hint: FundingHint, cash: number): string | undefined {
       return undefined;
     case 'draw':
       return coversCost
-        ? `${keep}draw ${formatMoney(hint.draw)} from your credit line to keep that cushion`
-        : `Draw ${formatMoney(hint.draw)} from your credit line to afford it and keep a ${cushion} cushion`;
+        ? `${keep}take ${formatMoney(hint.draw)} of emergency cash in the Bank to keep it`
+        : `Take ${formatMoney(hint.draw)} of emergency cash in the Bank to afford it and keep a ${cushion} cushion`;
     case 'term':
       return coversCost
-        ? `${keep}${termLoanWords(hint)} in the Bank would keep that cushion`
-        : `Take ${termLoanWords(hint)} in the Bank to afford it and keep a ${cushion} cushion (the credit line can't safely cover it)`;
+        ? `${keep}borrow ${loanWords(hint)} in the Bank to keep it`
+        : `Borrow ${loanWords(hint)} in the Bank to afford it and keep a ${cushion} cushion (emergency cash can't safely cover it)`;
     case 'drawAndTerm':
       return (
-        `${coversCost ? keep : ''}${coversCost ? 'draw' : 'Draw'} ${formatMoney(hint.draw)} from your credit line and take ${termLoanWords(hint)} in the Bank ` +
-        `${coversCost ? 'to keep that cushion' : `to afford it and keep a ${cushion} cushion`}`
+        `${coversCost ? keep : ''}${coversCost ? 'take' : 'Take'} ${formatMoney(hint.draw)} of emergency cash and borrow ${loanWords(hint)} in the Bank ` +
+        `${coversCost ? 'to keep it' : `to afford it and keep a ${cushion} cushion`}`
       );
     case 'short': {
       const parts: string[] = [];
-      if (hint.draw > 0) parts.push(`a ${formatMoney(hint.draw)} draw`);
+      if (hint.draw > 0) parts.push(`${formatMoney(hint.draw)} of emergency cash`);
       if (hint.termLoan > 0) parts.push(termLoanWords(hint));
       if (parts.length === 0) {
         return coversCost

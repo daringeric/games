@@ -75,6 +75,8 @@ import {
   termCapacity,
   totalDebt,
   trailingArr,
+  LEVERAGE_LIMIT_WORDS,
+  perDollarWords,
 } from './debt';
 import { closeMonth, estimateCashAtClose, formatMoney, postEntry } from './finance';
 import { cppBand, operatingCashFlow, REPAIR_TRAILING_MONTHS } from './metrics';
@@ -658,7 +660,7 @@ describe('creditOffer', () => {
     const offer = creditOffer(makeTestState());
     expect(offer).toMatchObject({ limit: 0, balance: 0, available: 0, maxRepay: 0, frozen: false, accruedInterest: 0, arr: 0 });
     expect(offer.reasons).toHaveLength(1);
-    expect(offer.reasons[0]).toMatch(/^No credit line yet: the bank lends against recurring revenue, so sign up subscribers first/);
+    expect(offer.reasons[0]).toMatch(/^No emergency cash yet: the bank lends against what customers pay you, so sign up customers first/);
     expect(offer.reasons[0]).toContain(`${CREDIT_LIMIT_ARR_MULTIPLE}\u00d7`);
     // Before any close, the line is priced as newDebt priced it.
     expect(offer.rate).toEqual({ ...newDebt().credit.rate, penaltyBps: 0, rateBps: rateOf(newDebt().credit.rate), effectiveRateBps: rateOf(newDebt().credit.rate), leverage: 0, cpp: null, cppBand: null });
@@ -725,14 +727,14 @@ describe('creditOffer', () => {
     const f = creditOffer(frozen);
     expect(f).toMatchObject({ frozen: true, available: 0 });
     expect(f.reasons).toHaveLength(1);
-    expect(f.reasons[0]).toMatch(/frozen/);
-    expect(f.reasons[0]).toContain(`${COVENANT_CURE_CLOSES} month close`);
-    expect(f.reasons[0]).toContain(formatMultiple(COVENANT_MAX_LEVERAGE));
-    expect(f.reasons[0]).toContain(formatMultiple(COVENANT_MIN_COVERAGE));
+    expect(f.reasons[0]).toMatch(/stopped your borrowing/);
+    expect(f.reasons[0]).toContain(`${COVENANT_CURE_CLOSES} good month close`);
+    expect(f.reasons[0]).toContain(`at most ${LEVERAGE_LIMIT_WORDS} years of profit`);
+    expect(f.reasons[0]).toContain(`at least ${perDollarWords(COVENANT_MIN_COVERAGE)} earned`);
 
     const full = trading();
     full.debt.credit.balance = creditLimit(full);
-    expect(creditOffer(full).reasons).toEqual([expect.stringMatching(/fully drawn/)]);
+    expect(creditOffer(full).reasons).toEqual([expect.stringMatching(/used up/)]);
     full.debt.credit.balance += 5;
     expect(creditOffer(full).reasons).toEqual([expect.stringMatching(/over its limit/)]);
   });
@@ -799,7 +801,7 @@ describe('quoteTermLoan', () => {
     const fresh = quoteTermLoan(makeTestState(), TERM_LOAN_MIN, 5);
     expect(fresh.ok).toBe(false);
     expect(fresh.maxAmount).toBe(0);
-    expect(fresh.reasons).toEqual([expect.stringMatching(new RegExp(`^No term loans yet: the bank lends up to ${TERM_CAPACITY_ARR_MULTIPLE}\u00d7`))]);
+    expect(fresh.reasons).toEqual([expect.stringMatching(new RegExp(`^No loans yet: the bank lends up to ${TERM_CAPACITY_ARR_MULTIPLE}\u00d7`))]);
 
     const state = trading();
     const capacity = termCapacity(state);
@@ -814,12 +816,12 @@ describe('quoteTermLoan', () => {
     for (const amount of JUNK_AMOUNTS) {
       const q = quoteTermLoan(state, amount as number, 7);
       expect(q.ok, String(amount)).toBe(false);
-      expect(q.reasons).toEqual([expect.stringMatching(/^A term loan must be a whole number of dollars/)]);
+      expect(q.reasons).toEqual([expect.stringMatching(/^A loan must be a whole number of dollars/)]);
       expect(q.payment).toBe(0);
       expect(Number.isFinite(q.totalInterest)).toBe(true);
       expect(Number.isFinite(q.cashAfter)).toBe(true);
     }
-    expect(quoteTermLoan(state, TERM_LOAN_MIN - 1, 5).reasons).toEqual([`The smallest term loan is ${formatMoney(TERM_LOAN_MIN)}`]);
+    expect(quoteTermLoan(state, TERM_LOAN_MIN - 1, 5).reasons).toEqual([`The smallest loan is ${formatMoney(TERM_LOAN_MIN)}`]);
     // Below the minimum still quotes a payment, so the player sees the cost.
     expect(quoteTermLoan(state, TERM_LOAN_MIN - 1, 5).payment).toBeGreaterThan(0);
     const over = quoteTermLoan(state, capacity + LOAN_ROUNDING, 5);
@@ -833,7 +835,7 @@ describe('quoteTermLoan', () => {
     frozen.debt.covenant.stage = 'frozen';
     const fq = quoteTermLoan(frozen, TERM_LOAN_MIN, 5);
     expect(fq).toMatchObject({ ok: false, maxAmount: 0 });
-    expect(fq.reasons).toEqual([expect.stringMatching(/frozen/)]);
+    expect(fq.reasons).toEqual([expect.stringMatching(/stopped your borrowing/)]);
 
     const over2 = trading();
     over2.gameOver = { day: over2.day, reason: 'insolvent', message: 'x' };
@@ -842,7 +844,7 @@ describe('quoteTermLoan', () => {
     // Used up: room left below the smallest loan.
     const used = trading();
     used.debt.loans = [makeLoan({ balance: Math.floor(trailingArr(used) * TERM_CAPACITY_ARR_MULTIPLE) })];
-    expect(quoteTermLoan(used, TERM_LOAN_MIN, 5).reasons).toEqual([expect.stringMatching(/^No term-loan room left/)]);
+    expect(quoteTermLoan(used, TERM_LOAN_MIN, 5).reasons).toEqual([expect.stringMatching(/^No room for another loan/)]);
   });
 
   it('warns of a covenant breach without blocking the loan', () => {
@@ -909,11 +911,11 @@ describe('quotePrepay', () => {
 
   it('rejects an unknown loan, odd amounts, more than is owed and too little cash', () => {
     const state = withLoans();
-    expect(quotePrepay(state, 99, 1_000).reasons).toEqual(['There is no open term loan #99']);
+    expect(quotePrepay(state, 99, 1_000).reasons).toEqual(['There is no open loan #99']);
     for (const amount of JUNK_AMOUNTS) {
       const q = quotePrepay(state, 1, amount as number);
       expect(q.ok).toBe(false);
-      expect(q.reasons).toEqual([expect.stringMatching(/^A prepayment must be a whole number of dollars/)]);
+      expect(q.reasons).toEqual([expect.stringMatching(/^Pay back a whole number of dollars/)]);
       expect(Number.isFinite(q.accruedInterest)).toBe(true);
     }
     const loan = state.debt.loans[0]!;
@@ -961,7 +963,7 @@ describe('drawCredit', () => {
     expect(okCost(drawCredit(state, 7_000))).toBe(-7_000);
     expect(state.finance.cash).toBe(cash + 7_000);
     expect(state.debt.credit.balance).toBe(7_000);
-    expect(state.finance.monthToDate).toEqual([{ day: state.day, category: 'loanProceeds', amount: 7_000, memo: 'Credit line draw' }]);
+    expect(state.finance.monthToDate).toEqual([{ day: state.day, category: 'loanProceeds', amount: 7_000, memo: 'Emergency cash taken' }]);
     expect(okCost(drawCredit(state, available - 7_000))).toBe(7_000 - available);
     expect(creditAvailable(state)).toBe(0);
     expect(state.finance.cash).toBe(cash + available);
@@ -973,16 +975,16 @@ describe('drawCredit', () => {
 
   it('rejects odd amounts, a frozen line, no line yet and more than is available, changing nothing', () => {
     const state = trading();
-    for (const amount of JUNK_AMOUNTS) expectRejected(state, (s) => drawCredit(s, amount as number), /^A credit line draw must be a whole number of dollars/);
-    expectRejected(makeTestState(), (s) => drawCredit(s, 1_000), /^No credit line yet: the bank lends against recurring revenue/);
+    for (const amount of JUNK_AMOUNTS) expectRejected(state, (s) => drawCredit(s, amount as number), /^Take a whole number of dollars/);
+    expectRejected(makeTestState(), (s) => drawCredit(s, 1_000), /^No emergency cash yet: the bank lends against what customers pay you/);
     const available = creditAvailable(state);
-    expectRejected(state, (s) => drawCredit(s, available + 1), re(`Only ${formatMoney(available)} is available on the credit line`));
+    expectRejected(state, (s) => drawCredit(s, available + 1), re(`Only ${formatMoney(available)} of emergency cash is left`));
     const frozen = trading();
     frozen.debt.covenant.stage = 'frozen';
-    expectRejected(frozen, (s) => drawCredit(s, 1_000), /^Your credit line is frozen/);
+    expectRejected(frozen, (s) => drawCredit(s, 1_000), /^The bank stopped your borrowing/);
     const full = trading();
     full.debt.credit.balance = creditLimit(full);
-    expectRejected(full, (s) => drawCredit(s, 1), /fully drawn/);
+    expectRejected(full, (s) => drawCredit(s, 1), /used up/);
   });
 });
 
@@ -994,7 +996,7 @@ describe('repayCredit', () => {
     expect(okCost(repayCredit(state, 5_000))).toBe(5_000);
     expect(state.finance.cash).toBe(cash - 5_000);
     expect(state.debt.credit.balance).toBe(15_000);
-    expect(state.finance.monthToDate.at(-1)).toEqual({ day: state.day, category: 'principal', amount: -5_000, memo: 'Credit line repayment' });
+    expect(state.finance.monthToDate.at(-1)).toEqual({ day: state.day, category: 'principal', amount: -5_000, memo: 'Emergency cash paid back' });
     state.debt.covenant.stage = 'frozen';
     expect(okCost(repayCredit(state, 15_000))).toBe(15_000);
     expect(state.debt.credit.balance).toBe(0);
@@ -1002,10 +1004,10 @@ describe('repayCredit', () => {
 
   it('rejects odd amounts, nothing drawn, more than is drawn and more than cash, changing nothing', () => {
     const state = trading();
-    expectRejected(state, (s) => repayCredit(s, 100), /^Nothing is drawn on the credit line/);
+    expectRejected(state, (s) => repayCredit(s, 100), /^You're not using any emergency cash/);
     okCost(drawCredit(state, 8_000));
-    for (const amount of JUNK_AMOUNTS) expectRejected(state, (s) => repayCredit(s, amount as number), /^A credit line repayment must be a whole number/);
-    expectRejected(state, (s) => repayCredit(s, 8_001), re(`Only ${formatMoney(8_000)} is drawn on the credit line`));
+    for (const amount of JUNK_AMOUNTS) expectRejected(state, (s) => repayCredit(s, amount as number), /^Pay back a whole number of dollars/);
+    expectRejected(state, (s) => repayCredit(s, 8_001), re(`You're only using ${formatMoney(8_000)} of emergency cash`));
     state.finance.cash = 7_999;
     expectRejected(state, (s) => repayCredit(s, 8_000), re(`Not enough cash: need ${formatMoney(8_000)}, have ${formatMoney(7_999)}`));
   });
@@ -1048,13 +1050,13 @@ describe('takeTermLoan', () => {
   it('rejects with the quote\'s first reason, changing nothing', () => {
     const state = trading();
     expectRejected(state, (s) => takeTermLoan(s, TERM_LOAN_MIN, 6 as TermYears), re(`Term must be ${TERM_LOAN_YEARS.join(' or ')} years`));
-    for (const amount of JUNK_AMOUNTS) expectRejected(state, (s) => takeTermLoan(s, amount as number, 5), /^A term loan must be a whole number of dollars/);
-    expectRejected(state, (s) => takeTermLoan(s, TERM_LOAN_MIN - 1, 5), re(`The smallest term loan is ${formatMoney(TERM_LOAN_MIN)}`));
+    for (const amount of JUNK_AMOUNTS) expectRejected(state, (s) => takeTermLoan(s, amount as number, 5), /^A loan must be a whole number of dollars/);
+    expectRejected(state, (s) => takeTermLoan(s, TERM_LOAN_MIN - 1, 5), re(`The smallest loan is ${formatMoney(TERM_LOAN_MIN)}`));
     expectRejected(state, (s) => takeTermLoan(s, termCapacity(s) + 1, 5), re(`The most the bank will lend now is ${formatMoney(termCapacity(state))}`));
-    expectRejected(makeTestState(), (s) => takeTermLoan(s, TERM_LOAN_MIN, 5), /^No term loans yet/);
+    expectRejected(makeTestState(), (s) => takeTermLoan(s, TERM_LOAN_MIN, 5), /^No loans yet/);
     const frozen = trading();
     frozen.debt.covenant.stage = 'frozen';
-    expectRejected(frozen, (s) => takeTermLoan(s, TERM_LOAN_MIN, 5), /^Your credit line is frozen/);
+    expectRejected(frozen, (s) => takeTermLoan(s, TERM_LOAN_MIN, 5), /^The bank stopped your borrowing/);
   });
 });
 
@@ -1078,8 +1080,8 @@ describe('prepayLoan', () => {
     expect(cost).toBe(TERM_LOAN_MIN + q.accruedInterest);
     expect(cash - state.finance.cash).toBe(cost);
     expect(state.finance.monthToDate).toEqual([
-      { day: state.day, category: 'interest', amount: -q.accruedInterest, memo: 'Accrued interest, loan #1' },
-      { day: state.day, category: 'principal', amount: -TERM_LOAN_MIN, memo: 'Prepayment, loan #1' },
+      { day: state.day, category: 'interest', amount: -q.accruedInterest, memo: 'Interest so far, loan 1' },
+      { day: state.day, category: 'principal', amount: -TERM_LOAN_MIN, memo: 'Paid back early, loan 1' },
     ]);
     expect(state.debt.loans[0]).toEqual({ ...loan, balance: loan.balance - TERM_LOAN_MIN, payment: q.paymentAfter });
     expect(q.paymentAfter).toBeLessThan(loan.payment);
@@ -1104,9 +1106,9 @@ describe('prepayLoan', () => {
 
   it('rejects an unknown loan, odd amounts, more than is owed and too little cash, changing nothing', () => {
     const state = borrowed();
-    expectRejected(state, (s) => prepayLoan(s, 7, 1_000), /^There is no open term loan #7/);
-    expectRejected(state, (s) => prepayLoan(s, Number.NaN, 1_000), /^There is no open term loan #NaN/);
-    for (const amount of JUNK_AMOUNTS) expectRejected(state, (s) => prepayLoan(s, 1, amount as number), /^A prepayment must be a whole number/);
+    expectRejected(state, (s) => prepayLoan(s, 7, 1_000), /^There is no open loan #7/);
+    expectRejected(state, (s) => prepayLoan(s, Number.NaN, 1_000), /^There is no open loan #NaN/);
+    for (const amount of JUNK_AMOUNTS) expectRejected(state, (s) => prepayLoan(s, 1, amount as number), /^Pay back a whole number of dollars/);
     expectRejected(state, (s) => prepayLoan(s, 2, TERM_LOAN_MIN + 1), re(`Loan #2 has only ${formatMoney(TERM_LOAN_MIN)} left to repay`));
     state.finance.cash = TERM_LOAN_MIN;
     expectRejected(state, (s) => prepayLoan(s, 2, TERM_LOAN_MIN), /^Not enough cash: need/);
@@ -1156,7 +1158,7 @@ describe('endDebtDay', () => {
     expect(posted[0]!.message).toBe(
       `Loan payments of about ${formatMoney(due)} are due at the ${MONTH_ABBR[date.month - 1]} 1 close, ` +
         `and after this month's billing and running costs cash is projected at about ${formatMoney(atClose)} then ($0 today), ` +
-        `${formatMoney(due - atClose)} short: draw on the credit line or raise cash before then, or the payment is missed: a late fee and a frozen credit line.`,
+        `${formatMoney(due - atClose)} short: take emergency cash or raise cash before then, or you miss the payment: a late fee, and no more borrowing.`,
     );
   });
 
@@ -1168,7 +1170,7 @@ describe('endDebtDay', () => {
     state.finance.cash = 10;
     const posted = remindersThroughMonth(state);
     expect(posted).toHaveLength(1);
-    expect(posted[0]!.message).toMatch(/raise cash before then \(the credit line has nothing to draw\), or it is a default/);
+    expect(posted[0]!.message).toMatch(/raise cash before then \(there is no emergency cash left to take\), or the game ends/);
     // The estimate that morning was the whole month's interest at the end-of-day balance.
     const effective = rateOf(state.debt.credit.rate) + PENALTY_STEP_UP_BPS;
     const days = MONTH_LENGTHS[dateOf(posted[0]!.day).month - 1]!;
@@ -1233,7 +1235,7 @@ describe('closing a month with debt from a loaded save', () => {
     expect(state.debt.loans[1]).toMatchObject({ id: 2, balance: zero!.balance - zero!.payment });
     // One month: repaid in full and closed.
     expect(state.debt.loans.map((l) => l.id)).toEqual([1, 2]);
-    expect(state.notices.filter((n) => n.kind === 'loanPaidOff').map((n) => n.message)).toEqual([expect.stringMatching(/^Term loan #3 is paid off/)]);
+    expect(state.notices.filter((n) => n.kind === 'loanPaidOff').map((n) => n.message)).toEqual([expect.stringMatching(/^Loan 3 is paid off/)]);
     expect(report.totals.principal).toBe(-(zero!.payment + 3_333));
   });
 
@@ -1269,8 +1271,8 @@ describe('frozenReason', () => {
     state.debt.credit.balance = 1_000;
     const reason = creditOffer(state).reasons[0]!;
     expect(reason).toBe(frozenReason(state));
-    expect(reason).toMatch(/^Your credit line is frozen after a covenant breach or a missed payment/);
-    expect(reason).toContain('repaying and prepaying still work');
+    expect(reason).toMatch(/^The bank stopped your borrowing after a failed check or a missed payment/);
+    expect(reason).toContain('You can still pay loans back');
   });
 
   it('says the next close lifts a freeze once nothing is owed', () => {
@@ -1278,9 +1280,9 @@ describe('frozenReason', () => {
     state.debt.covenant.stage = 'frozen';
     const reason = frozenReason(state);
     const close = dateOf(nextCloseDay(state));
-    expect(reason).toMatch(/^Your credit line is frozen after a covenant breach or a missed payment, but you owe nothing now/);
-    expect(reason).toContain(`at the next month close (the ${MONTH_ABBR[close.month - 1]} 1 close)`);
-    expect(reason).not.toContain(`${COVENANT_CURE_CLOSES} month close`);
+    expect(reason).toMatch(/^The bank stopped your borrowing after a failed check or a missed payment, but you owe nothing now/);
+    expect(reason).toContain(`after the next month close (the ${MONTH_ABBR[close.month - 1]} 1 close)`);
+    expect(reason).not.toContain(`${COVENANT_CURE_CLOSES} good month close`);
   });
 });
 
@@ -1425,7 +1427,7 @@ describe('the frozen-line sweep (closeDebtMonth)', () => {
       day: lastDay,
       category: 'principal',
       amount: -sweep,
-      memo: `Frozen-line sweep for ${label}: credit line ${formatMoney(4_000)}, loan #1 ${formatMoney(sweep - 4_000)}`,
+      memo: `Spare cash the bank took for ${label}: emergency cash ${formatMoney(4_000)}, loan 1 ${formatMoney(sweep - 4_000)}`,
     });
     // Scheduled principal plus the sweep.
     const scheduled = posted.filter((e) => e.category === 'principal' && e !== sweptEntry).reduce((a, e) => a - e.amount, 0);
@@ -1499,8 +1501,8 @@ describe('the frozen-line sweep (closeDebtMonth)', () => {
     expect(state.debt.credit.balance).toBe(80_000 - sweep);
     const notice = noticesAfter(state, mark, 'debtSwept')[0]!;
     expect(notice.message).toContain(formatMoney(sweep));
-    expect(notice.message).toContain(`${FROZEN_ACCELERATION_CLOSES - 2} more frozen closes and the bank calls the loans`);
-    expect(notice.message).toContain(`${COVENANT_CURE_CLOSES} compliant closes in a row`);
+    expect(notice.message).toContain(`${FROZEN_ACCELERATION_CLOSES - 2} more closes like this and the bank asks for every loan back`);
+    expect(notice.message).toContain(`${COVENANT_CURE_CLOSES} good month closes in a row`);
   });
 
   it('is estimated exactly on the month\'s last day', () => {
@@ -1605,8 +1607,8 @@ describe('called loans (acceleration)', () => {
       state.finance.cash = 1_000;
       closeWith(state, 0);
       expect(state.gameOver?.reason, stage).toBe('default');
-      expect(state.gameOver?.message).toMatch(/^Default: the bank called your loans/);
-      expect(state.gameOver?.message).toContain('loan #1');
+      expect(state.gameOver?.message).toMatch(/^The bank asked for every loan back/);
+      expect(state.gameOver?.message).toContain('loan 1');
       expect(state.finance.reports.at(-1)!.totals.interest ?? 0).toBe(0);
     }
   });
@@ -1625,7 +1627,7 @@ describe('called loans (acceleration)', () => {
     expect(state.debt.frozenCloses).toBe(0);
     expect(state.debt.acceleration?.closesLeft).toBe(ACCELERATION_CLOSES - 1);
     expect(creditAvailable(state)).toBe(0);
-    expect(quoteTermLoan(state, TERM_LOAN_MIN, 5).reasons[0]).toMatch(/^No new borrowing: the bank has called your loans/);
+    expect(quoteTermLoan(state, TERM_LOAN_MIN, 5).reasons[0]).toMatch(/^No new borrowing: the bank has asked for every loan back/);
     expect(drawCredit(structuredClone(state), 1)).toEqual({ ok: false, reason: quoteDraw(state, 1).reasons[0] });
     while (totalDebt(state) > 0) closeWith(state, 25_000);
     expect(state.debt.acceleration).toBeNull();
@@ -1656,7 +1658,7 @@ describe('called loans (acceleration)', () => {
     for (const [i, message] of messages.entries()) {
       const left = ACCELERATION_WARNING_CLOSES - i;
       if (left < COVENANT_CURE_CLOSES) expect(message).toContain('only repaying everything you owe');
-      else expect(message).toContain('lift the freeze in time');
+      else expect(message).toContain('would stop it in time');
     }
   });
 
@@ -1668,7 +1670,7 @@ describe('called loans (acceleration)', () => {
     endDebtDay(state);
     const notice = state.notices.at(-1)!;
     expect(notice.kind).toBe('paymentDue');
-    expect(notice.message).toContain('the bank has called your loans');
+    expect(notice.message).toContain('the game ends: the bank has asked for every loan back');
     // The amount reminded includes the line's called principal.
     expect(estimateNextDebtService(state)).toBeGreaterThan(calledLinePrincipal(state.debt.credit.balance, 2));
   });
@@ -1968,7 +1970,7 @@ describe('cureOptions', () => {
     expect(pro(grow.amount)).toEqual(grow.after);
     expect(grow.after.compliant).toBe(true);
     expect(pro(grow.amount - LOAN_ROUNDING).compliant).toBe(false);
-    expect(grow.text).toMatch(/^No single repayment cures it: about \$[\d,]+ a year more operating cash flow/);
+    expect(grow.text).toMatch(/^No single repayment fixes it: about \$[\d,]+ a year more profit/);
     expect(grow.text).toContain("at today's figures");
   });
 });

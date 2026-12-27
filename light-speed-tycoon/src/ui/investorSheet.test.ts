@@ -6,9 +6,11 @@ import { describe, expect, it } from 'vitest';
 import { snoozeAdvice } from '../sim/advisor';
 import { companyValue, townHomes } from '../sim/buyout';
 import { applyCommand, newGame } from '../sim/game';
+import { promisedMoney } from '../sim/investor';
 import { getService } from '../sim/network';
 import { townName } from '../sim/region';
 import type { GameState, MonthlyReport } from '../sim/types';
+import { formatMoney } from './format';
 import { gameOverFacts } from './gameOverDialog';
 import { investorLine, ownersView, worthRows, yearsWords } from './investorSheet';
 import { SAY_WORDS_MAX, statusOf, suggestionsOf } from './suggestions';
@@ -50,8 +52,10 @@ describe('who owns it', () => {
   it('names each rate once their rounds differ', () => {
     const state = company(8_000);
     state.investor.rounds.push({ day: 900, amount: 1_200_000, valuation: 2_000_000, ownsBps: 6_875, returnBps: 1_200 });
-    expect(ownersView(state).words).toBe('Preston put in $750,000 at 8% a year and $1,200,000 at 12% a year. When you sell, the investor gets that part, and never less than the money back plus that.');
-    expect(investorLine(state, 1_000_000)).toBe('Investor: money back plus 8% to 12% a year');
+    expect(ownersView(state).words).toBe(`Preston put in $750,000 at 8% a year and $1,200,000 at 12% a year. When you sell, the investor gets 69%, and never less than ${formatMoney(promisedMoney(state))} as of today: the money back plus those yearly returns.`);
+    expect(investorLine(state, 4_000_000)).toBe('Investor: money back plus 8% to 12% a year');
+    // A sale too small for the promise: they get everything, and it still falls short.
+    expect(investorLine(state, 1_000_000)).toBe(`Investor: all that’s left (promised ${formatMoney(promisedMoney(state))})`);
   });
 
   it('is all the player’s without one', () => {
@@ -95,7 +99,7 @@ describe('what the company is worth', () => {
 
   it('says the investor’s money is in all of the company, not in the town in view', () => {
     const state = twoTowns();
-    expect(ownersView(state).words).toBe('Preston put $750,000 into the whole company, both towns. When you sell, the investor gets that part, and never less than the money back plus 8% a year.');
+    expect(ownersView(state).words).toBe(`Preston put $750,000 into the whole company, both towns. When you sell, the investor gets 50%, and never less than ${formatMoney(promisedMoney(state))} as of today: the money back plus 8% a year.`);
     const said = statusOf(state, 'investor');
     expect(said.detail).toMatch(/^I’ve got \$750,000 riding on all 2 towns\. Selling today makes me \d+% a year/);
     expect(said.detail.length).toBeLessThanOrEqual(230);

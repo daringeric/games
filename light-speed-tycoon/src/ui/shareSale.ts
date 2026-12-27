@@ -41,14 +41,14 @@ export function saleShare(state: GameState): SaleShare | null {
   const years = yearsInBusiness(state);
   const homes = sumTowns(state, (s) => townHomes(s).lit);
   const towns = state.towns.length + 1;
-  const built = `${formatNumber(homes)} ${homes === 1 ? 'home' : 'homes'} on fiber`;
+  const built = `${formatNumber(homes)} ${homes === 1 ? 'home' : 'homes'} lit`;
   return {
     company: state.company.name,
     price,
     words: `I just sold my company in Light Speed Tycoon for ${price}! ${years}, ${towns > 1 ? `${towns} towns, ` : ''}${built}. Can you beat it?`,
     facts: [
       { pic: 'calendar', value: years, cap: 'in business' },
-      { pic: 'house', value: formatNumber(homes), cap: 'homes on fiber' },
+      { pic: 'house', value: formatNumber(homes), cap: 'homes lit' },
       towns > 1 ? { pic: 'globe', value: String(towns), cap: 'towns' } : { pic: 'people', value: formatNumber(sumTowns(state, subscriberUnits)), cap: 'customers' },
     ],
   };
@@ -113,7 +113,7 @@ export class ShareSheet {
     const copy = (done: string) =>
       navigator.clipboard.writeText(`${share.words} ${GAME_URL}`).then(
         () => say(done),
-        () => say('Could not copy. Select the words instead.'),
+        () => say('Could not copy. Select the text instead.'),
       );
     const image = el('img', { attrs: { alt: `The picture: ${share.company} sold for ${share.price}, over the town you built`, draggable: 'false' } });
     const frame = el('div', { class: 'share-picture is-drawing', attrs: { 'data-testid': 'share-picture' } }, [image]);
@@ -121,14 +121,14 @@ export class ShareSheet {
       frame,
       el('div', { class: 'share-post' }, [
         el('p', { class: 'share-words', attrs: { 'data-testid': 'share-words' } }, [share.words, ' ', el('span', { text: GAME_URL.replace(/^https:\/\/|\/$/g, '') })]),
-        el('p', { class: 'share-on' }, [el('b', { text: 'Post it on' }), ' To add the picture, save it first.']),
-        el('div', { class: 'share-sites', attrs: { role: 'group', 'aria-label': 'Post it on' } }, shareSites(share.words).map((site) =>
+        el('p', { class: 'share-on' }, [el('b', { text: 'Post on:' }), ' To add the picture, save it first.']),
+        el('div', { class: 'share-sites', attrs: { role: 'group', 'aria-label': 'Post on' } }, shareSites(share.words).map((site) =>
           el('a', {
             class: 'btn share-site',
             text: site.name,
             attrs: { href: site.href, target: '_blank', rel: 'noopener noreferrer', 'data-site': site.id },
             // Copied as the new tab opens: these two start with an empty post.
-            on: { click: () => void (site.takesWords ? undefined : copy(`Words copied. Paste them into your ${site.name} post.`)) },
+            on: { click: () => void (site.takesWords ? undefined : copy(`Text copied. Paste it into your ${site.name} post.`)) },
           }),
         )),
         status,
@@ -138,14 +138,14 @@ export class ShareSheet {
     const button = (label: string, cls: string, run: () => void) => el('button', { class: `btn ${cls}`, text: label, attrs: { type: 'button' }, on: { click: run } });
     let picture: File | null = null;
     const save = button('Save picture', 'sheet-secondary', () => picture && downloadBlob(picture, FILE_NAME));
-    sheet.actions.append(save, button('Copy words', 'sheet-secondary', () => void copy('Words copied.')));
+    sheet.actions.append(save, button('Copy text', 'sheet-secondary', () => void copy('Text copied.')));
     const waiting = [save];
     if (typeof navigator.share === 'function') {
       const send = el('button', { class: 'btn sheet-primary', attrs: { type: 'button' } }, [icon(ICONS.share), 'Share']);
       send.addEventListener('click', () => {
         navigator.share(shareData(share.words, picture, (data) => navigator.canShare?.(data) ?? false)).catch((err: unknown) => {
           // Closing the menu without sending is no trouble.
-          if (!(err instanceof DOMException && err.name === 'AbortError')) say('Could not open the share menu. Copy the words instead.');
+          if (!(err instanceof DOMException && err.name === 'AbortError')) say('Could not open the share menu. Copy the text instead.');
         });
       });
       sheet.actions.append(send);

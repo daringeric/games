@@ -135,7 +135,7 @@ describe('#2 #6 the Bank flags a payment the close will not have the cash for', 
     const figure = nextPaymentFigure(estimate, atClose, state.day);
     expect(figure).toMatchObject({ tone: 'warn' });
     expect(figure.sub).toContain('more than the cash projected then');
-    expect(cashAtCloseFigure(atClose, estimate)).toMatchObject({ label: 'Cash at the close', value: `≈ ${formatMoney(atClose)}` });
+    expect(cashAtCloseFigure(atClose, estimate)).toMatchObject({ label: 'Cash before that payment', value: `≈ ${formatMoney(atClose)}` });
     expect(cashAtCloseFigure(atClose, estimate)!.tone).toMatch(/warn|danger/);
     // No payment due: no projection shown.
     expect(cashAtCloseFigure(atClose, 0)).toBeNull();
@@ -161,7 +161,7 @@ describe('#3 the HUD overdraft chip after a missed payment', () => {
     const chip = overdraftStatus(state)!;
     expect(chip.text).toBe('Overdrawn: no closes left');
     expect(chip.text).not.toBe(`Overdrawn: ${plural(INSOLVENCY_GRACE_MONTHS - 1, 'close')} left`);
-    expect(chip.tip).toMatch(/default/);
+    expect(chip.tip).toMatch(/game ends/);
     // Back above $0 but still frozen with debt: the next close in the red still ends it.
     state.finance.cash = 10;
     expect(overdraftStatus(state)).toMatchObject({ text: 'Recovering: no closes left', tone: 'warn' });

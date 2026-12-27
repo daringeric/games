@@ -6,6 +6,7 @@
 // main.ts also marks the button the step needs (glance.css [data-step]).
 // nextStep is pure and unit-tested; the card only draws it.
 
+import type { Hold } from './book';
 import { getService } from '../sim/network';
 import { subscriberUnits } from '../sim/sales';
 import type { GameState } from '../sim/types';
@@ -38,6 +39,8 @@ export const STEPS_DONE_CUSTOMERS = 25;
 export interface Pointing {
   touch: boolean;
   narrow: boolean;
+  /** An open folding screen (book.ts): held sideways, its tools are on the left. */
+  hold?: Hold | null;
 }
 
 export function nextStep(state: GameState, paused: boolean, by: Pointing): NextStep | null {
@@ -45,7 +48,7 @@ export function nextStep(state: GameState, paused: boolean, by: Pointing): NextS
   const { spans, cabinets } = state.network;
   const click = by.touch ? 'tap' : 'click';
   const Click = by.touch ? 'Tap' : 'Click';
-  const where = by.narrow ? 'at the bottom' : 'on the left';
+  const where = by.narrow && by.hold !== 'side' ? 'at the bottom' : 'on the left';
   const customers = subscriberUnits(state);
   if (customers >= STEPS_DONE_CUSTOMERS) return null;
   if (customers > 0) {

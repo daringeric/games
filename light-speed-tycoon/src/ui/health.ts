@@ -87,7 +87,7 @@ export function healthSentence(health: BankHealth): string {
     case 'warning':
       return 'You went over a limit at the last month close. Nothing changes yet.';
     case 'penalty':
-      return `You went over again. Every loan now costs ${formatPercentFine(health.penaltyBps / 10_000)} more.`;
+      return `You went over again. Interest is now ${formatPercentFine(health.penaltyBps / 10_000)} a year higher on everything you owe.`;
     case 'frozen': {
       const left = health.closesUntilCalled;
       const when = left === null ? '' : left <= 0 ? ' at the next month close' : ` in ${plural(left, 'month')}`;

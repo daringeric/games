@@ -83,6 +83,7 @@ import {
   UNDERGROUND_COST_PER_FT,
   UNDERGROUND_ROCK_SURCHARGE_PER_FT,
 } from '../sim/balance';
+import { perDollarWords } from '../sim/debt';
 import { briefingMoney, buildBriefing } from '../sim/advisor';
 import { formatDate } from '../sim/calendar';
 import { runDays } from '../sim/game';
@@ -373,7 +374,7 @@ describe('round-4 report rows', () => {
       frozenCloses: 3,
       accelerationClosesLeft: null,
     };
-    expect(row(financingRows(report(ops(), {}, debt)), 'sweep')).toMatchObject({ label: 'Spare cash the bank took', value: formatMoney(6_500), detail: '3 frozen closes in a row', quiet: false });
+    expect(row(financingRows(report(ops(), {}, debt)), 'sweep')).toMatchObject({ label: 'Spare cash the bank took', value: formatMoney(6_500), detail: '3 month closes in a row', quiet: false });
     expect(row(financingRows(report(ops(), {}, { ...debt, sweep: 0, frozenCloses: 0 })), 'sweep')).toMatchObject({ value: '$0', detail: null, quiet: true });
     const { sweep: _sweep, frozenCloses: _closes, accelerationClosesLeft: _left, ...round3 } = debt;
     expect(row(financingRows(report(undefined, {}, round3)), 'sweep')).toMatchObject({ value: '–', quiet: true });
@@ -587,22 +588,22 @@ describe('rate card', () => {
     const financing = sections.find((s) => s.title === 'Financing')!;
     const rate = (label: string) => financing.rows.find((r) => r.label === label)?.value;
     expect(rate('Base rate')).toBe(`${formatRate(BASE_RATE_BPS)} a year`);
-    expect(rate('Credit line premium')).toBe(formatBpsDelta(CREDIT_LINE_EXTRA_BPS));
-    for (const years of TERM_LOAN_YEARS) expect(rate(`${years}-year term premium`)).toBe(formatBpsDelta(TERM_EXTRA_BPS[years]));
-    expect(rate(`Leverage up to ${formatRatio(LEVERAGE_SPREAD_BANDS[0]!.maxLeverage)}`)).toBe(formatBpsDelta(LEVERAGE_SPREAD_BANDS[0]!.spreadBps));
-    expect(rate(`Leverage above ${formatRatio(LEVERAGE_SPREAD_BANDS.at(-1)!.maxLeverage)}`)).toBe(formatBpsDelta(LEVERAGE_SPREAD_MAX_BPS));
+    expect(rate('Emergency cash')).toBe(formatBpsDelta(CREDIT_LINE_EXTRA_BPS));
+    for (const years of TERM_LOAN_YEARS) expect(rate(`${years}-year loan`)).toBe(formatBpsDelta(TERM_EXTRA_BPS[years]));
+    expect(rate(`Debt up to ${LEVERAGE_SPREAD_BANDS[0]!.maxLeverage} years of profit`)).toBe(formatBpsDelta(LEVERAGE_SPREAD_BANDS[0]!.spreadBps));
+    expect(rate(`Debt over ${LEVERAGE_SPREAD_BANDS.at(-1)!.maxLeverage} years of profit`)).toBe(formatBpsDelta(LEVERAGE_SPREAD_MAX_BPS));
     expect(rate('Cost per passing: amber')).toBe(formatBpsDelta(CPP_SPREAD_BPS.amber));
     expect(rate('Cost per passing: red')).toBe(formatBpsDelta(CPP_SPREAD_BPS.red));
-    expect(rate('Penalty rate')).toBe(formatBpsDelta(PENALTY_STEP_UP_BPS));
-    expect(rate('Leverage covenant')).toBe(`max ${formatRatio(COVENANT_MAX_LEVERAGE)}`);
-    expect(rate('Coverage covenant')).toBe(`min ${formatRatio(COVENANT_MIN_COVERAGE)}`);
-    expect(rate('Cure')).toBe(plural(COVENANT_CURE_CLOSES, 'close'));
-    // One leverage row per band, plus the one above them.
-    expect(financing.rows.filter((r) => r.label.startsWith('Leverage ') && !r.label.includes('covenant')).length).toBe(LEVERAGE_SPREAD_BANDS.length + 1);
+    expect(rate('Higher interest')).toBe(formatBpsDelta(PENALTY_STEP_UP_BPS));
+    expect(rate('Bank check: debt')).toBe(`max ${COVENANT_MAX_LEVERAGE} years of profit`);
+    expect(rate('Bank check: payments')).toBe(`min ${perDollarWords(COVENANT_MIN_COVERAGE)} per $1`);
+    expect(rate('Back in good standing')).toBe(plural(COVENANT_CURE_CLOSES, 'good close'));
+    // One debt row per band, plus the one above them.
+    expect(financing.rows.filter((r) => r.label.startsWith('Debt ')).length).toBe(LEVERAGE_SPREAD_BANDS.length + 1);
   });
 
   it('lists the round-4 rules: storms, pricing and the frozen line, from balance.ts', () => {
-    expect(sections.map((s) => s.title)).toEqual(expect.arrayContaining(['Storms and dig-ins', 'Pricing', 'Frozen line and loan rules']));
+    expect(sections.map((s) => s.title)).toEqual(expect.arrayContaining(['Storms and dig-ins', 'Pricing', 'When the bank stops lending']));
     expect(value('Storm season')).toBe(`from ${formatDate(STORM_START_DAY)}`);
     expect(value('Storm chance')).toBe(`1 in ${Math.round(1 / STORM_CHANCE_PER_DAY)} a day`);
     expect(value('Aerial span damaged')).toBe(`${formatPercentFine(STORM_AERIAL_DAMAGE_CHANCE)} per severity`);
@@ -614,16 +615,16 @@ describe('rate card', () => {
     expect(value('Outage churn')).toBe(`${formatPercentFine(OUTAGE_CHURN_BASE)} + ${formatPercentFine(OUTAGE_CHURN_PER_DAY)} a day out`);
     expect(value('Price lock on a rise')).toBe(plural(GRANDFATHER_MONTHS_DEFAULT, 'month'));
     expect(value('Price-step churn')).toBe(`${formatPercentFine(PRICE_STEP_CHURN_PER_RISE / 10)} per 10% rise`);
-    expect(value('After a price lock')).toBe(`${formatPercent(GRANDFATHER_STEP_SHARE)} of that`);
+    expect(value('After keeping the old price')).toBe(`${formatPercent(GRANDFATHER_STEP_SHARE)} of that`);
     expect(value('After an intro promo')).toBe(`${formatPercent(PROMO_STEP_SHARE)} of that`);
     expect(value('Intro promo')).toBe(`up to ${PROMO_MAX_PERCENT_OFF}% off`);
     expect(value('Incumbent promo trigger')).toBe(`${formatPercent(INCUMBENT_PROMO_TAKE_RATE)} take rate`);
     expect(value('Incumbent promo')).toBe(`${formatMoney(INCUMBENT_PROMO_DISCOUNT)} off for ${plural(INCUMBENT_PROMO_MONTHS, 'month')}`);
     expect(value('Incumbent promo churn')).toBe(`+${formatPercentFine(INCUMBENT_PROMO_CHURN)} a month`);
-    expect(value('Frozen sweep')).toBe(`${formatPercent(FROZEN_SWEEP_SHARE)} of cash flow`);
-    expect(value('Loans called')).toBe(`after ${plural(FROZEN_ACCELERATION_CLOSES, 'frozen close')}`);
-    expect(value('Call warning')).toBe(`${plural(ACCELERATION_WARNING_CLOSES, 'close')} ahead`);
-    expect(value('Funding cushion')).toBe(plural(FUNDING_CUSHION_MONTHS, 'month'));
+    expect(value('Spare cash the bank takes')).toBe(`${formatPercent(FROZEN_SWEEP_SHARE)} of spare cash`);
+    expect(value('All loans due')).toBe(`after ${plural(FROZEN_ACCELERATION_CLOSES, 'month close')}`);
+    expect(value('Warning first')).toBe(`${plural(ACCELERATION_WARNING_CLOSES, 'close')} ahead`);
+    expect(value('Cash cushion')).toBe(plural(FUNDING_CUSHION_MONTHS, 'month'));
     const notes = sections.flatMap((s) => s.rows).map((r) => r.note ?? '');
     expect(notes.some((n) => n.includes(formatMoney(FROZEN_SWEEP_RESERVE)))).toBe(true);
     expect(notes.some((n) => n.includes(plural(ACCELERATION_CLOSES, 'close')))).toBe(true);

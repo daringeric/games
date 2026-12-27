@@ -686,10 +686,10 @@ export class CustomersPanel {
 
     // Who every home in town chose.
     const providersEl = el('div');
-    const providers = section('providers', 'Rivals', [
+    const providers = section('providers', 'Whole town', [
       providersEl,
       el('div', { class: 'customers-providers-go' }, [
-        el('button', { class: 'btn', attrs: { type: 'button', 'data-testid': 'customers-map', 'aria-label': 'Show who homes chose on the map' }, on: { click: () => { this.sheet?.aside(); this.deps.providers(); } } }, [pic('house'), 'Map']),
+        el('button', { class: 'btn', attrs: { type: 'button', 'data-testid': 'customers-map', 'aria-label': 'Show who homes chose on the map' }, on: { click: () => { this.sheet?.aside(); this.deps.providers(); } } }, [pic('house'), 'Color map']),
         el('button', { class: 'btn', attrs: { type: 'button', 'aria-label': 'See the competition' }, on: { click: () => this.show({ kind: 'openPanel', panel: 'competition' }) } }, [pic('tv'), 'Competition']),
       ]),
     ]);
@@ -704,6 +704,7 @@ export class CustomersPanel {
       const view = drawn('customers-choice-drawn');
       const button = el('button', { class: 'customers-choice', attrs: { type: 'button', 'aria-pressed': 'false', 'data-level': level } }, [
         el('span', { class: 'customers-choice-name', text: SUPPORT_LEVELS[level].name }),
+        el('small', { class: 'customers-choice-each', text: `${formatMoney(SUPPORT_LEVELS[level].costPerSub)} per customer` }),
         view,
         price,
         effect,
@@ -993,8 +994,8 @@ export class CustomersPanel {
       const cancels = quote.cancellationsPerMonth;
       d.drawn.replaceChildren(
         factEl({ pic: 'coin', value: `${formatMoney(quote.costPerMonth)}/mo`, cap: 'cost', label: option.price }),
-        factEl({ pic: 'leave', value: `-${cancels < 0.5 ? (cancels > 0.05 ? '<1' : '0') : formatNumber(cancels)}/mo`, cap: 'cancel', label: 'cancel' }),
-        ...(option.current || customers === 0 ? [] : [worthEl(quote.netValue, horizonWords(quote.months))]),
+        factEl({ pic: 'leave', value: cancels > 0.05 ? `-${cancels < 0.5 ? '<1' : formatNumber(cancels)}/mo` : '0/mo', cap: 'cancel', label: 'cancel' }),
+        ...(option.current || customers === 0 ? [] : [worthEl(quote.netValue, `${horizonWords(quote.months)}, vs. now`)]),
       );
       d.button.setAttribute('aria-pressed', String(option.current));
       d.button.setAttribute('aria-label', `${option.name} support: ${option.price}${option.current ? ', your level now' : ''}`);

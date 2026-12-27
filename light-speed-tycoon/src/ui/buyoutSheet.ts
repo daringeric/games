@@ -56,7 +56,7 @@ export function buyoutSteps(state: GameState): GoalRow[] {
         return { id, pic: 'people', ok, name: 'Bring in revenue', figure: `${formatMoney(value)}/mo`, note: ok ? 'Customers pay you every month' : 'Win your first customers', share: ok ? 1 : 0 };
       case 'cashFlow': {
         const short = reports.length < BUYOUT_FLOW_MONTHS;
-        return { id, pic: 'cash', ok, name: 'Be cash flow positive', figure: `${formatSignedMoney(value)}/mo`, note: 'After loan payments. Building doesn’t count.', share: ok ? 1 : short ? 0 : paidShare(state, value) };
+        return { id, pic: 'cash', ok, name: 'Earn more than you spend', figure: `${formatSignedMoney(value)}/mo`, note: short ? `${reports.length} of ${BUYOUT_FLOW_MONTHS} month closes` : `Average of the last ${BUYOUT_FLOW_MONTHS} months, after loan payments. Building doesn’t count.`, share: ok ? 1 : short ? (value > 0 ? reports.length / BUYOUT_FLOW_MONTHS : 0) : paidShare(state, value) };
       }
     }
   });

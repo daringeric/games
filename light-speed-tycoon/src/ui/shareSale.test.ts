@@ -18,9 +18,9 @@ function sold(price: number, days = 0): GameState {
 describe('sharing a sale', () => {
   it('says what the company was sold for', () => {
     const share = saleShare(sold(4_048_000, 365 * 8 + 40))!;
-    expect(share.words).toBe('I just sold my company in Light Speed Tycoon for $4,048,000! 8 years, 0 homes on fiber. Can you beat it?');
+    expect(share.words).toBe('I just sold my company in Light Speed Tycoon for $4,048,000! 8 years, 0 homes lit. Can you beat it?');
     expect(share.price).toBe('$4,048,000');
-    expect(share.facts.map((f) => `${f.value} ${f.cap}`)).toEqual(['8 years in business', '0 homes on fiber', '0 customers']);
+    expect(share.facts.map((f) => `${f.value} ${f.cap}`)).toEqual(['8 years in business', '0 homes lit', '0 customers']);
     expect(saleShare(sold(900_000, 40))!.words).toContain('for $900,000! Under a year, ');
   });
 

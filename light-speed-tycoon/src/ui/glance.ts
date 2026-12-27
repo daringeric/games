@@ -99,8 +99,8 @@ export function shortProblem(reason: string): Flag {
   if (/PON port/.test(reason)) return flag('dots', 'CO is full');
   if (/the most it holds/.test(reason)) return flag('cabinetFull', 'No room for more');
   if (/chassis is full/.test(reason)) return flag('dots', 'No room for more');
-  if (/campaign is already running/.test(reason)) return flag('megaphone', 'Already running');
-  if (/campaign ran there recently/.test(reason)) return flag('clock', 'Needs a rest');
+  if (/area push is already running/.test(reason)) return flag('megaphone', 'Already running');
+  if (/area push there recently/.test(reason)) return flag('clock', 'Needs a rest');
   if (/already underground/.test(reason)) return flag('ground', 'Already underground');
   if (/already being rebuilt/.test(reason)) return flag('digger', 'Already digging');
   if (/still being built/.test(reason)) return flag('cone', 'Still being built');

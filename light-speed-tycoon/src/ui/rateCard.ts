@@ -117,6 +117,7 @@ import type { SupportLevel } from '../sim/types';
 import { openSheet } from './confirm';
 import type { Sheet } from './confirm';
 import { el } from './dom';
+import { perDollarWords } from '../sim/debt';
 import { formatMultiple } from './bankPanel';
 import {
   formatBpsDelta,
@@ -129,7 +130,6 @@ import {
   formatPercentFine,
   formatPerFt,
   formatRate,
-  formatRatio,
   plural,
 } from './format';
 import { pic } from './glance';
@@ -380,7 +380,7 @@ export function pricingSection(): RateSection {
         value: `${formatPercentFine(PRICE_STEP_CHURN_PER_RISE * RISE_STEP)} per ${formatPercent(RISE_STEP)} rise`,
         note: `Cancellations when a higher price reaches subscribers, at most ${formatPercent(PRICE_STEP_CHURN_MAX)}`,
       },
-      { label: 'After a price lock', value: `${formatPercent(GRANDFATHER_STEP_SHARE)} of that`, note: 'Grandfathered subscribers take a rise better' },
+      { label: 'After keeping the old price', value: `${formatPercent(GRANDFATHER_STEP_SHARE)} of that`, note: 'Customers who kept their old price a while take a rise better' },
       { label: 'After an intro promo', value: `${formatPercent(PROMO_STEP_SHARE)} of that`, note: 'When a new subscriber’s promo price ends' },
       {
         label: 'Retired tier churn',
@@ -436,28 +436,28 @@ export function fieldGlossarySection(): RateSection {
 /** Round 4: a frozen credit line's sweep and the loans being called, and the lending rules around them, from balance.ts. */
 export function frozenLineSection(): RateSection {
   return {
-    title: 'Frozen line and loan rules',
+    title: 'When the bank stops lending',
     rows: [
       {
-        label: 'Frozen sweep',
-        value: `${formatPercent(FROZEN_SWEEP_SHARE)} of cash flow`,
-        note: `Each frozen close repays debt with this share of the month's positive operating cash flow, never taking cash below ${formatMoney(FROZEN_SWEEP_RESERVE)}`,
+        label: 'Spare cash the bank takes',
+        value: `${formatPercent(FROZEN_SWEEP_SHARE)} of spare cash`,
+        note: `At each month close while you can’t borrow, to pay down your debt. It always leaves you ${formatMoney(FROZEN_SWEEP_RESERVE)}`,
       },
       {
-        label: 'Loans called',
-        value: `after ${plural(FROZEN_ACCELERATION_CLOSES, 'frozen close')}`,
-        note: `In a row. Then everything owed falls due over ${plural(ACCELERATION_CLOSES, 'close')}, and a close that cannot pay is a default`,
+        label: 'All loans due',
+        value: `after ${plural(FROZEN_ACCELERATION_CLOSES, 'month close')}`,
+        note: `In a row without borrowing. Then everything you owe falls due over ${plural(ACCELERATION_CLOSES, 'close')}, and if you can’t pay, the game ends`,
       },
-      { label: 'Call warning', value: `${plural(ACCELERATION_WARNING_CLOSES, 'close')} ahead`, note: 'A notice before the bank calls the loans' },
+      { label: 'Warning first', value: `${plural(ACCELERATION_WARNING_CLOSES, 'close')} ahead`, note: 'The bank tells you before it asks for every loan back' },
       {
-        label: 'Lending ARR cap',
-        value: `${formatMultiple(ARR_SPIKE_CAP)} weakest month`,
-        note: 'Trailing revenue counts for at most this much of its weakest month, so a price spike cannot inflate what the bank lends',
+        label: 'Most one good month counts',
+        value: `${formatMultiple(ARR_SPIKE_CAP)} your weakest month`,
+        note: 'So a sudden price rise can’t raise what the bank lends you',
       },
       {
-        label: 'Funding cushion',
+        label: 'Cash cushion',
         value: plural(FUNDING_CUSHION_MONTHS, 'month'),
-        note: 'Of fixed costs (plus the next payment) that financing hints and cure advice leave in cash',
+        note: 'Of running costs, plus your next loan payment. Borrowing tips leave you this much cash',
       },
     ],
   };
@@ -467,55 +467,55 @@ export function frozenLineSection(): RateSection {
 export function financingSection(): RateSection {
   const amber = CPP_TARGET * CPP_AMBER_MULTIPLIER;
   const rows: RateRow[] = [
-    { label: 'Base rate', value: `${formatRate(BASE_RATE_BPS)} a year`, note: 'Every loan starts here; spreads add to it' },
-    { label: 'Credit line premium', value: formatBpsDelta(CREDIT_LINE_EXTRA_BPS), note: 'Draw and repay any time; the rate floats, re-priced each month close' },
+    { label: 'Base rate', value: `${formatRate(BASE_RATE_BPS)} a year`, note: 'Every loan starts here; the lines below add to it' },
+    { label: 'Emergency cash', value: formatBpsDelta(CREDIT_LINE_EXTRA_BPS), note: 'Take it and pay it back any time. The rate can change at each month close' },
     ...TERM_LOAN_YEARS.map((years) => ({
-      label: `${years}-year term premium`,
+      label: `${years}-year loan`,
       value: formatBpsDelta(TERM_EXTRA_BPS[years]),
-      note: 'Fixed for the life of the loan',
+      note: 'This rate never changes',
     })),
   ];
   let from = 0;
   for (const band of LEVERAGE_SPREAD_BANDS) {
     rows.push({
-      label: from === 0 ? `Leverage up to ${formatRatio(band.maxLeverage)}` : `Leverage ${formatRatio(from)}–${formatRatio(band.maxLeverage)}`,
+      label: from === 0 ? `Debt up to ${band.maxLeverage} years of profit` : `Debt of ${from} to ${band.maxLeverage} years of profit`,
       value: formatBpsDelta(band.spreadBps),
-      note: from === 0 ? 'Debt over the cash flow the bank counts' : undefined,
+      note: from === 0 ? 'Everything you owe, divided by the yearly profit the bank counts' : undefined,
     });
     from = band.maxLeverage;
   }
   rows.push(
-    { label: `Leverage above ${formatRatio(from)}`, value: formatBpsDelta(LEVERAGE_SPREAD_MAX_BPS), note: 'Or when there is no cash flow to measure it against' },
+    { label: `Debt over ${from} years of profit`, value: formatBpsDelta(LEVERAGE_SPREAD_MAX_BPS), note: 'Or when you have no profit yet' },
     { label: 'Cost per passing: green', value: formatBpsDelta(CPP_SPREAD_BPS.green), note: `Up to ${formatMoney(CPP_TARGET)}; nothing passed yet pays none`, band: 'green' },
     { label: 'Cost per passing: amber', value: formatBpsDelta(CPP_SPREAD_BPS.amber), note: `Up to ${formatMoney(amber)}`, band: 'amber' },
     { label: 'Cost per passing: red', value: formatBpsDelta(CPP_SPREAD_BPS.red), note: `Above ${formatMoney(amber)}`, band: 'red' },
-    { label: 'Penalty rate', value: formatBpsDelta(PENALTY_STEP_UP_BPS), note: 'On every balance after repeated covenant breaches, until cured' },
+    { label: 'Higher interest', value: formatBpsDelta(PENALTY_STEP_UP_BPS), note: 'On everything you owe after failing the bank’s checks twice, until you pass them again' },
     {
-      label: 'Credit limit',
-      value: `${formatMultiple(CREDIT_LIMIT_ARR_MULTIPLE)} lending ARR`,
-      note: 'Lending ARR: annual recurring revenue of your last closed months, smoothed',
+      label: 'Emergency cash limit',
+      value: `${formatMultiple(CREDIT_LIMIT_ARR_MULTIPLE)} yearly bills`,
+      note: 'Yearly bills: what customers pay you in a year, going by your last closed months',
     },
     {
-      label: 'Term loan capacity',
-      value: `${formatMultiple(TERM_CAPACITY_ARR_MULTIPLE)} lending ARR`,
-      note: `Less the term loans you owe; at least ${formatMoney(TERM_LOAN_MIN)} a loan`,
+      label: 'Loan limit',
+      value: `${formatMultiple(TERM_CAPACITY_ARR_MULTIPLE)} yearly bills`,
+      note: `Less the loans you already owe; at least ${formatMoney(TERM_LOAN_MIN)} a loan`,
     },
-    { label: 'Terms', value: TERM_LOAN_YEARS.map((y) => `${y}`).join(' or ') + ' years', note: 'Level monthly payments of principal and interest' },
+    { label: 'Loan length', value: TERM_LOAN_YEARS.map((y) => `${y}`).join(' or ') + ' years', note: 'The same payment every month' },
     {
-      label: 'Leverage covenant',
-      value: `max ${formatRatio(COVENANT_MAX_LEVERAGE)}`,
-      note: `Cash flow counted: yearly operating cash flow (storm repairs at their past-year total), or ${formatPercent(UNDERWRITING_MIN_MARGIN)} of lending ARR if that is more`,
+      label: 'Bank check: debt',
+      value: `max ${COVENANT_MAX_LEVERAGE} years of profit`,
+      note: `The bank counts your yearly profit before building (storm repairs at their past-year total), or ${formatPercent(UNDERWRITING_MIN_MARGIN)} of yearly bills if that is more`,
     },
-    { label: 'Coverage covenant', value: `min ${formatRatio(COVENANT_MIN_COVERAGE)}`, note: 'That cash flow over the next 12 months of debt service' },
+    { label: 'Bank check: payments', value: `min ${perDollarWords(COVENANT_MIN_COVERAGE)} per $1`, note: 'That profit for every $1 of loan payments due in the next 12 months' },
     {
-      label: 'Cure',
-      value: plural(COVENANT_CURE_CLOSES, 'close'),
-      note: 'Compliant month closes in a row step back one stage: warning, penalty rate, frozen',
+      label: 'Back in good standing',
+      value: plural(COVENANT_CURE_CLOSES, 'good close'),
+      note: 'In a row, for each step back: borrowing again, then normal interest, then no warning',
     },
     {
       label: 'Late fee',
       value: `${formatPercent(LATE_FEE_SHARE)}, min ${formatMoney(LATE_FEE_MIN)}`,
-      note: 'Of a missed payment; it freezes the credit line. Missed while frozen: default',
+      note: 'Of a missed payment, and the bank stops lending. Miss another after that and the game ends',
     },
   );
   return { title: 'Financing', rows };
@@ -577,7 +577,7 @@ export const RATE_SECTION_PIC: Readonly<Record<string, PictureId>> = {
   Customers: 'people',
   'Cost per passing': 'house',
   Financing: 'bank',
-  'Frozen line and loan rules': 'stop',
+  'When the bank stops lending': 'stop',
   'Storms and dig-ins': 'storm',
   Pricing: 'tag',
   'Field glossary': 'bulb',
@@ -597,7 +597,7 @@ export class RateCard {
   open(): void {
     if (this.sheet?.isOpen) return;
     const sheet = openSheet({
-      title: 'Rate card',
+      title: 'Costs and terms',
       className: 'rate-card',
       onClose: () => {
         closeTermPopover();

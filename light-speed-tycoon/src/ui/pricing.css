@@ -223,7 +223,7 @@
 
 .segment-bar {
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr) 20px 40px;
+  grid-template-columns: 24px minmax(0, 1.1fr) minmax(0, 1fr) 20px 40px;
   align-items: center;
   gap: 8px;
   font-size: 15px;
@@ -232,6 +232,10 @@
 .segment-bar .pic { width: 24px; height: 24px; }
 .segment-bar .pic-small { width: 20px; height: 20px; }
 .segment-bar b { text-align: right; }
+.segment-name { display: grid; font: 600 14px / 1.15 var(--font-ui); }
+.segment-name small { color: var(--danger); font-size: 12px; }
+.incumbent-head { margin: 0; font: 600 15px / 1.2 var(--font-display); }
+.pricing-marketing-set { display: flex; align-items: center; gap: 8px; }
 .segment-bar.is-out b,
 .segment-out { color: var(--danger); }
 .who-signs-up .explain { margin-top: 10px; }

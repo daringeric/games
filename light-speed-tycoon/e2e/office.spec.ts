@@ -90,11 +90,11 @@ test('every cabinet is upgraded and found on the map from the one window', async
   await expect(office.locator('.office-plan .plan-dot text')).toHaveText(['C', 'B', 'A']);
   await expect(rows.locator('.office-letter')).toHaveText(['A', 'B', 'C']);
 
-  // Upgrade two of them without leaving the window; the list keeps its order.
+  // Add a splitter to two of them without leaving the window; the list keeps its order.
   const names = await rows.locator('h4').allTextContents();
   const before = await network(page);
-  await rows.nth(1).getByRole('button', { name: `Upgrade ${names[1]}` }).click();
-  await rows.nth(2).getByRole('button', { name: `Upgrade ${names[2]}` }).click();
+  await rows.nth(1).getByRole('button', { name: `Add splitter to ${names[1]}` }).click();
+  await rows.nth(2).getByRole('button', { name: `Add splitter to ${names[2]}` }).click();
   await expect.poll(async () => (await network(page)).cash).toBe(before.cash - 2 * SPLITTER_COST);
   const upgraded = await rows.nth(1).getAttribute('data-cabinet');
   const was = before.cabinets.find((c) => String(c.id) === upgraded)!.splitters;

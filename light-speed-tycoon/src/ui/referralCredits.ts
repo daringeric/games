@@ -77,7 +77,7 @@ export class ReferralCredits {
   ) {
     this.root = el('section', { class: 'marketing-referrals', attrs: { 'aria-label': 'Referral credits', 'data-section': 'referrals' } }, [
       pic('people', 'pic pic-xl'),
-      el('div', { class: 'marketing-name' }, [el('h3', { text: 'Referral credits' }), capEl(`${formatMoney(REFERRAL_CREDIT)} off for bringing a neighbor`)]),
+      el('div', { class: 'marketing-name' }, [el('h3', { text: 'Referral credits' }), capEl(`${formatMoney(REFERRAL_CREDIT)} off for both neighbors`)]),
       this.toggle,
       this.facts,
       el('p', { class: 'marketing-words words', text: REFERRALS_WHAT }),
@@ -95,8 +95,8 @@ export class ReferralCredits {
     setText(this.forecast, lines.forecast);
     setText(this.verdict, lines.verdict);
     this.facts.replaceChildren(
-      factEl({ pic: 'join', value: `+${quote.extraPerMonth < 0.5 ? (quote.extraPerMonth > 0.05 ? '<1' : '0') : formatNumber(quote.extraPerMonth)}/mo`, cap: 'more customers', label: 'more customers' }),
-      factEl({ pic: 'coin', value: `${formatMoney(quote.costPerMonth)}/mo`, cap: 'in credits', label: 'in credits' }),
+      factEl({ pic: 'join', value: `+${quote.extraPerMonth < 0.5 ? (quote.extraPerMonth > 0.05 ? '<1' : '0') : formatNumber(quote.extraPerMonth)}/mo`, cap: lines.on ? 'more customers' : 'more customers if on', label: lines.on ? 'more customers' : 'more customers if on' }),
+      factEl({ pic: 'coin', value: `${formatMoney(quote.costPerMonth)}/mo`, cap: lines.on ? 'in credits' : 'in credits if on', label: lines.on ? 'in credits' : 'in credits if on' }),
       worthEl(quote.netValue, horizonWords()),
     );
   }

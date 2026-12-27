@@ -280,7 +280,7 @@ export function financingRows(report: MonthlyReport): ReportRow[] {
       label: 'Spare cash the bank took',
       value: debt?.sweep === undefined ? DASH : formatMoney(debt.sweep),
       tone: null,
-      detail: debt?.frozenCloses ? `${plural(debt.frozenCloses, 'frozen close')} in a row` : null,
+      detail: debt?.frozenCloses ? `${plural(debt.frozenCloses, 'month close')} in a row` : null,
       hint: 'While you can’t borrow, the bank takes part of each month’s spare cash to pay down your debt (part of paying back loans)',
       quiet: !debt?.sweep,
     },

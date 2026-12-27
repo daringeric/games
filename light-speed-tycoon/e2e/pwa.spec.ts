@@ -209,7 +209,7 @@ test.describe('on an iPhone', () => {
     await expect(app.getByRole('button', { name: 'Import a town', exact: true })).toBeVisible();
     // A file that is no town says so and changes nothing.
     await app.getByLabel('Import a town from a file').setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{}') });
-    await expect(app.getByRole('button', { name: 'Not a saved town' })).toBeVisible();
+    await expect(app.getByRole('alert').getByText('Not a saved town')).toBeVisible();
     await app.getByLabel('Import a town from a file').setInputFiles(file);
     await expect(app.locator('.start-screen')).toHaveCount(0);
     expect(await app.evaluate(() => ({ name: window.__lst!.getState().company.name, day: window.__lst!.getState().day }))).toEqual(town);

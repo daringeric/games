@@ -48,15 +48,15 @@ describe('cash after an order, and the credit line when cash is short', () => {
     // The shortfall rounds up to LOAN_ROUNDING...
     const shortfall = LOAN_ROUNDING + 1;
     expect(creditHint({ cash: 1_000, creditAvailable: 10 * LOAN_ROUNDING }, 1_000 + shortfall)).toBe(
-      `Draw ${formatMoney(2 * LOAN_ROUNDING)} from your credit line to afford it`,
+      `Take ${formatMoney(2 * LOAN_ROUNDING)} of emergency cash in the Bank to afford it`,
     );
     // ...capped at what is available.
-    expect(creditHint({ cash: 0, creditAvailable: shortfall }, shortfall)).toBe(`Draw ${formatMoney(shortfall)} from your credit line to afford it`);
+    expect(creditHint({ cash: 0, creditAvailable: shortfall }, shortfall)).toBe(`Take ${formatMoney(shortfall)} of emergency cash in the Bank to afford it`);
     // Some credit, not enough.
-    expect(creditHint({ cash: 0, creditAvailable: shortfall - 1 }, shortfall)).toBe(`Your credit line has only ${formatMoney(shortfall - 1)} available`);
+    expect(creditHint({ cash: 0, creditAvailable: shortfall - 1 }, shortfall)).toBe(`Only ${formatMoney(shortfall - 1)} of emergency cash is left in the Bank`);
     // Overdrawn already: the whole cost plus the hole is the shortfall.
     expect(creditHint({ cash: -LOAN_ROUNDING, creditAvailable: 10 * LOAN_ROUNDING }, LOAN_ROUNDING)).toBe(
-      `Draw ${formatMoney(2 * LOAN_ROUNDING)} from your credit line to afford it`,
+      `Take ${formatMoney(2 * LOAN_ROUNDING)} of emergency cash in the Bank to afford it`,
     );
   });
 
@@ -78,7 +78,7 @@ describe('cash after an order, and the credit line when cash is short', () => {
     // A game's funds word debt.fundingHint: a draw that covers the cost and keeps a cushion.
     const hint = fundingHint(state, cabinet.cost);
     expect(hint.kind).toBe('draw');
-    expect(card.credit).toBe(`Draw ${formatMoney(hint.draw)} from your credit line to afford it and keep a ${formatMoney(hint.cushion)} cushion`);
+    expect(card.credit).toBe(`Take ${formatMoney(hint.draw)} of emergency cash in the Bank to afford it and keep a ${formatMoney(hint.cushion)} cushion`);
     expect(100 + hint.draw - cabinet.cost).toBeGreaterThanOrEqual(hint.cushion);
 
     state.finance.cash = 1_000_000;
@@ -106,13 +106,13 @@ describe('cash after an order, and the credit line when cash is short', () => {
     const tools = new ToolController();
     tools.setTool('cabinet');
     tools.hoverAt(4.1, 2.1);
-    expect(tools.view(state).card?.credit).toMatch(/^Draw/);
+    expect(tools.view(state).card?.credit).toMatch(/^Take \$[\d,]+ of emergency cash/);
     // The line fully drawn (cash unchanged): a term loan instead, of the longest term.
     state.debt.credit.balance = creditLimit(state);
     expect(termCapacity(state)).toBeGreaterThan(0);
-    expect(tools.view(state).card?.credit).toMatch(new RegExp(`^Take a \\$[\\d,]+ ${TERM_LOAN_YEARS.at(-1)}-year term loan in the Bank`));
+    expect(tools.view(state).card?.credit).toMatch(new RegExp(`^Borrow \\$[\\d,]+ over ${TERM_LOAN_YEARS.at(-1)} years in the Bank`));
     state.debt.credit.balance = 0;
-    expect(tools.view(state).card?.credit).toMatch(/^Draw/);
+    expect(tools.view(state).card?.credit).toMatch(/^Take \$[\d,]+ of emergency cash/);
     // Frozen: nothing to borrow, and the card says so.
     state.debt.covenant.stage = 'frozen';
     expect(tools.view(state).card?.credit).toBe("The bank can't safely lend toward it now: see the Bank for why");
@@ -127,7 +127,7 @@ describe('cash after an order, and the credit line when cash is short', () => {
     const hint = fundingHint(state, cost);
     expect(hint).toMatchObject({ kind: 'draw', cushion, shortfall: 1, draw: LOAN_ROUNDING });
     expect(creditHint(fundsOf(state), cost)).toBe(
-      `Cash covers it but leaves less than a ${formatMoney(cushion)} cushion (a month of costs and the next loan payment): draw ${formatMoney(LOAN_ROUNDING)} from your credit line to keep that cushion`,
+      `Cash covers it but leaves less than a ${formatMoney(cushion)} cushion (a month of costs and the next loan payment): take ${formatMoney(LOAN_ROUNDING)} of emergency cash in the Bank to keep it`,
     );
     state.finance.cash = cost + cushion;
     expect(creditHint(fundsOf(state), cost)).toBeUndefined();
@@ -139,15 +139,15 @@ describe('wordHint', () => {
 
   it('words every kind of hint, and says nothing when cash covers it and the cushion', () => {
     expect(wordHint({ ...base, kind: 'cash', shortfall: 0, draw: 0 }, 80_000)).toBeUndefined();
-    expect(wordHint(base, 40_000)).toBe(`Draw ${formatMoney(22_000)} from your credit line to afford it and keep a ${formatMoney(12_000)} cushion`);
+    expect(wordHint(base, 40_000)).toBe(`Take ${formatMoney(22_000)} of emergency cash in the Bank to afford it and keep a ${formatMoney(12_000)} cushion`);
     expect(wordHint({ ...base, kind: 'term', draw: 0, termLoan: 30_000 }, 40_000)).toBe(
-      `Take a ${formatMoney(30_000)} 7-year term loan in the Bank to afford it and keep a ${formatMoney(12_000)} cushion (the credit line can't safely cover it)`,
+      `Borrow ${formatMoney(30_000)} over 7 years in the Bank to afford it and keep a ${formatMoney(12_000)} cushion (emergency cash can't safely cover it)`,
     );
     expect(wordHint({ ...base, kind: 'drawAndTerm', draw: 10_000, termLoan: 20_000 }, 40_000)).toBe(
-      `Draw ${formatMoney(10_000)} from your credit line and take a ${formatMoney(20_000)} 7-year term loan in the Bank to afford it and keep a ${formatMoney(12_000)} cushion`,
+      `Take ${formatMoney(10_000)} of emergency cash and borrow ${formatMoney(20_000)} over 7 years in the Bank to afford it and keep a ${formatMoney(12_000)} cushion`,
     );
     expect(wordHint({ ...base, kind: 'short', draw: 5_000, termLoan: 10_000 }, 40_000)).toBe(
-      `The most the bank can safely lend now is ${formatMoney(15_000)} (a ${formatMoney(5_000)} draw and a ${formatMoney(10_000)} 7-year term loan): ${formatMoney(7_000)} short of affording it with a ${formatMoney(12_000)} cushion`,
+      `The most the bank can safely lend now is ${formatMoney(15_000)} (${formatMoney(5_000)} of emergency cash and a ${formatMoney(10_000)} 7-year loan): ${formatMoney(7_000)} short of affording it with a ${formatMoney(12_000)} cushion`,
     );
     expect(wordHint({ ...base, kind: 'short', draw: 0, termLoan: 0 }, 40_000)).toBe("The bank can't safely lend toward it now: see the Bank for why");
   });

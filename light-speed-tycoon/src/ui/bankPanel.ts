@@ -659,8 +659,9 @@ export function drawPresets(available: number): Preset[] {
 export function repayPresets(offer: Pick<CreditOffer, 'balance' | 'maxRepay'>): Preset[] {
   const half = Math.min(offer.maxRepay, Math.ceil(offer.balance / 2));
   return [
-    { label: 'Half', amount: half, disabled: half < 1 },
-    { label: 'All', amount: offer.maxRepay, disabled: offer.maxRepay < 1 },
+    // With little cash, half would be the same amount as the most: one button is enough.
+    { label: 'Half', amount: half, disabled: half < 1 || half >= offer.maxRepay },
+    { label: offer.maxRepay < offer.balance ? 'Max' : 'All', amount: offer.maxRepay, disabled: offer.maxRepay < 1 },
   ];
 }
 
@@ -921,7 +922,7 @@ export function slipLadder(health: Pick<BankHealth, 'level' | 'called' | 'noDebt
         : null;
   const steps: Omit<SlipStep, 'current'>[] = [
     { key: 'warning', name: HEALTH_WORD.warning, text: 'Go over a limit at a month close and you get a warning. Nothing changes yet.' },
-    { key: 'penalty', name: HEALTH_WORD.penalty, text: `Still over at the next close: every loan costs ${plainRate(PENALTY_STEP_UP_BPS)} more.` },
+    { key: 'penalty', name: HEALTH_WORD.penalty, text: `Still over at the next close: interest goes up ${plainRate(PENALTY_STEP_UP_BPS)} a year on everything you owe.` },
     { key: 'frozen', name: HEALTH_WORD.frozen, text: 'Still over: the bank stops lending and takes your spare cash each month.' },
     {
       key: 'called',
@@ -1002,9 +1003,9 @@ export function nextPaymentFigure(estimate: number, cashAtClose: number, day: nu
 export function cashAtCloseFigure(cashAtClose: number, estimate: number): Figure | null {
   if (estimate <= 0) return null;
   return {
-    label: 'Cash at the close',
+    label: 'Cash before that payment',
     value: `≈ ${formatMoney(cashAtClose)}`,
-    sub: 'projected, before loan payments',
+    sub: 'expected at the next month close',
     tone: cashAtClose < 0 ? 'danger' : cashAtClose < estimate ? 'warn' : undefined,
   };
 }
@@ -1201,7 +1202,7 @@ export function nextPaymentView(estimate: number, cashAtClose: number, day: numb
     amount,
     when: `${MONTH_ABBR[dateOf(close).month - 1] ?? ''} ${dateOf(close).day}`,
     covered,
-    short: covered ? '' : `${formatMoney(estimate - Math.max(0, cashAtClose))} short`,
+    short: covered ? '' : `${formatMoney(estimate - cashAtClose)} short`,
     label: covered ? `Next loan payment: about ${amount} on ${formatDate(close)}. Your cash covers it.` : paymentWarning(estimate, cashAtClose, day),
   };
 }
@@ -1292,7 +1293,7 @@ export function prepayOutcome(quote: PrepayQuote, health: BankHealth, stage: Cov
       from: healthPoint(health),
       to: pointAfter(stage, quote.after),
       cash: { before: cash, after: cash - quote.total },
-      facts: [{ pic: 'calendar', value: `${formatMoney(loan.payment)} → ${formatMoney(after)}/mo`, cap: 'monthly payment', label: 'the monthly payment, before and after' }],
+      facts: [{ pic: 'calendar', value: `${formatMoney(loan.payment)} → ${formatMoney(after)}/mo`, cap: 'monthly payment', label: 'the monthly payment, before and after' }, ...(quote.accruedInterest > 0 ? [{ pic: 'coin' as const, value: `+${formatMoney(quote.accruedInterest)}`, cap: 'interest so far', label: 'of interest so far, on top' }] : [])],
     },
   };
 }
@@ -1302,7 +1303,7 @@ export function cureFlag(option: CureOption | null | undefined, called: boolean,
   const advice = cureAdvice(option, called);
   if (option && advice) {
     if (option.kind === 'grow') return flag('coin', `Earn ${formatMoney(option.amount)}/yr more`, 'warn', advice);
-    return flag('wrench', option.kind === 'repayAll' ? 'This clears it' : 'This fixes it', 'good', advice);
+    return flag('wrench', option.kind === 'repayAll' ? 'This clears it' : 'Passes both checks', 'good', advice);
   }
   return recovering ? flag('calendar', `${Math.min(compliantCloses, COVENANT_CURE_CLOSES)}/${COVENANT_CURE_CLOSES} good months`, 'good', recovering) : null;
 }
@@ -1951,7 +1952,7 @@ class BankView {
     ]);
     this.ladder = el('ol', { class: 'bank-ladder', attrs: { 'data-testid': 'bank-ladder' } });
     const missed = new TapFlag('bank-missed-rule');
-    missed.set({ pic: 'calendar', text: 'Missed payment: late fee', tone: 'warn', detail: MISSED_PAYMENT_RULE });
+    missed.set({ pic: 'calendar', text: 'Missed payment: late fee, no borrowing', tone: 'warn', detail: MISSED_PAYMENT_RULE });
     this.slip = details('bank-slip', 'bank-slip', [pic('warn'), el('span', { text: 'If I slip' })], [this.ladder, el('div', { class: 'bank-slip-rules' }, [missed.root, this.stepBack.root])]);
     this.messagesCount = el('b', { class: 'num' });
     this.messagesLabel = hiddenText();

@@ -37,7 +37,7 @@ test('says what the next town takes before it can be opened', async ({ page }) =
   const towns = page.getByTestId('towns');
   await expect(towns.locator('.towns-card')).toHaveCount(4);
   await expect(towns.getByTestId('towns-needs').locator('[data-goal]')).toHaveCount(2);
-  await expect(towns).toContainText('Be cash flow positive');
+  await expect(towns).toContainText('Earn more than you spend');
   await expect(towns).toContainText('You are here');
   await expect(towns.getByTestId('town-go-1')).toBeDisabled();
   await page.keyboard.press('Escape');

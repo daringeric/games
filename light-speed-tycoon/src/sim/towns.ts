@@ -87,7 +87,7 @@ export function quoteTown(state: GameState, id: number, money = 0): TownQuote {
   if (townIds(state).includes(id)) return { ok: false, reasons: [`You already have a central office in ${townName(state, id)}`], ...quote };
   if (!NEIGHBOR_TOWNS.some((t) => t.id === id)) return { ok: false, reasons: [`Unknown town: ${String(id)}`], ...quote };
   const reasons: string[] = [];
-  if (!buyoutChecks(state).some((c) => c.id === 'cashFlow' && c.ok)) reasons.push(`Be cash flow positive over ${BUYOUT_FLOW_MONTHS} months first`);
+  if (!buyoutChecks(state).some((c) => c.id === 'cashFlow' && c.ok)) reasons.push(`Earn more than you spend over ${BUYOUT_FLOW_MONTHS} months first`);
   if (state.finance.cash + money < TOWN_OPEN_COST) reasons.push(`Not enough cash: need ${formatMoney(TOWN_OPEN_COST)}, have ${formatMoney(state.finance.cash)}`);
   return { ok: reasons.length === 0, reasons, ...quote };
 }

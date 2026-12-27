@@ -1280,10 +1280,10 @@ describe('schemaVersion 3 saves', () => {
     expect(grid.debt.covenant.stage).toBe('frozen');
     expect(grid.debt.frozenCloses).toBe(2);
     expect(closesUntilAcceleration(grid)).toBe(FROZEN_ACCELERATION_CLOSES - 2);
-    const note = grid.notices.filter((n) => /credit line is frozen/.test(n.message)).at(-1)!;
+    const note = grid.notices.filter((n) => /stopped your borrowing/.test(n.message)).at(-1)!;
     expect(note.kind).toBe('rulesUpdated');
-    expect(note.message).toMatch(/while your credit line is frozen, the bank takes \d+% of each month's operating cash flow/);
-    expect(note.message).toContain(`after ${FROZEN_ACCELERATION_CLOSES} frozen month closes in a row it calls the loans`);
+    expect(note.message).toMatch(/while the bank has stopped your borrowing, it takes \d+% of each month's spare cash/);
+    expect(note.message).toContain(`after ${FROZEN_ACCELERATION_CLOSES} month closes like that in a row it asks for every loan back`);
     // Saving and loading the migrated game doesn't repeat it.
     const told = grid.notices.filter((n) => n.kind === 'rulesUpdated').length;
     expect(deserialize(serialize(grid)).notices.filter((n) => n.kind === 'rulesUpdated')).toHaveLength(told);

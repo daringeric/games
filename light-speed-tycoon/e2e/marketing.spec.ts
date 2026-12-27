@@ -41,7 +41,7 @@ async function openMarketing(page: Page): Promise<Locator> {
   return dialog;
 }
 
-const showMix = async (dialog: Locator) => dialog.getByRole('region', { name: 'The mix' }).getByRole('button', { name: 'Show' }).click();
+const showMix = async (dialog: Locator) => dialog.getByRole('region', { name: 'Ad mix and referrals' }).getByRole('button', { name: 'Show' }).click();
 const orders = (page: Page) => page.evaluate(() => window.__lst!.getState().marketing.orders);
 const spending = (page: Page) => page.evaluate(() => window.__lst!.getState().sales.marketingPerMonth);
 

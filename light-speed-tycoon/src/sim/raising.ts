@@ -78,7 +78,7 @@ export function raiseTerms(state: GameState): RaiseTerms {
     return no('light', `Light ${Math.round(RAISE_LIT_SHARE * 100)}% of ${place} first`, lit.town ?? state.town);
   }
   if (!revenue?.ok) return no('customers', 'Win paying customers first');
-  if (!cashFlow?.ok) return no('cashFlow', `Be cash flow positive over ${BUYOUT_FLOW_MONTHS} months first`);
+  if (!cashFlow?.ok) return no('cashFlow', `Earn more than you spend over ${BUYOUT_FLOW_MONTHS} months first`);
   const byValue = valuation * RAISE_VALUE_SHARE;
   if (byValue < RAISE_MIN) return no('worth', 'The company is worth too little yet');
   const byOwner = (valuation * (WHOLE_BPS - ownsBps)) / RAISE_OWNER_KEEPS_BPS - valuation;

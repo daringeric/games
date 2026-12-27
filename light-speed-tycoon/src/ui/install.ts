@@ -104,7 +104,7 @@ export class Install {
         el('li', {}, [icon(step.icon), el('div', {}, [el('b', { text: step.text }), step.more ? el('small', { text: step.more }) : null])]),
       )),
       el('div', { class: 'install-town' }, [
-        el('div', {}, [el('b', { text: 'Bring your town' }), el('small', { text: 'The new icon starts without it. Export it here, then tap Import a town there.' })]),
+        el('div', {}, [el('b', { text: 'Bring your town' }), el('small', { text: `The installed game keeps its own saves, so it starts without this town. Export it here, then ${way === 'dock' ? 'click' : 'tap'} Import a town there.` })]),
         el('button', { class: 'btn', text: 'Export', attrs: { type: 'button' }, on: { click: exportTown } }),
       ]),
     );

@@ -195,8 +195,8 @@ function offerEl(row: OfferRow): HTMLElement {
   return el('li', { class: 'rivals-offer', attrs: { 'data-provider': row.id } }, [
     el('b', { class: 'rivals-name' }, [el('i', { attrs: { 'aria-hidden': 'true' } }), row.name]),
     cell('rivals-price', row.from ? 'a month and up' : 'a month', el('b', { class: 'num', text: row.price === null ? '–' : formatMoney(row.price) })),
-    cell('rivals-down', 'download', el('b', { class: 'num', text: speedWords(row.downMbps) })),
-    cell('rivals-up', 'upload', el('b', { class: 'num', text: speedWords(row.upMbps) })),
+    cell('rivals-down', row.from ? 'top download' : 'download', el('b', { class: 'num', text: speedWords(row.downMbps) })),
+    cell('rivals-up', row.from ? 'top upload' : 'upload', el('b', { class: 'num', text: speedWords(row.upMbps) })),
     cell('rivals-homes', `${row.homes === 1 ? 'home' : 'homes'}, ${row.homes > 0 && row.share < 0.01 ? 'under 1%' : formatPercent(row.share)}`, el('b', { class: 'num', text: formatNumber(row.homes) })),
     el('p', { class: 'rivals-words', text: row.note }),
   ]);

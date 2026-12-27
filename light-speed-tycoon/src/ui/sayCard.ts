@@ -64,7 +64,7 @@ export class SayCard {
       el('div', { class: 'say-actions' }, [
         first ? button(first, 'primary') : null,
         ...others.map((b) => button(b, '')),
-        suggestion.key === null ? null : el('button', { class: 'btn say-later', text: 'Not now', attrs: { type: 'button' }, on: { click: () => this.deps.later(suggestion) } }),
+        suggestion.key === null ? null : el('button', { class: 'btn say-later', text: 'Not now', attrs: { type: 'button', title: 'Hide this for a few months' }, on: { click: () => this.deps.later(suggestion) } }),
       ]),
       ...[this.deps.deals(suggestion.who), this.deps.track(suggestion.who)].filter((part) => part !== null),
       el(

@@ -111,7 +111,7 @@ test('the pricing panel previews and applies prices, shows a rejection, and link
   await expect(dialog.getByTestId('pricing-marketing')).toHaveText(startMarketing > 0 ? `${money(startMarketing)} a month` : 'None');
   await expect(dialog.getByLabel('Marketing budget per month')).toHaveCount(0);
 
-  await dialog.getByRole('button', { name: 'Apply' }).click();
+  await dialog.getByRole('button', { name: 'Apply', exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect.poll(toasts).toContainEqual(toast('ok', 'Pricing updated'));
   expect((await toasts()).some((t) => /marketing/i.test(t.text))).toBe(false);
@@ -128,7 +128,7 @@ test('the pricing panel previews and applies prices, shows a rejection, and link
   const first = TIER_DEFAULTS[0]!;
   await dialog.getByLabel(`${first.name} price per month`).fill(String(TIER_PRICE_MAX + 1));
   await expect(dialog.getByLabel(`${first.name} price per month`)).toHaveAttribute('aria-invalid', 'true');
-  await dialog.getByRole('button', { name: 'Apply' }).click();
+  await dialog.getByRole('button', { name: 'Apply', exact: true }).click();
   await expect(dialog.getByRole('alert')).toContainText(`${first.name} price must be a whole number`);
   await expect.poll(toasts).toContainEqual(toast('err', `${first.name} price must be a whole number`));
   await expect(dialog).toBeVisible();
@@ -187,7 +187,7 @@ test('a price rise is grandfathered: the preview says who keeps what until when,
   await page.getByRole('button', { name: 'Pricing' }).click();
   const dialog = page.getByRole('dialog', { name: 'Pricing', exact: true });
   await expect(dialog).toBeVisible();
-  const months = dialog.getByLabel('Grandfathering months');
+  const months = dialog.getByLabel('Months today’s customers keep their old price');
   await expect(months).toHaveValue(String(GRANDFATHER_MONTHS_DEFAULT));
   await expect(dialog.locator('.grandfather-hint')).toHaveText(new RegExp(`keep their price for ${GRANDFATHER_MONTHS_DEFAULT} months; 0 = from the next bill`));
   const impact = dialog.getByRole('region', { name: "Today's subscribers" });
@@ -198,6 +198,9 @@ test('a price rise is grandfathered: the preview says who keeps what until when,
   await dialog.getByLabel(`${before.name} price per month`).fill(String(raised));
   await months.fill('2');
   await expect(dialog.locator('.grandfather-hint')).toHaveText(/keep their price for 2 months/);
+  // Leaving for Marketing would drop these: not until they are applied.
+  await expect(dialog.locator('.pricing-marketing-link')).toBeDisabled();
+  await expect(dialog.locator('.pricing-marketing-link')).toHaveText('Apply first');
   const keep = new RegExp(`${before.on1g.toLocaleString('en-US')} subscribers? on ${before.name} keeps? ${escapeRe(money(before.price))}/mo until [A-Z][a-z]{2} 1, \\d{4}, then pays? ${escapeRe(money(raised))}/mo\\.`);
   await expect(impact.locator('.impact-lines')).toContainText(keep);
   await expect(impact.getByTestId('pricing-mrr-now')).toHaveText(/^\$[\d,]+\/mo$/);
@@ -212,7 +215,7 @@ test('a price rise is grandfathered: the preview says who keeps what until when,
   if (cancelled > 0) await expect(impact.locator('.impact-note')).toContainText(`after the ~${cancelled} cancellation`);
   else await expect(impact.locator('.impact-note')).not.toContainText('cancellation');
 
-  await dialog.getByRole('button', { name: 'Apply' }).click();
+  await dialog.getByRole('button', { name: 'Apply', exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect.poll(toasts).toContainEqual(toast('ok', 'Pricing updated'));
 
@@ -297,7 +300,7 @@ test('an intro promo is set from the pricing panel and new signups get it', asyn
   await percent.scrollIntoViewIfNeeded();
   expect(await fits()).toBe(true);
 
-  await dialog.getByRole('button', { name: 'Apply' }).click();
+  await dialog.getByRole('button', { name: 'Apply', exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect.poll(toasts).toContainEqual(toast('ok', `intro promo ${PROMO_MAX_PERCENT_OFF}% off for ${PROMO_MAX_MONTHS} month`));
   const applied = await page.evaluate(() => ({ promo: window.__lst!.getState().sales.promo, day: window.__lst!.getState().day }));
@@ -317,7 +320,7 @@ test('an intro promo is set from the pricing panel and new signups get it', asyn
   await expect(toggle).toBeChecked();
   await expect(percent).toHaveValue(String(PROMO_MAX_PERCENT_OFF));
   await toggle.uncheck();
-  await dialog.getByRole('button', { name: 'Apply' }).click();
+  await dialog.getByRole('button', { name: 'Apply', exact: true }).click();
   await expect.poll(toasts).toContainEqual(toast('ok', 'intro promo off'));
   expect(await page.evaluate(() => window.__lst!.getState().sales.promo)).toBeNull();
   expect(errors).toEqual([]);

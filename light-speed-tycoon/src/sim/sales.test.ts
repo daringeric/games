@@ -1498,7 +1498,7 @@ describe('setPricing with grandfathering', () => {
     const before = structuredClone(state);
     const result = setPricing(state, withPrice(state, 'fiber1g', listOf(state, 'fiber1g') + 5), 1.5, months);
     expect(result.ok).toBe(false);
-    expect(result.ok ? '' : result.reason).toContain(`from 0 to ${GRANDFATHER_MONTHS_MAX}`);
+    expect(result.ok ? '' : result.reason).toContain(`for 0 to ${GRANDFATHER_MONTHS_MAX} whole months`);
     expect(state).toEqual(before);
   });
 });

@@ -68,7 +68,7 @@ describe('HUD chips', () => {
     expect(overdraftStatus(state)).toMatchObject({ text: 'Recovering: no closes left', tone: 'warn' });
     state.finance.cash = -1;
     expect(overdraftStatus(state)).toMatchObject({ text: 'Overdrawn: no closes left', tone: 'danger' });
-    expect(overdraftStatus(state)!.tip).toMatch(/default/);
+    expect(overdraftStatus(state)!.tip).toMatch(/game ends/);
     state.gameOver = { day: 31, reason: 'insolvent', message: 'Out of cash.' };
     expect(overdraftStatus(state)).toMatchObject({ text: 'Game over: out of cash', tone: 'danger', tip: 'Out of cash.' });
     state.gameOver = { day: 31, reason: 'default', message: 'Defaulted.' };
@@ -110,7 +110,7 @@ describe('HUD chips', () => {
     expect(covenantStatus(state)!.tip).toContain(`Bank health: ${HEALTH_WORD.warning}. ${healthSentence(bankHealth(state))}`);
     state.debt.covenant = { stage: 'penalty', compliantCloses: 1 };
     expect(covenantStatus(state)).toMatchObject({ text: 'Bank: Higher interest', tone: 'danger' });
-    expect(covenantStatus(state)!.tip).toContain(`${formatPercentFine(PENALTY_STEP_UP_BPS / 10_000)} more`);
+    expect(covenantStatus(state)!.tip).toContain(`${formatPercentFine(PENALTY_STEP_UP_BPS / 10_000)} a year higher`);
     state.debt.covenant = { stage: 'frozen', compliantCloses: 0 };
     expect(covenantStatus(state)).toMatchObject({ text: `Bank: No more borrowing: ${plural(FROZEN_ACCELERATION_CLOSES, 'month')} to call`, tone: 'danger' });
     for (const stage of ['warning', 'penalty', 'frozen'] as const) {
@@ -210,7 +210,7 @@ describe('HUD chips, round 4', () => {
     // Called with cash below $0: no close in the red is tolerated.
     state.finance.cash = -1;
     expect(overdraftStatus(state)).toMatchObject({ text: 'Overdrawn: no closes left', tone: 'danger' });
-    expect(overdraftStatus(state)!.tip).toMatch(/called your loans/);
+    expect(overdraftStatus(state)!.tip).toMatch(/asked for every loan back/);
   });
 
   it('puts the verified cure in the tip, in plain words', () => {

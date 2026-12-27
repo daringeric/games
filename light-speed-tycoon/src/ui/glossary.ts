@@ -140,7 +140,7 @@ export function telecomTerm(id: TelecomTermId): TelecomTerm {
 
 /** Matching patterns for inline annotation (longest / most specific phrases first). */
 const PATTERNS: ReadonlyArray<{ id: TelecomTermId; re: RegExp }> = [
-  { id: 'bore', re: /\bunderground bore\b/i },
+  { id: 'bore', re: /\b(?:underground )?bore\b/i },
   { id: 'strand', re: /\baerial strand(?: and lash)?\b/i },
   { id: 'makeReady', re: /\bmake-ready\b/i },
   { id: 'pon', re: /\bPON ports?\b/i },
@@ -149,10 +149,10 @@ const PATTERNS: ReadonlyArray<{ id: TelecomTermId; re: RegExp }> = [
   { id: 'olt', re: /\bOLT\b/ },
   { id: 'splitter', re: /\bsplitters?\b/i },
   { id: 'demarc', re: /\bdemarc\b/i },
-  { id: 'drop', re: /\bONT\b/ },
+  { id: 'drop', re: /\bONT\b|\bdrop lines?\b/i },
   { id: 'osp', re: /\boutside-plant\b|\bOSP\b/i },
   { id: 'passing', re: /\bpassings?\b/i },
-  { id: 'co', re: /\bCO\b/ },
+  { id: 'co', re: /\bCO\b|\b[Cc]entral office\b/ },
 ];
 
 // One floating popover at a time, mounted on document.body so sheets never clip it.

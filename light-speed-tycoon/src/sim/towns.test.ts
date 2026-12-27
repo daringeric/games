@@ -72,7 +72,7 @@ describe('the neighbors', () => {
 describe('opening a town', () => {
   it('waits until the company is cash flow positive and has the money', () => {
     const state = newGame(5);
-    expect(quoteTown(state, 1).reasons).toEqual(['Be cash flow positive over 3 months first']);
+    expect(quoteTown(state, 1).reasons).toEqual(['Earn more than you spend over 3 months first']);
     expect(applyCommand(state, { type: 'openTown', town: 1 }).ok).toBe(false);
     paying(state);
     expect(quoteTown(state, 1)).toMatchObject({ ok: true, reasons: [], cost: TOWN_OPEN_COST });

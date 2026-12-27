@@ -695,7 +695,7 @@ test('the verified cure leads when a check fails, and its button cures it', asyn
   await expect(bank.getByTestId('bank-slip')).not.toHaveAttribute('open', '');
   const cure = bank.getByTestId('bank-cure');
   await expect(cure).toBeVisible();
-  await expect(cure.getByTestId('bank-cure-text').locator('summary')).toContainText('This fixes it');
+  await expect(cure.getByTestId('bank-cure-text').locator('summary')).toContainText('Passes both checks');
   await expect(cure.getByTestId('bank-cure-text').locator('p')).toHaveText(/^To pass both checks again, /);
   const action = cure.getByTestId('bank-cure-action');
   const label = (await action.textContent()) ?? '';
@@ -793,7 +793,7 @@ test('the health steps up from Watch to Warning, Higher interest and No more bor
   // What the bank counts: the cash projected at the close beside the next payment.
   await disclose(bank.getByTestId('bank-checks'));
   await disclose(bank.getByTestId('bank-figures'));
-  await expect(bank.getByTestId('bank-fig-cash-at-the-close')).toHaveText(/^≈ -?\$[\d,]+$/);
+  await expect(bank.getByTestId('bank-fig-cash-before-that-payment')).toHaveText(/^≈ -?\$[\d,]+$/);
 
   // Test-only: no cash for the next payment. The close defaults; the Bank closes for the game-over dialog.
   await page.evaluate(() => {
@@ -836,7 +836,7 @@ test('a quote card shows the cash an order leaves, and the credit line when cash
   await page.keyboard.press('d');
   await expect(card).toContainText('Cash after');
   // The hint keeps a cash cushion (a month of costs and the next loan payment): never a draw that leaves about $0.
-  await expect(card.locator('.card-credit')).toHaveText(/^Draw \$[\d,]+ from your credit line to afford it and keep a \$[\d,]+ cushion$/);
+  await expect(card.locator('.card-credit')).toHaveText(/^Take \$[\d,]+ of emergency cash in the Bank to afford it and keep a \$[\d,]+ cushion$/);
   await expect(card.locator('.tone-negative')).toHaveText(/^-\$[\d,]+$/);
   expect(errors).toEqual([]);
 });
@@ -985,7 +985,7 @@ test('a frozen line shows the sweep and the countdown, then what falls due once 
   await expect(bank.getByTestId('bank-frozen-sweep')).toContainText(/the bank takes about \$[\d,]+ of your spare cash to pay down what you owe\.|none is expected at the next close\./);
   // The sweep notice can be reread in the Bank's messages.
   await disclose(bank.getByTestId('bank-messages'));
-  await expect(bank.getByTestId('bank-notice-list')).toContainText('The bank swept');
+  await expect(bank.getByTestId('bank-notice-list')).toContainText('of your spare cash at the');
   await page.keyboard.press('Escape');
 
   // Test-only: one frozen close short of the call (and no good close toward stepping back). The next close calls the loans.

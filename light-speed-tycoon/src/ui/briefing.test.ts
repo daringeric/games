@@ -563,7 +563,7 @@ describe('the cash card', () => {
     // The pace is the period's own, building included (the mockup's "$43,753 left ... about 10 months" at $4,479 a month), not
     // what running the business alone burns: a month that built a lot never reads "about 10 years".
     expect(card({ change: -32_539, end: 332_590, paceMonths: 10, runwayMonths: 120, building: true, withoutBuilding: -1_999 }).lines.map(wordsText)[0]).toBe(
-      'At this pace your cash lasts about 10 months.',
+      'If you keep building at this pace, your cash lasts about 10 months.',
     );
     expect(card({ change: 0, building: false }).headline).toBe('Cash stayed the same');
   });
@@ -571,12 +571,12 @@ describe('the cash card', () => {
   it('while building, says what running the business alone made, or plainly that the bills do not cover it yet', () => {
     const building = card({ change: -4_479, paceMonths: 9, runwayMonths: null, building: true, withoutBuilding: 5_426 }, { story: 'building' });
     expect(building.lines.map(wordsText)).toEqual([
-      'At this pace your cash lasts about 9 months.',
+      'If you keep building at this pace, your cash lasts about 9 months.',
       `Building is your choice: without it you'd have made ${formatMoney(5_426)} this month.`,
     ]);
     const short = card({ change: -9_000, paceMonths: 12, building: true, withoutBuilding: -3_000 }, { story: 'billsShort' });
     expect(short.lines.map(wordsText)).toEqual([
-      'At this pace your cash lasts about 12 months.',
+      'If you keep building at this pace, your cash lasts about 12 months.',
       `Customer bills don't cover your running costs yet: even without building you'd have lost ${formatMoney(3_000)} this month.`,
     ]);
     const quarter = card({ change: -4_000, paceMonths: null, building: true, withoutBuilding: 2_000 }, { story: 'building', span: 3 });

@@ -1865,7 +1865,7 @@ function checkPricing(state: GameState, tiers: readonly TierSetting[], smbMultip
     return fail(`The business price multiplier must be from ${SMB_MULTIPLIER_MIN} to ${SMB_MULTIPLIER_MAX}, got ${describeValue(smbMultiplier)}`);
   }
   if (!Number.isInteger(grandfatherMonths) || grandfatherMonths < 0 || grandfatherMonths > GRANDFATHER_MONTHS_MAX) {
-    return fail(`Grandfathering must be a whole number of months from 0 to ${GRANDFATHER_MONTHS_MAX}, got ${describeValue(grandfatherMonths)}`);
+    return fail(`Customers can keep their old price for 0 to ${GRANDFATHER_MONTHS_MAX} whole months, got ${describeValue(grandfatherMonths)}`);
   }
   return { ok: true, settings };
 }

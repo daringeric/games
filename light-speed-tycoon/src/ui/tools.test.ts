@@ -339,7 +339,7 @@ describe('cabinet tool', () => {
     expect(cpp?.value).toBe(formatMoney(preview.projectedCpp!));
     expect(cpp?.sub).toBe(`projected, target ${formatMoney(CPP_TARGET)}`);
     expect(cpp?.tone).toBe(preview.projectedCppBand);
-    expect(row(view.card, 'Ports')).toMatch(new RegExp(`^${preview.ports} `));
+    expect(row(view.card, 'Customer ports')).toMatch(new RegExp(`^${preview.ports} `));
     expect(row(view.card, 'Cost')).toBe(formatMoney(quote.cost));
 
     const outcome = tools.click(state, dispatcher(state), 4.3, 1.8);
@@ -449,7 +449,7 @@ describe('remove tool', () => {
     const view = tools.view(state);
     expect(view.overlay.segment).toEqual({ id: 0, tone: 'remove' });
     expect(row(view.card, 'Refund')).toBe(formatMoney(refund));
-    expect(view.card?.hint).toMatch(/fees and make-ready are kept/);
+    expect(view.card?.hint).toMatch(/but not the (fees and make-ready|permit fees)/);
     const outcome = tools.click(state, dispatcher(state), 2, 0.2);
     expect(outcome?.message).toBe(`Cable on 1st St canceled, ${formatMoney(refund)} refunded`);
     expect(state.network.spans).toEqual([]);

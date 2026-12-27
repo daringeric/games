@@ -376,7 +376,7 @@ export class ToolController {
           const splitters = here.splitters;
           return {
             ok: true,
-            message: `Splitter added at ${cornerLabel(state, node)} for ${formatMoney(result.cost)}: ${splitters} × 1:${SPLIT_RATIO}, ${formatNumber(splitters * SPLIT_RATIO)} ports`,
+            message: `Splitter added at ${cornerLabel(state, node)} for ${formatMoney(result.cost)}: ${splitters} × 1:${SPLIT_RATIO}, ${formatNumber(splitters * SPLIT_RATIO)} customer ports`,
             news: paid('splitter', result.cost),
           };
         }
@@ -788,7 +788,7 @@ function coverageView(state: GameState, node: NodeId, touch: boolean): ToolView 
               tone: preview.projectedCppBand ?? undefined,
               sub: `projected, ${CPP_TARGET_NOTE}`,
             },
-        { label: 'Ports', value: `${formatNumber(preview.ports)} (1:${SPLIT_RATIO}, 1 PON port)` },
+        { label: 'Customer ports', value: `${formatNumber(preview.ports)} (1:${SPLIT_RATIO}, 1 PON port)` },
         { label: 'Cost', value: formatMoney(quote.cost) },
         cashAfterRow(funds, quote.cost),
         { label: 'Ready in', value: plural(quote.permitDays + quote.constructDays, 'day') },
@@ -882,7 +882,7 @@ function removeView(state: GameState, x: number, y: number, touch: boolean): Too
       hint:
         (permitting
           ? refund < span.cost
-            ? 'Still permitting: canceling refunds construction; fees and make-ready are kept.'
+            ? `Still ${span.method === 'aerial' ? 'in make-ready' : 'permitting'}: canceling refunds construction, but not the ${span.method === 'aerial' ? 'fees and make-ready' : 'permit fees'}.`
             : 'Still permitting: canceling refunds it in full.'
           : 'Crews have started, so removing it refunds nothing.') + (touch ? ' Tap again to remove.' : ''),
       glance: removeGlance(name, refund, quote.subscribersAffected, span.stage === 'live' ? quote.passingsLost : 0, [], pressAct(touch, 'Remove')),
@@ -1021,7 +1021,7 @@ function inspectView(state: GameState, x: number, y: number, touch: boolean): To
         warnings,
         blockers: [],
         hint: `${touch ? 'Tap' : 'Click'} to upgrade it.`,
-        glance: cabinetGlance(state, cabinet, cornerLabel(state, node), used, promo ? promo.price : null, { pic: touch ? 'tap' : 'click', text: 'Upgrade' }),
+        glance: cabinetGlance(state, cabinet, cornerLabel(state, node), used, promo ? promo.price : null, { pic: touch ? 'tap' : 'click', text: 'Add splitter' }),
       },
     };
   }

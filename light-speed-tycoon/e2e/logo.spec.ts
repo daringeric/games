@@ -55,7 +55,7 @@ test('the menu shows the logo above its items, outside the menu list and never f
   const focused = () => page.evaluate(() => document.activeElement?.querySelector('.menu-label')?.textContent ?? document.activeElement?.tagName);
   expect(await focused()).toBe('How to play');
   await page.keyboard.press('ArrowUp');
-  expect(await focused()).toBe('Rate card');
+  expect(await focused()).toBe('Costs and terms');
   await page.keyboard.press('ArrowDown');
   expect(await focused()).toBe('How to play');
   await page.keyboard.press('Escape');

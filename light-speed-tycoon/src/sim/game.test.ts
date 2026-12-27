@@ -423,14 +423,14 @@ const REJECTIONS: RejectCase[] = [
   // Financing: well-formed numbers the bank refuses (debt.ts checks values)
   { name: 'a NaN draw', cmd: { type: 'drawCredit', amount: Number.NaN }, reason: /whole number of dollars/ },
   { name: 'a fractional draw', cmd: { type: 'drawCredit', amount: 10.5 }, reason: /whole number of dollars/ },
-  { name: 'a draw with no credit line yet', cmd: { type: 'drawCredit', amount: 1_000 }, reason: /^No credit line yet/ },
+  { name: 'a draw with no credit line yet', cmd: { type: 'drawCredit', amount: 1_000 }, reason: /^No emergency cash yet/ },
   { name: 'a negative repayment', cmd: { type: 'repayCredit', amount: -1 }, reason: /whole number of dollars/ },
-  { name: 'a repayment with nothing drawn', cmd: { type: 'repayCredit', amount: 1 }, reason: /^Nothing is drawn on the credit line/ },
+  { name: 'a repayment with nothing drawn', cmd: { type: 'repayCredit', amount: 1 }, reason: /^You're not using any emergency cash/ },
   { name: 'a six-year loan', cmd: { type: 'takeTermLoan', amount: TERM_LOAN_MIN, termYears: 6 }, reason: /^Term must be/ },
   { name: 'an infinite loan', cmd: { type: 'takeTermLoan', amount: Number.POSITIVE_INFINITY, termYears: 5 }, reason: /whole number of dollars/ },
-  { name: 'a loan with no revenue to lend against', cmd: { type: 'takeTermLoan', amount: TERM_LOAN_MIN, termYears: 7 }, reason: /^No term loans yet/ },
-  { name: 'a prepayment on an unknown loan', cmd: { type: 'prepayLoan', loan: 3, amount: 100 }, reason: /^There is no open term loan #3/ },
-  { name: 'a NaN loan id', cmd: { type: 'prepayLoan', loan: Number.NaN, amount: 100 }, reason: /^There is no open term loan #NaN/ },
+  { name: 'a loan with no revenue to lend against', cmd: { type: 'takeTermLoan', amount: TERM_LOAN_MIN, termYears: 7 }, reason: /^No loans yet/ },
+  { name: 'a prepayment on an unknown loan', cmd: { type: 'prepayLoan', loan: 3, amount: 100 }, reason: /^There is no open loan #3/ },
+  { name: 'a NaN loan id', cmd: { type: 'prepayLoan', loan: Number.NaN, amount: 100 }, reason: /^There is no open loan #NaN/ },
   // Well-formed commands the rules refuse
   {
     name: 'a price out of range',

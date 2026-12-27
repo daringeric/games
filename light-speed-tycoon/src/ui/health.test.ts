@@ -48,7 +48,7 @@ describe('bank health words', () => {
     expect(sentences[2]).toBe("You pass both checks, but you're close to a limit.");
     expect(sentences[3]).toBe("At today's figures you'd fail a check at the next month close.");
     expect(sentences[4]).toBe('You went over a limit at the last month close. Nothing changes yet.');
-    expect(sentences[5]).toBe(`You went over again. Every loan now costs ${formatPercentFine(PENALTY_STEP_UP_BPS / 10_000)} more.`);
+    expect(sentences[5]).toBe(`You went over again. Interest is now ${formatPercentFine(PENALTY_STEP_UP_BPS / 10_000)} a year higher on everything you owe.`);
     expect(sentences[6]).toBe("You can't borrow, the bank takes your spare cash each month, and if this goes on it asks for every loan back in 3 months.");
     expect(sentences[7]).toContain('at the next month close');
     expect(sentences[8]).toBe("The bank has asked for every loan back. You can't borrow until it's all repaid.");

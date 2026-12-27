@@ -74,7 +74,7 @@ test('selling asks once more, then ends the game as a win that survives a reload
   // $900,000 and the $750,000 in the bank, half each.
   await expect(won.locator('.sale-sum')).toContainText('Investor’s 50%-$825,000');
   await expect(won.locator('.sale-sum .is-total')).toContainText('$825,000');
-  await expect(won.getByRole('button', { name: 'Start a new town' })).toBeVisible();
+  await expect(won.getByRole('button', { name: 'Start a new game' })).toBeVisible();
   expect(await page.evaluate(() => window.__lst!.getState().gameOver!.reason)).toBe('sold');
   await expect(page.locator('dialog[open]')).toHaveCount(1);
   await page.reload();
@@ -117,8 +117,8 @@ test('a sale can be shared: the words, a picture of the town, and links to post 
   await sheet.getByRole('button', { name: 'Share', exact: true }).click();
   const shared = await page.evaluate(() => (window as unknown as { shared: { text: string; files: unknown[] }[] }).shared);
   expect(shared).toEqual([{ text: expect.stringMatching(/for \$900,000!.* https:\/\/games-five-mu\.vercel\.app\/$/), files: [['light-speed-tycoon-sold.jpg', 'image/jpeg', true]] }]);
-  await sheet.getByRole('button', { name: 'Copy words' }).click();
-  await expect(sheet.getByRole('status')).toHaveText('Words copied.');
+  await sheet.getByRole('button', { name: 'Copy text' }).click();
+  await expect(sheet.getByRole('status')).toHaveText('Text copied.');
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(shared[0]!.text);
   const download = page.waitForEvent('download');
   await sheet.getByRole('button', { name: 'Save picture' }).click();
@@ -198,7 +198,7 @@ for (const [name, viewport] of [['a computer', { width: 1280, height: 800 }], ['
     const addNet = (more: number) => page.evaluate((d) => { for (const r of window.__lst!.getState().finance.reports) r.net += d; }, more);
     await addNet(-10_000_000);
     await terms.getByRole('button', { name: 'Take $250,000 and open' }).click();
-    await expect(terms.getByTestId('grow-said')).toContainText('cash flow positive');
+    await expect(terms.getByTestId('grow-said')).toContainText('Earn more than you spend');
     await expect(terms.getByTestId('grow-said')).toBeInViewport({ ratio: 1 });
     await addNet(10_000_000);
     await terms.getByRole('button', { name: 'Take $250,000 and open' }).click();

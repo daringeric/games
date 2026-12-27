@@ -238,12 +238,12 @@ describe('grandfathering and the intro promo in the draft', () => {
     for (const months of [-1, 1.5, GRANDFATHER_MONTHS_MAX + 1, Number.NaN]) {
       const p = pricingPreview(pricing, draft((d) => (d.grandfatherMonths = months)));
       expect(p.valid).toBe(false);
-      expect(p.problems).toContain(`Grandfathering must be a whole number of months from 0 to ${GRANDFATHER_MONTHS_MAX}`);
+      expect(p.problems).toContain(`Customers can keep their old price for 0 to ${GRANDFATHER_MONTHS_MAX} whole months`);
       // The rest still previews.
       expect(p.takeRate).not.toBeNull();
       expect(grandfatherHint(months)).toBe('');
     }
-    expect(grandfatherHint(6)).toBe('Existing subscribers keep their price for 6 months; 0 = from the next bill. Cuts reach everyone at once.');
+    expect(grandfatherHint(6)).toBe('Today’s customers keep their price for 6 months; 0 = from the next bill. Cuts reach everyone at once.');
     expect(grandfatherHint(1)).toContain('for 1 month;');
     expect(grandfatherHint(0)).toContain('from the next bill');
   });

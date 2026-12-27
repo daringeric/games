@@ -29,7 +29,6 @@ import {
   covenantMetrics,
   creditLimit,
   estimateNextDebtService,
-  formatRateBps,
   levelPayment,
   penaltyBps,
   priceRate,
@@ -638,7 +637,7 @@ describe('closeMonth: credit-line interest', () => {
     expect(report.totals.loanProceeds).toBe(45_000);
     const label = dateLabel(report);
     expect(entries.filter((e) => e.category === 'interest')).toEqual([
-      { day: lastDay, category: 'interest', amount: -interest, memo: `Interest for ${label}: credit line ${formatMoney(interest)}` },
+      { day: lastDay, category: 'interest', amount: -interest, memo: `Interest for ${label}: emergency cash ${formatMoney(interest)}` },
     ]);
     // The new month starts counting from zero.
     expect(state.debt.credit.balanceDollarDays).toBe(0);
@@ -672,7 +671,7 @@ describe('closeMonth: term loans', () => {
     const stub = Math.round((amount * stubDays(loan.originatedDay) * loan.rateBps) / DAY_DIVISOR);
     expect(report.totals.interest).toBe(-stub);
     expect(report.totals.principal).toBeUndefined();
-    expect(entries.find((e) => e.category === 'interest')?.memo).toMatch(new RegExp(`loan #1 \\${formatMoney(stub)} \\(first month\\)$`));
+    expect(entries.find((e) => e.category === 'interest')?.memo).toMatch(new RegExp(`loan 1 \\${formatMoney(stub)} \\(first month\\)$`));
     // The stub month is not one of the regular payments.
     expect(state.debt.loans[0]).toEqual(loan);
 
@@ -706,11 +705,11 @@ describe('closeMonth: term loans', () => {
     const before = state.finance.monthToDate;
     const report = closeNext(state);
     expect(state.debt.loans.map((l) => l.id)).toEqual([5]);
-    expect(before.find((e) => e.category === 'principal')?.memo).toMatch(/loan #4 \$3,210 \(paid off\)/);
+    expect(before.find((e) => e.category === 'principal')?.memo).toMatch(/loan 4 \$3,210 \(paid off\)/);
     expect(report.totals.principal).toBe(-(3_210 + (makeLoan({ id: 5 }).payment - Math.round((makeLoan().balance * makeLoan().rateBps) / 120_000))));
     expect(report.totals.interest).toBeLessThanOrEqual(-interest);
     const paid = state.notices.filter((n) => n.kind === 'loanPaidOff');
-    expect(paid.map((n) => n.message)).toEqual([`Term loan #4 is paid off: its last payment was made at the ${dateLabel(report)} close.`]);
+    expect(paid.map((n) => n.message)).toEqual([`Loan 4 is paid off: its last payment was made at the ${dateLabel(report)} close.`]);
   });
 
   it('charges the penalty surcharge on every balance while on penalty or frozen, and never fixes it into a loan', () => {
@@ -789,8 +788,8 @@ describe('closeMonth: missed payments and default', () => {
     expect(notice.message).toContain(formatMoney(due));
     expect(notice.message).toContain(formatMoney(lateFee));
     expect(notice.message).toContain(`cash ${formatMoney(report.cashEnd + lateFee)}`);
-    expect(notice.message).toMatch(/froze your credit line: no draws or new term loans/);
-    expect(notice.message).toMatch(/Another missed payment while frozen is a default/);
+    expect(notice.message).toMatch(/stopped your borrowing: no emergency cash or new loans/);
+    expect(notice.message).toMatch(/Missing another payment ends the game/);
     expect(state.gameOver).toBeNull();
   });
 
@@ -802,7 +801,7 @@ describe('closeMonth: missed payments and default', () => {
     const report = state.finance.reports.at(-1)!;
     expect(state.gameOver).toMatchObject({ day: state.day, reason: 'default' });
     expect(state.gameOver!.message).toMatch(
-      new RegExp(`^Default: the \\$[\\d,]+ of loan payments due at the ${dateLabel(report)} close could not be paid \\(${formatMoney(report.cashEnd).replace('$', '\\$')} in cash\\) while your credit line was frozen, so the bank has called your loans\\.$`),
+      new RegExp(`^The \\$[\\d,]+ of loan payments due at the ${dateLabel(report)} close could not be paid \\(${formatMoney(report.cashEnd).replace('$', '\\$')} in cash\\) after the bank had already stopped your borrowing, so the bank has asked for every loan back\\.$`),
     );
     expect(lastNotice(state)).toMatchObject({ kind: 'gameOver', message: state.gameOver!.message, day: state.day });
     expect(report.cashEnd).toBeLessThan(0);
@@ -837,10 +836,10 @@ describe('closeMonth: covenants', () => {
     expect(stages).toEqual(['warning', 'penalty', 'frozen', 'frozen']);
     expect(kinds.filter((k) => k !== 'milestone')).toEqual(['covenantWarning', 'covenantPenalty', 'creditFrozen']);
     const [warning, penalty, frozen] = state.notices.filter((n) => n.kind.startsWith('covenant') || n.kind === 'creditFrozen');
-    expect(warning!.message).toMatch(/^Covenant warning at the \w+ 2027 close: leverage cannot be measured: you owe \$[\d,]+ with no recurring revenue/);
-    expect(warning!.message).toContain(`another breach adds a ${formatRateBps(PENALTY_STEP_UP_BPS)} penalty rate`);
-    expect(penalty!.message).toMatch(/Every balance now pays [\d.]+% more .* another breach freezes the credit line/);
-    expect(frozen!.message).toMatch(/^Credit line frozen at the .* close after another covenant breach: .*No draws or new term loans/);
+    expect(warning!.message).toMatch(/^Bank warning at the \w+ 2027 close: you owe \$[\d,]+ with no profit to pay it back/);
+    expect(warning!.message).toContain(`if it happens again, interest goes up by ${PENALTY_STEP_UP_BPS / 100}% a year`);
+    expect(penalty!.message).toMatch(/Everything you owe now costs [\d.]+% more interest a year.* If it happens again, the bank stops lending to you/);
+    expect(frozen!.message).toMatch(/^No more borrowing from the .* close: .*not take emergency cash or new loans/);
     expect(state.finance.reports.at(-1)!.debt).toMatchObject({ stage: 'frozen', leverageX100: null, missedPayment: false });
   });
 
@@ -853,7 +852,7 @@ describe('closeMonth: covenants', () => {
     state.debt.nextLoanId = 2;
     closeNext(state);
     const warning = state.notices.find((n) => n.kind === 'covenantWarning')!;
-    expect(warning.message).toMatch(/debt-service coverage -?[\d.]+\u00d7 is under the [\d.]+\u00d7 minimum/);
+    expect(warning.message).toMatch(/you earn \$[\d.]+ for every \$1 of loan payments, under the minimum of \$[\d.]+/);
   });
 
   it('cures one stage at a time after COVENANT_CURE_CLOSES compliant closes in a row', () => {
@@ -880,9 +879,9 @@ describe('closeMonth: covenants', () => {
     }
     expect(stages).toEqual(expected);
     expect(cures).toHaveLength(3);
-    expect(cures[0]).toMatch(/your standing is back to penalty\. The credit line is unfrozen, but the [\d.]+% penalty rate still applies/);
-    expect(cures[1]).toMatch(/back to warning\. The [\d.]+% penalty rate is lifted/);
-    expect(cures[2]).toMatch(/back to compliant\. You are back in good standing/);
+    expect(cures[0]).toMatch(/You can borrow again, but you still pay [\d.]+% more interest a year/);
+    expect(cures[1]).toMatch(/The extra [\d.]+% of interest is gone .*still on a warning/);
+    expect(cures[2]).toMatch(/You are back in good standing/);
     expect(state.debt.covenant.compliantCloses).toBe(0);
   });
 
@@ -909,7 +908,7 @@ describe('closeMonth: covenants', () => {
     closeNext(state);
     expect(state.debt.covenant).toEqual({ stage: 'compliant', compliantCloses: 0 });
     expect(state.notices.filter((n) => n.kind === 'covenantCured').map((n) => n.message)).toEqual([
-      expect.stringMatching(/^All debt repaid by the \w+ 2027 close: your standing is back to compliant/),
+      expect.stringMatching(/^All debt repaid by the \w+ 2027 close: you are back in good standing/),
     ]);
     // Already compliant: nothing to say.
     const notices = state.notices.length;
@@ -1018,7 +1017,7 @@ describe('closeMonth: the frozen-line sweep and called loans (round 4)', () => {
     // Its share of the month's operating cash flow (financing is not operating: the sweep leaves it alone).
     expect(sweep).toBe(Math.round(FROZEN_SWEEP_SHARE * operatingCashFlow(report)));
     expect(sweep).toBeGreaterThan(0);
-    const sweepEntry = entries.find((e) => e.memo.startsWith('Frozen-line sweep'))!;
+    const sweepEntry = entries.find((e) => e.memo.startsWith('Spare cash the bank took'))!;
     expect(sweepEntry).toMatchObject({ category: 'principal', amount: -sweep, day: state.day - 1 });
     // The debt service is posted first, the sweep after it.
     expect(entries.indexOf(sweepEntry)).toBe(entries.length - 1);
@@ -1081,10 +1080,10 @@ describe('closeMonth: the frozen-line sweep and called loans (round 4)', () => {
     warned.debt.covenant.stage = 'penalty';
     warned.finance.cash = -5;
     checkInsolvency(warned);
-    expect(warned.notices.at(-1)!.message).toContain('The bank has called your loans, so the next close in the red is a default');
+    expect(warned.notices.at(-1)!.message).toContain('The bank has asked for every loan back, so the game ends at the next close in the red');
     // And the close that cannot pay is a default.
     tickThroughClose(state);
     expect(state.gameOver?.reason).toBe('default');
-    expect(state.gameOver?.message).toMatch(/^Default: the bank called your loans/);
+    expect(state.gameOver?.message).toMatch(/^The bank asked for every loan back/);
   });
 });

@@ -251,7 +251,7 @@ describe('health status', () => {
     ['watch', { nearLimit: true, metrics: NEAR }, 'Watch', "You pass both checks, but you're close to a limit."],
     ['watch', { failingNow: true, metrics: OVER }, 'Watch', "At today's figures you'd fail a check at the next month close."],
     ['warning', { metrics: OVER }, 'Warning', 'You went over a limit at the last month close. Nothing changes yet.'],
-    ['penalty', { metrics: OVER }, 'Higher interest', `You went over again. Every loan now costs ${plainRate(PENALTY_STEP_UP_BPS)} more.`],
+    ['penalty', { metrics: OVER }, 'Higher interest', `You went over again. Interest is now ${plainRate(PENALTY_STEP_UP_BPS)} a year higher on everything you owe.`],
     [
       'frozen',
       { metrics: OVER, closesUntilCalled: 3 },
@@ -300,7 +300,7 @@ describe('health status', () => {
     state.debt.loans = [makeLoan({ balance: 2_000_000, principal: 2_000_000 })];
     expect(healthView(bankHealth(state)).word).toBe('Watch');
     state.debt.covenant = { stage: 'penalty', compliantCloses: 0 };
-    expect(healthView(bankHealth(state)).sentence).toContain(`${plainRate(PENALTY_STEP_UP_BPS)} more`);
+    expect(healthView(bankHealth(state)).sentence).toContain(`${plainRate(PENALTY_STEP_UP_BPS)} a year higher`);
   });
 });
 
@@ -421,7 +421,7 @@ describe('the two checks', () => {
   it('keeps every figure behind the checks one tap away, the bank’s words beside the plain ones, debt never toned', () => {
     const figures = bankFigures(SAFE, { credit: 50_000, term: 150_000, estimate: 3_000, cashAtClose: 2_000, day: LATER, last: null });
     const labels = figures.map((f) => f.label);
-    expect(labels).toEqual(expect.arrayContaining(['What you owe', 'Profit, as the bank counts it', 'Yearly bills, as the bank counts them', 'Loan payments, next 12 months', 'Years of profit', 'Earned per $1 of payments', 'Next loan payment', 'Cash at the close']));
+    expect(labels).toEqual(expect.arrayContaining(['What you owe', 'Profit, as the bank counts it', 'Yearly bills, as the bank counts them', 'Loan payments, next 12 months', 'Years of profit', 'Earned per $1 of payments', 'Next loan payment', 'Cash before that payment']));
     expect(figures.find((f) => f.label === 'What you owe')!.tone).toBeUndefined();
     expect(figures.find((f) => f.label === 'Years of profit')!.sub).toMatch(/^leverage/);
     expect(figures.find((f) => f.label === 'Earned per $1 of payments')!.sub).toMatch(/^coverage \(DSCR\)/);
@@ -726,7 +726,7 @@ describe('what happens if I slip?', () => {
     }
     expect(slipLadder(health('penalty', { called: true })).find((s) => s.current)!.key).toBe('called');
     expect(slipLadder(health('frozen', { noDebt: true })).some((s) => s.current)).toBe(false);
-    expect(ladder.find((s) => s.key === 'penalty')!.text).toContain(`${plainRate(PENALTY_STEP_UP_BPS)} more`);
+    expect(ladder.find((s) => s.key === 'penalty')!.text).toContain(`goes up ${plainRate(PENALTY_STEP_UP_BPS)} a year`);
     expect(ladder.find((s) => s.key === 'called')!.text).toContain(plural(FROZEN_ACCELERATION_CLOSES, 'month'));
     expect(ladder.find((s) => s.key === 'end')!.text).toMatch(/the game ends/);
     for (const s of ladder) expect(s.text).not.toMatch(JARGON);
@@ -893,8 +893,8 @@ describe('the first view in pictures', () => {
     expect(nextPaymentView(0, 5_000, LATER)).toBeNull();
     expect(nextPaymentView(3_120, 5_000, LATER)).toMatchObject({ amount: formatMoney(3_120), when: 'Oct 1', covered: true, short: '' });
     expect(nextPaymentView(3_120, 2_000, LATER)).toMatchObject({ covered: false, short: `${formatMoney(1_120)} short`, label: paymentWarning(3_120, 2_000, LATER) });
-    // Overdrawn by then: short by the whole payment, not by more than it.
-    expect(nextPaymentView(3_120, -9_000, LATER)!.short).toBe(`${formatMoney(3_120)} short`);
+    // Overdrawn by then: short by the payment and the overdraft, the cash you'd have to find.
+    expect(nextPaymentView(3_120, -9_000, LATER)!.short).toBe(`${formatMoney(12_120)} short`);
   });
 });
 

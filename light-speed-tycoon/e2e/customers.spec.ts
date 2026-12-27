@@ -125,13 +125,15 @@ test('the figures read the game, and the support level changes it, and Referrals
 
   // Pictures first: a glance reads a few words, the ? button brings the sentences, and it is remembered.
   const seen = async () => (await visibleWords(dialog)).length;
-  expect(await seen()).toBeLessThanOrEqual(110);
+  // (What each support level costs per customer, and that the gain is against now, are worth their words.)
+  expect(await seen()).toBeLessThanOrEqual(125);
   const explain = dialog.getByRole('button', { name: 'Explain in words' });
   await explain.click();
   await expect(explain).toHaveAttribute('aria-pressed', 'true');
   expect(await seen()).toBeGreaterThan(200);
   await explain.click();
-  expect(await seen()).toBeLessThanOrEqual(110);
+  // (What each support level costs per customer, and that the gain is against now, are worth their words.)
+  expect(await seen()).toBeLessThanOrEqual(125);
 
   // Support level: Great, then the state and the pressed choice follow.
   const support = dialog.getByRole('group', { name: 'Support level' });

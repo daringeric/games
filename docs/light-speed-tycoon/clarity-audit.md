@@ -11,6 +11,10 @@ Five parallel audits reviewed every non-character instruction, button label, too
 >
 > **Fixed in the first Tier 1 batch:** all of section 1; `Hide steps` in section 2; the cable prompt, cost legend, new-homes count and `coFull` alert in section 3. `raising.ts` and `suggestions.ts` no longer have Preston promise a town that can't come.
 >
+> **Fixed in the wording round:** everything else in Tiers 1, 2 and 3, except the two below. Some wording differs from what is suggested here, mostly to fit the word limits in the browser tests; the screens are the reference.
+>
+> **Left as is:** characters' spoken lines (their new wording is being decided separately), and the developer-syntax refusals (`setPricing needs...`), which no button in the game can trigger.
+>
 > **Correction:** the bank's penalty is +3% a year (`PENALTY_STEP_UP_BPS`), not the 2% quoted in section 4.
 
 ---

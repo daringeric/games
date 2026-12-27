@@ -132,7 +132,7 @@ export interface PayoffLook {
   text: string;
 }
 
-export const PAYOFF_WHAT = `${formatMoney(BUNDLE_PAYOFF_COST)} for each home that wants to switch but is tied to a bundle`;
+export const PAYOFF_WHAT = `${formatMoney(BUNDLE_PAYOFF_COST)} for each home tied to a bundle, paid only when it switches to you`;
 
 export function payoffLook(state: GameState, quote: PayoffQuote): PayoffLook {
   const { payoffs: on } = state.customers;

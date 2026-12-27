@@ -123,3 +123,17 @@ test('a month that closes quietly puts nothing over the map', async ({ page }) =
   await page.evaluate(() => window.__lst!.tick(62));
   await expect(page.locator('.toast')).toHaveCount(0);
 });
+
+test('on a sideways phone the team card stays on screen, with everybody in reach', async ({ page }) => {
+  const viewport = { width: 844, height: 390 };
+  await page.setViewportSize(viewport);
+  await open(page, '/?seed=11&speed=0');
+  await page.getByTestId('team-button').click();
+  const box = (await card(page).boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+  // The faces come first, so nobody has to scroll to find them.
+  for (const button of await card(page).getByRole('button', { name: /^Ask / }).all()) await expect(button).toBeInViewport({ ratio: 1 });
+  await card(page).getByRole('button', { name: /^Ask Preston/ }).click();
+  await expect(card(page)).toHaveAccessibleName(/^Preston, /);
+});

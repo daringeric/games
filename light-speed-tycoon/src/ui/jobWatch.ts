@@ -257,7 +257,7 @@ export class JobWatch {
     const { session } = this.deps;
     setText(this.title, `${KIND_LABEL[order.kind]} · ${placeName(session.state, part)}`);
     const left = order.parts.filter((p) => partStatus(session.state, p).stage !== 'live').length;
-    const streets = order.parts.length > 1 ? ` · ${formatNumber(left)} of ${formatNumber(order.parts.length)} streets to go` : '';
+    const streets = order.parts.length > 1 ? ` · ${formatNumber(left)} of ${formatNumber(order.parts.length)} blocks to go` : '';
     const days = `${formatNumber(status.daysLeft)} ${status.daysLeft === 1 ? 'day' : 'days'}`;
     const done = Math.max(0, Math.min(1, (status.constructDays - status.daysLeft + session.dayFraction) / Math.max(1, status.constructDays)));
     if (status.stage === 'permit') setText(this.status, `Waiting on the permit: ${days} left${streets}`);

@@ -435,7 +435,7 @@ describe('#6 the CPP spread advice', () => {
     expect(p.advice).toMatchObject({ severity: 'tip', priority: ADVICE_PRIORITY.redCpp });
     const said = `${p.advice.why} ${p.advice.detail}`;
     expect(said).not.toMatch(/today's .* of debt|a year on/);
-    expect(p.advice.detail).toMatch(/term loans keep the rates they were taken at/);
+    expect(p.advice.detail).toMatch(/your loans keep the rates they were taken at/);
   });
 
   it('prices the spread on the line\'s balance only, important while the line is drawn', () => {

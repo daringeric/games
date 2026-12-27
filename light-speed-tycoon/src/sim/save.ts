@@ -694,10 +694,10 @@ function noteFrozenRules(state: GameState): void {
   postNotice(
     state,
     'rulesUpdated',
-    `Loans changed in this version: while your credit line is frozen, the bank takes ${share}% of each month's operating cash flow ` +
-      `to repay what you owe (${formatMoney(owed)} now), and after ${FROZEN_ACCELERATION_CLOSES} frozen month closes in a row it calls the loans. ` +
-      `Your line counts as frozen for ${debt.frozenCloses} close${debt.frozenCloses === 1 ? '' : 's'}: ` +
-      `${left} more and everything falls due within a few months. Two compliant closes in a row lift the freeze.`,
+    `Loans changed in this version: while the bank has stopped your borrowing, it takes ${share}% of each month's spare cash ` +
+      `to repay what you owe (${formatMoney(owed)} now), and after ${FROZEN_ACCELERATION_CLOSES} month closes like that in a row it asks for every loan back. ` +
+      `You have had ${debt.frozenCloses} close${debt.frozenCloses === 1 ? '' : 's'} like that: ` +
+      `${left} more and everything falls due within a few months. Two good month closes in a row let you borrow again.`,
   );
 }
 

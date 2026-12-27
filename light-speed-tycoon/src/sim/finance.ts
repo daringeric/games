@@ -450,9 +450,9 @@ export function checkInsolvency(state: GameState): void {
   const owing = totalDebt(state) > 0;
   const next =
     owing && state.debt.acceleration !== null
-      ? 'The bank has called your loans, so the next close in the red is a default: it cannot pay what falls due and the game ends.'
+      ? 'The bank has asked for every loan back, so the game ends at the next close in the red.'
       : owing && state.debt.covenant.stage === 'frozen'
-        ? 'Your credit line is frozen, so the next close in the red is a default: it cannot pay its loan payments, the bank calls your loans and the game ends.'
+        ? 'The bank has stopped your borrowing, so the game ends at the next close in the red.'
         : `${left} more close${left === 1 ? '' : 's'} in the red and the bank shuts you down.`;
   postNotice(state, 'insolvencyWarning', `Cash is below zero at the ${label} close (${formatMoney(finance.cash)}). ${next}`);
 }

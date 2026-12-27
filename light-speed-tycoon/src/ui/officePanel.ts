@@ -158,7 +158,7 @@ export class OfficePanel {
     const cards = el('span');
     const price = el('span', { class: 'office-price num' });
     const add = el('button', { class: 'btn office-add', attrs: { type: 'button', 'data-testid': 'office-add-card' }, on: { click: () => this.addCard() } }, [
-      el('span', { class: 'office-add-name' }, ['Add line card', el('small', { text: `+${plural(OLT_PORTS_PER_CARD, 'port')}` })]),
+      el('span', { class: 'office-add-name' }, ['Add line card', el('small', { text: `+${plural(OLT_PORTS_PER_CARD, 'PON port')}` })]),
       price,
     ]);
     const cash = el('div', { attrs: { 'data-testid': 'office-cash-after' } });
@@ -166,7 +166,7 @@ export class OfficePanel {
     const credit = new TapFlag('office-credit');
     const co = el('section', { class: 'office-co', attrs: { 'aria-label': 'Ports at the CO' } }, [
       el('div', { class: 'office-have' }, [
-        el('div', { class: 'office-line' }, [pic('co', 'pic pic-big'), el('span', { class: 'stack' }, [ports, ' ', capEl('ports used')]), cards]),
+        el('div', { class: 'office-line' }, [pic('co', 'pic pic-big'), el('span', { class: 'stack' }, [ports, ' ', capEl('PON ports used')]), cards]),
         dots,
         el('p', { class: 'office-words' }, annotateTerms('Every splitter in a cabinet uses one PON port.')),
       ]),
@@ -184,7 +184,7 @@ export class OfficePanel {
       net.root,
       el('div', { class: 'office-main' }, [
         el('section', { class: 'office-list', attrs: { 'aria-label': 'Cabinets' } }, [
-          el('div', { class: 'office-list-head' }, [el('h3', {}, [pic('cabinet'), count]), el('p', { class: 'office-words' }, [`Upgrade: ${formatMoney(SPLITTER_COST)}, room for ${SPLIT_RATIO} more customers, uses 1 port`])]),
+          el('div', { class: 'office-list-head' }, [el('h3', {}, [pic('cabinet'), count]), el('p', { class: 'office-words' }, [`Add splitter: ${formatMoney(SPLITTER_COST)}, room for ${SPLIT_RATIO} more customers, uses 1 PON port`])]),
           empty,
           list,
         ]),
@@ -269,7 +269,7 @@ export class OfficePanel {
     const detail = el('p', { class: 'office-words words' });
     const figures = el('div', { class: 'office-figures' });
     const price = el('span', { class: 'num' });
-    const upgrade = el('button', { class: 'btn office-upgrade', attrs: { type: 'button', 'aria-label': `Upgrade ${name}` }, on: { click: () => this.upgrade(id, name) } }, [el('span', { text: 'Upgrade' }), price]);
+    const upgrade = el('button', { class: 'btn office-upgrade', attrs: { type: 'button', 'aria-label': `Add splitter to ${name}` }, on: { click: () => this.upgrade(id, name) } }, [el('span', { text: 'Add splitter' }), price]);
     const locate = el('button', { class: 'btn office-locate', attrs: { type: 'button', 'aria-label': `Locate ${name}` }, on: { click: () => this.locate(id) } }, [pic('pin'), 'Locate']);
     const root = el('li', { class: 'office-cabinet', attrs: { 'data-cabinet': String(id) }, on: { pointerenter: () => this.point(id), pointerleave: () => this.point(null), focusin: () => this.point(id), focusout: () => this.point(null), click: () => this.pick(id) } }, [
       letter,

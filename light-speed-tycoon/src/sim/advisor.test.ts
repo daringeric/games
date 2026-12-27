@@ -472,7 +472,7 @@ describe('paymentShort', () => {
     expect(p.commands).toHaveLength(1);
     expect(p.commands[0]).toMatchObject({ type: 'drawCredit' });
     const draw = (p.commands[0] as { amount: number }).amount;
-    expect(text(p.advice)).toContain(`${formatMoney(draw)} credit-line draw`);
+    expect(text(p.advice)).toContain(`borrow ${formatMoney(draw)} now`);
     // Never backfires: compliant, and the close can pay with the draw (its interest included).
     const after = expectNoBackfire(state, p);
     expect(estimateCashAtClose(after)).toBeGreaterThanOrEqual(estimateNextDebtService(after));
@@ -483,8 +483,8 @@ describe('paymentShort', () => {
     state.debt.covenant.stage = 'frozen';
     const p = plan(state, 'paymentShort');
     expect(p.commands).toEqual([]);
-    expect(text(p.advice)).toMatch(/frozen.*default/);
-    expect(text(p.advice)).not.toMatch(/draw|term loan/);
+    expect(text(p.advice)).toMatch(/stopped your borrowing.*game/s);
+    expect(text(p.advice)).not.toMatch(/draw|term loan|take \$|emergency cash now/);
   });
 
   it('says cut spending when no covenant-safe borrowing covers it', () => {
@@ -1589,7 +1589,7 @@ describe('expand', () => {
     expect(p.commands.slice(1)).toEqual(buildOutPlan(state, node).commands);
     // The reserve counts the new loan's payments too.
     expect(p.keep).toBe(reserveOf(state, node) + EXPAND_RESERVE_MONTHS * quote.payment + quote.stubInterest);
-    expect(text(p.advice)).toContain(`${formatMoney(loan.amount)} ${loan.termYears}-year term loan`);
+    expect(text(p.advice)).toContain(`${formatMoney(loan.amount)} ${loan.termYears}-year loan`);
     expect(text(p.advice)).toContain(`${pct(EXPAND_COVENANT_HEADROOM)} inside the bank's limits`);
     const after = expectNoBackfire(state, p);
     expect(covenantsWithin(covenantMetrics(after), EXPAND_COVENANT_HEADROOM)).toBe(true);

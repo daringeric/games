@@ -243,7 +243,7 @@ const MILESTONE_HOW: Readonly<Record<MilestoneId, string>> = {
   subscribers100: `Reach ${formatNumber(FIRST_SUBSCRIBERS)} customers`,
   cashFlowPositive: 'Earn more in a month than running the business costs',
   subscribers1000: `Reach ${formatNumber(MANY_SUBSCRIBERS)} customers`,
-  takeRate30: `Win ${formatPercent(FAVORITE_TAKE_RATE)} of the homes you pass (at least ${formatNumber(FAVORITE_PASSINGS)})`,
+  takeRate30: `Win ${formatPercent(FAVORITE_TAKE_RATE)} of the homes you pass (${formatNumber(FAVORITE_PASSINGS)}+ passed)`,
 };
 
 function milestoneTile(row: MilestoneRow): HTMLButtonElement {

@@ -328,16 +328,13 @@ function reject(reason: string): CommandResult {
 export function frozenReason(state: GameState): string {
   if (totalDebt(state) === 0) {
     return (
-      'Your credit line is frozen after a covenant breach or a missed payment, but you owe nothing now: ' +
-      `the bank lifts the freeze and the penalty rate at the next month close (the ${closeDate(state.day)} close). ` +
-      'No draws or new term loans until then.'
+      'The bank stopped your borrowing after a failed check or a missed payment, but you owe nothing now: ' +
+      `you can borrow again after the next month close (the ${closeDate(state.day)} close).`
     );
   }
   return (
-    'Your credit line is frozen after a covenant breach or a missed payment: no draws or new term loans until it cures. ' +
-    `${closes(COVENANT_CURE_CLOSES, 'month close')} in a row with every payment made, leverage at most ` +
-    `${formatMultiple(COVENANT_MAX_LEVERAGE)} and debt-service coverage at least ${formatMultiple(COVENANT_MIN_COVERAGE)} lift the freeze ` +
-    `(repaying and prepaying still work). ${frozenConsequences(state)}`
+    'The bank stopped your borrowing after a failed check or a missed payment: no emergency cash or new loans for now. ' +
+    `${cureRule()} get it back (${goodCloseMeans()}). You can still pay loans back. ${frozenConsequences(state)}`
   );
 }
 
@@ -347,9 +344,9 @@ function frozenConsequences(state: GameState): string {
   if (acceleration !== null) return calledSentence(state, acceleration.closesLeft);
   const left = closesUntilAcceleration(state) ?? FROZEN_ACCELERATION_CLOSES;
   return (
-    `While it lasts, the bank takes ${sweepShare()} of each month's positive operating cash flow to repay what you owe, ` +
-    `and after ${FROZEN_ACCELERATION_CLOSES} frozen closes in a row it calls the loans ` +
-    `(${left === 0 ? 'at the next close' : `${closes(left, 'more frozen close')}`}).`
+    `While it lasts, the bank takes ${sweepShare()} of each month's spare cash to repay what you owe, ` +
+    `and after ${FROZEN_ACCELERATION_CLOSES} month closes like that in a row it asks for every loan back ` +
+    `(${left === 0 ? 'at the next close' : `${closes(left, 'more close')}`}).`
   );
 }
 
@@ -362,29 +359,29 @@ function sweepShare(): string {
 function calledSentence(state: GameState, closesLeft: number): string {
   const over = closesLeft <= 1 ? 'at the next close' : `over the next ${closesLeft} closes`;
   return (
-    `The bank has called your loans: everything you owe (${formatMoney(totalDebt(state))}) falls due ${over}, ` +
-    'and a close that cannot pay what falls due is a default that ends the game.'
+    `The bank has asked for every loan back: everything you owe (${formatMoney(totalDebt(state))}) falls due ${over}, ` +
+    "and if you can't pay what falls due at a close, the game ends."
   );
 }
 
 /** Why nothing can be borrowed once the loans are called (round 4). */
 export function acceleratedReason(state: GameState): string {
   const left = state.debt.acceleration?.closesLeft ?? 1;
-  return `No new borrowing: ${calledSentence(state, left).replace(/^The bank/, 'the bank')} Repaying and prepaying still work.`;
+  return `No new borrowing: ${calledSentence(state, left).replace(/^The bank/, 'the bank')} You can still pay loans back early.`;
 }
 
 function noCreditLineReason(): string {
   return (
-    'No credit line yet: the bank lends against recurring revenue, so sign up subscribers first ' +
-    `(the limit is ${shortMultiple(CREDIT_LIMIT_ARR_MULTIPLE)} your lending ARR: the revenue of your last closed months, annualized and smoothed).`
+    'No emergency cash yet: the bank lends against what customers pay you, so sign up customers first ' +
+    `(the limit is ${shortMultiple(CREDIT_LIMIT_ARR_MULTIPLE)} a year of customer bills, going by your last closed months).`
   );
 }
 
 function lineFullReason(limit: number, balance: number): string {
   if (balance > limit) {
-    return `The credit line is over its limit (${formatMoney(balance)} drawn on a ${formatMoney(limit)} limit): repay some to draw again.`;
+    return `Emergency cash is over its limit (${formatMoney(balance)} used, limit ${formatMoney(limit)}): pay some back to take more.`;
   }
-  return `The credit line is fully drawn (${formatMoney(balance)} of ${formatMoney(limit)}): repay some, or grow revenue to raise the limit.`;
+  return `Emergency cash is used up (${formatMoney(balance)} of ${formatMoney(limit)}): pay some back, or grow revenue to raise the limit.`;
 }
 
 // ---------------------------------------------------------------------------
@@ -803,11 +800,11 @@ export function quoteTermLoan(state: GameState, amount: number, termYears: TermY
   const reasons: string[] = [];
   if (state.gameOver) reasons.push('The game is over');
   if (!knownTerm) reasons.push(`Term must be ${joinOr(TERM_LOAN_YEARS)} years`);
-  if (!whole) reasons.push(`A term loan must be a whole number of dollars (got ${describeValue(amount)})`);
+  if (!whole) reasons.push(`A loan must be a whole number of dollars (got ${describeValue(amount)})`);
   if (frozen) reasons.push(frozenReason(state));
   else if (state.debt.acceleration !== null) reasons.push(acceleratedReason(state));
   else if (maxAmount === 0) reasons.push(noTermCapacityReason(state));
-  if (whole && amount < TERM_LOAN_MIN) reasons.push(`The smallest term loan is ${formatMoney(TERM_LOAN_MIN)}`);
+  if (whole && amount < TERM_LOAN_MIN) reasons.push(`The smallest loan is ${formatMoney(TERM_LOAN_MIN)}`);
   else if (whole && maxAmount > 0 && amount > maxAmount) reasons.push(overCapacityReason(state, maxAmount));
 
   return {
@@ -938,20 +935,20 @@ function noTermCapacityReason(state: GameState): string {
   const arr = trailingArr(state);
   const multiple = shortMultiple(TERM_CAPACITY_ARR_MULTIPLE);
   if (arr === 0) {
-    return `No term loans yet: the bank lends up to ${multiple} your lending ARR (trailing revenue, annualized and smoothed), so sign up subscribers first.`;
+    return `No loans yet: the bank lends up to ${multiple} a year of customer bills, so sign up customers first.`;
   }
   return (
-    `No term-loan room left: the bank lends up to ${multiple} your lending ARR of ${formatMoney(arr)}, ` +
-    `less the ${formatMoney(termBalances(state))} owed on term loans, and the smallest loan is ${formatMoney(TERM_LOAN_MIN)}.`
+    `No room for another loan: the bank lends up to ${multiple} your year of customer bills (${formatMoney(arr)}), ` +
+    `less the ${formatMoney(termBalances(state))} owed on loans, and the smallest loan is ${formatMoney(TERM_LOAN_MIN)}.`
   );
 }
 
 function overCapacityReason(state: GameState, maxAmount: number): string {
   const owed = termBalances(state);
-  const less = owed > 0 ? `, less the ${formatMoney(owed)} owed on term loans` : '';
+  const less = owed > 0 ? `, less the ${formatMoney(owed)} owed on loans` : '';
   return (
     `The most the bank will lend now is ${formatMoney(maxAmount)} ` +
-    `(${shortMultiple(TERM_CAPACITY_ARR_MULTIPLE)} your lending ARR of ${formatMoney(trailingArr(state))}${less})`
+    `(${shortMultiple(TERM_CAPACITY_ARR_MULTIPLE)} your year of customer bills, ${formatMoney(trailingArr(state))}${less})`
   );
 }
 
@@ -974,14 +971,14 @@ export function quotePrepay(state: GameState, loan: LoanId, amount: number): Pre
   const reasons: string[] = [];
   if (state.gameOver) reasons.push('The game is over');
   if (!found) {
-    reasons.push(`There is no open term loan #${describeValue(loan)}`);
-    if (!whole) reasons.push(`A prepayment must be a whole number of dollars, at least $1 (got ${describeValue(amount)})`);
+    reasons.push(`There is no open loan #${describeValue(loan)}`);
+    if (!whole) reasons.push(`Pay back a whole number of dollars, at least $1 (got ${describeValue(amount)})`);
     return { ok: false, reasons, loan, amount, accruedInterest: 0, total: usable, paysOff: false, paymentAfter: 0, after: covenantMetrics(state) };
   }
   const accruedInterest = usable > 0 ? accruedOn(state, found, usable) : 0;
   const total = usable + accruedInterest;
   const paysOff = whole && amount === found.balance;
-  if (!whole) reasons.push(`A prepayment must be a whole number of dollars, at least $1 (got ${describeValue(amount)})`);
+  if (!whole) reasons.push(`Pay back a whole number of dollars, at least $1 (got ${describeValue(amount)})`);
   else if (amount > found.balance) reasons.push(`Loan #${found.id} has only ${formatMoney(found.balance)} left to repay`);
   else if (state.finance.cash < total) {
     const interest = accruedInterest > 0 ? ` (${formatMoney(amount)} plus ${formatMoney(accruedInterest)} of accrued interest)` : '';
@@ -1016,9 +1013,9 @@ export function quoteRepay(state: GameState, amount: number): RepayQuote {
   const before = covenantMetrics(state);
   const reasons: string[] = [];
   if (state.gameOver) reasons.push('The game is over');
-  if (!whole) reasons.push(`A credit line repayment must be a whole number of dollars, at least $1 (got ${describeValue(amount)})`);
-  else if (credit.balance === 0) reasons.push('Nothing is drawn on the credit line');
-  else if (amount > credit.balance) reasons.push(`Only ${formatMoney(credit.balance)} is drawn on the credit line`);
+  if (!whole) reasons.push(`Pay back a whole number of dollars, at least $1 (got ${describeValue(amount)})`);
+  else if (credit.balance === 0) reasons.push("You're not using any emergency cash");
+  else if (amount > credit.balance) reasons.push(`You're only using ${formatMoney(credit.balance)} of emergency cash`);
   else if (state.finance.cash < amount) reasons.push(`Not enough cash: need ${formatMoney(amount)}, have ${formatMoney(state.finance.cash)}`);
   const usable = whole && amount <= credit.balance ? amount : 0;
   const after = usable > 0 ? covenantMetrics(withDebt(state, { ...state.debt, credit: { ...credit, balance: credit.balance - usable } })) : before;
@@ -1119,7 +1116,7 @@ function nextServiceParts(state: GameState): { interest: number; principal: numb
  */
 export function drawCredit(state: GameState, amount: number): CommandResult {
   if (!isWholeDollars(amount)) {
-    return reject(`A credit line draw must be a whole number of dollars, at least $1 (got ${describeValue(amount)})`);
+    return reject(`Take a whole number of dollars, at least $1 (got ${describeValue(amount)})`);
   }
   const { credit, covenant } = state.debt;
   if (covenant.stage === 'frozen') return reject(frozenReason(state));
@@ -1130,11 +1127,11 @@ export function drawCredit(state: GameState, amount: number): CommandResult {
   if (available === 0) return reject(lineFullReason(limit, credit.balance));
   if (amount > available) {
     return reject(
-      `Only ${formatMoney(available)} is available on the credit line (${formatMoney(credit.balance)} drawn of a ${formatMoney(limit)} limit)`,
+      `Only ${formatMoney(available)} of emergency cash is left (${formatMoney(credit.balance)} used, limit ${formatMoney(limit)})`,
     );
   }
   credit.balance += amount;
-  postEntry(state, 'loanProceeds', amount, 'Credit line draw');
+  postEntry(state, 'loanProceeds', amount, 'Emergency cash taken');
   return { ok: true, cost: -amount };
 }
 
@@ -1145,16 +1142,16 @@ export function drawCredit(state: GameState, amount: number): CommandResult {
  */
 export function repayCredit(state: GameState, amount: number): CommandResult {
   if (!isWholeDollars(amount)) {
-    return reject(`A credit line repayment must be a whole number of dollars, at least $1 (got ${describeValue(amount)})`);
+    return reject(`Pay back a whole number of dollars, at least $1 (got ${describeValue(amount)})`);
   }
   const { credit } = state.debt;
-  if (credit.balance === 0) return reject('Nothing is drawn on the credit line');
-  if (amount > credit.balance) return reject(`Only ${formatMoney(credit.balance)} is drawn on the credit line`);
+  if (credit.balance === 0) return reject("You're not using any emergency cash");
+  if (amount > credit.balance) return reject(`You're only using ${formatMoney(credit.balance)} of emergency cash`);
   if (state.finance.cash < amount) {
     return reject(`Not enough cash: need ${formatMoney(amount)}, have ${formatMoney(state.finance.cash)}`);
   }
   credit.balance -= amount;
-  postEntry(state, 'principal', -amount, 'Credit line repayment');
+  postEntry(state, 'principal', -amount, 'Emergency cash paid back');
   return { ok: true, cost: amount };
 }
 
@@ -1218,12 +1215,12 @@ function joinAnd(items: readonly string[]): string {
  */
 export function prepayLoan(state: GameState, loan: LoanId, amount: number): CommandResult {
   const quote = quotePrepay(state, loan, amount);
-  if (!quote.ok) return reject(quote.reasons[0] ?? 'This prepayment is not possible');
+  if (!quote.ok) return reject(quote.reasons[0] ?? 'You can’t pay this back early now');
   const debt = state.debt;
   const index = debt.loans.findIndex((l) => l.id === loan);
   const target = debt.loans[index] as TermLoan;
-  if (quote.accruedInterest > 0) postEntry(state, 'interest', -quote.accruedInterest, `Accrued interest, loan #${target.id}`);
-  postEntry(state, 'principal', -amount, `Prepayment, loan #${target.id}`);
+  if (quote.accruedInterest > 0) postEntry(state, 'interest', -quote.accruedInterest, `Interest so far, loan ${target.id}`);
+  postEntry(state, 'principal', -amount, `Paid back early, loan ${target.id}`);
   target.balance -= amount;
   if (target.balance === 0) debt.loans.splice(index, 1);
   else target.payment = quote.paymentAfter;
@@ -1259,12 +1256,12 @@ function paymentDueMessage(state: GameState, closeDay: number, due: number, atCl
   const when = `${MONTH_ABBR[date.month - 1] as string} ${date.day}`;
   const frozen = state.debt.covenant.stage === 'frozen';
   const called = state.debt.acceleration !== null;
-  const raise = creditAvailable(state) > 0 ? 'draw on the credit line or raise cash before then' : 'raise cash before then (the credit line has nothing to draw)';
+  const raise = creditAvailable(state) > 0 ? 'take emergency cash or raise cash before then' : 'raise cash before then (there is no emergency cash left to take)';
   const consequence = called
-    ? 'or it is a default: the bank has called your loans, and a close that cannot pay what falls due ends the game.'
+    ? 'or the game ends: the bank has asked for every loan back.'
     : frozen
-      ? 'or it is a default: with the credit line frozen, the bank calls your loans and the game ends.'
-      : 'or the payment is missed: a late fee and a frozen credit line.';
+      ? 'or the game ends: the bank has already stopped your borrowing.'
+      : 'or you miss the payment: a late fee, and no more borrowing.';
   return (
     `Loan payments of about ${formatMoney(due)} are due at the ${when} close, and after this month's billing and running costs ` +
     `cash is projected at about ${formatMoney(atClose)} then (${formatMoney(state.finance.cash)} today), ` +
@@ -1403,19 +1400,19 @@ export function closeDebtMonth(state: GameState, lastDay: number): DebtClose {
 
   if (interest > 0) {
     const parts: string[] = [];
-    if (lineInterest > 0) parts.push(`credit line ${formatMoney(lineInterest)}`);
+    if (lineInterest > 0) parts.push(`emergency cash ${formatMoney(lineInterest)}`);
     for (const charge of charges) {
-      if (charge.interest > 0) parts.push(`loan #${charge.loan.id} ${formatMoney(charge.interest)}${charge.stub ? ' (first month)' : ''}`);
+      if (charge.interest > 0) parts.push(`loan ${charge.loan.id} ${formatMoney(charge.interest)}${charge.stub ? ' (first month)' : ''}`);
     }
     postEntryOn(state, lastDay, 'interest', -interest, `Interest for ${label}: ${parts.join(', ')}`);
   }
   if (principal > 0) {
     const parts: string[] = [];
-    if (linePrincipal > 0) parts.push(`credit line ${formatMoney(linePrincipal)} (called)`);
+    if (linePrincipal > 0) parts.push(`emergency cash ${formatMoney(linePrincipal)} (called)`);
     for (const charge of charges) {
       if (charge.principal > 0) {
         const last = charge.principal === charge.loan.balance ? ' (paid off)' : '';
-        parts.push(`loan #${charge.loan.id} ${formatMoney(charge.principal)}${last}`);
+        parts.push(`loan ${charge.loan.id} ${formatMoney(charge.principal)}${last}`);
       }
     }
     postEntryOn(state, lastDay, 'principal', -principal, `Loan principal for ${label}: ${parts.join(', ')}`);
@@ -1464,7 +1461,7 @@ function sweepFrozenLine(state: GameState, lastDay: number, label: string, resul
     if (loan.balance === 0) result.paidOff.push(loan.id);
     else loan.payment = levelPayment(loan.balance, loan.rateBps + penalty, loan.monthsLeft);
   }
-  postEntryOn(state, lastDay, 'principal', -sweep, `Frozen-line sweep for ${label}: ${describeSwept(swept)}`);
+  postEntryOn(state, lastDay, 'principal', -sweep, `Spare cash the bank took for ${label}: ${describeSwept(swept)}`);
   result.sweep = sweep;
   result.principalPaid += sweep;
   result.swept = swept;
@@ -1473,7 +1470,7 @@ function sweepFrozenLine(state: GameState, lastDay: number, label: string, resul
 
 /** "credit line $4,000, loan #2 $1,500" */
 function describeSwept(parts: readonly SweepPart[]): string {
-  return parts.map((p) => `${p.loan === null ? 'credit line' : `loan #${p.loan}`} ${formatMoney(p.amount)}`).join(', ');
+  return parts.map((p) => `${p.loan === null ? 'emergency cash' : `loan ${p.loan}`} ${formatMoney(p.amount)}`).join(', ');
 }
 
 const STEP_UP: Record<CovenantStage, CovenantStage> = { compliant: 'warning', warning: 'penalty', penalty: 'frozen', frozen: 'frozen' };
@@ -1485,22 +1482,27 @@ function breachDetails(m: CovenantMetrics): string {
   if (!m.leverageOk) {
     parts.push(
       m.leverage === null
-        ? `leverage cannot be measured: you owe ${formatMoney(m.totalDebt)} with no recurring revenue or operating cash flow to repay it`
-        : `leverage ${formatMultiple(m.leverage)} is over the ${formatMultiple(COVENANT_MAX_LEVERAGE)} limit ` +
-            `(${formatMoney(m.totalDebt)} of debt on ${formatMoney(m.underwritingCashFlow)} a year of underwriting cash flow)`,
+        ? `you owe ${formatMoney(m.totalDebt)} with no profit to pay it back`
+        : `your debt is ${yearsOfProfitWords(m.leverage)}, over the limit of ${LEVERAGE_LIMIT_WORDS} ` +
+            `(you owe ${formatMoney(m.totalDebt)} and the bank counts ${formatMoney(m.underwritingCashFlow)} a year of profit)`,
     );
   }
   if (!m.coverageOk && m.coverage !== null) {
     parts.push(
-      `debt-service coverage ${formatMultiple(m.coverage)} is under the ${formatMultiple(COVENANT_MIN_COVERAGE)} minimum ` +
-        `(${formatMoney(m.underwritingCashFlow)} a year of underwriting cash flow for ${formatMoney(m.annualDebtService)} of payments due in the next 12 months)`,
+      `you earn ${perDollarWords(m.coverage)} for every $1 of loan payments, under the minimum of ${perDollarWords(COVENANT_MIN_COVERAGE)} ` +
+        `(${formatMoney(m.annualDebtService)} of payments are due in the next 12 months)`,
     );
   }
   return parts.join(' and ');
 }
 
 function cureRule(): string {
-  return `${closes(COVENANT_CURE_CLOSES, 'compliant close')} in a row`;
+  return `${closes(COVENANT_CURE_CLOSES, 'good month close')} in a row`;
+}
+
+/** What makes a month close a good one, in the Bank's words. */
+function goodCloseMeans(): string {
+  return `debt at most ${LEVERAGE_LIMIT_WORDS} years of profit, at least ${perDollarWords(COVENANT_MIN_COVERAGE)} earned for every $1 of loan payments, and every payment made`;
 }
 
 /**
@@ -1511,47 +1513,50 @@ function cureRule(): string {
  */
 function repricedClause(tested: CovenantMetrics, now: CovenantMetrics): string {
   if (now.annualDebtService === tested.annualDebtService) return '';
-  const coverage = now.coverage === null ? '' : ` (coverage ${formatMultiple(now.coverage)})`;
+  const coverage = now.coverage === null ? '' : ` (${perDollarWords(now.coverage)} earned for every $1)`;
   return ` At the new rates, ${formatMoney(now.annualDebtService)} of payments are due in the next 12 months${coverage}.`;
 }
+
+/** What failing the checks twice adds to every rate, as the Bank says it: "3%". */
+const EXTRA_INTEREST = `${trimDecimals(PENALTY_STEP_UP_BPS / 100)}%`;
 
 /** `m`: the metrics the review tested; `now`: the same after re-pricing (what the Bank shows from now on). */
 function breachNotice(state: GameState, label: string, stage: CovenantStage, m: CovenantMetrics, now: CovenantMetrics): void {
   const failing = breachDetails(m);
   const repriced = repricedClause(m, now);
-  const penalty = formatRateBps(PENALTY_STEP_UP_BPS);
+  const penalty = EXTRA_INTEREST;
   if (stage === 'warning') {
     postNotice(
       state,
       'covenantWarning',
-      `Covenant warning at the ${label} close: ${failing}.${repriced} Nothing changes yet, but another breach adds a ${penalty} penalty rate to every balance; ${cureRule()} clear the warning.`,
+      `Bank warning at the ${label} close: ${failing}.${repriced} Nothing changes yet, but if it happens again, interest goes up by ${penalty} a year on everything you owe. ${cureRule()} clear the warning.`,
     );
   } else if (stage === 'penalty') {
     postNotice(
       state,
       'covenantPenalty',
-      `Covenant breach at the ${label} close while on warning: ${failing}. Every balance now pays ${penalty} more (term-loan payments rise to match) ` +
-        `until ${cureRule()} step it back down; another breach freezes the credit line.${repriced}`,
+      `Higher interest from the ${label} close: ${failing}. Everything you owe now costs ${penalty} more interest a year, and loan payments go up to match. ` +
+        `${cureRule()} bring it back down. If it happens again, the bank stops lending to you.${repriced}`,
     );
   } else if (stage === 'frozen') {
     postNotice(
       state,
       'creditFrozen',
-      `Credit line frozen at the ${label} close after another covenant breach: ${failing}.${repriced} No draws or new term loans (repaying and prepaying still work), ` +
-        `the ${penalty} penalty rate stays, and a payment missed while frozen is a default that ends the game. ${frozenRulesSentence()} ${cureRule()} lift the freeze.`,
+      `No more borrowing from the ${label} close: ${failing}.${repriced} You can still pay loans back, but not take emergency cash or new loans. ` +
+        `The extra ${penalty} of interest stays, and missing a payment now ends the game. ${frozenRulesSentence()} ${cureRule()} let you borrow again.`,
     );
   }
 }
 
 function cureNotice(state: GameState, label: string, stage: CovenantStage): void {
-  const penalty = formatRateBps(PENALTY_STEP_UP_BPS);
+  const penalty = EXTRA_INTEREST;
   const still =
     stage === 'penalty'
-      ? `The credit line is unfrozen, but the ${penalty} penalty rate still applies until ${cureRule()} more.`
+      ? `You can borrow again, but you still pay ${penalty} more interest a year until you have ${closes(COVENANT_CURE_CLOSES, 'more good month close')} in a row.`
       : stage === 'warning'
-        ? `The ${penalty} penalty rate is lifted and term-loan payments come back down; you are still on warning, so another breach brings it back.`
+        ? `The extra ${penalty} of interest is gone and loan payments come back down. You are still on a warning, so failing a check brings it back.`
         : 'You are back in good standing with the bank.';
-  postNotice(state, 'covenantCured', `Covenants met at the ${label} close: your standing is back to ${stage}. ${still}`);
+  postNotice(state, 'covenantCured', `You passed the bank's checks at the ${label} close. ${still}`);
 }
 
 /**
@@ -1601,10 +1606,10 @@ export function reviewDebt(state: GameState, report: MonthlyReport, close: DebtC
   if (close.defaulted) {
     const message =
       debt.acceleration !== null
-        ? `Default: the bank called your loans at the ${closeLabel(debt.acceleration.day)} close, and the ${formatMoney(close.due)} that fell due ` +
+        ? `The bank asked for every loan back at the ${closeLabel(debt.acceleration.day)} close, and the ${formatMoney(close.due)} that fell due ` +
           `at the ${label} close (${calledDebts(state)}) could not be paid (${formatMoney(state.finance.cash)} in cash).`
-        : `Default: the ${formatMoney(close.due)} of loan payments due at the ${label} close could not be paid ` +
-          `(${formatMoney(state.finance.cash)} in cash) while your credit line was frozen, so the bank has called your loans.`;
+        : `The ${formatMoney(close.due)} of loan payments due at the ${label} close could not be paid ` +
+          `(${formatMoney(state.finance.cash)} in cash) after the bank had already stopped your borrowing, so the bank has asked for every loan back.`;
     state.gameOver = { day: state.day, reason: 'default', message };
     postNotice(state, 'gameOver', message);
   } else if (close.missed) {
@@ -1615,17 +1620,16 @@ export function reviewDebt(state: GameState, report: MonthlyReport, close: DebtC
       state,
       'paymentMissed',
       `Missed payment: the ${formatMoney(close.due)} of loan payments due at the ${label} close could not be paid (cash ${formatMoney(cash)}). ` +
-        `The bank charged a ${formatMoney(close.lateFee)} late fee, added the unpaid interest to what you owe (term-loan payments are re-set to repay it on schedule) ` +
-        'and froze your credit line: ' +
-        `no draws or new term loans, and a ${formatRateBps(PENALTY_STEP_UP_BPS)} penalty rate on every balance. ` +
-        `Another missed payment while frozen is a default that ends the game; ${cureRule()} lift the freeze. ${frozenRulesSentence()}`,
+        `The bank charged a ${formatMoney(close.lateFee)} late fee, added the unpaid interest to what you owe (loan payments change to match) ` +
+        `and stopped your borrowing: no emergency cash or new loans, and ${EXTRA_INTEREST} more interest a year on everything you owe. ` +
+        `Missing another payment ends the game. ${cureRule()} let you borrow again. ${frozenRulesSentence()}`,
     );
   } else if (m.totalDebt === 0) {
     if (covenant.stage !== 'compliant') {
       postNotice(
         state,
         'covenantCured',
-        `All debt repaid by the ${label} close: your standing is back to compliant, with no penalty rate and the credit line open.`,
+        `All debt repaid by the ${label} close: you are back in good standing. No extra interest, and you can borrow again.`,
       );
     }
     covenant.stage = 'compliant';
@@ -1673,8 +1677,8 @@ export function reviewDebt(state: GameState, report: MonthlyReport, close: DebtC
         state,
         'loanPaidOff',
         bySweep
-          ? `Term loan #${id} is paid off: the frozen-line sweep at the ${label} close repaid the rest.`
-          : `Term loan #${id} is paid off: its last payment was made at the ${label} close.`,
+          ? `Loan ${id} is paid off: the spare cash the bank took at the ${label} close repaid the rest.`
+          : `Loan ${id} is paid off: its last payment was made at the ${label} close.`,
       );
     }
   }
@@ -1753,16 +1757,16 @@ function nthCloseDate(day: number, k: number): string {
 /** "the credit line ($4,000) and loan #1 ($77,000)" */
 function calledDebts(state: GameState): string {
   const parts: string[] = [];
-  if (state.debt.credit.balance > 0) parts.push(`the credit line (${formatMoney(state.debt.credit.balance)})`);
-  for (const loan of state.debt.loans) parts.push(`loan #${loan.id} (${formatMoney(loan.balance)})`);
+  if (state.debt.credit.balance > 0) parts.push(`emergency cash (${formatMoney(state.debt.credit.balance)})`);
+  for (const loan of state.debt.loans) parts.push(`loan ${loan.id} (${formatMoney(loan.balance)})`);
   return parts.length === 0 ? 'nothing' : joinAnd(parts);
 }
 
 /** "While frozen, the bank takes 50% of ... and after 6 frozen closes in a row it calls the loans." */
 function frozenRulesSentence(): string {
   return (
-    `While frozen, the bank takes ${sweepShare()} of each month's positive operating cash flow (keeping ${formatMoney(FROZEN_SWEEP_RESERVE)} in cash) ` +
-    `to repay what you owe, and after ${FROZEN_ACCELERATION_CLOSES} frozen closes in a row it calls the loans: everything falls due within ${closes(ACCELERATION_CLOSES, 'close')}.`
+    `Until then the bank takes ${sweepShare()} of each month's spare cash to repay what you owe (it leaves you ${formatMoney(FROZEN_SWEEP_RESERVE)}), ` +
+    `and after ${FROZEN_ACCELERATION_CLOSES} month closes like that in a row it asks for every loan back, due within ${closes(ACCELERATION_CLOSES, 'close')}.`
   );
 }
 
@@ -1780,47 +1784,46 @@ function avoidCallText(state: GameState, left: number): string {
   const needed = Math.max(1, COVENANT_CURE_CLOSES - state.debt.covenant.compliantCloses);
   if (left >= needed) {
     return (
-      `${closes(needed, 'compliant close')} in a row from the next one (leverage at most ${formatMultiple(COVENANT_MAX_LEVERAGE)}, ` +
-      `coverage at least ${formatMultiple(COVENANT_MIN_COVERAGE)}, every payment made) lift the freeze in time, or repay everything you owe.`
+      `${closes(needed, 'good month close')} in a row from the next one (${goodCloseMeans()}) would stop it in time, or repay everything you owe.`
     );
   }
-  return `Too few closes are left for a cure to lift the freeze in time: only repaying everything you owe (${formatMoney(totalDebt(state))}) before then stops it.`;
+  return `Too few closes are left to earn the bank's trust back in time: only repaying everything you owe (${formatMoney(totalDebt(state))}) before then stops it.`;
 }
 
 function sweptMessage(state: GameState, label: string, close: DebtClose): string {
   const from = close.sweptFrom ?? 0;
   const head =
-    `The bank swept ${formatMoney(close.sweep)} at the ${label} close (${sweepShare()} of the month's ${formatMoney(from)} operating cash flow, ` +
-    `keeping at least ${formatMoney(FROZEN_SWEEP_RESERVE)} in cash) because your credit line is frozen: ${describeSwept(close.swept ?? [])}.`;
+    `The bank took ${formatMoney(close.sweep)} of your spare cash at the ${label} close to repay what you owe (${sweepShare()} of the ${formatMoney(from)} the business made that month, ` +
+    `leaving at least ${formatMoney(FROZEN_SWEEP_RESERVE)}): ${describeSwept(close.swept ?? [])}.`;
   const owed = totalDebt(state);
-  if (owed === 0) return `${head} That repaid everything you owed: the freeze lifts now.`;
+  if (owed === 0) return `${head} That repaid everything you owed, so you can borrow again.`;
   const acceleration = state.debt.acceleration;
   if (acceleration !== null) {
-    return `${head} You still owe ${formatMoney(owed)}, and the bank has called the loans: ${closes(acceleration.closesLeft, 'close')} left to repay everything.`;
+    return `${head} You still owe ${formatMoney(owed)}, and the bank has asked for every loan back: ${closes(acceleration.closesLeft, 'close')} left to repay everything.`;
   }
   const left = closesUntilAcceleration(state);
   if (left === null) return `${head} You still owe ${formatMoney(owed)}.`;
   if (left === 0) return `${head} You still owe ${formatMoney(owed)}.`;
   return (
-    `${head} You still owe ${formatMoney(owed)}; ${closes(left, 'more frozen close')} and the bank calls the loans. ` +
-    `${cureRule()} (leverage at most ${formatMultiple(COVENANT_MAX_LEVERAGE)}, coverage at least ${formatMultiple(COVENANT_MIN_COVERAGE)}, every payment made) lift the freeze.`
+    `${head} You still owe ${formatMoney(owed)}; ${closes(left, 'more close')} like this and the bank asks for every loan back. ` +
+    `${cureRule()} let you borrow again (${goodCloseMeans()}).`
   );
 }
 
 function accelerationWarningMessage(state: GameState, label: string, left: number): string {
   return (
-    `${closes(left, 'more frozen close')} and the bank calls your loans (credit line still frozen at the ${label} close). ` +
+    `${closes(left, 'more month close')} like the ${label} one and the bank asks for every loan back. ` +
     `Everything you owe (${formatMoney(totalDebt(state))}) then falls due within ${closes(ACCELERATION_CLOSES, 'close')}, ` +
-    `and a close that cannot pay it is a default that ends the game. Cash is ${formatMoney(state.finance.cash)}. ${avoidCallText(state, left)}`
+    `and if you can't pay it, the game ends. Cash is ${formatMoney(state.finance.cash)}. ${avoidCallText(state, left)}`
   );
 }
 
 function loansCalledMessage(state: GameState, label: string): string {
   const schedule = acceleratedSchedule(state);
   return (
-    `The bank has called your loans at the ${label} close after ${FROZEN_ACCELERATION_CLOSES} frozen closes in a row. Everything you owe ` +
+    `The bank asked for every loan back at the ${label} close, after ${FROZEN_ACCELERATION_CLOSES} closes in a row with your borrowing stopped. Everything you owe ` +
     `(${formatMoney(totalDebt(state))}: ${calledDebts(state)}) falls due over the next ${closes(schedule.length, 'close')}: about ${scheduleText(state, schedule)}. ` +
-    `Cash is ${formatMoney(state.finance.cash)}. A close that cannot pay what falls due is a default that ends the game; repaying early still works.`
+    `Cash is ${formatMoney(state.finance.cash)}. If you can't pay what falls due at a close, the game ends. You can still repay early.`
   );
 }
 
@@ -1867,13 +1870,13 @@ export function quoteDraw(state: GameState, amount: number): DrawQuote {
   const limit = creditLimit(state);
   const available = creditAvailable(state);
   if (state.gameOver) reasons.push('The game is over');
-  if (!whole) reasons.push(`A credit line draw must be a whole number of dollars, at least $1 (got ${describeValue(amount)})`);
+  if (!whole) reasons.push(`Take a whole number of dollars, at least $1 (got ${describeValue(amount)})`);
   if (covenant.stage === 'frozen') reasons.push(frozenReason(state));
   else if (state.debt.acceleration !== null) reasons.push(acceleratedReason(state));
   else if (limit === 0) reasons.push(noCreditLineReason());
   else if (available === 0) reasons.push(lineFullReason(limit, credit.balance));
   else if (whole && amount > available) {
-    reasons.push(`Only ${formatMoney(available)} is available on the credit line (${formatMoney(credit.balance)} drawn of a ${formatMoney(limit)} limit)`);
+    reasons.push(`Only ${formatMoney(available)} of emergency cash is left (${formatMoney(credit.balance)} used, limit ${formatMoney(limit)})`);
   }
   return {
     ok: reasons.length === 0,
@@ -2033,7 +2036,7 @@ export function cureOptions(state: GameState): CureOption[] {
       const cashAfter = state.finance.cash - amount;
       if (cashAfter >= estimateNextDebtService(pro) + keepFixed) {
         const after = covenantMetrics(pro);
-        options.push({ kind: 'repayCredit', loan: null, amount, after, cashAfter, text: cureText(`Repay ${formatMoney(amount)} of the credit line`, after, cashAfter) });
+        options.push({ kind: 'repayCredit', loan: null, amount, after, cashAfter, text: cureText(`Pay back ${formatMoney(amount)} of emergency cash`, after, cashAfter) });
       }
     }
   }
@@ -2055,7 +2058,7 @@ export function cureOptions(state: GameState): CureOption[] {
     const cashAfter = state.finance.cash - amount - accruedOn(state, loan, amount);
     if (cashAfter < estimateNextDebtService(pro) + keepFixed) continue;
     const after = covenantMetrics(pro);
-    const what = amount === loan.balance ? `Pay off term loan #${loan.id} (${formatMoney(amount)})` : `Prepay ${formatMoney(amount)} of term loan #${loan.id}`;
+    const what = amount === loan.balance ? `Pay off loan ${loan.id} (${formatMoney(amount)})` : `Pay ${formatMoney(amount)} off loan ${loan.id} early`;
     options.push({ kind: 'prepayLoan', loan: loan.id, amount, after, cashAfter, text: cureText(what, after, cashAfter) });
   }
   if (options.length > 0) return options;
@@ -2097,13 +2100,13 @@ export function repayAllCure(state: GameState): CureOption | null {
   const pro = withDebt(state, { ...state.debt, credit: { ...state.debt.credit, balance: 0 }, loans: [], acceleration: null });
   const cashAfter = state.finance.cash - owed - interest;
   if (cashAfter < estimateNextDebtService(pro) + fixedCostCushion(state)) return null;
-  const accrued = interest > 0 ? ` and ${formatMoney(interest)} of accrued interest` : '';
+  const accrued = interest > 0 ? ` and ${formatMoney(interest)} of interest so far` : '';
   const ends =
     state.debt.acceleration !== null
-      ? 'ends the call and clears your standing'
+      ? 'ends that and puts you back in good standing'
       : state.debt.covenant.stage === 'frozen'
-        ? 'lifts the freeze, before the bank can call the loans'
-        : 'clears your standing';
+        ? 'lets you borrow again, before the bank can ask for every loan back'
+        : 'puts you back in good standing';
   return {
     kind: 'repayAll',
     loan: null,
@@ -2165,16 +2168,16 @@ function smallestCure(balance: number, cures: (amount: number) => boolean): numb
   return value(lo);
 }
 
-/** "Repay $42,000 of the credit line: at today's figures leverage 4.60× and coverage 1.31×, with $88,000 left in cash." */
+/** "Pay back $42,000 of emergency cash: at today's figures that brings your debt to 4.6 years of profit ..., leaving $88,000 in cash." */
 function cureText(what: string, after: CovenantMetrics, cashAfter: number): string {
   return `${what}: at today's figures that brings ${metricsText(after)}, leaving ${formatMoney(cashAfter)} in cash.`;
 }
 
-/** "leverage to 4.60× (limit 5.00×) and coverage to 1.31× (minimum 1.20×)" */
+/** "your debt to 4.6 years of profit (limit 5), and $1.31 earned for every $1 of loan payments (minimum $1.20)" */
 function metricsText(m: CovenantMetrics): string {
-  const leverage = m.leverage === null ? 'leverage still unmeasurable' : m.totalDebt === 0 ? 'no debt' : `leverage to ${formatMultiple(m.leverage)} (limit ${formatMultiple(COVENANT_MAX_LEVERAGE)})`;
-  const coverage = m.coverage === null ? 'nothing scheduled' : `coverage to ${formatMultiple(m.coverage)} (minimum ${formatMultiple(COVENANT_MIN_COVERAGE)})`;
-  return `${leverage} and ${coverage}`;
+  const leverage = m.leverage === null ? 'your debt still with no profit to measure it against' : m.totalDebt === 0 ? 'no debt' : `your debt to ${yearsOfProfitWords(m.leverage)} (limit ${LEVERAGE_LIMIT_WORDS})`;
+  const coverage = m.coverage === null ? 'no loan payments' : `${perDollarWords(m.coverage)} earned for every $1 of loan payments (minimum ${perDollarWords(COVENANT_MIN_COVERAGE)})`;
+  return `${leverage}, and ${coverage}`;
 }
 
 /**
@@ -2186,7 +2189,7 @@ function metricsText(m: CovenantMetrics): string {
 function floorNote(base: MetricsBase): string {
   const floor = base.arr * UNDERWRITING_MIN_MARGIN;
   if (base.ocf >= floor) return '';
-  return ` (until then the bank counts ${formatMoney(floor)}, ${Math.round(UNDERWRITING_MIN_MARGIN * 100)}% of lending ARR)`;
+  return ` (until then the bank counts ${formatMoney(floor)}, ${Math.round(UNDERWRITING_MIN_MARGIN * 100)}% of a year of customer bills)`;
 }
 
 /**
@@ -2212,7 +2215,7 @@ function growCure(state: GameState): CureOption | null {
       after,
       cashAfter,
       text:
-        `No single repayment cures it: about ${formatMoney(amount)} a year more operating cash flow would, ` +
+        `No single repayment fixes it: about ${formatMoney(amount)} a year more profit would, ` +
         `raising it from ${formatMoney(base.ocf)} to ${formatMoney(after.annualOperatingCashFlow)} a year${floorNote(base)}, ` +
         `at today's figures bringing ${metricsText(after)}.`,
     };

@@ -162,8 +162,8 @@ test('lit homes sign up: subscribers and revenue in the HUD, the report and the 
   expect(errors).toEqual([]);
 });
 
-/** The most words Pricing may show on opening (it was 224). */
-const PRICING_WORDS_MAX = 100;
+/** The most words Pricing may show on opening (it was 224). The three effects say whom they count. */
+const PRICING_WORDS_MAX = 105;
 
 test('Pricing on a phone: plans against cable on one scale, and what an edit does, in few words', async ({ page }) => {
   test.setTimeout(120_000);
@@ -254,7 +254,7 @@ test('running out of cash warns at each close, then ends the game for good', asy
   await expect(over).toBeVisible();
   const message = await page.evaluate(() => window.__lst!.getState().gameOver!.message);
   await expect(over).toContainText(message);
-  await expect(over.getByRole('button', { name: 'Start a new town' })).toBeVisible();
+  await expect(over.getByRole('button', { name: 'Start a new game' })).toBeVisible();
   await expect(over.getByRole('button', { name: 'Export' })).toBeVisible();
   await expect(over.getByRole('button', { name: 'Load last save' })).toBeVisible();
   await expect(chip).toHaveText('Game over: out of cash');
@@ -305,7 +305,7 @@ test('a game over can start a new town straight away', async ({ page }) => {
   // Round 4b: it says which company ended, and a new town starts from the start screen.
   const ended = await page.evaluate(() => window.__lst!.getState().company.name);
   await expect(over).toContainText(`${ended} has gone bankrupt.`);
-  await over.getByRole('button', { name: 'Start a new town' }).click();
+  await over.getByRole('button', { name: 'Start a new game' }).click();
   await startCompany(page);
   await expect(over).toBeHidden();
   expect(await page.evaluate(() => window.__lst!.getState())).toMatchObject({ day: 0, gameOver: null });
@@ -357,8 +357,8 @@ test('the rate card opens from the menu and Esc closes it', async ({ page }) => 
   const errors = watchErrors(page);
   await open(page, '/?seed=12345');
   await page.getByRole('button', { name: 'Menu' }).click();
-  await page.getByRole('menuitem', { name: /Rate card/ }).click();
-  const card = page.getByRole('dialog', { name: 'Rate card' });
+  await page.getByRole('menuitem', { name: /Costs and terms/ }).click();
+  const card = page.getByRole('dialog', { name: 'Costs and terms' });
   await expect(card).toBeVisible();
   for (const label of ['Underground bore', 'Make-ready', 'Engineering', 'Cabinet', 'OLT line card', 'Home install', 'Base overhead', 'Pole rent']) {
     await expect(card.getByText(label, { exact: true }).first()).toBeVisible();

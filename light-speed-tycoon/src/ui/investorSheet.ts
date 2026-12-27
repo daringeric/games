@@ -5,7 +5,7 @@
 // pay in growSheet.ts.
 
 import { companyValue } from '../sim/buyout';
-import { investorShare, splitSale, yearlyReturn } from '../sim/investor';
+import { investorShare, promisedMoney, splitSale, yearlyReturn } from '../sim/investor';
 import type { SaleSplit } from '../sim/investor';
 import { raiseTerms } from '../sim/raising';
 import type { BuyoutExtraId, TownWorth } from '../sim/buyout';
@@ -86,7 +86,7 @@ export function ownersView(state: GameState): OwnersView {
   return {
     share,
     words: sale
-      ? `${CAST.investor.name} ${putInWords(state)}. When you sell, the investor gets that part, and never less than the money back plus ${byRate(state).length > 1 ? 'that' : wantsWords(state)}.`
+      ? `${CAST.investor.name} ${putInWords(state)}. When you sell, the investor gets ${wholePercent(share)}, and never less than ${formatMoney(promisedMoney(state))} as of today: the money back plus ${byRate(state).length > 1 ? 'those yearly returns' : wantsWords(state)}.`
       : `${CAST.investor.name} ${putInWords(state)}, expecting ${wantsWords(state)} at the exit.`,
     sale,
     verdict: sale ? saleVerdict(state, splitSale(state, value.net)) : null,
@@ -95,14 +95,15 @@ export function ownersView(state: GameState): OwnersView {
 
 function saleVerdict(state: GameState, split: SaleSplit): NonNullable<OwnersView['verdict']> {
   if (split.investor < split.promised) return { text: 'That exit leaves you empty-handed. Build more upside first.', tone: 'warn' };
-  if (split.topUp > 0) return { text: `The investor’s part alone is worth less than that today, so ${formatMoney(split.topUp)} of yours goes on top.`, tone: 'warn' };
+  if (split.topUp > 0) return { text: `The investor’s ${wholePercent(investorShare(state))} is worth ${formatMoney(split.part)} today, less than the ${formatMoney(split.promised)} promised, so ${formatMoney(split.topUp)} of yours goes on top.`, tone: 'warn' };
   const rate = yearlyReturn(state, split.investor);
-  return { text: rate === null ? 'The part covers that today.' : `Selling today makes ${CAST.investor.name} ${formatPercent(rate)} a year. Happy returns!`, tone: 'good' };
+  return { text: rate === null ? 'The investor’s part covers that today.' : `Selling today makes ${CAST.investor.name} ${formatPercent(rate)} a year. Happy returns!`, tone: 'good' };
 }
 
 /** The investor's line in a sale: their part and the yearly return it makes them, or what they are promised when that is more. */
 export function investorLine(state: Pick<GameState, 'investor' | 'day'>, net: number): string {
-  const { investor, topUp } = splitSale(state, net);
+  const { investor, topUp, promised } = splitSale(state, net);
+  if (investor < promised) return `Investor: all that’s left (promised ${formatMoney(promised)})`;
   if (topUp > 0) return `Investor: money back plus ${wantsWords(state)}`;
   const rate = yearlyReturn(state, investor);
   return `Investor’s ${wholePercent(investorShare(state))}${rate === null ? '' : ` (${formatPercent(rate)} a year)`}`;

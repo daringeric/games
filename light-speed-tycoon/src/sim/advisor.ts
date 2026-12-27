@@ -1054,15 +1054,15 @@ interface Funding {
 function fundingOf(hint: FundingHint): Funding | null {
   const draw: Command = { type: 'drawCredit', amount: hint.draw };
   const loan: Command = { type: 'takeTermLoan', amount: hint.termLoan, termYears: hint.termYears };
-  const term = `a ${money(hint.termLoan)} ${hint.termYears}-year term loan`;
+  const term = `a ${money(hint.termLoan)} ${hint.termYears}-year loan`;
   const base = { draw: hint.draw, termLoan: hint.termLoan, termYears: hint.termYears };
   switch (hint.kind) {
     case 'draw':
-      return { ...base, termLoan: 0, phrase: `a ${money(hint.draw)} credit-line draw`, commands: [draw] };
+      return { ...base, termLoan: 0, phrase: `${money(hint.draw)} of emergency cash`, commands: [draw] };
     case 'term':
       return { ...base, draw: 0, phrase: term, commands: [loan] };
     case 'drawAndTerm':
-      return { ...base, phrase: `a ${money(hint.draw)} credit-line draw plus ${term}`, commands: [draw, loan] };
+      return { ...base, phrase: `${money(hint.draw)} of emergency cash plus ${term}`, commands: [draw, loan] };
     default:
       return null;
   }
@@ -1142,9 +1142,9 @@ function paymentShortRule(state: GameState, r: Readings): AdvicePlan | null {
   let next: string;
   if (funding) next = `${capitalize(funding.phrase)} now covers it with a cushion and stays inside the bank's limits.`;
   else if (state.debt.acceleration !== null) {
-    next = `The bank has called your loans, so a close that cannot pay is a default that ends the game: ${cutSpending(state)} until it is paid.`;
+    next = `The bank has asked for every loan back, so the game ends if you can't pay: ${cutSpending(state)} until it is paid.`;
   } else if (state.debt.covenant.stage === 'frozen') {
-    next = `Your credit line is frozen, so a missed payment is a default that ends the game: ${cutSpending(state)} until it is paid.`;
+    next = `The bank has stopped your borrowing, so a missed payment ends the game: ${cutSpending(state)} until it is paid.`;
   } else {
     next = `No borrowing inside the bank's limits covers it: ${cutSpending(state)}, or a missed payment stops your borrowing and adds a late fee.`;
   }
@@ -1366,11 +1366,11 @@ function frozenSweepRule(state: GameState, r: Readings): AdvicePlan | null {
       : `takes ${pct(FROZEN_SWEEP_SHARE)} of each month's spare cash (none expected at the ${close} close)`;
   const months = (n: number) => count(n, 'month', 'months');
   const call = left <= 0 ? 'asks for every loan back at the next month close' : `asks for every loan back after ${count(left, 'more month close', 'more month closes')} like this`;
-  const lead = `While your borrowing is stopped (the bank has frozen your credit line) the bank ${swept}${takes}, and it ${call}.`;
+  const lead = `While your borrowing is stopped the bank ${swept}${takes}, and it ${call}.`;
   const canCure = needed <= Math.max(1, left);
   const goodCloses = count(COVENANT_CURE_CLOSES, 'good month close', 'good month closes');
   const lift = canCure
-    ? `${goodCloses} in a row (passing both of the bank's checks, its covenants) get your borrowing back (${compliantNow ? `today's figures pass; ${done} so far` : "today's figures still fail them"}).`
+    ? `${goodCloses} in a row (passing both of the bank's checks) get your borrowing back (${compliantNow ? `today's figures pass; ${done} so far` : "today's figures still fail them"}).`
     : `Getting your borrowing back takes ${goodCloses} in a row, more than remain before the bank asks for every loan back: only paying back everything stops it.`;
   const title: Wording = !canCure
     ? [`Pay back ${money(r.debt())} before the bank asks`, 'Pay back everything before the bank asks']
@@ -2322,11 +2322,11 @@ function redCppRule(state: GameState): AdvicePlan | null {
   const lower = band === 'red' ? 'amber' : 'green';
   const threshold = band === 'red' ? CPP_TARGET * CPP_AMBER_MULTIPLIER : CPP_TARGET;
   const line = state.debt.credit.balance;
-  const cost = line > 0 ? `: about ${money((line * spread) / 10_000)} a year on the ${money(line)} drawn on the line` : '';
-  const fixed = state.debt.loans.length > 0 ? ' (your term loans keep the rates they were taken at)' : '';
+  const cost = line > 0 ? `: about ${money((line * spread) / 10_000)} a year on the ${money(line)} of emergency cash you use` : '';
+  const fixed = state.debt.loans.length > 0 ? ' (your loans keep the rates they were taken at)' : '';
   const lead =
     `Your lifetime cost per passing is ${money(cpp)} (${band}; target ${money(CPP_TARGET)}), ` +
-    `so the bank adds ${formatRateBps(spread)} to the credit line and every new loan${fixed}${cost}.`;
+    `so the bank adds ${formatRateBps(spread)} to emergency cash and every new loan${fixed}${cost}.`;
   const next =
     `Builds that pass homes for under ${money(CPP_TARGET)} each (green on the cabinet tool) bring it down; ` +
     `at ${money(threshold)} or less the spread drops to ${formatRateBps(CPP_SPREAD_BPS[lower])}.`;
@@ -3068,7 +3068,7 @@ function buildCard(state: GameState, choice: BuildChoice): { commands: Command[]
   const loanText =
     funding.loan === 0
       ? `Cash covers it and still keeps ${reserveText}.`
-      : `A ${money(funding.loan)} ${years}-year term loan covers it, leaves you at least ${pct(EXPAND_COVENANT_HEADROOM)} inside the bank's limits and keeps ${reserveText}.`;
+      : `A ${money(funding.loan)} ${years}-year loan covers it, leaves you at least ${pct(EXPAND_COVENANT_HEADROOM)} inside the bank's limits and keeps ${reserveText}.`;
   const commands: Command[] = [];
   if (funding.loan > 0) commands.push({ type: 'takeTermLoan', amount: funding.loan, termYears: years });
   commands.push(...build.commands);

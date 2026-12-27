@@ -229,7 +229,7 @@ export function pricingPreview(base: Pricing, draft: PricingDraft, market: numbe
   const smb = draft.smbMultiplier;
   const smbOk = Number.isFinite(smb) && smb >= SMB_MULTIPLIER_MIN && smb <= SMB_MULTIPLIER_MAX;
   if (!smbOk) problems.push(`Business multiplier must be from ${SMB_MULTIPLIER_MIN} to ${SMB_MULTIPLIER_MAX}`);
-  if (!grandfatherOk(draft.grandfatherMonths)) problems.push(`Grandfathering must be a whole number of months from 0 to ${GRANDFATHER_MONTHS_MAX}`);
+  if (!grandfatherOk(draft.grandfatherMonths)) problems.push(`Customers can keep their old price for 0 to ${GRANDFATHER_MONTHS_MAX} whole months`);
   const promoValid = promoOk(draft.promo);
   if (!promoValid) {
     if (!inRange(draft.promo.percentOff, 1, PROMO_MAX_PERCENT_OFF)) problems.push(`Intro promo must be a whole percent off from 1% to ${PROMO_MAX_PERCENT_OFF}%`);
@@ -300,8 +300,8 @@ export function impactFigures(quote: PricingQuote | null): ImpactFigures {
 /** The line under the grandfathering control. */
 export function grandfatherHint(months: number): string {
   if (!grandfatherOk(months)) return '';
-  if (months === 0) return 'Existing subscribers pay a price rise from the next bill (0 = from the next bill). Cuts reach everyone at once.';
-  return `Existing subscribers keep their price for ${plural(months, 'month')}; 0 = from the next bill. Cuts reach everyone at once.`;
+  if (months === 0) return 'Today’s customers pay a price rise from the next bill (0 = from the next bill). Cuts reach everyone at once.';
+  return `Today’s customers keep their price for ${plural(months, 'month')}; 0 = from the next bill. Cuts reach everyone at once.`;
 }
 
 /** The line under the intro promo controls: the offer at the draft's prices, offered tiers only. */
@@ -353,6 +353,8 @@ export interface SegmentRow {
   takeRate: number;
   /** The tier it mostly takes; null when no plan suits it (it does not sign up). */
   tier: TierId | null;
+  /** "No plan at $68 or less", under its name; null when a plan suits it. */
+  short: string | null;
   /** "Price-sensitive households (35%): 54% sign up, mostly 500 Mbps", or the warning when no plan suits them. */
   text: string;
   /**
@@ -396,6 +398,7 @@ export function segmentRows(base: Pricing, draft: PricingDraft, market: number |
       tier: seg.tier,
       text: warning ?? `${who}: ${formatPercent(seg.takeRate)} sign up, mostly ${tierName}`,
       warning,
+      short: warning === null ? null : `No plan at ${formatMoney(reservation)} or less`,
     };
   });
 }
@@ -561,9 +564,9 @@ export function effectFacts(effect: EffectLook | null): Fact[] {
   const signed = (n: number) => (n > 0 ? `+${formatNumber(n)}` : formatNumber(n));
   const { joins, leaves, money } = effect ?? { joins: null, leaves: null, money: null };
   return [
-    { pic: 'join', value: joins === null ? '–' : signed(joins), cap: 'new customers', label: (joins ?? 0) < 0 ? 'fewer new customers in time' : 'more new customers in time', tone: !joins ? 'plain' : joins > 0 ? 'good' : 'bad' },
+    { pic: 'join', value: joins === null ? '–' : signed(joins), cap: 'future sign-ups', label: (joins ?? 0) < 0 ? 'fewer new customers in time' : 'more new customers in time', tone: !joins ? 'plain' : joins > 0 ? 'good' : 'bad' },
     { pic: 'leave', value: leaves === null ? '–' : signed(leaves === 0 ? 0 : -leaves), cap: 'may leave', label: "of today's customers may leave", tone: leaves ? 'bad' : 'plain' },
-    { pic: 'cash', value: money === null ? '–' : money === 0 ? formatMoney(0) : formatSignedMoney(money), cap: 'income a month', label: "a month from today's customers, once every price has changed", tone: !money ? 'plain' : money > 0 ? 'good' : 'bad' },
+    { pic: 'cash', value: money === null ? '–' : money === 0 ? formatMoney(0) : formatSignedMoney(money), cap: 'a month, today’s customers', label: "a month from today's customers, once every price has changed", tone: !money ? 'plain' : money > 0 ? 'good' : 'bad' },
   ];
 }
 
@@ -874,7 +877,7 @@ export class PricingPanel {
       max: String(GRANDFATHER_MONTHS_MAX),
       step: '1',
       inputmode: 'numeric',
-      'aria-label': 'Grandfathering months',
+      'aria-label': 'Months today’s customers keep their old price',
       id: 'pricing-grandfather',
     });
     const grandfatherLine = el('p', { class: 'grandfather-hint' });
@@ -919,7 +922,7 @@ export class PricingPanel {
     ]);
     const row = (picture: PictureId, label: Node | null, control: Node | null, cls = '') => el('div', { class: `term ${cls}`.trim() }, [pic(picture), label, control]);
     const promoFields = el('span', { class: 'promo-fields' }, [
-      el('label', { class: 'step-field' }, [promoPercent, el('span', { class: 'per', text: '%', attrs: { 'aria-hidden': 'true' } })]),
+      el('label', { class: 'step-field' }, [promoPercent, el('span', { class: 'per', text: '% off', attrs: { 'aria-hidden': 'true' } })]),
       el('label', { class: 'step-field' }, [promoMonths, el('span', { class: 'per', text: 'mo', attrs: { 'aria-hidden': 'true' } })]),
       verdict,
     ]);
@@ -932,7 +935,7 @@ export class PricingPanel {
       ),
       row(
         'clock',
-        el('span', { class: 'term-label', text: 'Price lock', attrs: { title: 'How long today’s customers keep their price after a rise' } }),
+        el('span', { class: 'term-label', text: 'Customers keep old price', attrs: { title: 'How long today’s customers keep their price after a rise' } }),
         stepper(grandfatherInput, 1, 'Wait a month less', 'Wait a month more', '', 'mo'),
       ),
       row(
@@ -941,7 +944,7 @@ export class PricingPanel {
         promoFields,
         'promo-row',
       ),
-      row('megaphone', marketingValue, marketingLink, 'pricing-marketing-row'),
+      row('megaphone', el('span', { class: 'term-label', text: 'Marketing' }), el('span', { class: 'pricing-marketing-set' }, [marketingValue, marketingLink]), 'pricing-marketing-row'),
       terms.block,
     ]);
 
@@ -969,8 +972,8 @@ export class PricingPanel {
     const effectAbout = explain('what this does', [
       impactLines,
       el('dl', { class: 'impact-figures' }, [
-        figure('Bills now', mrrNow, 'What today\'s subscribers pay a month right after the change, grandfathered prices held'),
-        figure('After the step', mrrAfter, 'The same once the grandfathered prices end and retired tiers have moved, after the expected cancellations'),
+        figure('Bills now', mrrNow, 'What today\'s subscribers pay a month right after the change, while old prices are kept'),
+        figure('After the step', mrrAfter, 'The same once the old prices end and retired tiers have moved, after the expected cancellations'),
         figure('May cancel', cancels, 'Expected cancellations when prices step up and retired tiers move'),
       ]),
       impactNote,
@@ -997,7 +1000,7 @@ export class PricingPanel {
     const incumbentList = el('ul', { class: 'incumbent-list' });
     const incumbentLines = el('ul', { class: 'incumbent-lines' });
     const rivalAbout = explain('the cable company’s promos', [incumbentLines]);
-    const incumbent = el('section', { class: 'incumbent-promos', attrs: { 'aria-label': 'Incumbent promos' } }, [incumbentList, rivalAbout.block, rivalAbout.button]);
+    const incumbent = el('section', { class: 'incumbent-promos', attrs: { 'aria-label': 'Incumbent promos' } }, [el('h3', { class: 'incumbent-head', text: 'Local cable promos' }), incumbentList, rivalAbout.block, rivalAbout.button]);
 
     const others = el('button', { class: 'btn rival-others', text: 'See all the competition', attrs: { type: 'button' }, on: { click: () => { sheet.close(); this.links.competition?.(); } } });
     others.hidden = this.links.competition === undefined;
@@ -1084,6 +1087,7 @@ export class PricingPanel {
           const picture = SEGMENT_PIC[row.segment];
           return el('div', { class: `segment-bar${row.warning ? ' is-out' : ''}`, attrs: { title: row.text } }, [
             picture === 'speed' ? speedPic(3) : pic(picture),
+            el('span', { class: 'segment-name' }, [row.label, row.short ? el('small', { text: row.short }) : null]),
             el('div', { class: 'meter-track' }, [el('i', { class: 'used', attrs: { style: `left:0;width:${(row.takeRate * 100).toFixed(1)}%` } })]),
             row.warning ? pic('warn', 'pic-small') : el('span'),
             el('b', { class: 'num', text: formatPercent(row.takeRate) }),
@@ -1123,10 +1127,18 @@ export class PricingPanel {
     const edited = () => {
       error.hidden = true;
       refresh();
+      // Leaving for Marketing closes this window: not while there are changes it would drop.
+      const unsaved = JSON.stringify(read()) !== opened;
+      marketingLink.disabled = unsaved;
+      setText(marketingLink, unsaved ? 'Apply first' : 'Change');
+      const about = unsaved ? 'Apply or cancel these prices first, then change marketing' : 'Change marketing in the Marketing window';
+      marketingLink.setAttribute('aria-label', about);
+      marketingLink.title = about;
     };
     sheet.body.addEventListener('input', edited);
     sheet.body.addEventListener('change', edited);
     refresh();
+    const opened = JSON.stringify(read());
 
     const apply = el('button', { class: 'btn sheet-primary', text: 'Apply', attrs: { type: 'button' } });
     const cancel = el('button', { class: 'btn sheet-secondary', text: 'Cancel', attrs: { type: 'button' } });

@@ -185,7 +185,7 @@ describe('month-close order with debt', () => {
     expect(red.kinds.indexOf('insolvencyWarning')).toBeGreaterThan(red.kinds.indexOf('paymentMissed'));
     // Frozen with debt, no grace is left: the warning says the next close in the red is a default.
     const warning = red.state.notices.filter((n) => n.kind === 'insolvencyWarning').at(-1)!;
-    expect(warning.message).toMatch(/credit line is frozen, so the next close in the red is a default/);
+    expect(warning.message).toMatch(/so the game ends at the next close in the red/);
     expect(warning.message).not.toMatch(/more closes? in the red/);
     expect(red.state.finance.negativeMonths).toBe(1);
     expect(red.state.gameOver).toBeNull();
@@ -255,8 +255,8 @@ describe('term loans over their full lives, through real closes', () => {
     for (let m = 61; m < 84; m++) expect(service[m], `month ${m}`).toBe(q7.payment);
     expect(service[84]).toBe(q7.lastPayment);
     expect(state.notices.filter((n) => n.kind === 'loanPaidOff').map((n) => n.message)).toEqual([
-      expect.stringContaining(`#${loan5!.id} `),
-      expect.stringContaining(`#${loan7!.id} `),
+      expect.stringContaining(`Loan ${loan5!.id} `),
+      expect.stringContaining(`Loan ${loan7!.id} `),
     ]);
     expect(state.finance.reports.at(-1)?.debt).toMatchObject({ termBalance: 0, averageRateBps: null });
   });
@@ -433,7 +433,7 @@ describe('covenants through real play', () => {
     expect(state.gameOver?.day).toBe(state.day);
     expect(report.debt).toMatchObject({ missedPayment: true, stage: 'frozen' });
     expect(state.notices.at(-1)).toMatchObject({ kind: 'gameOver', message: state.gameOver!.message });
-    expect(state.gameOver!.message).toMatch(/Default/);
+    expect(state.gameOver!.message).toMatch(/loan payments due at the .* could not be paid|asked for every loan back/);
     expect(totalDebt(state)).toBeGreaterThan(0);
 
     // Frozen for good: days stop, every command is rejected, nothing changes.
@@ -447,7 +447,7 @@ describe('covenants through real play', () => {
     ] as Command[]) {
       const result = applyCommand(state, cmd);
       expect(result.ok).toBe(false);
-      expect(result.ok ? '' : result.reason).toMatch(/^Game over: Default/);
+      expect(result.ok ? '' : result.reason).toMatch(/^Game over: The /);
     }
     expect(serialize(state)).toBe(ended);
     const loaded = deserialize(ended);
@@ -671,7 +671,7 @@ describe('a frozen hoarder (round 4)', () => {
     expect(log.length).toBeLessThanOrEqual(callAt + ACCELERATION_CLOSES);
     if (state.gameOver) {
       expect(state.gameOver.reason).toBe('default');
-      expect(state.gameOver.message).toMatch(/^Default: the bank called your loans/);
+      expect(state.gameOver.message).toMatch(/^The bank asked for every loan back/);
     } else {
       expect(totalDebt(state)).toBe(0);
       expect(state.debt.acceleration).toBeNull();

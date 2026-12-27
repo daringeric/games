@@ -158,7 +158,7 @@ export class AlertTray {
       const button = known?.button ?? el('button', { class: 'bubble', attrs: { type: 'button', 'data-alert': alert.key }, on: { click: () => this.open(alert.key) } });
       if (known?.key !== key) {
         button.className = `bubble is-${alert.tone}`;
-        button.title = `${alert.text}. ${alert.detail}`;
+        button.title = `${alert.text}. ${alert.detail}${alert.go.length > 1 ? ' Click again to see the next one.' : ''}`;
         button.setAttribute('aria-label', `${alert.text}${alert.count > 1 ? ` (${alert.count})` : ''}. ${alert.detail}`);
         button.replaceChildren(
           el('span', { class: 'bubble-face' }, [faceEl(alert.who, alert.mood), pic(alert.pic, 'bubble-badge'), alert.count > 1 ? el('b', { class: 'bubble-count num', text: String(alert.count) }) : null]),

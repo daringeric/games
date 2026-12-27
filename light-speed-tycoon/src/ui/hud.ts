@@ -53,7 +53,7 @@ export function hudIdentity(state: GameState): HudIdentity {
   const { name, difficulty } = state.company;
   const level = isDifficultyId(difficulty) ? difficultyLevel(difficulty) : null;
   const started = level ? ` Difficulty: ${level.name} (started with ${formatMoney(level.startCash)}).` : '';
-  const others = state.towns.length > 0 ? ` Homes, customers and income up here are for ${state.city.name}; cash is for all ${state.towns.length + 1} towns.` : '';
+  const others = state.towns.length > 0 ? ` Homes, customers and income in this bar are for ${state.city.name}; cash is for all ${state.towns.length + 1} towns.` : '';
   return { company: name, town: state.city.name, tip: `${name}, wiring up ${state.city.name}.${others}${started}` };
 }
 
@@ -227,10 +227,10 @@ export function overdraftStatus(state: GameState): OverdraftStatus | null {
   if (cash >= 0 && negativeMonths <= 0) return null;
   const owed = totalDebt(state) > 0;
   if (owed && (state.debt.covenant.stage === 'frozen' || state.debt.acceleration !== null)) {
-    const why = state.debt.acceleration !== null ? 'The bank has called your loans' : 'Your credit line is frozen with debt owed';
+    const why = state.debt.acceleration !== null ? 'The bank has asked for every loan back' : 'The bank has stopped your borrowing and you still owe it money';
     const rule =
-      `${why}, so no close in the red is tolerated: a month close that cannot pay what falls due ` +
-      'is a default, and the game ends. No draws or new loans now: keep cash above the payment due at the close.';
+      `${why}, so the game ends at a month close that can't pay what falls due. ` +
+      'You can’t borrow now: keep cash above the payment due at the close.';
     return cash < 0
       ? { text: 'Overdrawn: no closes left', tone: 'danger', tip: `Cash is below $0. ${rule}` }
       : { text: 'Recovering: no closes left', tone: 'warn', tip: `Cash is back above $0: keep it there through the next month close. ${rule}` };
@@ -413,7 +413,7 @@ export class Hud {
     this.crewsButton = action('Crews', 'Construction: jobs, repairs and what to bury', 'truck', actions.construction);
     this.crewsButton.setAttribute('data-testid', 'hud-crews');
     this.milestonesButton = action('Milestones', 'Milestones', 'trophy', actions.milestones);
-    this.bankButton = action('Bank', 'Bank: credit line and loans', 'bank', actions.bank);
+    this.bankButton = action('Bank', 'Bank: loans and emergency cash', 'bank', actions.bank);
     this.townsButton = action('Towns', 'Towns: go to another one, or open the next', 'town', actions.towns);
     this.townsButton.setAttribute('data-testid', 'hud-towns');
     this.menuButton = el('button', {

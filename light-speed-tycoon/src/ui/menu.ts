@@ -93,7 +93,7 @@ export class Menu {
         [image, el('span', { class: 'menu-label', text: label }), el('span', { class: 'menu-detail visually-hidden', text: detail })],
       );
     this.offers = {
-      update: item(drawn('update'), 'Update', 'Start the new version. Your town is kept', actions.update),
+      update: item(drawn('update'), 'Update (keeps your town)', 'Start the new version. Your town is kept', actions.update),
       install: item(drawn('install'), 'Install', 'Its own icon, full screen, and it plays without a connection', actions.install),
     };
     this.offer('update', false);
@@ -107,13 +107,13 @@ export class Menu {
         item(pic('bulb'), 'How to play', 'The game step by step', actions.guide),
         this.offers.install,
         item(drawn('newTown'), 'New game', 'A new company in a fresh town', actions.newGame),
-        item(drawn('save'), 'Save', 'Keep this game in your browser', actions.save),
-        item(drawn('load'), 'Load', 'Go back to your last save', actions.load),
-        item(pic('release'), 'Export', 'Download the game as a file', actions.exportFile),
-        item(drawn('importFile'), 'Import', 'Open a downloaded game file', () => this.fileInput.click()),
+        item(drawn('save'), 'Save game', 'Keep this game in your browser', actions.save),
+        item(drawn('load'), 'Load last save', 'Go back to your last save', actions.load),
+        item(pic('release'), 'Export file', 'Download the game as a file', actions.exportFile),
+        item(drawn('importFile'), 'Import file', 'Open a downloaded game file', () => this.fileInput.click()),
         item(pic('pin'), 'Towns', 'Go to another town, or open the next one', actions.towns),
         item(pic('calendar'), 'Latest briefing', 'Last month at a glance, with advice', actions.briefing),
-        item(pic('tag'), 'Rate card', 'What cable, gear and installs cost', actions.rateCard),
+        item(pic('tag'), 'Costs and terms', 'What cable, gear and installs cost, and what the fiber terms mean', actions.rateCard),
       ]),
       this.fileInput,
     ]);

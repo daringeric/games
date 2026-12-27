@@ -93,7 +93,7 @@ export interface GuideFor {
 
 export function guidePages(by: GuideFor): GuidePage[] {
   const click = by.touch ? 'Tap' : 'Click';
-  const where = by.narrow ? 'at the bottom of the screen' : 'on the left of the screen';
+  const where = by.narrow && by.hold !== 'side' ? 'at the bottom of the screen' : 'on the left of the screen';
   const buttons = by.hold === 'side' ? 'on the right' : by.hold === 'upright' ? 'at the bottom' : 'in the top bar';
   const team = by.hold ? 'at the bottom of the map' : by.narrow ? 'on the left' : 'under the top bar';
   return [
@@ -150,13 +150,13 @@ export function guidePages(by: GuideFor): GuidePage[] {
       title: 'Press 1x so it gets built',
       first: 'Cable and a cabinet, ordered.',
       speaker: { face: 'crew', mood: 'delighted', says: 'Hit 1x and we’ll dig right in. Boring work, literally!' },
-      text: 'The game starts paused, and nothing gets built while it is. Once the clock runs, every job goes through three stages:',
+      text: 'The game starts paused, and nothing gets built. Press 1x at the top left, and every job goes through three stages:',
       picture: { src: crewPicture, alt: 'Two crews digging cable into a street', spots: [
         { x: 36, y: 36, text: 'Crews at work' },
         { x: 81, y: 53, text: 'Dashes: still to build', below: true },
       ] },
       items: [
-        { look: { pic: 'clock' }, name: '1. Permit', text: `The city takes ${weeks(PERMIT_DAYS_MIN)} to ${weeks(PERMIT_DAYS_MAX)} weeks to approve a cable permit.` },
+        { look: { pic: 'clock' }, name: '1. Permit', text: `The city takes ${weeks(PERMIT_DAYS_MIN)} to ${weeks(PERMIT_DAYS_MAX)} weeks to approve buried cable. Poles take longer: the utility makes room first.` },
         { look: { pic: 'digger' }, name: '2. Crew', text: 'Gus’s crew hangs or digs in the cable.' },
         { look: { pic: 'check' }, name: '3. Done', text: 'The street lights up once its cable and cabinet are both finished.' },
       ],

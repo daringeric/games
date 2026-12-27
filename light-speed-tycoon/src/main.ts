@@ -179,6 +179,11 @@ function gameFor(choice: StartChoice): GameState {
   return newGame(choice.seed, { difficulty: choice.difficulty, companyName: choice.companyName, belle: true });
 }
 
+/** Who the month summary is about: its figures count every town once there are two. */
+function companyLine(state: GameState): string {
+  return state.towns.length > 0 ? `${state.company.name} · All towns` : state.company.name;
+}
+
 /** The toast that greets a game started from the start screen. */
 function welcome(state: GameState): string {
   return `${state.company.name} is open for business in ${state.city.name}!`;
@@ -565,7 +570,7 @@ async function boot(): Promise<void> {
     newGame: () => {
       const current = session.state.company.name;
       void confirmReplace(
-        'Start a new town',
+        'Start a new game',
         `${current} will be replaced by a new company in a fresh town. Save or export first if you want to come back to it.`,
       ).then((yes) => {
         // Back from the start screen: the same game, its clock as it was.
@@ -790,7 +795,7 @@ async function boot(): Promise<void> {
   });
   const openBriefing = (shown: Briefing) => {
     briefingNotices = shown.report.ops?.lastNoticeId ?? latestNoticeId(session.state);
-    briefing.open(shown, session.state.company.name);
+    briefing.open(shown, companyLine(session.state));
   };
   /** The menu's "Latest briefing": the last close again, with today's advice and forward look. */
   const reopenBriefing = () => {
@@ -824,7 +829,7 @@ async function boot(): Promise<void> {
     if (briefing.isOpen) return;
     const shown = buildBriefing(session.state, 1);
     if (!shown) return;
-    briefing.openBooks(shown, session.state.company.name);
+    briefing.openBooks(shown, companyLine(session.state));
   };
 
   session.onMonthClosed((report) => {

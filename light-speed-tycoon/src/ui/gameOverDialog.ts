@@ -117,7 +117,7 @@ export class GameOverDialog {
       const load = actions.loadLastSave;
       buttons.push(button('Load last save', 'sheet-secondary', () => load()));
     }
-    const fresh = button('Start a new town', 'sheet-primary', () => actions.startNewTown());
+    const fresh = button('Start a new game', 'sheet-primary', () => actions.startNewTown());
     buttons.push(fresh);
     sheet.actions.append(...buttons);
     // Start on the harmless close button: a Space meant for the clock must not start a new town.

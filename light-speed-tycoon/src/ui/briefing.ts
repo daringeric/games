@@ -650,10 +650,11 @@ export function cashCard(b: Pick<Briefing, 'cash' | 'money' | 'story' | 'span'>)
   const lines: Words[] = [];
   const outside = outsideMoney(b);
   if (change < 0 && cash.paceMonths !== null) {
+    const pace = cash.building ? 'If you keep building at this pace,' : 'At this pace';
     lines.push(
       cash.paceMonths <= 0
-        ? [{ text: 'At this pace your cash runs out ' }, { text: 'before the next month close', strong: true }, { text: '.' }]
-        : [{ text: 'At this pace your cash lasts ' }, { text: runwayPhrase(cash.paceMonths), strong: true }, { text: '.' }],
+        ? [{ text: `${pace} your cash runs out ` }, { text: 'before the next month close', strong: true }, { text: '.' }]
+        : [{ text: `${pace} your cash lasts ` }, { text: runwayPhrase(cash.paceMonths), strong: true }, { text: '.' }],
     );
   }
   if (change > 0) {
@@ -1278,7 +1279,7 @@ function forwardRows(b: Briefing): ForwardRow[] {
     },
     {
       key: 'projectedCash',
-      label: 'Cash expected at that close',
+      label: 'Cash left after that close',
       value: formatMoney(f.projectedCash),
       detail:
         f.sweep > 0
@@ -1290,8 +1291,8 @@ function forwardRows(b: Briefing): ForwardRow[] {
     },
     {
       key: 'runway',
-      label: 'Cash lasts',
-      value: f.runwayMonths === null ? 'Not burning cash' : runwayPhrase(f.runwayMonths),
+      label: 'Cash lasts, not counting building',
+      value: f.runwayMonths === null ? 'Bills cover your running costs' : runwayPhrase(f.runwayMonths),
       detail: f.runwayMonths === null ? null : 'at what running the business costs each month',
       tone: f.runwayMonths === null ? null : f.runwayMonths <= 2 ? 'danger' : f.runwayMonths <= 6 ? 'warn' : null,
     },

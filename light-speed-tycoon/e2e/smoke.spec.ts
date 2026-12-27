@@ -290,7 +290,7 @@ test('a ?seed link keeps its own progress and never replaces the main game', asy
   // Starting a new game from a seed link (through the start screen) makes it the main game.
   await page.getByRole('button', { name: 'Menu' }).click();
   await page.getByRole('menuitem', { name: /New game/ }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Start a new town' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Start a new game' }).click();
   await startCompany(page);
   await expect(page.getByRole('dialog')).toBeHidden();
   const fresh = await currentGame(page);
@@ -436,11 +436,11 @@ test('keyboard users can press buttons with Space and move through the menu', as
   await page.keyboard.press('ArrowDown');
   expect(await focused()).toBe('New game');
   await page.keyboard.press('End');
-  expect(await focused()).toBe('Rate card');
+  expect(await focused()).toBe('Costs and terms');
   await page.keyboard.press('ArrowDown');
   expect(await focused()).toBe('How to play');
   await page.keyboard.press('ArrowUp');
-  expect(await focused()).toBe('Rate card');
+  expect(await focused()).toBe('Costs and terms');
   await page.keyboard.press('Home');
   expect(await focused()).toBe('How to play');
   await page.keyboard.press('Escape');
@@ -503,14 +503,14 @@ test('replacing the town asks first, and a stray double Space can never wipe it'
   // Confirming opens the start screen (round 4b); Esc there keeps the town, Start replaces it.
   await menuButton.click();
   await page.getByRole('menuitem', { name: /New game/ }).click();
-  await dialog.getByRole('button', { name: 'Start a new town' }).click();
+  await dialog.getByRole('button', { name: 'Start a new game' }).click();
   await expect(startScreen(page)).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   expect(await currentGame(page)).toEqual(before);
   await menuButton.click();
   await page.getByRole('menuitem', { name: /New game/ }).click();
-  await dialog.getByRole('button', { name: 'Start a new town' }).click();
+  await dialog.getByRole('button', { name: 'Start a new game' }).click();
   await startCompany(page);
   await expect(dialog).toBeHidden();
   expect(await currentGame(page)).toMatchObject({ day: 0 });

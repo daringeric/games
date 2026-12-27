@@ -390,7 +390,7 @@ export class StartScreen {
     // The town.
     const townName = el('span', { class: 'start-town-name', attrs: { 'aria-live': 'polite' } });
     const reroll = opts.newSeed
-      ? el('button', { class: 'btn start-reroll', attrs: { type: 'button' } }, [icon(DICE_ICON), 'New town'])
+      ? el('button', { class: 'btn start-reroll', attrs: { type: 'button' } }, [icon(DICE_ICON), 'Different town'])
       : null;
 
     const go = el('button', { class: 'btn start-go', text: 'Start', attrs: { type: 'button' } });
@@ -402,10 +402,13 @@ export class StartScreen {
     const { importTown } = opts;
     const file = el('input', { class: 'visually-hidden', attrs: { type: 'file', accept: 'application/json,.json', 'aria-label': 'Import a town from a file', tabindex: '-1' } });
     const bring = importTown ? el('button', { class: 'btn start-import', text: 'Import a town', attrs: { type: 'button' }, on: { click: () => file.click() } }) : null;
+    const importProblem = el('p', { class: 'start-import-problem', attrs: { role: 'alert' } });
     file.addEventListener('change', () => {
       const chosen = file.files?.[0];
       file.value = '';
-      if (chosen && importTown) void importTown(chosen).then((problem) => problem !== null && bring && (bring.textContent = problem));
+      if (chosen && importTown) void importTown(chosen).then((problem) => {
+        importProblem.textContent = problem ?? '';
+      });
     });
 
     // What the chosen level is like, in a line; the "?" says it on every card.
@@ -453,6 +456,7 @@ export class StartScreen {
           reroll,
         ]),
       ]),
+      bring && importProblem,
       el('footer', { class: 'start-actions' }, [bring, bring && file, go]),
     ]);
 

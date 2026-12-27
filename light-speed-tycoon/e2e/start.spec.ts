@@ -17,8 +17,8 @@ import { visibleWords } from './words';
 
 /** The most words the start screen may show on opening (it was 89). */
 const START_WORDS_MAX = 52;
-/** The menu (it was 53), and a confirm or game-over dialog. */
-const MENU_WORDS_MAX = 14;
+/** The menu (it was 53): names that say what they do without a tooltip, for touch. Then a confirm or game-over dialog. */
+const MENU_WORDS_MAX = 20;
 const DIALOG_WORDS_MAX = 60;
 
 const levelCash = (id: string) => DIFFICULTY_LEVELS.find((l) => l.id === id)!.startCash;
@@ -161,7 +161,7 @@ test('a first launch opens on the start screen and starts the company chosen the
   await expect(card('Bootstrapped')).toHaveAttribute('aria-checked', 'true');
 
   // New town: another seed, shown behind the screen and named on it; a typed name stays.
-  await screen.getByRole('button', { name: 'New town' }).click();
+  await screen.getByRole('button', { name: 'Different town' }).click();
   await expect.poll(() => page.evaluate(() => window.__lst!.getState().seed)).not.toBe(preview.seed);
   const town = await page.evaluate(() => ({ seed: window.__lst!.getState().seed, name: window.__lst!.getState().city.name }));
   await expect(screen.locator('.start-town-name')).toHaveText(`Your town: ${town.name}`);
@@ -232,7 +232,7 @@ test('New game asks to replace the company, then the start screen; Esc and Back 
     await expect(detail).toBeInViewport({ ratio: 1 });
     await expect(detail).toContainText('Save or export first');
     await expect(confirm).toHaveAccessibleDescription(await detail.innerText());
-    await confirm.getByRole('button', { name: 'Start a new town' }).click();
+    await confirm.getByRole('button', { name: 'Start a new game' }).click();
     await expect(screen).toBeVisible();
     await expect(screen.getByLabel('Company name')).toBeFocused();
   };
@@ -255,7 +255,7 @@ test('New game asks to replace the company, then the start screen; Esc and Back 
 
   // Back does the same, leaving the day where it was.
   await openNewGame();
-  await expect(screen.getByRole('button', { name: 'New town' })).toBeVisible();
+  await expect(screen.getByRole('button', { name: 'Different town' })).toBeVisible();
   await screen.getByRole('button', { name: 'Back' }).click();
   await expect(screen).toBeHidden();
   expect(await currentGame(page)).toEqual(kept);
@@ -280,7 +280,7 @@ test('New game asks to replace the company, then the start screen; Esc and Back 
   await page.evaluate(() => window.__lst!.setSpeed(0));
   await menuButton.click();
   await page.getByRole('menuitem', { name: /New game/ }).click();
-  await page.getByRole('dialog', { name: 'Replace Bramble Light & Wire?' }).getByRole('button', { name: 'Start a new town' }).click();
+  await page.getByRole('dialog', { name: 'Replace Bramble Light & Wire?' }).getByRole('button', { name: 'Start a new game' }).click();
   await expect(screen.getByRole('radio', { name: /Shoestring/ })).toHaveAttribute('aria-checked', 'true');
   await page.keyboard.press('Escape');
   await expect(screen).toBeHidden();
@@ -306,7 +306,7 @@ test('a game over offers the start screen, and Esc goes back to the game-over di
   expect(words.length, words.join(' ')).toBeLessThanOrEqual(DIALOG_WORDS_MAX);
   expect(await over.innerText()).toContain(await page.evaluate(() => window.__lst!.getState().gameOver!.message));
 
-  await over.getByRole('button', { name: 'Start a new town' }).click();
+  await over.getByRole('button', { name: 'Start a new game' }).click();
   await expect(screen).toBeVisible();
   await expect(over).toBeHidden();
   await page.keyboard.press('Escape');
@@ -314,7 +314,7 @@ test('a game over offers the start screen, and Esc goes back to the game-over di
   await expect(over).toBeVisible();
   expect(await currentGame(page)).toEqual(ended);
 
-  await over.getByRole('button', { name: 'Start a new town' }).click();
+  await over.getByRole('button', { name: 'Start a new game' }).click();
   await startCompany(page, { name: 'Juniper Glassworks', difficulty: 'angel' });
   await expect(over).toBeHidden();
   expect(await page.evaluate(() => window.__lst!.getState())).toMatchObject({
@@ -334,7 +334,7 @@ test('a fresh ?seed link offers that town alone, and never touches the main auto
   const screen = startScreen(page);
   await expect(screen).toBeVisible();
   // The town is fixed by the link: no reroll.
-  await expect(screen.getByRole('button', { name: 'New town' })).toHaveCount(0);
+  await expect(screen.getByRole('button', { name: 'Different town' })).toHaveCount(0);
   const town = await page.evaluate(() => window.__lst!.getState().city.name);
   await expect(screen.locator('.start-town-name')).toHaveText(`Your town: ${town}`);
   await startCompany(page, { name: 'Wren Line & Lantern' });
@@ -523,7 +523,7 @@ test.describe('the logo banner', () => {
       expect(banner.dialog.bottom).toBeLessThanOrEqual(height);
       expect(banner.sideways).toBeLessThanOrEqual(0);
       const screen = startScreen(page);
-      await expect(screen.getByRole('button', { name: 'New town' })).toBeInViewport({ ratio: 1 });
+      await expect(screen.getByRole('button', { name: 'Different town' })).toBeInViewport({ ratio: 1 });
       await expect(screen.getByRole('button', { name: 'Start', exact: true })).toBeInViewport({ ratio: 1 });
       expect(errors).toEqual([]);
     });
@@ -548,7 +548,7 @@ test.describe('the logo banner', () => {
     // The town row is a scroll away, and Start stays put while the form scrolls.
     expect(banner.bodyOverflow).toBeGreaterThan(0);
     await screen.locator('.start-body').evaluate((body) => (body.scrollTop = body.scrollHeight));
-    const newTown = screen.getByRole('button', { name: 'New town' });
+    const newTown = screen.getByRole('button', { name: 'Different town' });
     await expect(newTown).toBeInViewport({ ratio: 1 });
     await expect(start).toBeInViewport({ ratio: 1 });
     expect(errors).toEqual([]);
