@@ -294,10 +294,10 @@ export function cheapestBury(state: GameState, risk: Reliability, area?: Cabinet
 /** Gus's line: what is broken, else the plan, else how the network stands. */
 export function constructionSays(state: GameState, jobs: readonly JobRow[], town: ReliabilityFigures | null, plan: BuryPlan | null): { mood: Mood; text: string } {
   const broken = jobs.filter((j) => j.key.startsWith('repair:'));
-  if (state.network.spans.length === 0 && jobs.length === 0) return { mood: 'friendly', text: 'No cable yet—lay a line and we’ll dig right in!' };
-  if (broken.length > 0) return { mood: 'worried', text: broken.length === 1 ? `${broken[0]!.where} is down—crews are out splicing now.` : `${formatNumber(broken.length)} streets are down—crews are out splicing now.` };
+  if (state.network.spans.length === 0 && jobs.length === 0) return { mood: 'friendly', text: 'No cable yet. Lay a line and we’ll dig right in!' };
+  if (broken.length > 0) return { mood: 'worried', text: broken.length === 1 ? `${broken[0]!.where} is down. Crews are out splicing now.` : `${formatNumber(broken.length)} streets are down. Crews are out splicing now.` };
   if (!town) return { mood: 'thinking', text: 'Let me check every street…' };
-  if (plan) return { mood: 'explaining', text: `Bury ${plan.streets.length === 1 ? 'this block' : `these ${formatNumber(plan.streets.length)} blocks`}—boring work, literally, and it pays back in ${payback(plan.years)}.` };
+  if (plan) return { mood: 'explaining', text: `Bury ${plan.streets.length === 1 ? 'this block' : `these ${formatNumber(plan.streets.length)} blocks`}. Boring work, literally, and it pays back in ${payback(plan.years)}.` };
   if (town.overhead === 0) return { mood: 'delighted', text: 'All buried, nice and grounded. Storms can’t rattle us!' };
-  return { mood: 'friendly', text: 'Our poles are hanging in there—no sense digging just yet.' };
+  return { mood: 'friendly', text: 'Our poles are hanging in there. No sense digging just yet.' };
 }

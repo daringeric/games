@@ -34,7 +34,7 @@ test('the goal is at the top of Milestones, with its three steps', async ({ page
   await expect(goal.getByRole('button', { name: 'See the offer' })).toHaveCount(0);
   // And who owns it: the money it started with is an investor's.
   await expect(goal.getByTestId('owners')).toContainText('Investor 50%');
-  await expect(goal.getByTestId('owners')).toContainText('Preston put in $750,000—expecting 8% a year at the exit.');
+  await expect(goal.getByTestId('owners')).toContainText('Preston put in $750,000, expecting 8% a year at the exit.');
   // Nothing built or earned yet: nothing to count.
   await expect(goal.getByTestId('worth')).toHaveCount(0);
   // Raising more waits until the company is worth something.

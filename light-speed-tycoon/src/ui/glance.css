@@ -546,6 +546,9 @@
   padding: 8px 10px 8px 14px;
 }
 
+.btn.hint-ask { display: block; min-width: 44px; min-height: 44px; padding: 0; border-radius: 50%; background: none; animation: next-step 1.6s ease-in-out infinite; }
+.btn.hint-ask:hover { background: none; }
+@media (prefers-reduced-motion: reduce) { .btn.hint-ask { animation: none; } }
 .hint-words { display: grid; gap: 1px; min-width: 0; }
 .hint-count { color: var(--text-2); font: 700 12px / 1.2 var(--font-ui); }
 .hint-title { font: 600 18px / 1.15 var(--font-display); }

@@ -5,7 +5,7 @@
 // of the map with a badge and a count, there until it is dealt with, and a tap
 // goes to it (alertTray.ts). Pure models, no DOM.
 
-import { INSOLVENCY_GRACE_MONTHS } from '../sim/balance';
+import { INSOLVENCY_GRACE_MONTHS, OLT_MAX_CARDS } from '../sim/balance';
 import { BUYER_NAME } from '../sim/buyout';
 import { formatDate } from '../sim/calendar';
 import { bankHealth } from '../sim/debt';
@@ -172,7 +172,7 @@ export function alertsOf(state: GameState): Alert[] {
     add({ key: 'offer', who: 'banker', mood: 'delighted', pic: 'cash', tone: 'good', count: 1, text: `Offer: ${formatMoney(offer.price)}`, detail: `${BUYER_NAME} wants to buy your company. The offer stands until ${formatDate(offer.untilDay)}.`, go: [{ kind: 'openPanel', panel: 'buyout' }] });
   }
   if (state.finance.cash < 0) {
-    add({ key: 'cash', who: 'accountant', mood: 'alarmed', pic: 'cash', tone: 'danger', count: 1, text: 'Cash is below $0', detail: 'We’re in the red—close too many months below $0 and we have to close the books.', go: [{ kind: 'openPanel', panel: 'bank' }] });
+    add({ key: 'cash', who: 'accountant', mood: 'alarmed', pic: 'cash', tone: 'danger', count: 1, text: 'Cash is below $0', detail: 'We’re in the red. End too many months below $0 and we have to close the books.', go: [{ kind: 'openPanel', panel: 'bank' }] });
   }
   // On auto a character keeps quiet about what they are handling; money trouble and outages always show.
   const juno = onAuto(state, 'engineer');
@@ -218,7 +218,7 @@ export function alertsOf(state: GameState): Alert[] {
       tone: 'warn',
       count: unjoined.length,
       text: unjoined.length === 1 ? 'Cabinet in the dark' : 'Cabinets in the dark',
-      detail: `${plural(unjoined.length, 'cabinet')} got no light yet—run fiber back to the CO to plug it in.`,
+      detail: `${plural(unjoined.length, 'cabinet')} got no light yet. Run fiber back to the CO to plug it in.`,
       go: unjoined.map((c) => ({ kind: 'focusCabinet', cabinet: c.id })),
     });
   }
@@ -237,7 +237,8 @@ export function alertsOf(state: GameState): Alert[] {
       go: full.map((cabinet) => ({ kind: 'focusCabinet', cabinet })),
     });
   }
-  if (ponPortsUsed(state) >= state.network.olt.ponPorts) {
+  // With every card slot taken there is nothing to do about it; the tools still say so when it matters.
+  if (ponPortsUsed(state) >= state.network.olt.ponPorts && state.network.olt.cards < OLT_MAX_CARDS) {
     add({ key: 'coFull', who: 'engineer', mood: 'worried', pic: 'dots', tone: 'warn', count: 1, text: 'CO is full', detail: 'Add a line card before the next cabinet or splitter.', go: [{ kind: 'openPanel', panel: 'olt' }] });
   }
   if (state.internet.slowSince !== null) {
@@ -246,7 +247,7 @@ export function alertsOf(state: GameState): Alert[] {
     add({ key: 'internet', who: 'care', mood: 'worried', pic: 'globe', tone: 'danger', count: 1, text: 'Slow evenings: phones ringing', detail: `Evening traffic maxed out our circuits, and my headset won’t stop buzzing. ${help}`, go: [{ kind: 'openPanel', panel: 'olt' }] });
   }
   if (state.sales.installsPaused && state.finance.cash >= 0) {
-    add({ key: 'installs', who: 'accountant', mood: 'worried', pic: 'join', tone: 'warn', count: 1, text: 'No cash for installs', detail: 'New sign-ups are waiting—our balance won’t cover their installs yet.', go: [{ kind: 'openPanel', panel: 'bank' }] });
+    add({ key: 'installs', who: 'accountant', mood: 'worried', pic: 'join', tone: 'warn', count: 1, text: 'No cash for installs', detail: 'New sign-ups are waiting, but our balance won’t cover their installs yet.', go: [{ kind: 'openPanel', panel: 'bank' }] });
   }
   const health = bankHealth(state);
   const tone = health.called ? 'danger' : HEALTH_TONE[health.level];

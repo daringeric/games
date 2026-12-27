@@ -56,7 +56,7 @@ async function touch(cdp: CDPSession, type: 'touchStart' | 'touchMove' | 'touchE
 test('an underground drag across two corners orders one route with one charge', async ({ page }) => {
   const errors = watchErrors(page);
   await open(page, '/?seed=12345');
-  await page.getByRole('button', { name: 'Got it' }).click();
+  await page.getByRole('button', { name: 'Hide steps' }).click();
   const route = await routeFromCo(page, 2);
   expect(route, 'a two-segment route out of the CO').not.toBeNull();
   await page.keyboard.press('u');
@@ -81,7 +81,7 @@ test('an underground drag across two corners orders one route with one charge', 
 test('Esc mid-drag orders nothing', async ({ page }) => {
   const errors = watchErrors(page);
   await open(page, '/?seed=12345');
-  await page.getByRole('button', { name: 'Got it' }).click();
+  await page.getByRole('button', { name: 'Hide steps' }).click();
   const route = await routeFromCo(page, 2);
   await page.keyboard.press('u');
   const before = await snapshot(page);
@@ -111,7 +111,7 @@ test('Esc mid-drag orders nothing', async ({ page }) => {
 test('cabinet tool: coverage card, then splitters, then removal refunds it', async ({ page }) => {
   const errors = watchErrors(page);
   await open(page, '/?seed=12345');
-  await page.getByRole('button', { name: 'Got it' }).click();
+  await page.getByRole('button', { name: 'Hide steps' }).click();
   const route = await routeFromCo(page, 1);
   const corner = route!.nodes[1]!;
   const p = await nodeOnScreen(page, corner);
@@ -120,7 +120,7 @@ test('cabinet tool: coverage card, then splitters, then removal refunds it', asy
   // Hovering an empty corner previews what a cabinet there would cover.
   await page.mouse.move(p.x, p.y);
   const card = page.locator('.float-card');
-  await expect(card).toContainText('homes passed');
+  await expect(card).toContainText('new homes');
   await expect(card).toContainText('per home passed');
   await expect(card).not.toContainText('Cost per passing');
 
@@ -158,6 +158,23 @@ test('cabinet tool: coverage card, then splitters, then removal refunds it', asy
   expect(errors).toEqual([]);
 });
 
+test('a cable tool says what to do first until there is a quote', async ({ page }) => {
+  await open(page, '/?seed=12345');
+  const prompt = page.getByTestId('tool-prompt');
+  await page.keyboard.press('u');
+  // The first step says it already.
+  await expect(prompt).toBeHidden();
+  await page.getByRole('button', { name: 'Hide steps' }).click();
+  await expect(prompt).toHaveText('Click or drag from the CO');
+  const route = await routeFromCo(page, 1);
+  const [from, to] = await Promise.all(route!.nodes.map((n) => nodeOnScreen(page, n)));
+  await page.mouse.click(from!.x, from!.y);
+  await expect(prompt).toHaveText('Click the corner where it should end');
+  await page.mouse.move(to!.x, to!.y);
+  await expect(page.locator('.float-card')).toBeVisible();
+  await expect(prompt).toBeHidden();
+});
+
 test('the cost overlay switch flips with a click or the O key', async ({ page }) => {
   const errors = watchErrors(page);
   await open(page, '/?seed=12345');
@@ -171,6 +188,11 @@ test('the cost overlay switch flips with a click or the O key', async ({ page })
   // It prices the active cable tool's method.
   await page.keyboard.press('a');
   await expect.poll(() => page.evaluate(() => window.__lst!.stats().costOverlay)).toBe('aerial');
+  // The legend lists only what the picked cable can be.
+  const rows = page.getByTestId('cost-legend').locator('li:visible');
+  await expect(rows).toHaveText([/aerial$/, 'no poles']);
+  await page.keyboard.press('u');
+  await expect(rows).toHaveText([/bore$/, /rock$/]);
   await page.keyboard.press('o');
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   await expect(page.getByTestId('cost-legend')).toBeHidden();
@@ -226,7 +248,7 @@ test('the storm-exposure overlay flips with a click or the E key, shows its lege
 test('an aerial quote card shows the storm-risk line: band, repairs a year and days out', async ({ page }) => {
   const errors = watchErrors(page);
   await open(page, '/?seed=12345');
-  await page.getByRole('button', { name: 'Got it' }).click();
+  await page.getByRole('button', { name: 'Hide steps' }).click();
   // A poled street out of the CO, both corners on open map.
   const ends = await page.evaluate(() => {
     const lst = window.__lst!;
@@ -299,7 +321,7 @@ test.describe('drawing on a wide screen', () => {
   test('a drag along one street orders that street, not a detour round a nearer corner on the next street', async ({ page }) => {
     const errors = watchErrors(page);
     await open(page, '/?seed=1');
-    await page.getByRole('button', { name: 'Got it' }).click();
+    await page.getByRole('button', { name: 'Hide steps' }).click();
     await page.keyboard.press('a');
     // Water St, 420 ft from node 104 to 105: a Hawthorn Ave corner is nearer the pointer a third of the way along.
     const water = await segmentBetween(page, 104, 105);
@@ -322,7 +344,7 @@ test.describe('drawing on a wide screen', () => {
     const errors = watchErrors(page);
     await open(page, '/?seed=1');
     await page.evaluate(() => document.fonts.ready);
-    await page.getByRole('button', { name: 'Got it' }).click();
+    await page.getByRole('button', { name: 'Hide steps' }).click();
     await page.keyboard.press('d');
     await page.keyboard.press('a');
     const points = await Promise.all([143, 142, 141, 140].map((n) => nodeOnScreen(page, n)));
@@ -346,7 +368,7 @@ test.describe('on a touch phone', () => {
   test('the quote card stays off the finger drawing a run, and off the HUD and toolbar', async ({ page }) => {
     const errors = watchErrors(page);
     await open(page, '/?seed=1');
-    await page.getByRole('button', { name: 'Got it' }).tap();
+    await page.getByRole('button', { name: 'Hide steps' }).tap();
     await page.getByRole('button', { name: 'Aerial cable (A)' }).tap();
     const cdp = await page.context().newCDPSession(page);
     // East from the CO along the street, one corner and then a second.
@@ -384,7 +406,7 @@ test.describe('on a touch phone', () => {
   test('a one-finger drag from a corner orders a route; a pinch zooms and orders nothing', async ({ page }) => {
     const errors = watchErrors(page);
     await open(page, '/?seed=12345');
-    await page.getByRole('button', { name: 'Got it' }).tap();
+    await page.getByRole('button', { name: 'Hide steps' }).tap();
     const route = await routeFromCo(page, 1);
     expect(route, 'a cable route out of the CO').not.toBeNull();
     await page.getByRole('button', { name: 'Underground cable (U)' }).tap();
@@ -470,7 +492,7 @@ async function liveSpanFromCo(page: Page): Promise<{ span: number; segment: numb
 test('a storm outage shows on the map and on the span card, until repairs finish', async ({ page }) => {
   const errors = watchErrors(page);
   await open(page, '/?seed=12345');
-  await page.getByRole('button', { name: 'Got it' }).click();
+  await page.getByRole('button', { name: 'Hide steps' }).click();
   const live = await liveSpanFromCo(page);
   expect(live.method).toBe('aerial');
   expect(await page.evaluate(() => window.__lst!.stats())).toMatchObject({ outageSpans: 0, stormsShown: 0 });
@@ -509,7 +531,7 @@ test('a storm outage shows on the map and on the span card, until repairs finish
 test('the span panel shows a span’s storm exposure and rebuilds it underground', async ({ page }) => {
   const errors = watchErrors(page);
   await open(page, '/?seed=12345');
-  await page.getByRole('button', { name: 'Got it' }).click();
+  await page.getByRole('button', { name: 'Hide steps' }).click();
   const live = await liveSpanFromCo(page);
   await page.keyboard.press('i');
   await page.mouse.click(live.mid.x, live.mid.y);

@@ -76,8 +76,8 @@ export function belleSays(spending: number, orders: Pick<MarketingOrders, 'budge
   if (why === 'push') return say('explaining', 'The area push is using the budget.');
   if (held === 0) return more ? RAISE : say('delighted', 'Dialed in! Every dollar should pay for itself.');
   return why === 'few'
-    ? say('explaining', `Put ${formatMoney(held)} on hold—nearly a full house on our streets!`)
-    : say('explaining', `Put ${formatMoney(held)} on hold—extra spend wouldn’t pay for itself.`);
+    ? say('explaining', `Put ${formatMoney(held)} on hold. Nearly a full house on our streets!`)
+    : say('explaining', `Put ${formatMoney(held)} on hold. Extra spend wouldn’t pay for itself.`);
 }
 
 /** Under the budget: what is spent now, and where the rest goes. Pure. */

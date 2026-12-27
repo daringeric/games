@@ -46,7 +46,7 @@ test('buries the weakest cable for the money you set, in one order', async ({ pa
   expect(await budget(page)).toBeLessThanOrEqual((await cash(page)) / 2);
   const whole = await cost(page);
   expect(whole).toBeLessThanOrEqual(await budget(page));
-  await expect(works(page).getByTestId('works-says')).toHaveText(/^Bury these \d+ blocks—boring work, literally, and it pays back in /);
+  await expect(works(page).getByTestId('works-says')).toHaveText(/^Bury these \d+ blocks\. Boring work, literally, and it pays back in /);
 
   // Less to spend, a smaller plan.
   await works(page).getByTestId('works-slider').focus();
@@ -100,7 +100,7 @@ test('shows a broken street, who is offline, and takes you there', async ({ page
   const jobs = works(page).getByTestId('works-jobs').getByRole('listitem');
   await expect(jobs.first()).toContainText('Repairing storm damage');
   await expect(jobs.first()).toContainText('offline');
-  await expect(works(page).getByTestId('works-says')).toContainText('down—crews are out splicing now.');
+  await expect(works(page).getByTestId('works-says')).toContainText('down. Crews are out splicing now.');
   await expect(works(page).getByTestId('works-year')).toContainText('spent on repairs');
   await jobs.first().getByRole('button', { name: /^Show / }).click();
   await expect(works(page)).toBeHidden();
@@ -119,7 +119,7 @@ test('says so when there is no cable yet', async ({ page }) => {
   const errors = watchErrors(page);
   await open(page, '/?seed=11&speed=0');
   await page.getByTestId('hud-crews').click();
-  await expect(works(page).getByTestId('works-says')).toHaveText('No cable yet—lay a line and we’ll dig right in!');
+  await expect(works(page).getByTestId('works-says')).toHaveText('No cable yet. Lay a line and we’ll dig right in!');
   await expect(works(page).getByTestId('works-order')).toBeHidden();
   await expect(works(page).getByText('There is no cable to bury yet.')).toBeVisible();
   await page.keyboard.press('Escape');

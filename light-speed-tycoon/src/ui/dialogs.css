@@ -63,13 +63,7 @@
   overflow-wrap: anywhere;
 }
 
-.confirm .explain:not(.visually-hidden) { margin-top: 14px; }
-
-.confirm .confirm-detail {
-  margin: 0;
-  color: inherit;
-  font: inherit;
-}
+.confirm .confirm-detail { margin: 0; }
 
 .confirm .confirm-actions { margin-top: 18px; }
 
@@ -88,7 +82,12 @@
 
 .game-over-scene .fact { font-size: 20px; }
 .game-over-scene .fact .pic { width: 32px; height: 32px; }
-.game-over .explain:not(.visually-hidden) { margin-top: 12px; }
+.game-over-words {
+  margin-top: 12px;
+  font: 600 15px / 1.4 var(--font-ui);
+}
+.game-over-words p { margin: 0; }
+.game-over-words p + p { margin-top: 6px; color: var(--text-2); }
 
 @media (max-width: 480px) {
   .confirm.pill-card { padding: 18px 16px 16px; }

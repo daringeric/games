@@ -304,6 +304,21 @@ describe('drag to draw', () => {
   });
 });
 
+describe('what to do first with a cable tool', () => {
+  it('names where to start, then where to end, and leaves the rest to the quote', () => {
+    const state = game();
+    const tools = new ToolController();
+    expect(tools.prompt(state, false)).toBeNull();
+    tools.setTool('aerial');
+    expect(tools.prompt(state, false)).toMatch(/^Click or drag from the CO/);
+    expect(tools.prompt(state, true)).toMatch(/^Tap or drag from the CO/);
+    tools.click(state, () => ({ ok: true, cost: 0 }), 0, 0);
+    expect(tools.prompt(state, false)).toBe('Click the corner where it should end');
+    tools.setTool('cabinet');
+    expect(tools.prompt(state, false)).toBeNull();
+  });
+});
+
 describe('cabinet tool', () => {
   it('previews coverage at an empty corner and places a cabinet there', () => {
     const state = game();
@@ -316,9 +331,9 @@ describe('cabinet tool', () => {
     expect(view.overlay.cabinet).toEqual({ node: 5, ok: true });
     expect(view.overlay.reach?.map((r) => r.id)).toEqual(preview.segments.map((s) => s.segment));
     expect(view.overlay.reach?.every((r) => r.t >= 0 && r.t < 1 && !r.elsewhere)).toBe(true);
-    expect(row(view.card, 'Passings')).toBe(`${formatNumber(preview.passingsNow)} now`);
-    expect(row(view.card, 'Already served')).toBe(formatNumber(preview.passingsServedElsewhere));
-    expect(row(view.card, 'Passable today')).toBe(formatNumber(preview.passingsPassableToday));
+    expect(row(view.card, 'New homes')).toBe(`${formatNumber(preview.passingsNow - preview.passingsServedElsewhere)} now`);
+    expect(row(view.card, 'Already covered')).toBe(formatNumber(preview.passingsServedElsewhere));
+    expect(row(view.card, 'Lit right away')).toBe(formatNumber(preview.passingsPassableToday));
     expect(view.card?.rows.find((r) => r.label === 'Cable to finish')).toMatchObject({ value: formatMoney(preview.buildOutCost), sub: 'incl. order fees' });
     const cpp = view.card?.rows.find((r) => r.label === 'Cost per passing');
     expect(cpp?.value).toBe(formatMoney(preview.projectedCpp!));
@@ -355,8 +370,11 @@ describe('cabinet tool', () => {
     // A cabinet here would take 1st St's second block over (0 ft against 240 ft), but it is already passed.
     expect(preview.segments.find((s) => s.segment === 1)).toMatchObject({ litOnPlacement: true, servedBy: cabinet.id });
     expect(litToday).not.toContain(1);
-    expect(row(view.card, 'Already served')).toBe(formatNumber(preview.passingsServedElsewhere));
-    expect(row(view.card, 'Passable today')).toBe(formatNumber(preview.passingsPassableToday));
+    expect(row(view.card, 'Already covered')).toBe(formatNumber(preview.passingsServedElsewhere));
+    expect(row(view.card, 'Lit right away')).toBe(formatNumber(preview.passingsPassableToday));
+    // The glance counts only the homes this cabinet adds.
+    expect(preview.passingsServedElsewhere).toBeGreaterThan(0);
+    expect(view.card?.glance?.facts?.[0]).toMatchObject({ cap: 'new homes', value: `+${formatNumber(preview.passingsNow - preview.passingsServedElsewhere)}` });
     expect(view.overlay.coverage).toEqual([
       { cabinet: cabinet.id, lit: service.cabinetCoverage.get(cabinet.id)!.segments, reach: expect.arrayContaining([0, 1, 9]) },
     ]);

@@ -87,6 +87,15 @@ const MODE_LABEL: Record<CostOverlayMode, string> = {
   cheapest: 'cheaper method per street',
 };
 
+type LegendBand = 'green' | 'amber' | 'red' | 'none';
+
+/** The cost legend's rows that a mode can color: aerial never bores, and only aerial can be unbuildable (no poles). */
+const LEGEND_ROWS: Record<CostOverlayMode, readonly LegendBand[]> = {
+  aerial: ['green', 'none'],
+  underground: ['amber', 'red'],
+  cheapest: ['green', 'amber', 'red'],
+};
+
 export class MapControls {
   /** Tool palette (with the cost overlay switch); main.ts places its root in the page. */
   readonly toolbar: Toolbar;
@@ -101,7 +110,6 @@ export class MapControls {
   /** Legend of the view of who every home chose, with how many; mounted next to the map. */
   readonly providerLegend: HTMLElement;
   private readonly legendMode: HTMLElement;
-  private readonly legendNone: HTMLElement;
   private readonly tools = new ToolController();
   private readonly pointer = { x: 0, y: 0, onMap: false };
   /**
@@ -113,6 +121,8 @@ export class MapControls {
   private putAway = false;
   private input: Input | null = null;
   private costOverlay = false;
+  /** What to do first with a cable tool (tools.ts prompt). */
+  private readonly prompt = el('p', { class: 'tool-prompt pill-card', attrs: { role: 'status', 'data-testid': 'tool-prompt', hidden: '' } });
   private exposureOverlay = false;
   private providerView = false;
   /** The day and customers the providers' legend counts. */
@@ -143,8 +153,7 @@ export class MapControls {
       toast: (message, ok, news) => deps.toasts.show(message, ok, undefined, news),
     });
     this.legendMode = el('span', { class: 'cost-legend-mode' });
-    this.legendNone = legendItem(deps.theme.costOverlay.none, 'no poles');
-    this.legend = buildLegend(deps.theme, this.legendMode, this.legendNone);
+    this.legend = buildLegend(deps.theme, this.legendMode);
     this.exposureLegend = buildExposureLegend(deps.theme);
     this.providerLegend = buildProviderLegend(() => this.toggleProviderView(false));
     this.mount();
@@ -154,7 +163,7 @@ export class MapControls {
   private mount(): void {
     if (this.span.root.isConnected) return;
     const host = this.deps.canvas.parentElement ?? document.getElementById('app');
-    if (host) host.append(this.legend, this.exposureLegend, this.providerLegend, this.span.root);
+    if (host) host.append(this.prompt, this.legend, this.exposureLegend, this.providerLegend, this.span.root);
   }
 
   /** A window opened beside the map: the card about what was pointed at goes. A quote stays, as its order is still to come. */
@@ -387,8 +396,7 @@ export class MapControls {
     this.deps.scene.setCostOverlay(this.costOverlay ? mode : null);
     this.legend.hidden = !this.costOverlay;
     this.legendMode.textContent = MODE_LABEL[mode];
-    // Only aerial can be unbuildable (no poles); the other modes always have underground.
-    this.legendNone.hidden = mode !== 'aerial';
+    for (const row of this.legend.querySelectorAll<HTMLElement>('li')) row.hidden = !LEGEND_ROWS[mode].includes(row.dataset['band'] as LegendBand);
     this.placeLegend();
   }
 
@@ -454,6 +462,11 @@ export class MapControls {
     const { pointer } = this;
     // Clear of the page or the window buttons down the right side of an open folding screen.
     this.card.render(pointer.onMap ? view.card : null, pointer.x, pointer.y, book.hold ? openMap().right : screenW(), screenH(), this.cardSafeArea());
+    // Until there is a quote: a finger has no hover, so the line stands by itself and not at the pointer.
+    const says = this.card.root.hidden ? this.tools.prompt(state, this.tools.touch || window.matchMedia('(pointer: coarse)').matches) : null;
+    this.prompt.hidden = says === null;
+    if (says !== null && this.prompt.textContent !== says) this.prompt.textContent = says;
+    this.prompt.dataset['at'] = view.overlay.origin === undefined ? 'start' : 'end';
     this.span.update(state);
     if (this.providerView) this.countProviders();
     this.placeLegend();
@@ -469,18 +482,23 @@ function legendItem(color: string, text: string): HTMLElement {
  * cable cost before per-order fees; see costOverlayThresholds: aerial reads
  * green, soil bores amber, rock red).
  */
-function buildLegend(theme: Theme, mode: HTMLElement, none: HTMLElement): HTMLElement {
+function buildLegend(theme: Theme, mode: HTMLElement): HTMLElement {
   const { green, amber } = costOverlayThresholds();
+  const row = (band: LegendBand, color: string, text: string) => {
+    const item = legendItem(color, text);
+    item.dataset['band'] = band;
+    return item;
+  };
   return el(
     'aside',
     { class: 'cost-legend pill-card', attrs: { 'aria-label': 'Cost overlay legend', 'data-testid': 'cost-legend', hidden: '' } },
     [
       el('p', { class: 'cost-legend-title' }, ['Cable $/ft · ', mode]),
       el('ul', {}, [
-        legendItem(theme.cpp.green, `≤ ${formatPerFt(green)} · aerial`),
-        legendItem(theme.cpp.amber, `≤ ${formatPerFt(amber)} · bore`),
-        legendItem(theme.cpp.red, 'more · rock'),
-        none,
+        row('green', theme.cpp.green, `≤ ${formatPerFt(green)} · aerial`),
+        row('amber', theme.cpp.amber, `≤ ${formatPerFt(amber)} · bore`),
+        row('red', theme.cpp.red, 'more · rock'),
+        row('none', theme.costOverlay.none, 'no poles'),
       ]),
     ],
   );

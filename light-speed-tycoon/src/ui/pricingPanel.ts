@@ -387,7 +387,7 @@ export function segmentRows(base: Pricing, draft: PricingDraft, market: number |
     const reservation = reservationPrice(seg.segment);
     const noPlan = `no plan at or under ${formatMoney(reservation)}`;
     const warning =
-      seg.tier === null ? `${who} won't sign up: ${noPlan}` : cheapest > reservation ? `${who}: only ${formatPercent(seg.takeRate)} sign up — ${noPlan}` : null;
+      seg.tier === null ? `${who} won't sign up: ${noPlan}` : cheapest > reservation ? `${who}: only ${formatPercent(seg.takeRate)} sign up, with ${noPlan}` : null;
     return {
       segment: seg.segment,
       label,
@@ -791,7 +791,7 @@ export class PricingPanel {
         who: 'care',
         mood: 'delighted',
         pic: 'shield',
-        text: 'Deal sent—they’ll stick around!',
+        text: 'Deal sent. They’ll stick around!',
       });
       refresh();
     });
@@ -1160,7 +1160,7 @@ export class PricingPanel {
       }
       sheet.close();
       const promoNote = !promoChanged ? '' : promo ? `; intro promo ${promo.percentOff}% off for ${plural(promo.months, 'month')}` : '; intro promo off';
-      const said = !promoChanged ? 'New prices check out!' : promo ? `${promo.percentOff}% off—makes cents!` : 'Promo off the books';
+      const said = !promoChanged ? 'New prices check out!' : promo ? `${promo.percentOff}% off: makes cents!` : 'Promo off the books';
       this.toasts.show(`Pricing updated${promoNote}`, true, undefined, news('delighted', 'tag', said));
     });
     // Enter in a field applies, as in a form.

@@ -169,7 +169,7 @@ test('area pushes start from the area rows, one after another with the panel ope
   test.setTimeout(120_000);
   const errors = watchErrors(page);
   const cabinet = await town(page);
-  const hint = page.getByRole('button', { name: 'Got it' });
+  const hint = page.getByRole('button', { name: 'Hide steps' });
   if (await hint.isVisible()) await hint.click();
   // A second cabinet a street on, so there are two areas to push.
   const second = await page.evaluate(() => {

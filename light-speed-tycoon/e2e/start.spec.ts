@@ -19,7 +19,7 @@ import { visibleWords } from './words';
 const START_WORDS_MAX = 52;
 /** The menu (it was 53), and a confirm or game-over dialog. */
 const MENU_WORDS_MAX = 14;
-const DIALOG_WORDS_MAX = 24;
+const DIALOG_WORDS_MAX = 60;
 
 const levelCash = (id: string) => DIFFICULTY_LEVELS.find((l) => l.id === id)!.startCash;
 const speedOf = (page: Page) => page.locator('.speed[aria-pressed="true"]').getAttribute('data-speed');
@@ -224,14 +224,13 @@ test('New game asks to replace the company, then the start screen; Esc and Back 
     const confirm = page.getByRole('dialog', { name: `Replace ${ours.name}?` });
     await expect(confirm).toBeVisible();
     await expect(confirm).toContainText(ours.name);
-    // A face and the question; what would happen, in full, is behind the "?".
+    // A face, the question and what would happen, in full, with nothing to open.
     await expect(confirm.locator('.face svg, .face img')).toBeVisible();
     const words = await visibleWords(confirm);
     expect(words.length, words.join(' ')).toBeLessThanOrEqual(DIALOG_WORDS_MAX);
     const detail = confirm.locator('.confirm-detail');
-    expect((await confirm.locator('.explain').boundingBox())!.height).toBeLessThanOrEqual(1);
-    await confirm.getByRole('button', { name: 'About this' }).click();
-    expect((await detail.boundingBox())!.height).toBeGreaterThan(10);
+    await expect(detail).toBeInViewport({ ratio: 1 });
+    await expect(detail).toContainText('Save or export first');
     await expect(confirm).toHaveAccessibleDescription(await detail.innerText());
     await confirm.getByRole('button', { name: 'Start a new town' }).click();
     await expect(screen).toBeVisible();
@@ -301,11 +300,10 @@ test('a game over offers the start screen, and Esc goes back to the game-over di
   await expect(over).toBeVisible();
   const ended = await currentGame(page);
   const screen = startScreen(page);
-  // A face, how it ended and how long it lasted; the whole story opens with the "?".
+  // A face, how it ended, how long it lasted, and why, with nothing to open.
   await expect(over.locator('.face')).toBeVisible();
   const words = await visibleWords(over);
   expect(words.length, words.join(' ')).toBeLessThanOrEqual(DIALOG_WORDS_MAX);
-  await over.getByRole('button', { name: 'About the end' }).click();
   expect(await over.innerText()).toContain(await page.evaluate(() => window.__lst!.getState().gameOver!.message));
 
   await over.getByRole('button', { name: 'Start a new town' }).click();

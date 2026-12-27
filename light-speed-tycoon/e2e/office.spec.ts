@@ -38,7 +38,7 @@ const placeCabinets = (page: Page, count: number) =>
 async function start(page: Page): Promise<string[]> {
   const errors = watchErrors(page);
   await open(page, '/?seed=12345');
-  await page.getByRole('button', { name: 'Got it' }).click();
+  await page.getByRole('button', { name: 'Hide steps' }).click();
   return errors;
 }
 

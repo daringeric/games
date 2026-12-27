@@ -219,7 +219,7 @@ export class GrowSheet {
     sheet.body.append(
       el('div', { class: 'grow-host' }, [
         faceEl('engineer', 'delighted', 'face-lg'),
-        el('p', { text: `Fresh town, fresh blueprints! A new CO runs ${formatMoney(TOWN_OPEN_COST)} up front and ${formatMoney(TOWN_SITE_PER_MONTH)}/mo—we’ll break ground there while ${state.towns.length > 0 ? 'your other towns stay' : `${state.city.name} stays`} lit.` }),
+        el('p', { text: `Fresh town, fresh blueprints! A new CO runs ${formatMoney(TOWN_OPEN_COST)} up front and ${formatMoney(TOWN_SITE_PER_MONTH)}/mo. We’ll break ground there while ${state.towns.length > 0 ? 'your other towns stay' : `${state.city.name} stays`} lit.` }),
       ]),
       ...(towns.length > 1 ? [places] : []),
       payWays,
@@ -249,7 +249,7 @@ export class GrowSheet {
       this.toasts.show(`Wired ${formatMoney(amount)} and added ${name} to the portfolio. Now let’s make it pay!`, 'ok', undefined, { who: 'investor', mood: 'delighted', pic: 'cash', text: 'Deal closed! Time to scale' });
       return;
     }
-    this.toasts.show(`Welcome to ${name}! Your new CO is powered up—let’s get in the trenches and light the first blocks.`, 'ok', undefined, { who: 'engineer', mood: 'delighted', pic: 'co', text: `${name} is open` });
+    this.toasts.show(`Welcome to ${name}! Your new CO is powered up. Let’s get in the trenches and light the first blocks.`, 'ok', undefined, { who: 'engineer', mood: 'delighted', pic: 'co', text: `${name} is open` });
   }
 }
 

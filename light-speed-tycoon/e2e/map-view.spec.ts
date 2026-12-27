@@ -135,7 +135,7 @@ test.describe('on a phone', () => {
   test('only a tap opens a building’s card; moving the map or tapping it again puts it away', async ({ page }) => {
     const errors = watchErrors(page);
     await open(page, '/?seed=12345');
-    await page.getByRole('button', { name: 'Got it' }).tap();
+    await page.getByRole('button', { name: 'Hide steps' }).tap();
     await page.getByTestId('view-crew').tap();
     await expect(page.getByTestId('view-crew')).toHaveAttribute('aria-pressed', 'true');
     await page.waitForTimeout(900);
