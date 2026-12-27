@@ -202,7 +202,7 @@ import {
 } from './sales';
 import { townIds, townName } from './region';
 import { openTownIds, quoteTown } from './towns';
-import { onAuto, speaksUp } from './tracks';
+import { onAuto, seenTo } from './tracks';
 import { cornerName, parcelsServedBy, polesOnSegment, segmentsWithin } from './streets';
 import { cityExposure, cutOffOf, exposureBand, nearestCorner, outageChurnFor, outageSpanIds, repairCost } from './weather';
 import type {
@@ -3924,7 +3924,7 @@ export function noticeNeedsAttention(state: GameState, notice: Pick<Notice, 'kin
       return notice.cabinet === undefined || notice.cabinet === null ? full.length > 0 : full.includes(notice.cabinet);
     }
     case 'oltFull':
-      return !onAuto(state, 'engineer') && ponPortsUsed(state) >= state.network.olt.ponPorts;
+      return ponPortsUsed(state) >= state.network.olt.ponPorts;
     case 'installsPaused':
       return state.sales.installsPaused;
     case 'incumbentPromo':
@@ -3979,7 +3979,7 @@ export function buildBriefing(state: GameState, span = 1): Briefing | null {
   const notices = periodNotices(state, report, previous);
   const planned = planAll(state);
   // Somebody on auto sees to their own advice.
-  const advice = planned.plans.filter((p) => speaksUp(state, p.advice.id)).slice(0, ADVICE_MAX).map((p) => p.advice);
+  const advice = planned.plans.filter((p) => !seenTo(state, p.advice.key)).slice(0, ADVICE_MAX).map((p) => p.advice);
 
   const money = briefingMoney(period);
   const briefing: Briefing = {

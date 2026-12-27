@@ -346,6 +346,10 @@ async function boot(): Promise<void> {
       if (key !== null) session.dispatch({ type: 'snoozeAdvice', key });
     },
     setTrack: (who, track) => session.dispatch({ type: 'setTrack', who, track }),
+    sendOffer: (cabinet) => {
+      const result = session.dispatch({ type: 'answerIncumbent', cabinet });
+      if (!result.ok) toasts.show(`No retention offer sent: ${result.reason}`, false, 'say', { who: 'accountant', mood: 'worried', pic: 'stop', text: 'No offer sent' });
+    },
     opened: () => {
       ideas.close();
       located.close();

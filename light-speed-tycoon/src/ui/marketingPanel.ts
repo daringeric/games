@@ -16,7 +16,7 @@ import { formatDate } from '../sim/calendar';
 import { customerAreas } from '../sim/customers';
 import { channelSpec, costVerdict, currentMix, customerWorth, marketingImpact, marketingReport } from '../sim/marketing';
 import { cornerName } from '../sim/streets';
-import type { AdviceAction, CabinetId, GameState, PushMode, SpendReason } from '../sim/types';
+import type { AdviceAction, CabinetId, GameState, SpendReason } from '../sim/types';
 import { AreaCampaigns, campaignLengthWords, startPush } from './areaCampaigns';
 import { belleSays, BUDGET_STOPS, deedLine, marketerSays, moreWouldPay, pushWords, reasonNow, spendingWords } from './belleWords';
 import { CAST, faceEl } from './cast';
@@ -30,17 +30,12 @@ import type { Toasts } from './overlays';
 import { ReferralCredits } from './referralCredits';
 import type { GameSession } from './session';
 import { titleIn } from './townMap';
+import { trackSwitchEl } from './trackSwitch';
 
 /** Real time between forecasts while the clock runs, ms (each plays months forward). */
 const QUOTE_REFRESH_MS = 1_000;
 /** Things Belle did, shown at once. */
 const DEEDS_SHOWN = 4;
-
-const PUSH_CHOICES: readonly { mode: PushMode; name: string }[] = [
-  { mode: 'off', name: 'Off' },
-  { mode: 'ask', name: 'Ask me first' },
-  { mode: 'auto', name: 'Automatic' },
-];
 
 /** Where an amount sits on the dial, 0..1. */
 export function dialAt(dollars: number): number {
@@ -97,12 +92,13 @@ interface Dom {
   amount: HTMLElement;
   dial: HTMLInputElement;
   now: HTMLElement;
-  runs: HTMLButtonElement;
+  runs: HTMLElement;
+  /** Belle's track as the switch was last drawn. */
+  track: boolean | null;
   impact: HTMLElement;
   deeds: HTMLElement;
   deedsCard: HTMLElement;
   cols: HTMLElement;
-  modes: Map<PushMode, HTMLButtonElement>;
   push: HTMLElement;
   pushKey: string;
   mixNow: HTMLElement;
@@ -192,12 +188,13 @@ export class MarketingPanel {
     });
     dial.addEventListener('change', () => this.setBudget());
     const now = el('p', { class: 'marketing-now', attrs: { 'aria-live': 'polite' } });
-    const runs = el('button', { class: 'marketing-toggle', attrs: { type: 'button', role: 'switch', 'data-testid': 'belle-runs' }, on: { click: () => this.flipRuns() } }, [el('span', { class: 'marketing-toggle-track', attrs: { 'aria-hidden': 'true' } }, [el('i')]), 'Belle runs it']);
+    const runs = el('div', { class: 'marketing-track' });
     const budget = el('section', { class: 'marketing-card marketing-budget', attrs: { 'aria-label': 'Budget' } }, [
-      el('div', { class: 'marketing-card-head' }, [el('div', { class: 'marketing-spend-up-to' }, [spendCap, el('span', {}, [amount, ' ', capEl('a month')])]), runs]),
+      el('div', { class: 'marketing-card-head' }, [el('div', { class: 'marketing-spend-up-to' }, [spendCap, el('span', {}, [amount, ' ', capEl('a month')])])]),
       dial,
       now,
-      el('p', { class: 'marketing-words words', text: 'With Belle running it, this is the most she may spend. Each month she spends only what should bring in more than it costs, moves money to what works here, and leaves the rest in the bank.' }),
+      runs,
+      el('p', { class: 'marketing-words words', text: 'With Belle on auto, this is the most she may spend. Each month she spends only what should bring in more than it costs, moves money to what works here, and leaves the rest in the bank.' }),
     ]);
 
     const impact = el('div', { class: 'marketing-impact' });
@@ -212,20 +209,13 @@ export class MarketingPanel {
       deedsCard,
     ]);
 
-    const modes = new Map<PushMode, HTMLButtonElement>();
-    const choices = el('div', { class: 'marketing-modes', attrs: { role: 'radiogroup', 'aria-label': 'Area pushes' } });
-    for (const { mode, name } of PUSH_CHOICES) {
-      const button = el('button', { class: 'btn marketing-mode', text: name, attrs: { type: 'button', role: 'radio', 'data-mode': mode }, on: { click: () => this.setPushes(mode), keydown: (e) => this.modeKey(e as KeyboardEvent, mode) } });
-      modes.set(mode, button);
-      choices.append(button);
-    }
     const push = el('div', { class: 'marketing-push-now', attrs: { 'aria-live': 'polite' } });
 
     const again = () => this.refresh();
     const areas = new AreaCampaigns(this.session, this.toasts, (action) => this.show(action), again);
     const areasFold = new Fold({ show: 'Show all areas', hide: 'Hide areas' }, 'marketing-areas', [areas.root], again);
     const pushes = el('section', { class: 'marketing-card', attrs: { 'aria-label': 'Area pushes' } }, [
-      el('div', { class: 'marketing-card-head' }, [el('div', { class: 'marketing-name' }, [el('h3', { text: 'Area pushes' }), capEl(`a team knocks on every door in one area for ${campaignLengthWords()}`)]), choices]),
+      el('div', { class: 'marketing-card-head' }, [el('div', { class: 'marketing-name' }, [el('h3', { text: 'Area pushes' }), capEl(`a team knocks on every door in one area for ${campaignLengthWords()}`)])]),
       push,
       el('p', { class: 'marketing-words words', text: 'A door-to-door push in one area, then the boost fades. Best right after an area goes live.' }),
       areasFold.button,
@@ -248,7 +238,7 @@ export class MarketingPanel {
       pushes,
       mixCard,
     );
-    this.dom = { face, says, saysKey: '', spendCap, amount, dial, now, runs, impact, deeds, deedsCard, cols, modes, push, pushKey: '(not drawn)', mixNow, areasFold, mixFold, areas, mix, referrals };
+    this.dom = { face, says, saysKey: '', spendCap, amount, dial, now, runs, track: null, impact, deeds, deedsCard, cols, push, pushKey: '(not drawn)', mixNow, areasFold, mixFold, areas, mix, referrals };
     this.refresh();
   }
 
@@ -277,9 +267,11 @@ export class MarketingPanel {
     const lines = log.slice(-DEEDS_SHOWN).reverse().map((deed) => deedLine(state, deed));
     dom.deeds.replaceChildren(...lines.map((d) => el('li', {}, [el('time', { text: d.when }), el('span', { text: d.text })])));
 
+    this.drawTrack();
     this.drawPushes(state);
     const { gameOver } = state;
-    for (const control of [dom.dial, dom.runs, ...dom.modes.values()]) control.disabled = gameOver !== null;
+    dom.dial.disabled = gameOver !== null;
+    dom.runs.inert = gameOver !== null;
 
     const mix = currentMix(state);
     const funded = MARKETING_CHANNELS.filter((c) => mix[c.id] > 0).sort((a, b) => mix[b.id] - mix[a.id]);
@@ -306,7 +298,6 @@ export class MarketingPanel {
     dom.dial.style.setProperty('--at', String(dialAt(budget)));
     dom.dial.style.setProperty('--now', String(orders.runs ? Math.min(dialAt(spending), dialAt(budget)) : dialAt(budget)));
     dom.dial.setAttribute('aria-valuetext', `${formatMoney(budget)} a month`);
-    dom.runs.setAttribute('aria-checked', String(orders.runs));
     if (this.draft !== null) setText(dom.now, orders.runs ? 'Let go, and Belle plans the month again.' : 'Let go to set it.');
     else if (why) setText(dom.now, spendingWords(spending, orders, why));
   }
@@ -333,33 +324,21 @@ export class MarketingPanel {
 
   private drawPushes(state: GameState): void {
     const dom = this.dom!;
-    const { orders } = state.marketing;
-    for (const [mode, button] of dom.modes) {
-      const on = mode === orders.pushes;
-      button.setAttribute('aria-checked', String(on));
-      button.tabIndex = on ? 0 : -1;
-    }
     const running = customerAreas(state).filter((a) => a.campaign !== null && state.day < a.campaign.endDay);
     const lines: string[] = [];
     const [first] = running;
     if (running.length === 1 && first?.campaign) lines.push(`One is running at ${cornerName(state.city, first.node)} until ${formatDate(first.campaign.endDay)}.`);
     else if (running.length > 1) lines.push(`${running.length} are running now.`);
-    const idea = orders.pushes === 'off' ? null : bestPush(state);
-    if (orders.pushes === 'off') lines.push('Nobody starts one but you, from the list of areas.');
-    else if (orders.pushes === 'auto') lines.push(orders.budget === 0 ? 'Belle needs a budget to start one.' : orders.runs ? 'Belle starts one when it should pay for itself, out of the budget.' : 'Belle starts one when it should pay for itself. It costs extra, on top of the mix.');
-    else if (!idea) lines.push(running.length > 0 ? 'No other area is worth one right now.' : 'No area is worth one right now. Belle asks when one is.');
-    const ask = orders.pushes === 'ask' ? idea : null;
+    const ask = bestPush(state);
+    if (!ask) lines.push(running.length > 0 ? 'No other area is worth one right now.' : 'No area is worth one right now. Belle tells you when one is.');
     const text = ask ? pushWords(state, ask) : '';
     const key = JSON.stringify([lines, ask?.quote.cabinet ?? null, text, state.finance.cash >= (ask?.quote.cost ?? 0)]);
     if (key === dom.pushKey) return;
     dom.pushKey = key;
-    // Whatever had the focus may go: the choice above keeps it.
-    const held = dom.push.contains(document.activeElement);
     dom.push.replaceChildren(
       ...lines.map((line) => el('p', { class: 'marketing-now', text: line })),
       ...(ask ? [this.pushRow(state, ask, text)] : []),
     );
-    if (held) dom.modes.get(orders.pushes)?.focus({ preventScroll: true });
   }
 
   /** The push Belle suggests: where, what it should bring, and go or not now. */
@@ -399,24 +378,18 @@ export class MarketingPanel {
     this.refresh();
   }
 
-  private flipRuns(): void {
-    this.session.dispatch({ type: 'setMarketingOrders', runs: !this.session.state.marketing.orders.runs });
-    this.refresh();
-  }
-
-  private setPushes(pushes: PushMode): void {
-    this.session.dispatch({ type: 'setMarketingOrders', pushes });
-    this.refresh();
-  }
-
-  /** Arrow keys move the choice, as in any set of radio buttons. */
-  private modeKey(e: KeyboardEvent, mode: PushMode): void {
-    const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
-    if (step === 0) return;
-    e.preventDefault();
-    const at = PUSH_CHOICES.findIndex((c) => c.mode === mode);
-    const next = PUSH_CHOICES[(at + step + PUSH_CHOICES.length) % PUSH_CHOICES.length]!.mode;
-    this.setPushes(next);
-    this.dom?.modes.get(next)?.focus();
+  /** Belle's switch, the same one as on her card. */
+  private drawTrack(): void {
+    const { dom } = this;
+    const { state } = this.session;
+    if (!dom || dom.track === state.marketing.orders.runs) return;
+    dom.track = state.marketing.orders.runs;
+    dom.runs.replaceChildren(
+      trackSwitchEl(state, 'care', (track) => {
+        this.session.dispatch({ type: 'setTrack', who: 'care', track });
+        this.refresh();
+        this.dom?.runs.querySelector<HTMLElement>(`[data-track="${track}"]`)?.focus({ preventScroll: true });
+      }),
+    );
   }
 }

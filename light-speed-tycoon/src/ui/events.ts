@@ -223,7 +223,8 @@ export function alertsOf(state: GameState): Alert[] {
     });
   }
   const full = state.sales.fullCabinets;
-  if (full.length > 0 && !(juno && junoCanPay(state, 'splitter'))) {
+  // With no port free at the CO that is the thing to fix: Juno, on auto, does the cabinets after it.
+  if (full.length > 0 && !(juno && (ponPortsUsed(state) >= state.network.olt.ponPorts || junoCanPay(state, 'splitter')))) {
     add({
       key: 'cabinetFull',
       who: 'engineer',
@@ -236,11 +237,10 @@ export function alertsOf(state: GameState): Alert[] {
       go: full.map((cabinet) => ({ kind: 'focusCabinet', cabinet })),
     });
   }
-  if (ponPortsUsed(state) >= state.network.olt.ponPorts && !(juno && junoCanPay(state, 'card'))) {
+  if (ponPortsUsed(state) >= state.network.olt.ponPorts) {
     add({ key: 'coFull', who: 'engineer', mood: 'worried', pic: 'dots', tone: 'warn', count: 1, text: 'CO is full', detail: 'Add a line card before the next cabinet or splitter.', go: [{ kind: 'openPanel', panel: 'olt' }] });
   }
-  const coming = state.internet.circuits.some((c) => c.liveDay > state.day);
-  if (state.internet.slowSince !== null && !(juno && coming)) {
+  if (state.internet.slowSince !== null) {
     const arriving = Math.min(...state.internet.circuits.filter((c) => c.liveDay > state.day).map((c) => c.liveDay - state.day));
     const help = Number.isFinite(arriving) ? `More arrives in ${plural(arriving, 'day')}.` : 'Order another circuit at the CO.';
     add({ key: 'internet', who: 'care', mood: 'worried', pic: 'globe', tone: 'danger', count: 1, text: 'Slow evenings: phones ringing', detail: `Evening traffic maxed out our circuits, and my headset won’t stop buzzing. ${help}`, go: [{ kind: 'openPanel', panel: 'olt' }] });
@@ -264,7 +264,7 @@ export function alertsOf(state: GameState): Alert[] {
       tone: 'warn',
       count: deals.length,
       text: `Cable deal: ${formatMoney(price)}/mo`,
-      detail: `Rex is undercutting you in ${plural(deals.length, 'area')}: answer his promo in Pricing.`,
+      detail: `Rex is undercutting you in ${plural(deals.length, 'area')}: Penny can send your customers there an offer to stay.`,
       go: [{ kind: 'openPanel', panel: 'pricing' }],
     });
   }
@@ -295,18 +295,13 @@ const TROUBLE: ReadonlySet<Notice['kind']> = new Set<Notice['kind']>([
 
 /** Small things that sort themselves out or change nothing today: they are in the month's briefing, never a pill. */
 const SMALL: ReadonlySet<Notice['kind']> = new Set<Notice['kind']>([
-  'circuitLive', 'installsResumed', 'serviceRestored', 'priceStep', 'tierRetired', 'cablePrice', 'incumbentPromoEnded', 'buyersUp', 'buyersDown', 'buyoutLapsed',
+  'circuitLive', 'cableDown', 'installsResumed', 'serviceRestored', 'priceStep', 'tierRetired', 'cablePrice', 'incumbentPromoEnded', 'buyersUp', 'buyersDown', 'buyoutLapsed',
 ]);
 
 /** Whose news the rest is: hands-on it is a pill, on auto it is not. */
 const OWNER: Partial<Record<Notice['kind'], TeamMember>> = {
   cabinetFull: 'engineer',
-  oltFull: 'engineer',
-  internetFull: 'engineer',
   incumbentPromo: 'accountant',
-  cableDown: 'care',
-  covenantCured: 'banker',
-  loanPaidOff: 'banker',
 };
 
 /** Whether a notice is worth a pill over the map. The briefing lists every one of them. */
@@ -315,8 +310,7 @@ export function worthAPill(notice: Notice, state: GameState): boolean {
   if (notice.kind === 'storm') return inTown(state, notice.town ?? state.town, () => isOut(state).length > 0);
   if (TROUBLE.has(notice.kind)) return true;
   if (SMALL.has(notice.kind)) return false;
-  // Rex boasts for himself, Belle tells about the newcomers.
-  const owner = notice.kind === 'rivalNews' ? (newsOf(notice, state).who ?? 'rival') : OWNER[notice.kind];
+  const owner = OWNER[notice.kind];
   return owner === undefined || !onAuto(state, owner);
 }
 

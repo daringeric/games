@@ -403,6 +403,15 @@
 /* The switch between auto and hands-on, on every character's card ------------------ */
 
 .track { display: grid; gap: 6px; padding-top: 12px; border-top: 2px solid var(--chip); }
+.deals { display: grid; gap: 8px; }
+.deal { display: grid; gap: 4px; padding: 10px 12px 12px; border-radius: 16px; background: var(--chip); font: 600 14px / 1.35 var(--font-ui); }
+.deal b { font: 600 15.5px / 1.15 var(--font-display); }
+.deal p, .deal-more { margin: 0; color: var(--text-2); }
+.deal .deal-answer { color: var(--text); }
+.deal.is-sent .deal-answer::before { content: '✓ '; color: var(--success); }
+.deal .btn { justify-self: start; min-height: 44px; margin-top: 4px; padding: 0 18px; border-radius: 22px; background: var(--card); }
+.track-job { font: 600 15.5px / 1.1 var(--font-display); }
+.track-yours b { color: var(--text); }
 .track-choices { display: flex; gap: 4px; padding: 4px; border-radius: 24px; background: var(--chip); }
 .track-choice { flex: 1; min-height: 44px; padding: 0 14px; border: 0; border-radius: 22px; background: none; color: var(--text); font: 700 14.5px / 1.1 var(--font-ui); cursor: pointer; }
 .track-choice:hover { background: var(--hover); }

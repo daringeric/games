@@ -17,14 +17,15 @@ import { toy } from './toys';
 import { el } from './dom';
 import { alertsOf } from './events';
 import type { Alert, AlertKey } from './events';
+import { dealsEl } from './dealBox';
 import { pic } from './glance';
 import { SayCard } from './sayCard';
 import type { GameSession } from './session';
-import { ALERT_SAYS, SAY_ORDER, seenTo, speaksUnasked, statusOf, suggestionSteps } from './suggestions';
+import { ALERT_SAYS, SAY_ORDER, statusOf, suggestionSteps } from './suggestions';
 import type { Suggestion, SuggestionButton } from './suggestions';
 import { trackSwitchEl } from './trackSwitch';
-import { onAuto } from '../sim/tracks';
-import type { AdviceAction, GameState, Track } from '../sim/types';
+import { hasAuto, onAuto, seenTo } from '../sim/tracks';
+import type { AdviceAction, CabinetId, GameState, Track } from '../sim/types';
 
 export interface AlertTrayDeps {
   go(action: AdviceAction): void;
@@ -36,6 +37,8 @@ export interface AlertTrayDeps {
   later(suggestion: Suggestion): void;
   /** Put one of them on auto, or back hands-on. */
   setTrack(who: CastId, track: Track): void;
+  /** Answer the cable company's deal around this cabinet with a retention offer. */
+  sendOffer(cabinet: CabinetId): void;
   /** What one of them says opened. */
   opened(): void;
 }
@@ -125,7 +128,8 @@ export class AlertTray {
         this.draw();
       },
       ask: (who) => this.ask(who),
-      track: (who) => trackSwitchEl(this.state!, who, (track) => this.setTrack(who, track)),
+      deals: (who) => (who === 'accountant' ? dealsEl(this.state!, (cabinet) => this.sendOffer(cabinet)) : null),
+      track: (who) => (hasAuto(who) ? trackSwitchEl(this.state!, who, (track) => this.setTrack(who, track)) : null),
     });
   }
 
@@ -205,6 +209,15 @@ export class AlertTray {
     this.draw();
   }
 
+  /** The retention offer from Penny's card: the card stays, and says it was sent. */
+  private sendOffer(cabinet: CabinetId): void {
+    const { state } = this;
+    if (!state) return;
+    this.deps.sendOffer(cabinet);
+    this.card.show(this.answerOf(state, 'accountant'), this.faces.get('accountant')!.button);
+    this.card.root.focus({ preventScroll: true });
+  }
+
   /** The switch on an open card: what it says next goes with the new track. */
   private setTrack(who: CastId, track: Track): void {
     const { state } = this;
@@ -215,16 +228,15 @@ export class AlertTray {
     this.draw();
   }
 
-  /** What `who` says when asked: their suggestion unless they are seeing to it themselves, else how things are going. */
+  /** What `who` says when asked: their suggestion, else how things are going. */
   private answerOf(state: GameState, who: CastId): Suggestion {
-    const said = this.unsaid(who);
-    return said && !seenTo(state, said) ? said : statusOf(state, who);
+    return this.sayOf(who) ?? statusOf(state, who);
   }
 
-  /** What `who` has to say without being asked, on the track they are on. */
+  /** What `who` has to say, unless it is something they see to themselves on auto. */
   private sayOf(who: CastId): Suggestion | undefined {
     const said = this.unsaid(who);
-    return said && this.state && speaksUnasked(this.state, said) ? said : undefined;
+    return said && this.state && (said.key === null || !seenTo(this.state, said.key)) ? said : undefined;
   }
 
   /** What `who` has to say that no alert of theirs says already. */
@@ -250,10 +262,10 @@ export class AlertTray {
     const deal = !busy.has('investor') && this.sayOf('investor')?.key === 'say:raise';
     let news = deal && phoneRoom > 0 ? 1 : 0;
     this.behind = [];
-    // Hands-on, Juno's words are always there, so they count first.
+    // Juno's words are always there, so they count first.
     const { state } = this;
     const auto = (who: CastId) => state !== null && onAuto(state, who);
-    if (!auto('engineer')) room--;
+    room--;
     const dealWords = deal && room > 0;
     if (dealWords) room--;
     for (const who of SAY_ORDER) {
@@ -262,7 +274,7 @@ export class AlertTray {
       const said = this.sayOf(who);
       // Somebody with an alert up is already there; Juno's own button stays, for where to build next.
       const hidden = over || (!juno && busy.has(who));
-      const first = (juno && (!auto(who) || said !== undefined)) || (who === 'investor' && dealWords);
+      const first = juno || (who === 'investor' && dealWords);
       const words = first || (!hidden && said !== undefined && room > 0);
       if (!first && words) room--;
       const fresh = !hidden && this.isNew(who);
@@ -271,7 +283,7 @@ export class AlertTray {
       if (!counted && onPhone) news++;
       if (!onPhone) this.behind.push(who);
       const mood = said?.mood ?? 'friendly';
-      const text = said?.text ?? (juno && !auto(who) ? IDEAS_TEXT : '');
+      const text = said?.text ?? (juno ? IDEAS_TEXT : '');
       const key = [hidden, words, fresh, onPhone, mood, text, said?.job, auto(who)].join('|');
       if (key === face.key) continue;
       face.key = key;
@@ -315,7 +327,7 @@ export class AlertTray {
       this.card.close();
       return;
     }
-    if (said.key === null && who === 'engineer' && !onAuto(state, who)) {
+    if (said.key === null && who === 'engineer') {
       // Nothing new: straight to the streets worth building.
       this.card.close();
       this.deps.ideas();
@@ -328,6 +340,11 @@ export class AlertTray {
   }
 
   private open(key: AlertKey): void {
+    // The deal, the offer that answers it and its button are on Penny's card.
+    if (key === 'cableDeal') {
+      this.ask('accountant');
+      return;
+    }
     const go = this.alerts.find((a) => a.key === key)?.go ?? [];
     const at = (this.step.get(key) ?? -1) + 1;
     const action = go[at % go.length];

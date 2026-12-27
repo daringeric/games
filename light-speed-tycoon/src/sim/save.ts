@@ -280,13 +280,11 @@ function upgradeEarlyV4(save: Json): void {
     company.name = normalizeCompanyName(company.name) ?? defaultCompanyName(city.name);
   }
   if (!('advisor' in save)) insertAfter(save, 'weather', 'advisor', newAdvisorState());
-  if (!('team' in save)) {
-    insertAfter(save, 'advisor', 'team', newTeam());
-    // Belle already on auto starts the area pushes herself now, out of the same budget.
-    for (const town of [save, ...(Array.isArray(save.towns) ? save.towns : [])]) {
-      const orders = isRecord(town) && isRecord(town.marketing) ? town.marketing.orders : null;
-      if (isRecord(orders) && orders.runs === true && orders.pushes === 'ask') orders.pushes = 'auto';
-    }
+  if (!('team' in save)) insertAfter(save, 'advisor', 'team', newTeam());
+  // Area pushes are the player's now, with Belle suggesting them: she no longer starts them, or keeps quiet about them, on orders.
+  for (const town of [save, ...(Array.isArray(save.towns) ? save.towns : [])]) {
+    const orders = isRecord(town) && isRecord(town.marketing) ? town.marketing.orders : null;
+    if (isRecord(orders) && (orders.pushes === 'auto' || orders.pushes === 'off')) orders.pushes = 'ask';
   }
   const sales = save.sales;
   if (isRecord(sales)) {
@@ -1446,6 +1444,7 @@ function checkAdvisor(advisor: Json, ctx: Context): void {
   ascendingKeys(keys, 'advisor.shown (by key)');
 }
 
+/** Some are from when auto also built, priced and paid back: saves keep them. */
 const DEED_KINDS: readonly TeamDeedKind[] = ['build', 'finish', 'join', 'splitter', 'card', 'circuit', 'dropCircuit', 'bury', 'price', 'plan', 'cableDeal', 'repay', 'support', 'referrals', 'payoffs'];
 
 /** The team (v4): who is on auto, and what they did lately. */

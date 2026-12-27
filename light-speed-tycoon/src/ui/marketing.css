@@ -23,10 +23,6 @@
 .marketing-deeds li { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 8px; align-items: baseline; font: 700 14.5px / 1.3 var(--font-ui); }
 .marketing-deeds time { color: var(--text-2); font-size: 13px; }
 
-.marketing-modes { display: flex; padding: 4px; border-radius: var(--pill); background: var(--card); }
-.btn.marketing-mode { min-height: var(--touch); padding: 0 15px; border-radius: var(--pill); background: none; font: 600 15px / 1 var(--font-display); white-space: nowrap; }
-.btn.marketing-mode:hover { background: var(--hover); }
-.btn.marketing-mode[aria-checked='true'] { background: var(--success); color: #fff; }
 
 .marketing-push-now { display: grid; gap: 8px; }
 
@@ -298,8 +294,6 @@
 
 @container sheet (max-width: 496px) {
   .marketing-card { padding: 12px; }
-  .marketing-modes { width: 100%; }
-  .btn.marketing-mode { flex: 1; padding: 0 6px; }
   .marketing-area { grid-template-columns: 52px minmax(0, 1fr) auto; }
   .marketing-area-main { grid-column: 2 / -1; }
   .btn.marketing-push { grid-column: 1 / 3; justify-content: center; }
@@ -313,10 +307,13 @@
 }
 
 @container sheet (max-width: 336px) {
-  .btn.marketing-mode { padding: 0 2px; font-size: 13px; }
   .marketing-channel { grid-template-columns: 36px minmax(0, 1fr); }
   .marketing-channel > .pic { width: 36px; height: 36px; }
   .marketing-referrals { grid-template-columns: minmax(0, 1fr) auto; }
   .marketing-referrals > .pic { display: none; }
   .marketing-referrals > .marketing-toggle { grid-column: 2; }
 }
+
+/* Belle's switch, as on her card. */
+.marketing-track .track { --who: var(--success); padding-top: 10px; }
+.marketing-track .track-lately { display: none; }

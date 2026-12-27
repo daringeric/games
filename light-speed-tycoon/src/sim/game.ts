@@ -93,10 +93,7 @@ export function newGame(seed: number, opts: NewGameOptions = {}): GameState {
   }
   const sales = newSales();
   const marketing = newMarketing(base);
-  if (opts.belle) {
-    handToBelle(sales, marketing);
-    marketing.orders.pushes = 'auto';
-  }
+  if (opts.belle) handToBelle(sales, marketing);
   return {
     schemaVersion: 4,
     seed: base,

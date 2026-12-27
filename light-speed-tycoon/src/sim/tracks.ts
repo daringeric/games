@@ -1,17 +1,18 @@
-// Two tracks for everybody on the team: hands-on, the player makes the calls
-// in that person's part of the business and they speak up about it; on auto
-// they manage it themselves and keep quiet about what they are handling.
-// team.ts does the managing. Belle's track is the one she already had: the
-// marketing orders of the town in view.
-//
-// Money trouble and outages get through on either track (LOUD_ADVICE here,
-// and the alerts and notices the UI never holds back: ui/tracks.ts).
+// Two tracks for the people with day-to-day work (AUTO_TEAM): hands-on, the
+// player does it and they speak up about it; on auto they do it themselves and
+// keep quiet about it (HANDLED). Everything else is always the player's,
+// whatever the track: where to build, the CO, the core internet, prices, budgets, support, area pushes,
+// loans, investors, towns and selling. So the banker, the investor and the
+// rival have no track (owner decision). team.ts does the work. Belle's track is
+// the one she already had: the marketing orders of the town in view.
 //
 // Rules: pure sim.
 
-import type { AdviceId, GameState, TeamMember, TeamState, Track } from './types';
+import type { GameState, TeamMember, TeamState, Track } from './types';
 
 export const TEAM: readonly TeamMember[] = ['engineer', 'care', 'crew', 'accountant', 'banker', 'investor', 'rival'];
+/** Those with work to put on auto. */
+export const AUTO_TEAM: readonly TeamMember[] = ['engineer', 'care', 'crew', 'accountant'];
 export const TRACKS: readonly Track[] = ['auto', 'hands'];
 
 /** Most entries TeamState.log keeps. */
@@ -22,41 +23,26 @@ export function newTeam(): TeamState {
   return { tracks: { engineer: 'hands', crew: 'hands', accountant: 'hands', banker: 'hands', investor: 'hands', rival: 'hands' }, log: [] };
 }
 
+export const hasAuto = (who: TeamMember): boolean => AUTO_TEAM.includes(who);
+
+/** Saves may still have the others on auto, from when everybody had the switch: it means nothing. */
 export function trackOf(state: GameState, who: TeamMember): Track {
+  if (!hasAuto(who)) return 'hands';
   if (who === 'care') return state.marketing.orders.runs ? 'auto' : 'hands';
   return state.team.tracks[who];
 }
 
 export const onAuto = (state: GameState, who: TeamMember): boolean => trackOf(state, who) === 'auto';
 
-/** Whose job each piece of advice is. */
-export const ADVICE_OWNER: Readonly<Record<AdviceId, TeamMember>> = {
-  addSplitter: 'engineer',
-  addOltCard: 'engineer',
-  orderCircuit: 'engineer',
-  expand: 'engineer',
-  firstBuild: 'engineer',
-  openTown: 'engineer',
-  outages: 'crew',
-  stormUnderground: 'crew',
-  support: 'care',
-  growCustomers: 'care',
-  cashRunway: 'accountant',
-  takeRate: 'accountant',
-  pricing: 'accountant',
-  lineup: 'accountant',
-  redCpp: 'accountant',
-  incumbentPromo: 'accountant',
-  paymentShort: 'banker',
-  loansCalled: 'banker',
-  covenantCure: 'banker',
-  frozenSweep: 'banker',
+/** What each of them sees to on auto, by how the key of the advice or suggestion about it starts. */
+const HANDLED: Partial<Record<TeamMember, readonly string[]>> = {
+  engineer: ['addSplitter'],
+  care: ['growCustomers:mix', 'growCustomers:hint'],
+  crew: ['stormUnderground', 'say:bury'],
+  accountant: ['incumbentPromo'],
 };
 
-/** Money trouble and outages: said on auto too. */
-const LOUD_ADVICE: ReadonlySet<AdviceId> = new Set<AdviceId>(['cashRunway', 'paymentShort', 'loansCalled', 'covenantCure', 'frozenSweep', 'outages']);
-
-/** Whether advice reaches the player unasked: its owner is hands-on, or it is money trouble or an outage. */
-export function speaksUp(state: GameState, id: AdviceId): boolean {
-  return LOUD_ADVICE.has(id) || !onAuto(state, ADVICE_OWNER[id]);
+/** Whether somebody on auto is seeing to this already, so there is nothing for the player to hear or do. */
+export function seenTo(state: GameState, key: string): boolean {
+  return AUTO_TEAM.some((who) => onAuto(state, who) && HANDLED[who]!.some((start) => key.startsWith(start)));
 }

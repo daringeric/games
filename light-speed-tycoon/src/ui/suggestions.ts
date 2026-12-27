@@ -33,7 +33,6 @@ import type { RivalEvent } from '../sim/rivals';
 import { subscriberUnits } from '../sim/sales';
 import { BURY_SHARE, worthwhileBurial, worthwhilePayoffs } from '../sim/team';
 import { cornerName } from '../sim/streets';
-import { onAuto } from '../sim/tracks';
 import type { AdviceAction, AdviceId, CabinetId, Command, GameState, SegmentId } from '../sim/types';
 import { BUDGET_STOPS, MORE_MONEY, moreWouldPay, pushWords, reasonNow } from './belleWords';
 import type { CastId, Mood } from './cast';
@@ -83,28 +82,6 @@ export const ALERT_SAYS: Readonly<Record<string, string>> = { cabinetFull: 'addS
 
 /** The row under the top bar, left to right. */
 export const SAY_ORDER: readonly CastId[] = ['engineer', 'care', 'crew', 'accountant', 'banker', 'investor', 'rival'];
-
-/** Advice about money trouble: said on auto too (sim/tracks.ts speaksUp). */
-const TROUBLE_KEYS = ['cashRunway', 'paymentShort', 'covenantCure', 'frozenSweep'] as const;
-/** What each of them sees to on auto, by the start of the suggestion's key. */
-const HANDLED: Partial<Record<CastId, readonly string[]>> = {
-  engineer: ['addSplitter', 'addOltCard', 'orderCircuit', 'say:newHomes'],
-  care: ['support', 'growCustomers', 'say:payoffs'],
-  crew: ['stormUnderground', 'say:bury'],
-  accountant: ['takeRate', 'pricing', 'lineup', 'redCpp'],
-};
-const startsAny = (key: string, starts: readonly string[] | undefined) => starts?.some((s) => key.startsWith(s)) ?? false;
-
-/** Whether a suggestion gets words and a dot under the top bar: always hands-on, and on auto only money trouble and an area push Belle was told to ask about. */
-export function speaksUnasked(state: GameState, { who, key }: Suggestion): boolean {
-  if (key === null || !onAuto(state, who) || startsAny(key, TROUBLE_KEYS)) return true;
-  return key.startsWith('growCustomers:campaign') && state.marketing.orders.pushes === 'ask';
-}
-
-/** Whether they are seeing to it themselves, so there is nothing to say even when asked. */
-export function seenTo(state: GameState, suggestion: Suggestion): boolean {
-  return suggestion.key !== null && !speaksUnasked(state, suggestion) && startsAny(suggestion.key, HANDLED[suggestion.who]);
-}
 
 const go = (label: string, panel: Extract<AdviceAction, { kind: 'openPanel' }>['panel']): SuggestionButton => ({ label, does: { kind: 'go', action: { kind: 'openPanel', panel } } });
 const show = (action: AdviceAction): SuggestionButton => ({ label: 'Show me', does: { kind: 'go', action } });
@@ -219,7 +196,7 @@ function ofBelle(state: GameState, advised: Suggestion | undefined): Suggestion 
     const better = orders.runs ? spending : planSpend(state).spend;
     const buttons = [
       ...(better < spending ? [send(`Spend ${formatMoney(better)} a month`, 'Marketing changed', { type: 'setMarketing', perMonth: better })] : []),
-      ...(orders.runs ? [] : [send('Belle runs it', 'Belle runs marketing', { type: 'setMarketingOrders', runs: true })]),
+      ...(orders.runs ? [] : [send('Put Belle on auto', 'Belle is on auto', { type: 'setMarketingOrders', runs: true })]),
       BUILD,
     ];
     return {
@@ -257,7 +234,7 @@ function ofBelle(state: GameState, advised: Suggestion | undefined): Suggestion 
         mood: 'friendly',
         text: 'Hand me the megaphone?',
         detail: `${channelSpec(waste.channel).name} is ${formatMoney(waste.spend)} a month of dead air. Hand me the budget and I’ll dial it into what’s actually ringing!`,
-        buttons: [send('Belle runs it', 'Belle runs marketing', { type: 'setMarketingOrders', runs: true }), go('See marketing', 'marketing')],
+        buttons: [send('Put Belle on auto', 'Belle is on auto', { type: 'setMarketingOrders', runs: true }), go('See marketing', 'marketing')],
       };
     }
   }

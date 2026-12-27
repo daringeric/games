@@ -5,14 +5,13 @@
 import { describe, expect, it } from 'vitest';
 import { applyCommand } from '../sim/game';
 import { addLivePlant, makeGridCity, makeTestState } from '../sim/testing/fixtures';
-import { TEAM } from '../sim/tracks';
+import { AUTO_TEAM, seenTo, TEAM } from '../sim/tracks';
 import type { CabinetId, GameState, Notice, TeamMember } from '../sim/types';
 import { CAST } from './cast';
 import { alertsOf, worthAPill } from './events';
 import { nextStep } from './nextStep';
-import { seenTo, speaksUnasked } from './suggestions';
-import type { Suggestion } from './suggestions';
-import { deedWords, ON_AUTO } from './trackSwitch';
+import { dealWords } from './dealBox';
+import { deedWords, TRACK_WORDS } from './trackSwitch';
 
 function litTown(node?: number): { state: GameState; cabinet: CabinetId } {
   const state = makeTestState(makeGridCity({ cols: 6, rows: 6, coAt: [3, 3] }));
@@ -24,7 +23,6 @@ function litTown(node?: number): { state: GameState; cabinet: CabinetId } {
 const auto = (state: GameState, ...who: TeamMember[]) => who.forEach((w) => applyCommand(state, { type: 'setTrack', who: w, track: 'auto' }));
 const keys = (state: GameState) => alertsOf(state).map((a) => a.key);
 const pill = (state: GameState, kind: Notice['kind']) => worthAPill({ id: 1, day: 100, kind, message: '' } as Notice, state);
-const about = (who: Suggestion['who'], key: string | null): Suggestion => ({ who, key, mood: 'friendly', text: '', detail: '', buttons: [] });
 
 describe('alerts', () => {
   it('leave out what Juno sees to on auto, unless the money is not there', () => {
@@ -53,7 +51,7 @@ describe('alerts', () => {
 
   it('always show money trouble and outages', () => {
     const { state } = litTown();
-    auto(state, ...TEAM);
+    auto(state, ...AUTO_TEAM);
     state.finance.cash = -10;
     state.network.spans[0]!.outage = { cause: 'digIn', daysLeft: 3, storm: null } as never;
     expect(keys(state)).toEqual(expect.arrayContaining(['cash', 'outage']));
@@ -63,46 +61,79 @@ describe('alerts', () => {
 describe('pills', () => {
   it('are never about small things', () => {
     const { state } = litTown();
-    for (const kind of ['circuitLive', 'priceStep', 'serviceRestored', 'buyersUp', 'cablePrice', 'storm'] as const) expect(pill(state, kind), kind).toBe(false);
+    for (const kind of ['circuitLive', 'cableDown', 'priceStep', 'serviceRestored', 'buyersUp', 'cablePrice', 'storm'] as const) expect(pill(state, kind), kind).toBe(false);
   });
 
   it('are about the rest while its owner is hands-on, and about money trouble and outages always', () => {
     const { state } = litTown();
     for (const on of [false, true]) {
-      if (on) auto(state, ...TEAM);
-      for (const kind of ['cabinetFull', 'incumbentPromo', 'loanPaidOff'] as const) expect(pill(state, kind), `${kind} ${on}`).toBe(!on);
-      for (const kind of ['insolvencyWarning', 'paymentMissed', 'loansCalled', 'digIn', 'serviceLost', 'milestone', 'buyoutOffer'] as const) expect(pill(state, kind), `${kind} ${on}`).toBe(true);
+      if (on) auto(state, ...AUTO_TEAM);
+      for (const kind of ['cabinetFull', 'incumbentPromo'] as const) expect(pill(state, kind), `${kind} ${on}`).toBe(!on);
+      for (const kind of ['insolvencyWarning', 'paymentMissed', 'loansCalled', 'digIn', 'serviceLost', 'milestone', 'buyoutOffer', 'oltFull', 'internetFull'] as const) expect(pill(state, kind), `${kind} ${on}`).toBe(true);
     }
   });
 });
 
+describe('the CO', () => {
+  it('is the player’s: full, it gets an alert with Juno on auto too, and says it for the cabinets waiting on it', () => {
+    const { state, cabinet } = litTown();
+    auto(state, 'engineer');
+    state.network.olt.ponPorts = 0;
+    state.sales.fullCabinets = [cabinet];
+    expect(keys(state)).toContain('coFull');
+    expect(keys(state)).not.toContain('cabinetFull');
+  });
+});
+
 describe('suggestions', () => {
-  it('keep quiet on auto, but for money trouble; what they handle is not said at all', () => {
-    const { state } = litTown();
-    const say = about('engineer', 'addSplitter:cabinet:1');
-    expect(speaksUnasked(state, say)).toBe(true);
-    auto(state, ...TEAM);
-    expect([speaksUnasked(state, say), seenTo(state, say)]).toEqual([false, true]);
-    // Only the player opens a town: still there to be asked about.
-    const town = about('engineer', 'openTown');
-    expect([speaksUnasked(state, town), seenTo(state, town)]).toEqual([false, false]);
-    expect(speaksUnasked(state, about('accountant', 'cashRunway'))).toBe(true);
-    expect(speaksUnasked(state, about('banker', 'paymentShort'))).toBe(true);
+  it('are left out only about what somebody on auto sees to', () => {
+    const { state, cabinet } = litTown();
+    const handled = ['addSplitter:cabinet:1', 'growCustomers:mix', 'say:bury', 'incumbentPromo:cabinet:1'];
+    for (const key of handled) expect(seenTo(state, key), key).toBe(false);
+    auto(state, ...AUTO_TEAM);
+    for (const key of handled) expect(seenTo(state, key), key).toBe(true);
+    // Always the player's.
+    for (const key of ['addOltCard', 'orderCircuit', 'expand', 'pricing', 'support', `growCustomers:campaign:${cabinet}`, 'growCustomers:marketing', 'say:moreBudget', 'paymentShort', 'cashRunway']) expect(seenTo(state, key), key).toBe(false);
+  });
+});
+
+describe('cable deals on Penny’s card', () => {
+  /** A deal around the cabinet, with customers there to lose. */
+  function dealTown(): { state: GameState; cabinet: CabinetId } {
+    const { state, cabinet } = litTown();
+    state.sales.accounts = state.city.parcels.slice(0, 40).map((p) => ({ parcel: p.id, cabinet, tierUnits: { fiber500: 0, fiber1g: p.units, fiber2g: 0 }, since: 0, locks: [] }));
+    state.sales.incumbentPromos = [{ cabinet, price: 45, startDay: 90, endDay: 181, quietUntil: 400, answered: false, answeredWithPromo: false } as never];
+    return { state, cabinet };
+  }
+
+  it('say what cable charges, what the offer gives, costs and keeps, and have the button', () => {
+    const { state } = dealTown();
+    const [deal] = dealWords(state);
+    expect(deal!.title).toMatch(/^Cable deal near .+ & /);
+    expect(deal!.deal).toMatch(/^Cable charges \$45 a month instead of \$\d+ until Jul 1, \d+\. Some of your \d+ customers there may switch\.$/);
+    expect(deal!.answer).toMatch(/^A retention offer gives them \d+% off until then\. It costs about \$[\d,]+ in bills and keeps /);
+    expect(deal!.send).toMatch(/^Send \d+% off$/);
   });
 
-  it('have Belle ask about an area push on auto only when told to ask', () => {
-    const { state, cabinet } = litTown();
-    auto(state, 'care');
-    const push = about('care', `growCustomers:campaign:${cabinet}`);
-    expect(speaksUnasked(state, push)).toBe(false);
-    applyCommand(state, { type: 'setMarketingOrders', pushes: 'ask' });
-    expect(speaksUnasked(state, push)).toBe(true);
+  it('say it was sent, and leave the button out while Penny does it', () => {
+    const { state, cabinet } = dealTown();
+    auto(state, 'accountant');
+    expect(dealWords(state)[0]).toMatchObject({ sent: false, send: null });
+    expect(applyCommand(state, { type: 'answerIncumbent', cabinet }).ok).toBe(true);
+    expect(dealWords(state)[0]).toMatchObject({ sent: true, send: null });
+    expect(dealWords(state)[0]!.answer).toMatch(/^Retention offer sent: /);
+  });
+
+  it('are gone when cable runs none', () => {
+    expect(dealWords(litTown().state)).toEqual([]);
   });
 });
 
 describe('words', () => {
-  it('say what everybody does on auto, by name', () => {
-    for (const who of TEAM) expect(ON_AUTO[who]).toContain(CAST[who].name);
+  it('name the job, what happens on either track and what stays the player’s, for everybody with a switch', () => {
+    expect(Object.keys(TRACK_WORDS).sort()).toEqual([...AUTO_TEAM].sort());
+    for (const who of AUTO_TEAM) expect(TRACK_WORDS[who]!.auto).toContain(CAST[who].name);
+    expect(AUTO_TEAM.length).toBeLessThan(TEAM.length);
   });
 
   it('put a deed on one line', () => {
@@ -110,10 +141,9 @@ describe('words', () => {
     expect(deedWords({ day: 0, town: 0, who: 'accountant', kind: 'price', count: 1, cost: 0 })).toMatch(/: Price moved near the market$/);
   });
 
-  it('leave out the first steps while Juno builds', () => {
+  it('keep the first steps with Juno on auto: building is the player’s', () => {
     const state = makeTestState();
-    expect(nextStep(state, true, { touch: false, narrow: false })).not.toBeNull();
     auto(state, 'engineer');
-    expect(nextStep(state, true, { touch: false, narrow: false })).toBeNull();
+    expect(nextStep(state, true, { touch: false, narrow: false })).not.toBeNull();
   });
 });

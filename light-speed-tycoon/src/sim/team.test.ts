@@ -4,11 +4,13 @@
 import { describe, expect, it } from 'vitest';
 import { applyCommand, newGame, runDays } from './game';
 import { START_YEAR } from './balance';
+import { planFor } from './advisor';
+import { bestIncumbentAnswer } from './incumbent';
 import { mapTowns } from './region';
 import { deserialize, serialize } from './save';
 import { addLivePlant, makeGridCity, makeTestState } from './testing/fixtures';
 import { strandedCabinets } from './team';
-import { onAuto, TEAM, trackOf } from './tracks';
+import { AUTO_TEAM, onAuto, TEAM, trackOf } from './tracks';
 import type { CabinetId, Command, GameState, MonthlyReport, TeamMember, Track } from './types';
 
 /** A 6x6 town lit from the CO on day 100, with `share` of its parcels signed up. */
@@ -41,28 +43,37 @@ describe('the switch', () => {
     expect(trackOf(state, 'care')).toBe('auto');
     put(state, 'hands', 'care');
     put(state, 'auto', 'care');
-    expect(state.marketing.orders).toMatchObject({ runs: true, pushes: 'auto' });
+    expect(state.marketing.orders).toMatchObject({ runs: true, pushes: 'ask' });
   });
 
   it('turns down people and tracks it does not know', () => {
     const state = newGame(1);
-    for (const bad of [{ who: 'mayor', track: 'auto' }, { who: 'crew', track: 'off' }, { who: 'crew' }]) expect(applyCommand(state, { type: 'setTrack', ...bad } as Command).ok).toBe(false);
+    for (const bad of [{ who: 'banker', track: 'auto' }, { who: 'investor', track: 'auto' }, { who: 'rival', track: 'hands' }, { who: 'mayor', track: 'auto' }, { who: 'crew', track: 'off' }, { who: 'crew' }]) expect(applyCommand(state, { type: 'setTrack', ...bad } as Command).ok).toBe(false);
   });
 
   it('is saved, with what they did', () => {
     const { state } = litTown();
-    put(state, 'auto', 'engineer', 'rival');
+    put(state, 'auto', 'engineer', 'crew');
     state.team.log.push({ day: 90, town: 0, who: 'engineer', kind: 'build', count: 40, cost: 90_000 });
     expect(deserialize(serialize(state)).team).toEqual(state.team);
   });
 
-  it('comes with an older save: nobody new on auto, and Belle starts the area pushes herself if she ran things', () => {
+  it('comes with an older save: nobody new on auto', () => {
     const save = JSON.parse(serialize(newGame(3, { belle: true })));
     delete save.team;
-    save.marketing.orders.pushes = 'ask';
     const state = deserialize(JSON.stringify(save));
     for (const who of TEAM) expect(onAuto(state, who), who).toBe(who === 'care');
-    expect(state.marketing.orders.pushes).toBe('auto');
+    expect(state.marketing.orders.pushes).toBe('ask');
+  });
+
+  it('means nothing for the banker, the investor and the rival in a save from when they had it, and gives the area pushes back', () => {
+    const save = JSON.parse(serialize(newGame(3, { belle: true })));
+    for (const who of ['banker', 'investor', 'rival']) save.team.tracks[who] = 'auto';
+    save.team.log = [{ day: 0, town: 0, who: 'banker', kind: 'repay', count: 1, cost: 5_000 }];
+    save.marketing.orders.pushes = 'auto';
+    const state = deserialize(JSON.stringify(save));
+    for (const who of ['banker', 'investor', 'rival'] as const) expect(onAuto(state, who), who).toBe(false);
+    expect(state.marketing.orders.pushes).toBe('ask');
   });
 });
 
@@ -91,19 +102,35 @@ describe('Juno on auto', () => {
     expect(strandedCabinets(state)).toHaveLength(0);
   });
 
-  it('builds a town from nothing, keeps the company going for years, and never borrows', () => {
-    const state = newGame(99, { belle: true });
-    put(state, 'auto', ...TEAM);
-    runDays(state, 365 * 3);
-    expect(state.gameOver).toBeNull();
-    expect(state.network.cabinets.length).toBeGreaterThan(0);
-    expect(deeds(state, 'engineer').length).toBeGreaterThan(0);
-    expect(state.debt.loans).toEqual([]);
-    expect(state.debt.credit.balance).toBe(0);
-    expect(state.towns).toEqual([]);
+  it('waits for the player where the CO has no port free, and never touches the CO or the internet circuits', () => {
+    const { state, cabinet } = litTown(0.4);
+    const box = state.network.cabinets.find((c) => c.id === cabinet)!;
+    box.splitters = 1;
+    state.network.olt.ponPorts = 1;
+    state.network.version++;
+    state.sales.fullCabinets = [cabinet];
+    const before = JSON.stringify([state.network.olt, state.internet.circuits.map((c) => c.id)]);
+    put(state, 'auto', 'engineer');
+    runDays(state, 40);
+    expect(JSON.stringify([state.network.olt, state.internet.circuits.map((c) => c.id)])).toBe(before);
+    expect(state.network.cabinets.find((c) => c.id === cabinet)!.splitters).toBe(1);
+  });
+});
+
+describe('the decisions', () => {
+  it('stay the player’s with everybody on auto: nothing is built, priced, borrowed or paid back', () => {
+    const { state } = litTown(0.3);
+    put(state, 'auto', ...AUTO_TEAM);
+    const { tiers, smbMultiplier } = state.sales.pricing;
+    applyCommand(state, { type: 'setPricing', tiers: tiers.map((t) => ({ id: t.id, price: Math.round(t.price * 1.2), offered: t.offered })), smbMultiplier });
+    state.debt.credit.balance = 20_000;
+    const kept = () => JSON.stringify([state.sales.pricing.tiers.map((t) => t.price), state.sales.promo, state.customers.supportLevel, state.customers.referrals, state.customers.payoffs, state.network.cabinets.length, state.network.spans.length, state.debt.credit.balance, state.debt.loans, state.towns.length]);
+    const before = kept();
+    runDays(state, 200);
+    expect(kept()).toBe(before);
   });
 
-  it('builds nothing hands-on', () => {
+  it('and hands-on nothing happens at all', () => {
     const state = newGame(99, { belle: true });
     runDays(state, 200);
     expect(state.network.cabinets).toEqual([]);
@@ -112,54 +139,41 @@ describe('Juno on auto', () => {
 });
 
 describe('the others on auto', () => {
-  it('Penny brings a price far from the market back near it', () => {
+  it('Penny sends a retention offer where it pays, once, and it is on record with what it comes to', () => {
     for (const track of ['auto', 'hands'] as const) {
-      const { state } = litTown(0.3);
-      const { tiers, smbMultiplier } = state.sales.pricing;
-      const market = tiers.map((t) => t.price);
-      applyCommand(state, { type: 'setPricing', tiers: tiers.map((t) => ({ id: t.id, price: Math.round(t.price * 1.5), offered: t.offered })), smbMultiplier });
+      const { state, cabinet } = litTown(0.4);
+      state.sales.incumbentPromos = [{ cabinet, price: 45, startDay: 95, endDay: 365, quietUntil: 700, answered: false, answeredWithPromo: false } as never];
+      const pays = bestIncumbentAnswer(state, cabinet).kind === 'retention';
+      expect(pays).toBe(true);
       put(state, track, 'accountant');
-      runDays(state, 31);
-      expect(JSON.stringify(state.sales.pricing.tiers.map((t) => t.price)) === JSON.stringify(market), track).toBe(track === 'auto');
+      runDays(state, 14);
+      expect(state.sales.incumbentPromos[0]!.answered, track).toBe(track === 'auto');
+      const [deed, ...more] = state.team.log;
+      expect(more).toEqual([]);
+      if (track === 'auto') expect(deed).toMatchObject({ who: 'accountant', kind: 'cableDeal' });
+      if (deed) expect([deed.count > 0, deed.cost > 0]).toEqual([true, true]);
     }
   });
 
-  it('Sterling pays the credit line back from spare cash, and leaves a cushion', () => {
-    const { state } = litTown(0.4);
-    state.debt.credit.balance = 20_000;
-    put(state, 'auto', 'banker');
-    runDays(state, 31);
-    expect(state.debt.credit.balance).toBe(0);
-    expect(deeds(state, 'banker')).toContain('repay');
-    const poor = litTown(0.4).state;
-    poor.debt.credit.balance = 20_000;
-    poor.finance.cash = 3_000;
-    put(poor, 'auto', 'banker');
-    runDays(poor, 31);
-    expect(deeds(poor, 'banker')).toEqual([]);
+  it('Gus buries at most three streets a month', () => {
+    const state = newGame(99);
+    state.finance.cash = 3_000_000;
+    const plan = planFor(state, 'firstBuild');
+    for (const c of plan!.commands) applyCommand(state, c);
+    put(state, 'auto', 'crew');
+    runDays(state, 365 * 2);
+    for (const deed of state.team.log) expect([deed.who, deed.kind, deed.count <= 3]).toEqual(['crew', 'bury', true]);
   });
 });
 
 describe('several towns', () => {
-  /** A rich company with an empty second town, Juno on auto, seen from `view`. */
-  function twoTowns(view: number): GameState {
+  it('are all looked after, whichever is in view', () => {
     const state = newGame(5);
     state.finance.cash = 9_000_000;
     const month = { totals: { revenue: 50_000, overhead: -20_000 }, net: 30_000, year: START_YEAR, passings: 0, cashEnd: 0 };
     state.finance.reports = [1, 2, 3].map((m) => ({ ...month, month: m }) as MonthlyReport);
     expect(applyCommand(state, { type: 'openTown', town: 1 }).ok).toBe(true);
-    applyCommand(state, { type: 'viewTown', town: view });
-    put(state, 'auto', 'engineer', 'care');
-    runDays(state, 40);
-    return state;
-  }
-
-  it('are all looked after, whichever is in view', () => {
-    const [home, away] = [twoTowns(0), twoTowns(1)];
-    for (const state of [home, away]) {
-      expect(new Set(state.team.log.filter((d) => d.kind === 'build').map((d) => d.town))).toEqual(new Set([0, 1]));
-      expect(mapTowns(state, () => trackOf(state, 'care'))).toEqual(['auto', 'auto']);
-    }
-    expect(home.team).toEqual(away.team);
+    put(state, 'auto', 'care');
+    expect(mapTowns(state, () => trackOf(state, 'care'))).toEqual(['auto', 'auto']);
   });
 });

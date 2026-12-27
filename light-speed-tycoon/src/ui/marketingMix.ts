@@ -255,7 +255,7 @@ export class MixSliders {
       const overLimit = /exceed|at most/i.test(result.reason);
       this.toasts.show(`Marketing not changed: ${result.reason}`, false, 'marketing', { who: 'care', mood: 'worried', pic: 'stop', text: overLimit ? 'Over the limit' : "Can't change" });
     } else if (handed) {
-      this.toasts.show('You run the marketing mix now. Switch "Belle runs it" back on whenever you like.', true, 'marketing', { who: 'care', mood: 'friendly', pic: 'megaphone', text: 'You run the mix now' });
+      this.toasts.show('You run the marketing mix now. Put Belle back on auto whenever you like.', true, 'marketing', { who: 'care', mood: 'friendly', pic: 'megaphone', text: 'You run the mix now' });
     }
     this.changed();
   }
