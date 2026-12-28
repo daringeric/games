@@ -139,7 +139,7 @@ describe('Rex and Belle on rivals', () => {
     expect(s.buttons.length).toBeLessThanOrEqual(2);
   };
 
-  it('Rex hints before cable does something and boasts after, until "Not now"', () => {
+  it('Rex hints before cable does something and boasts after, until "Dismiss"', () => {
     const before = town(BUNDLE_START_MONTH - 2).state;
     const hint = suggestionsOf(before).get('rival')!;
     wellSaid(hint);

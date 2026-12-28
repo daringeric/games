@@ -1,6 +1,6 @@
 // The seven faces under the top bar: each can always be asked how things are
 // going; one with something new has a red dot, a few words and a card with a
-// button that does it; "Not now" puts it off; and on a phone the ones without
+// button that does it; "Dismiss" puts it off; and on a phone the ones without
 // room stand behind "Your team".
 
 import { expect, test } from '@playwright/test';
@@ -90,13 +90,13 @@ test('Belle says when marketing money has few homes left to win, and one press s
   expect(errors).toEqual([]);
 });
 
-test('"Not now" puts a suggestion off', async ({ page }) => {
+test('"Dismiss" puts a suggestion off', async ({ page }) => {
   test.setTimeout(120_000);
   await smallTown(page);
   const belle = face(page, 'care');
   await expect(belle).toHaveAccessibleName(/Full house/);
   await belle.click();
-  await card(page).getByRole('button', { name: 'Not now' }).click();
+  await card(page).getByRole('button', { name: 'Dismiss' }).click();
   await expect(card(page)).toBeHidden();
   await expect(belle).not.toHaveAccessibleName(/Full house/);
   // It stays put off over a few days.

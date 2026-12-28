@@ -84,6 +84,7 @@ import { TownsPanel } from './ui/townsPanel';
 import { MilestonesPanel } from './ui/milestonesPanel';
 import { Toasts, noticeTone } from './ui/overlays';
 import { NextStepCard } from './ui/nextStep';
+import { NEW_HOMES_KEY } from './ui/suggestions';
 import { Planner } from './ui/planner';
 import { ReportPanel } from './ui/panel';
 import { PricingPanel } from './ui/pricingPanel';
@@ -340,6 +341,7 @@ async function boot(): Promise<void> {
     ideas: () => ideas.toggle(),
     act: (suggestion, { does }) => {
       if (does.kind === 'ideas') ideas.open();
+      else if (does.kind === 'newHomes') planner.openNewHomes();
       else if (does.kind === 'books') openBooks();
       else if (does.kind === 'go') showMe(does.action);
       else if (does.kind === 'push') startPush(session, toasts, does.cabinet);
@@ -399,7 +401,9 @@ async function boot(): Promise<void> {
     pick: (tool) => controls.pickTool(tool),
     share: () => ideas.share,
     mark: (open, waiting) => controls.toolbar.setPlan(open, waiting),
-    frame: (segments) => frameStreets(segments),
+    frame: (segments, circles) => frameStreets(segments, circles),
+    dismissHomes: () => session.dispatch({ type: 'snoozeAdvice', key: NEW_HOMES_KEY }),
+    ideas: () => ideas.open(),
     project: (x, y) => worldToClient(x, y),
   });
   // All the electronics in town on one screen, and one cabinet's card on the map.
@@ -755,7 +759,7 @@ async function boot(): Promise<void> {
     highlight.show(point.x, point.y);
   };
   /** Glide the map so these streets fill the room left by the HUD, the toolbar and the engineer's card. */
-  const frameStreets = (segments: readonly number[]) => {
+  const frameStreets = (segments: readonly number[], circles: readonly { x: number; y: number; radius: number }[] = []) => {
     const { city } = session.state;
     const ends = segments.flatMap((id) => {
       const s = city.segments[id];
@@ -763,6 +767,11 @@ async function boot(): Promise<void> {
     });
     const xs = ends.flatMap((n) => (n ? [n.x * theme.cell] : []));
     const ys = ends.flatMap((n) => (n ? [n.y * theme.cell] : []));
+    for (const c of circles) {
+      xs.push((c.x - c.radius) * theme.cell, (c.x + c.radius) * theme.cell);
+      // The label sits on top of the circle.
+      ys.push((c.y - c.radius - 3) * theme.cell, (c.y + c.radius) * theme.cell);
+    }
     if (xs.length === 0) return;
     const pad = 2 * theme.cell;
     const x = Math.min(...xs) - pad;

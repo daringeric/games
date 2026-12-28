@@ -231,9 +231,9 @@ function cornersInReach(city: City, node: NodeId, allowed: (id: SegmentId) => bo
  * cabinet: itself and its cable to the CO. Then street after street from the
  * cable already there, the one with the cheapest homes next (with any street
  * without homes on the way to it), while each is within the cost target
- * (unless `anyPrice`). Null when the core does not fit, or no street does.
+ * (unless `anyPrice`). With `only`, just those streets. Null when the core does not fit, or no street does.
  */
-function planAt(state: GameState, node: NodeId, budget: number, anyPrice = false): SmallerBuildPlan | null {
+function planAt(state: GameState, node: NodeId, budget: number, anyPrice = false, only?: ReadonlySet<SegmentId>): SmallerBuildPlan | null {
   const { city, network } = state;
   const cabled = new Set<SegmentId>(network.spans.map((s) => s.segment));
   const served = plannedService(state).servingCabinet;
@@ -261,7 +261,7 @@ function planAt(state: GameState, node: NodeId, budget: number, anyPrice = false
     return way;
   };
   const wanted = segmentsWithin(city, node, CABINET_REACH_FT)
-    .filter(({ segment }) => !laid.has(segment) && !served.has(segment) && blockOf(state, segment).units > 0)
+    .filter(({ segment }) => !laid.has(segment) && !served.has(segment) && (!only || only.has(segment)) && blockOf(state, segment).units > 0)
     .map(({ segment }) => {
       const { a, b } = city.segments[segment] as StreetSegment;
       return { id: segment, a, b, ways: [a, b].filter((n) => ways.has(n)).map(wayTo).filter((way) => !way.includes(segment)) };
@@ -397,6 +397,12 @@ function buildAt(state: GameState, node: NodeId, budget: number): Idea[] {
   const plan = planAt(state, node, budget - (!stands && wantsCard(state) ? OLT_CARD_COST : 0), true);
   const idea = plan && ideaFor(state, plan);
   return idea ? [idea] : [];
+}
+
+/** One part of a plan for an area (newHomes.ts): the streets `only` around `node` whatever they cost, or else the good ones there. */
+export function areaIdea(state: GameState, node: NodeId, budget: number, only?: ReadonlySet<SegmentId>): Idea | null {
+  const plan = planAt(state, node, budget, only !== undefined, only);
+  return plan && ideaFor(state, plan);
 }
 
 /** What can be ordered first, then the cheapest per home. */

@@ -348,7 +348,7 @@ export class MarketingPanel {
       pic('doorToDoor', 'pic pic-lg'),
       el('div', { class: 'marketing-name' }, [el('h4', { text: place }), capEl(text)]),
       el('button', { class: 'btn marketing-map', attrs: { type: 'button', title: 'Show me', 'aria-label': `Show me ${place} on the map` }, on: { click: () => this.show({ kind: 'focusCabinet', cabinet: quote.cabinet }) } }, [pic('pin'), capEl('Map')]),
-      el('button', { class: 'btn marketing-later', text: 'Not now', attrs: { type: 'button' }, on: { click: () => this.later(quote.cabinet) } }),
+      el('button', { class: 'btn marketing-later', text: 'Dismiss', attrs: { type: 'button' }, on: { click: () => this.later(quote.cabinet) } }),
       el('button', { class: 'btn primary marketing-go', text: 'Go', attrs: { type: 'button', 'aria-label': `Start an area push at ${place} for ${formatMoney(quote.cost)}` }, on: { click: () => this.go(quote.cabinet) } }),
     ]);
   }

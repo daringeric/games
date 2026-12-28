@@ -397,7 +397,13 @@
 .say-actions .btn { background: var(--chip); }
 .say-actions .btn:hover { background: var(--hover); }
 .say-actions .btn.primary { background: var(--active); box-shadow: 0 3px 0 var(--active-shadow); color: var(--active-text); }
-.say-actions .btn.say-later { background: none; box-shadow: none; color: var(--text-2); }
+/* "Dismiss", wherever it is: light gray, plain to see. */
+.say-actions .btn.say-later,
+.btn.plan-small.plan-dismiss,
+.btn.marketing-later { background: color-mix(in srgb, var(--text) 13%, var(--card)); }
+.say-actions .btn.say-later:hover,
+.btn.plan-small.plan-dismiss:hover,
+.btn.marketing-later:hover { background: color-mix(in srgb, var(--text) 20%, var(--card)); }
 .say-others { display: none; }
 
 /* The switch between auto and hands-on, on every character's card ------------------ */

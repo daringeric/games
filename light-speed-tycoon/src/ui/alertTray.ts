@@ -21,7 +21,7 @@ import { dealsEl } from './dealBox';
 import { pic } from './glance';
 import { SayCard } from './sayCard';
 import type { GameSession } from './session';
-import { ALERT_SAYS, SAY_ORDER, statusOf, suggestionSteps } from './suggestions';
+import { ALERT_SAYS, NEW_HOMES_KEY, SAY_ORDER, statusOf, suggestionSteps } from './suggestions';
 import type { Suggestion, SuggestionButton } from './suggestions';
 import { trackSwitchEl } from './trackSwitch';
 import { hasAuto, onAuto, seenTo } from '../sim/tracks';
@@ -33,7 +33,7 @@ export interface AlertTrayDeps {
   ideas(): void;
   /** A button on what one of them says. */
   act(suggestion: Suggestion, button: SuggestionButton): void;
-  /** "Not now". */
+  /** "Dismiss". */
   later(suggestion: Suggestion): void;
   /** Put one of them on auto, or back hands-on. */
   setTrack(who: CastId, track: Track): void;
@@ -334,6 +334,13 @@ export class AlertTray {
       return;
     }
     if (said.key !== null) this.read.add(`${said.key}|${said.text}`);
+    if (said.key === NEW_HOMES_KEY) {
+      // One screen says it, shows where and plans it.
+      this.card.close();
+      this.deps.act(said, said.buttons[0]!);
+      this.draw();
+      return;
+    }
     this.deps.opened();
     this.card.show(said, face.button);
     this.draw();

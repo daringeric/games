@@ -1,6 +1,6 @@
 // What a character says when their face under the top bar is tapped
 // (alertTray.ts): who it is, a sentence or two, a button that does it, and
-// "Not now". It hangs from the face, over the map; the clock waits. A tap
+// "Dismiss". It hangs from the face, over the map; the clock waits. A tap
 // anywhere else, Esc or its cross puts it away. On a phone it takes the width
 // and has everybody's face along the bottom, as the row there has no room.
 
@@ -64,7 +64,7 @@ export class SayCard {
       el('div', { class: 'say-actions' }, [
         first ? button(first, 'primary') : null,
         ...others.map((b) => button(b, '')),
-        suggestion.key === null ? null : el('button', { class: 'btn say-later', text: 'Not now', attrs: { type: 'button', title: 'Hide this for a few months' }, on: { click: () => this.deps.later(suggestion) } }),
+        suggestion.key === null ? null : el('button', { class: 'btn say-later', text: 'Dismiss', attrs: { type: 'button', title: 'Hide this for a few months' }, on: { click: () => this.deps.later(suggestion) } }),
       ]),
       ...[this.deps.deals(suggestion.who), this.deps.track(suggestion.who)].filter((part) => part !== null),
       el(

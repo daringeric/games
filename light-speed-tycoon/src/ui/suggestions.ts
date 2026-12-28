@@ -7,7 +7,7 @@
 //
 // Most of it is the advisor's advice (advisor.ts), sorted by whose job it is
 // and said shorter. The rest is here: keys that start with `say:`, put off
-// with "Not now" like any advice. What cannot wait is an alert instead
+// with "Dismiss" like any advice. What cannot wait is an alert instead
 // (events.ts alertsOf).
 //
 // Pure models, no DOM. Working all of it out plays months forward, so it runs
@@ -35,7 +35,7 @@ import type { RivalEvent } from '../sim/rivals';
 import { subscriberUnits } from '../sim/sales';
 import { BURY_SHARE, worthwhileBurial, worthwhilePayoffs } from '../sim/team';
 import { cornerName } from '../sim/streets';
-import type { AdviceAction, AdviceId, CabinetId, Command, GameState, SegmentId } from '../sim/types';
+import type { AdviceAction, AdviceId, CabinetId, Command, GameState } from '../sim/types';
 import { BUDGET_STOPS, MORE_MONEY, moreWouldPay, pushWords, reasonNow } from './belleWords';
 import type { CastId, Mood } from './cast';
 import { speedWords } from './competition';
@@ -44,6 +44,7 @@ import { payback } from './construction';
 import { healthWordOf } from './health';
 import { ideaBudget } from './ideas';
 import { wantsWords } from './investorWords';
+import { newHomesAreas } from './newHomes';
 import { openOrders, partStatus, pickPart } from './jobWatch';
 
 /** The most letters beside a face: with the face, about a quarter of a computer's row. */
@@ -56,6 +57,8 @@ export type SuggestionDo =
   | { kind: 'go'; action: AdviceAction }
   /** Juno's "Where to build next" card. */
   | { kind: 'ideas' }
+  /** The map with every area where new homes are on the way, to plan from. */
+  | { kind: 'newHomes' }
   /** The full books for last month. */
   | { kind: 'books' };
 
@@ -68,7 +71,7 @@ export interface Suggestion {
   who: CastId;
   /** The job they speak from, when it is not their usual one: Belle does the marketing too. */
   job?: string;
-  /** What "Not now" puts off (advisor.snoozeAdvice), or null for how things are going: nothing new. */
+  /** What "Dismiss" puts off (advisor.snoozeAdvice), or null for how things are going: nothing new. */
   key: string | null;
   mood: Mood;
   /** Beside the face, at most SAY_WORDS_MAX letters. */
@@ -81,6 +84,9 @@ export interface Suggestion {
 
 /** Advice an alert under the top bar says already (events.ts), by the alert's key. */
 export const ALERT_SAYS: Readonly<Record<string, string>> = { cabinetFull: 'addSplitter:', coFull: 'addOltCard', internet: 'orderCircuit', offer: 'say:' };
+
+/** Juno's one notice about new homes, wherever they are. */
+export const NEW_HOMES_KEY = 'say:newHomes';
 
 /** The row under the top bar, left to right. */
 export const SAY_ORDER: readonly CastId[] = ['engineer', 'care', 'crew', 'accountant', 'banker', 'investor', 'rival'];
@@ -508,28 +514,19 @@ function ofGus(state: GameState, risk: Reliability, advised: Suggestion | undefi
   };
 }
 
-/** Days ahead Juno looks for new homes, and how many on one street are worth a word. */
-const NEW_HOMES_DAYS = 120;
-const NEW_HOMES_MIN = 6;
-
-/** Juno: homes going up soon on a street with no cable yet. */
+/** Juno: homes going up soon on streets with no cable yet. One notice for all of them, whose button is a map of where (planner.ts). */
 function ofJuno(state: GameState): Suggestion | null {
-  if (state.network.cabinets.length === 0) return null;
-  const wired = new Set(state.network.spans.map((s) => s.segment));
-  const coming = new Map<SegmentId, number>();
-  for (const p of state.city.parcels) {
-    if (p.appearsDay > state.day && p.appearsDay <= state.day + NEW_HOMES_DAYS && !wired.has(p.segment)) coming.set(p.segment, (coming.get(p.segment) ?? 0) + p.units);
-  }
-  const [most] = [...coming].filter(([segment]) => fresh(state, `say:newHomes:${segment}`)).sort((a, b) => b[1] - a[1] || a[0] - b[0]);
-  if (!most || most[1] < NEW_HOMES_MIN) return null;
-  const [segment, homes] = most;
+  if (state.network.cabinets.length === 0 || !fresh(state, NEW_HOMES_KEY)) return null;
+  const areas = newHomesAreas(state);
+  if (areas.length === 0) return null;
+  const homes = areas.reduce((n, a) => n + a.homes, 0);
   return {
     who: 'engineer',
-    key: `say:newHomes:${segment}`,
+    key: NEW_HOMES_KEY,
     mood: 'explaining',
     text: 'New homes are going up',
-    detail: `Spotted ${formatNumber(homes)} new homes framing up on ${state.city.segments[segment]?.name ?? 'one street'}. Let’s get in the trenches before cable does!`,
-    buttons: withIdeas(show({ kind: 'focusSegment', segment })),
+    detail: `Spotted ${formatNumber(homes)} new homes framing up${areas.length === 1 ? ` near ${areas[0]!.name}` : ` in ${areas.length} areas`}. Let’s get in the trenches before cable does!`,
+    buttons: [{ label: 'See the map', does: { kind: 'newHomes' } }],
   };
 }
 

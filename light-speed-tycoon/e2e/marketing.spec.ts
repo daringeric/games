@@ -104,7 +104,7 @@ test('Belle on auto proposes an area push, takes no for an answer, and leaves th
   await expect(dialog.getByText(/^One is running at /)).toBeVisible();
   // Another one is only ever suggested, and a no puts it off.
   if (await proposal.isVisible()) {
-    await proposal.getByRole('button', { name: 'Not now' }).click();
+    await proposal.getByRole('button', { name: 'Dismiss' }).click();
     await expect(proposal).toHaveCount(0);
   }
   expect(await running()).toBe(1);

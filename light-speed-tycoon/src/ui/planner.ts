@@ -7,21 +7,26 @@
 // to get them back; more notes (planNotes.ts) come when asked for, numbered on
 // the map and on the card, each to accept or ignore. Build orders all of the
 // plan in front, or, when the cash is short, the first stage. Each town keeps
-// its plans on this device until they are built or cleared.
+// its plans on this device until they are built or cleared. Juno's notice about
+// new homes opens here too: every area circled on the map (newHomes.ts), and a
+// tap on one zooms in and puts Juno's plan for it on the table.
 
 import type { OverlaySpec } from '../render/overlay';
+import { dateOf } from '../sim/calendar';
 import { parcelsServedBy } from '../sim/streets';
 import type { CableMethod, Command, CommandResult, GameState, NodeId, ParcelId, SegmentId } from '../sim/types';
 import { book } from './book';
 import { faceEl } from './cast';
 import type { Mood } from './cast';
 import { el, icon } from './dom';
-import { formatMoney, formatNumber } from './format';
+import { MONTH_NAMES, formatMoney, formatNumber } from './format';
 import { bandTone, capEl, cashMeterEl, costMeterEl, factEl, flagEl, pic } from './glance';
 import type { Flag } from './glance';
 import { ICONS } from './icons';
 import { buildIdeas, ideaBudget, unitsOn } from './ideas';
 import type { Idea } from './ideas';
+import { NEW_HOMES_DAYS, newHomesAreas, planForArea, townSoon } from './newHomes';
+import type { NewHomesArea } from './newHomes';
 import type { Toasts } from './overlays';
 import { EMPTY_DRAFT, commandsOf, draftOf, edited, fromGhost, isEmpty, nextStage, penciledIn, pruned, totalsOf, worthOf } from './planDraft';
 import type { Draft, Edit, PlanTotals, Stage, Worth } from './planDraft';
@@ -48,7 +53,11 @@ export interface PlannerDeps {
   share(): number;
   /** The Plan button: lit while the table is open, marked while a plan waits. */
   mark(open: boolean, waiting: boolean): void;
-  frame(segments: readonly SegmentId[]): void;
+  frame(segments: readonly SegmentId[], circles?: readonly { x: number; y: number; radius: number }[]): void;
+  /** Put Juno's notice about new homes away for a few months. */
+  dismissHomes(): void;
+  /** Juno's card about where to build next. */
+  ideas(): void;
   /** A map point (grid units) in CSS client pixels. */
   project(x: number, y: number): { x: number; y: number };
 }
@@ -68,6 +77,8 @@ interface Plan {
   built: number;
   /** The player changed something: Juno never replaces it. */
   touched: boolean;
+  /** Homes that are up by this day count in it already: a plan for new homes. */
+  until?: number;
 }
 
 interface Table {
@@ -92,6 +103,7 @@ interface StoredPlan extends StoredDraft {
   fromName: string;
   built: number;
   touched: boolean;
+  until?: number;
 }
 
 /** What one town's plans look like in storage. */
@@ -129,6 +141,9 @@ export class Planner {
   private framing = false;
   /** Said once, about what was just asked for. */
   private remark: { text: string; mood: Mood } | null = null;
+  /** Juno's notice about new homes: the areas, the one picked (null: all of them, to pick from) and the plan laid for it. */
+  private homes: { areas: NewHomesArea[]; at: number | null; laid: Plan | null } | null = null;
+  private rings: HTMLElement[] = [];
   /** What each plan is worth, while the town stays the same. */
   private worths = new WeakMap<Draft, Worth>();
 
@@ -169,6 +184,7 @@ export class Planner {
   open(tool?: ToolId): void {
     if (this.session.isOver) return;
     this.root.hidden = false;
+    this.homes = null;
     this.asked = this.pointing = false;
     this.remark = null;
     this.at = 0;
@@ -188,9 +204,29 @@ export class Planner {
     this.open(tool);
   }
 
+  /** Open it on every area where new homes are on the way. */
+  openNewHomes(): void {
+    if (this.session.isOver) return;
+    const areas = newHomesAreas(this.session.state);
+    if (areas.length === 0) {
+      this.open();
+      return;
+    }
+    this.root.hidden = false;
+    this.asked = this.pointing = false;
+    this.remark = null;
+    this.at = 0;
+    this.homes = { areas, at: null, laid: null };
+    this.deps.onOpen('inspect');
+    this.turn();
+    this.refresh();
+    this.show();
+  }
+
   close(): boolean {
     if (this.root.hidden) return false;
     this.root.hidden = true;
+    this.homes = null;
     this.pointing = false;
     this.pins.replaceChildren();
     book.leave('draw');
@@ -240,7 +276,7 @@ export class Planner {
     const kept = readPlans().find((p) => p.seed === state.seed && p.town === state.town && p.company === state.company.name);
     // Drawn later than today: another game of the same town.
     if (!kept || kept.day > state.day || kept.plans.length === 0) return table;
-    table.plans = kept.plans.map((p) => ({ ...newPlan(p.name, fromStored(p), p.from && fromStored(p.from), p.fromName), built: p.built, touched: p.touched }));
+    table.plans = kept.plans.map((p) => ({ ...newPlan(p.name, fromStored(p), p.from && fromStored(p.from), p.fromName), built: p.built, touched: p.touched, ...(Number.isInteger(p.until) ? { until: p.until } : {}) }));
     table.at = Math.min(Math.max(0, kept.at), table.plans.length - 1);
     return table;
   }
@@ -251,8 +287,19 @@ export class Planner {
     const company = state.company.name;
     const others = readPlans().filter((p) => p.seed === seed && p.company === company && p.town !== town);
     const { plans, at } = this.table;
-    const kept = plans.map((p): StoredPlan => ({ ...toStored(p.draft), name: p.name, from: p.from && toStored(p.from), fromName: p.fromName, built: p.built, touched: p.touched }));
+    const kept = plans.map((p): StoredPlan => ({ ...toStored(p.draft), name: p.name, from: p.from && toStored(p.from), fromName: p.fromName, built: p.built, touched: p.touched, ...(p.until === undefined ? {} : { until: p.until }) }));
     writePlans(plans.every((p) => isEmpty(p.draft)) ? others : [...others, { seed, town, company, day: state.day, at, plans: kept }]);
+  }
+
+  /** The town a plan is for: as it stands, or with the new homes it is about. */
+  private townOf(plan: Plan = this.plan): GameState {
+    const { state } = this.session;
+    return plan.until === undefined ? state : townSoon(state, plan.until);
+  }
+
+  /** Whether the card and the map show all the areas with new homes, none picked yet. */
+  private get choosing(): boolean {
+    return this.homes !== null && this.homes.at === null;
   }
 
   /** Juno's plans for the town as it stands. */
@@ -318,8 +365,11 @@ export class Planner {
   private show(): void {
     this.framing = this.resting !== 0;
     if (this.framing) return;
-    const streets = [...this.plan.draft.cable.keys()];
-    if (streets.length > 0) this.deps.frame(streets);
+    const { homes, plan } = this;
+    const area = homes && homes.at !== null && homes.laid === plan ? homes.areas[homes.at] : undefined;
+    // An area with new homes: close in on it, with what else its plan lights, not all the way to the CO.
+    const streets = homes && this.choosing ? homes.areas.flatMap((a) => a.segments) : area ? [...area.segments, ...this.worth(plan).lit] : [...plan.draft.cable.keys()];
+    if (streets.length > 0) this.deps.frame(streets, homes && this.choosing ? homes.areas : area ? [area] : []);
   }
 
   // -------------------------------------------------------------------------
@@ -337,7 +387,7 @@ export class Planner {
     if (!ground) {
       // Drawing over a street with the other cable switches it, where it can be.
       const switches = [...draft.cable].filter(([id, method]) => (tool === 'underground' ? method === 'aerial' : tool === 'aerial' && method === 'underground' && state.city.segments[id]?.hasPoles)).map(([id]) => id);
-      ground = penciledIn(state, edited(draft, { erase: switches }), tool === 'remove');
+      ground = penciledIn(this.townOf(), edited(draft, { erase: switches }), tool === 'remove');
       this.grounds.of.set(tool, ground);
     }
     return ground;
@@ -375,6 +425,13 @@ export class Planner {
 
   /** The place for "Go here", when it was asked for. */
   tap(x: number, y: number): boolean {
+    if (this.homes && this.choosing) {
+      const off = (a: NewHomesArea) => Math.hypot(a.x - x, a.y - y) / a.radius;
+      const near = this.homes.areas.reduce((a, b) => (off(b) < off(a) ? b : a));
+      if (off(near) > 1) return false;
+      this.pickArea(this.homes.areas.indexOf(near));
+      return true;
+    }
     if (!this.pointing) return false;
     this.pointing = false;
     const { state } = this.session;
@@ -401,6 +458,11 @@ export class Planner {
 
   /** The tool's view with the draft under it, its card without what only an order has. */
   view(view: ToolView, tool: ToolId): ToolView {
+    // Drawing without picking an area: the usual table.
+    if (this.choosing && tool !== 'inspect') {
+      this.homes = null;
+      this.refresh();
+    }
     // Another tool in hand: no longer pointing at a place.
     if (this.pointing && tool !== 'inspect') {
       this.pointing = false;
@@ -437,13 +499,13 @@ export class Planner {
 
   /** The totals at once; the notes and the stage when the pencil rests. */
   private refresh(): void {
-    const { state } = this.session;
+    const state = this.townOf();
     this.mark();
     if (!this.isOpen) return;
     if (this.key !== this.keyNow()) this.worths = new WeakMap();
     this.key = this.keyNow();
     const { draft } = this.plan;
-    this.totals = isEmpty(draft) ? null : totalsOf(state, draft);
+    this.totals = isEmpty(draft) || this.choosing ? null : totalsOf(state, draft);
     this.notes = [];
     this.stage = null;
     window.clearTimeout(this.resting);
@@ -459,7 +521,7 @@ export class Planner {
   }
 
   private rested(): void {
-    const { state } = this.session;
+    const state = this.townOf();
     const { draft, ignored, from, fromName } = this.plan;
     if (this.totals) this.stage = nextStage(state, draft, this.totals);
     const miss = from && this.changed && !ignored.has('miss') ? missNote(state, draft, from, fromName === YOURS ? 'Your plan' : `Plan ${fromName}`) : null;
@@ -480,23 +542,29 @@ export class Planner {
     return from !== null && from !== draft && !sameDraft(from, draft);
   }
 
-  private worth(draft: Draft): Worth {
+  private worth(plan: Plan, draft: Draft = plan.draft): Worth {
     let worth = this.worths.get(draft);
-    if (!worth) this.worths.set(draft, (worth = worthOf(this.session.state, draft)));
+    if (!worth) this.worths.set(draft, (worth = worthOf(this.townOf(plan), draft)));
     return worth;
   }
 
   private draw(): void {
-    const { state } = this.session;
+    if (this.homes && this.choosing) {
+      this.look = {};
+      this.body.replaceChildren(...this.homesEl(this.homes.areas));
+      this.drawPins();
+      return;
+    }
+    const state = this.townOf();
     const { draft, undo } = this.plan;
     const { totals } = this;
     const note = this.notes[this.at];
     this.look = this.lookOf(state, draft, totals, note);
     const { text, mood } = this.says(totals);
-    const flags = totals ? flagsOf(state, totals, this.stage, this.resting !== 0) : [];
+    const flags = totals ? flagsOf(this.session.state, state, totals, this.stage, this.resting !== 0) : [];
     this.body.replaceChildren(
       el('header', { class: 'ideas-head' }, [faceEl('engineer', mood, 'face-big'), el('p', { class: 'ideas-say', text, attrs: { 'aria-live': 'polite' } }), this.notes.length > 1 ? this.tabsEl() : null]),
-      ...(totals || this.table.plans.some((p) => !isEmpty(p.draft)) ? [this.plansEl()] : []),
+      ...(totals || this.homes || this.table.plans.some((p) => !isEmpty(p.draft)) ? [this.plansEl()] : []),
       ...(totals ? this.totalsEl(state, totals, flags) : [stepsEl()]),
       ...(note ? [this.noteEl(note)] : []),
       this.actionsEl(totals, undo.length > 0),
@@ -519,7 +587,7 @@ export class Planner {
     const { plan } = this;
     if (plan.from && plan.fromName === plan.name) {
       if (!this.changed) return { text: `Plan ${plan.name}. Change anything!`, mood: 'friendly' };
-      const mine = this.worth(plan.from);
+      const mine = this.worth(plan, plan.from);
       if (totals.homes >= mine.homes && totals.cost <= mine.cost) return { text: 'You beat my blueprint!', mood: 'delighted' };
     }
     if (totals.band === 'green') return { text: 'Now that’s a bright idea!', mood: 'delighted' };
@@ -531,18 +599,49 @@ export class Planner {
     const { table, plan } = this;
     const drawn = table.plans.filter((p) => !isEmpty(p.draft) || p === plan);
     const tile = (p: Plan) => {
-      const { cost, homes } = this.worth(p.draft);
+      const { cost, homes } = this.worth(p);
       const each = homes > 0 ? formatMoney(cost / homes) : '–';
       const changed = p.touched && p.fromName === p.name && p.name !== YOURS;
       const label = `${p.name === YOURS ? 'Your own plan' : `Plan ${p.name}`}${changed ? ', changed by you' : ''}: ${formatNumber(homes)} homes, ${each} each`;
       return el('button', { class: `btn plan-tile${changed ? ' is-changed' : ''}`, attrs: { type: 'button', 'aria-label': label, title: label, 'aria-pressed': String(p === plan), 'data-testid': 'plan-tile' }, on: { click: () => this.bring(p) } }, [el('b', { text: p.name }), el('small', { class: 'num', text: each })]);
     };
+    const { homes } = this;
     const lettered = drawn.some((p) => p.name !== YOURS);
     return el('div', { class: 'plan-tiles', attrs: { role: 'group', 'aria-label': 'Plans' } }, [
+      homes && el('button', { class: 'btn plan-tile', attrs: { type: 'button', 'aria-label': 'Back to all the new homes', 'data-testid': 'plan-homes' }, on: { click: () => this.allAreas() } }, [pic('house'), el('small', { text: 'New homes' })]),
       ...drawn.map(tile),
       lettered ? null : el('button', { class: 'btn plan-tile', attrs: { type: 'button', 'aria-label': 'See Juno’s ideas beside yours', 'data-testid': 'plan-more' }, on: { click: () => this.letJunoStart() } }, [icon(ICONS.bulb), el('small', { text: 'Juno’s' })]),
       el('button', { class: 'btn plan-tile plan-here', attrs: { type: 'button', 'aria-label': 'Go here: tap a place on the map for Juno to plan', 'aria-pressed': String(this.pointing), 'data-testid': 'plan-here' }, on: { click: () => this.point() } }, [pic('pin'), el('small', { text: 'Go here' })]),
     ]);
+  }
+
+  /** All the areas with new homes, to pick one: the same numbers as on the map. */
+  private homesEl(areas: readonly NewHomesArea[]): HTMLElement[] {
+    const homes = areas.reduce((n, a) => n + a.homes, 0);
+    const when = (day: number) => MONTH_NAMES[dateOf(day).month - 1] ?? '';
+    return [
+      el('header', { class: 'ideas-head' }, [faceEl('engineer', 'explaining', 'face-big'), el('p', { class: 'ideas-say', text: `${formatNumber(homes)} new homes are coming! Pick a spot.`, attrs: { 'aria-live': 'polite' } })]),
+      el(
+        'ul',
+        { class: 'plan-areas', attrs: { 'data-testid': 'plan-areas' } },
+        areas.map((a, i) =>
+          el('li', {}, [
+            el('button', { class: 'btn plan-area', attrs: { type: 'button', 'data-testid': 'plan-area' }, on: { click: () => this.pickArea(i) } }, [
+              el('span', { class: 'plan-number num', text: String(i + 1), attrs: { 'aria-hidden': 'true' } }),
+              el('span', { class: 'plan-area-name' }, [el('b', { text: `${formatNumber(a.homes)} homes` }), ' ', el('small', { text: a.name })]),
+              ' ',
+              el('small', { class: 'plan-area-when', text: `from ${when(a.day)}` }),
+            ]),
+          ]),
+        ),
+      ),
+      el('div', { class: 'plan-actions' }, [
+        el('div', { class: 'plan-tools' }, [
+          el('button', { class: 'btn plan-small plan-dismiss', text: 'Dismiss', attrs: { type: 'button', title: 'Hide this for a few months', 'data-testid': 'plan-dismiss' }, on: { click: () => this.dismiss() } }),
+          el('button', { class: 'btn plan-small', attrs: { type: 'button', 'data-testid': 'plan-other' }, on: { click: () => this.deps.ideas() } }, [icon(ICONS.bulb), el('span', { text: 'Other ideas' })]),
+        ]),
+      ]),
+    ];
   }
 
   private totalsEl(state: GameState, t: PlanTotals, flags: readonly Flag[]): HTMLElement[] {
@@ -649,6 +748,62 @@ export class Planner {
     this.show();
   }
 
+  /** One area with new homes: zoom in, with Juno's plan for it on the table. */
+  private pickArea(at: number): void {
+    const { homes, table } = this;
+    const area = homes?.areas[at];
+    if (!homes || !area) return;
+    const { state } = this.session;
+    const draft = planForArea(state, area, ideaBudget(state.finance.cash, this.deps.share()));
+    if (!draft) {
+      this.deps.frame(area.segments);
+      this.toasts.show('No way to cable that spot yet.', false, 'say', { who: 'engineer', mood: 'thinking', pic: 'stop', text: 'No way to cable it yet' });
+      return;
+    }
+    this.dropLaid();
+    // The same plan as last time: as the player left it.
+    let plan = table.plans.find((p) => p.until !== undefined && p.from && sameDraft(p.from, draft));
+    if (!plan) {
+      table.plans = table.plans.filter((p) => !isEmpty(p.draft));
+      plan = { ...newPlan(letterBeside(new Set(table.plans.map((p) => p.name))), draft, draft), until: state.day + NEW_HOMES_DAYS };
+      table.plans.push(plan);
+    }
+    this.homes = { ...homes, at, laid: plan };
+    this.bring(plan);
+    if (!plan.touched) {
+      this.remark = { text: `${formatNumber(area.homes)} homes coming. Here’s my plan!`, mood: 'delighted' };
+      this.draw();
+    }
+  }
+
+  /** The plan for the area looked at last goes, unless the player changed it. */
+  private dropLaid(): void {
+    const { homes, table, plan } = this;
+    if (!homes?.laid || homes.laid.touched) return;
+    table.plans = table.plans.filter((p) => p !== homes.laid);
+    if (table.plans.length === 0) table.plans = [newPlan(YOURS)];
+    table.at = Math.max(0, table.plans.indexOf(plan));
+    homes.laid = null;
+  }
+
+  /** Back to every area. */
+  private allAreas(): void {
+    this.dropLaid();
+    this.store();
+    const areas = newHomesAreas(this.session.state);
+    this.homes = areas.length > 0 ? { areas, at: null, laid: null } : null;
+    this.asked = this.pointing = false;
+    this.remark = null;
+    this.deps.pick('inspect');
+    this.refresh();
+    this.show();
+  }
+
+  private dismiss(): void {
+    this.close();
+    this.deps.dismissHomes();
+  }
+
   /** Wait for a tap on the map (or, pressed again, not). */
   private point(): void {
     this.pointing = !this.pointing;
@@ -686,7 +841,7 @@ export class Planner {
   private build(part: Draft): void {
     const { session, plan } = this;
     const whole = part === plan.draft;
-    const { homes } = totalsOf(session.state, part);
+    const { homes } = totalsOf(this.townOf(), part);
     let spent = 0;
     for (const command of commandsOf(session.state, part)) {
       const result = session.dispatch(command);
@@ -741,8 +896,18 @@ export class Planner {
       ...this.notes.map((note, i) =>
         el('button', { class: 'plan-pin plan-number num', text: String(i + 1), attrs: { type: 'button', 'aria-label': `Note ${i + 1} on the map: ${note.text}`, 'aria-pressed': String(i === this.at) }, on: { click: () => this.pick(i, false) } }),
       ),
+      ...(this.rings = (this.homes?.areas ?? []).map((area, i) => this.ringEl(area, i))),
     );
     this.placePins();
+  }
+
+  /** The circle around an area with new homes; while picking, its label is a button too (and so is all of it: tap). */
+  private ringEl(area: NewHomesArea, i: number): HTMLElement {
+    const picked = this.homes?.at === i;
+    const label = this.choosing
+      ? el('button', { class: 'plan-ring-label', attrs: { type: 'button', 'aria-label': `Plan for ${formatNumber(area.homes)} new homes near ${area.name}`, 'data-testid': 'plan-ring' }, on: { click: () => this.pickArea(i) } }, [el('span', { class: 'plan-number num', text: String(i + 1) }), el('b', { class: 'num', text: formatNumber(area.homes) }), pic('house')])
+      : null;
+    return el('div', { class: `plan-ring${picked ? ' is-picked' : ''}` }, [label]);
   }
 
   private placePins(): void {
@@ -756,6 +921,18 @@ export class Planner {
       const p = this.deps.project(at.x, at.y);
       const place = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px)`;
       if (pin.style.transform !== place) pin.style.transform = place;
+    });
+    this.rings.forEach((ring, i) => {
+      const area = this.homes?.areas[i];
+      if (!area) return;
+      const p = this.deps.project(area.x, area.y);
+      const edge = this.deps.project(area.x + area.radius, area.y);
+      // Never too small to see, or to tap.
+      const r = Math.max(24, Math.round(Math.hypot(edge.x - p.x, edge.y - p.y)));
+      const place = `translate(${Math.round(p.x) - r}px, ${Math.round(p.y) - r}px)`;
+      if (ring.style.transform === place && ring.style.width === `${2 * r}px`) return;
+      ring.style.transform = place;
+      ring.style.width = ring.style.height = `${2 * r}px`;
     });
   }
 }
@@ -772,12 +949,15 @@ function stepsEl(): HTMLElement {
 /** A guess is given in round thousands. */
 const roundUp = (dollars: number) => Math.ceil(dollars / 1_000) * 1_000;
 
-function flagsOf(state: GameState, t: PlanTotals, stage: Stage | null, resting: boolean): Flag[] {
+/** `town`: the town the plan is for, with the homes that are coming. */
+function flagsOf(state: GameState, town: GameState, t: PlanTotals, stage: Stage | null, resting: boolean): Flag[] {
   const flags: Flag[] = [];
   if (t.noPoles.length > 0) flags.push({ pic: 'noPoles', text: 'No poles there', tone: 'bad', detail: 'Part of the aerial cable is on a street without poles' });
   if (t.loose.cabinets.length + t.loose.segments.length > 0) flags.push({ pic: 'noLink', text: 'No link to CO', tone: 'bad', detail: 'Part of the plan has no cable back to the CO, so it would stay dark' });
   if (t.full) flags.push({ pic: 'dots', text: 'CO is full', tone: 'bad', detail: 'The CO cannot hold line cards for this many cabinets' });
-  const dark = t.dark.reduce((n, id) => n + unitsOn(state, id), 0);
+  const dark = t.dark.reduce((n, id) => n + unitsOn(town, id), 0);
+  const coming = town === state ? 0 : t.lit.reduce((n, id) => n + unitsOn(town, id) - unitsOn(state, id), 0);
+  if (coming > 0) flags.push({ pic: 'house', text: `${formatNumber(coming)} still going up`, tone: 'plain', detail: `${formatNumber(coming)} of these homes are not up yet. They count here already` });
   if (dark > 0 && t.homes > 0) flags.push({ pic: 'houseNone', text: `${formatNumber(dark)} homes stay dark`, tone: 'warn', detail: `${formatNumber(dark)} homes along this cable are too far from a cabinet` });
   if (t.cards > 0) flags.push({ pic: 'dots', text: `+${t.cards} line ${t.cards === 1 ? 'card' : 'cards'}`, tone: 'plain', detail: 'The CO needs more ports for these cabinets; the price is in the total' });
   if (t.cashAfter < 0 && !stage && !resting && t.homes > 0) flags.push({ pic: 'cash', text: `${formatMoney(-t.cashAfter)} short`, tone: 'bad', detail: 'The cash does not cover even a first stage of this plan yet' });

@@ -1499,7 +1499,7 @@ export interface BriefingSheetDeps {
   /** The frequency could not be stored (blocked storage): it lasts for this page only. */
   onStoreFailed?(): void;
   /**
-   * Send a command through the session (snoozeAdvice for Not now,
+   * Send a command through the session (snoozeAdvice for Later,
    * noteAdviceShown once per close-time briefing); the sheet never touches
    * the game state itself. main.ts wires session.dispatch.
    */

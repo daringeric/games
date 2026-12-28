@@ -15,8 +15,11 @@ async function openIdeas(page: Page): Promise<void> {
   await page.getByTestId('ideas-button').click();
   // With something else to say first, the ideas are the other button.
   const says = page.getByTestId('say-card');
-  await expect(page.locator('[data-testid="ideas-card"]:visible, [data-testid="say-card"]:visible')).toHaveCount(1);
+  await expect(page.locator('[data-testid="ideas-card"]:visible, [data-testid="say-card"]:visible, [data-testid="plan-card"]:visible')).toHaveCount(1);
   if (await says.isVisible()) await says.getByRole('button', { name: 'Where to build next' }).click();
+  // New homes on the way have the map to themselves, with the ideas a button away.
+  const other = page.getByTestId('plan-other');
+  if (await other.isVisible()) await other.click();
   await expect(card(page)).toBeVisible();
 }
 

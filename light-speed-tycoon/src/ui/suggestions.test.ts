@@ -91,7 +91,7 @@ describe('Belle', () => {
     expect(says(state, 'care')?.key).not.toBe(pushKey(cabinet));
   });
 
-  it('is quiet about it for a while after "Not now"', () => {
+  it('is quiet about it for a while after "Dismiss"', () => {
     const { state } = litTown(0.75);
     applyCommand(state, { type: 'setMarketing', perMonth: 5_000 });
     expect(says(state, 'care')?.key).toBe('say:fewHomes');
@@ -124,7 +124,7 @@ describe('Gus', () => {
     expect(says(state, 'crew')!.detail).toContain('It broke 2 times in two years.');
   });
 
-  it('keeps quiet when the cash is needed, when all is buried, and after "Not now"', () => {
+  it('keeps quiet when the cash is needed, when all is buried, and after "Dismiss"', () => {
     const state = onPoles();
     state.finance.cash = 4_000;
     expect(says(state, 'crew')?.key).not.toBe('say:bury');
@@ -154,7 +154,11 @@ describe('the others', () => {
       p.appearsDay = state.day + 30;
       p.units = 6;
     }
-    expect(says(state, 'engineer')).toMatchObject({ key: `say:newHomes:${segment}`, text: 'New homes are going up', buttons: [{ does: { kind: 'go', action: { kind: 'focusSegment', segment } } }, { does: { kind: 'ideas' } }] });
+    expect(says(state, 'engineer')).toMatchObject({ key: 'say:newHomes', text: 'New homes are going up', buttons: [{ does: { kind: 'newHomes' } }] });
+    // One notice for all of them: put off, no other street takes its place.
+    for (const p of state.city.parcels) if (p.segment % 7 === 0) p.appearsDay = state.day + 40;
+    expect(applyCommand(state, { type: 'snoozeAdvice', key: 'say:newHomes' }).ok).toBe(true);
+    expect(says(state, 'engineer')?.key ?? '').not.toContain('newHomes');
   });
 
   it('say nothing once the game is over', () => {
